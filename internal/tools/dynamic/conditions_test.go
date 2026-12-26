@@ -10,6 +10,8 @@ package dynamic_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -64,6 +66,24 @@ func TestFind_EqualScores_OrderedByID(t *testing.T) {
 	r := dynamic.NewRegistry(smallCatalog(t, "beta.frob", "alpha.frob", "gamma.frob"))
 	if got := strings.Join(findIDs(t, r, "frob"), ","); got != "alpha.frob,beta.frob,gamma.frob" {
 		t.Fatalf("ties = %s, want ID order", got)
+	}
+}
+
+// Ties keep the catalog's ID order in a long list of several scores too,
+// where a sort that is not stable moves them.
+func TestFind_EqualScores_LongMixedList_OrderedByID(t *testing.T) {
+	// The more words of its action the query leaves out, the lower the score.
+	actions := []string{"frob", "frob_x", "frob_x_y"}
+	groups := make([][]string, len(actions))
+	entries := make([]string, 40)
+	for i := range entries {
+		group := i % len(actions)
+		entries[i] = fmt.Sprintf("d%02d.%s", i, actions[group])
+		groups[group] = append(groups[group], entries[i])
+	}
+	got := findIDs(t, dynamic.NewRegistry(smallCatalog(t, entries...)), "frob")
+	if want := slices.Concat(groups...); !slices.Equal(got, want) {
+		t.Fatalf("Find(frob) =\n%v\nwant each score's actions in ID order\n%v", got, want)
 	}
 }
 

@@ -62,13 +62,24 @@ func TestRecord_ReadRefusals(t *testing.T) {
 	if _, err := Read("[bad"); err == nil {
 		t.Error("a bad glob pattern was accepted")
 	}
-	if err := os.WriteFile(filepath.Join(dir, "shard-b.json"), nil, 0o000); err != nil {
+}
+
+// A shard that cannot be read, a directory in the file's place, fails the
+// read of the whole run: no shard is returned without it.
+func TestRecord_ReadUnreadableShard(t *testing.T) {
+	dir := t.TempDir()
+	if _, err := Write(dir, Shard{Provenance: Provenance{Spec: "a", Surface: "meta"}}); err != nil {
 		t.Fatal(err)
 	}
-	if os.Getuid() != 0 {
-		if _, err := Read(dir); err == nil {
-			t.Error("an unreadable shard was read")
-		}
+	if err := os.Mkdir(filepath.Join(dir, "shard-b.json"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Read(dir)
+	if err == nil || got != nil || !strings.HasPrefix(err.Error(), "modelrecord: ") {
+		t.Errorf("Read = %v, %v", got, err)
+	}
+	if _, ok := errors.AsType[*os.PathError](err); !ok {
+		t.Errorf("%v does not carry the cause", err)
 	}
 }
 

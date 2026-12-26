@@ -5,7 +5,6 @@ package container
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/url"
 
@@ -581,15 +580,12 @@ func statsAllHandler(ctx context.Context, deps *toolutil.Deps, _ *toolutil.Actio
 	if seconds <= 0 {
 		seconds = 10
 	}
-	sub, err := json.Marshal(map[string][]string{"containerIds": ids})
-	if err != nil {
-		return nil, fmt.Errorf("encode the container stats subscription: %w", err)
-	}
+	sub := toolutil.JSONText(map[string][]string{"containerIds": ids}, "")
 	conn, err := deps.Client.DialWebSocket(ctx, "/agents/"+url.PathEscape(env)+"/ws/containers/stats", nil, false)
 	if err != nil {
 		return nil, err
 	}
-	if err = conn.Write(ctx, websocket.MessageText, sub); err != nil {
+	if err = conn.Write(ctx, websocket.MessageText, []byte(sub)); err != nil {
 		_ = conn.CloseNow()
 		return nil, fmt.Errorf("subscribe to container stats: %w", err)
 	}

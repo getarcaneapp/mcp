@@ -26,9 +26,7 @@ func OwnRepository(t *testing.T) {
 	t.Helper()
 	for _, name := range located {
 		t.Setenv(name, "") // restores the value when the test ends
-		if err := os.Unsetenv(name); err != nil {
-			t.Fatal(err)
-		}
+		check(t, os.Unsetenv(name))
 	}
 }
 
@@ -43,10 +41,16 @@ func Isolate(t *testing.T) {
 	OwnRepository(t)
 	dir := t.TempDir()
 	global := filepath.Join(dir, "gitconfig")
-	if err := os.WriteFile(global, nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	check(t, os.WriteFile(global, nil, 0o600))
 	t.Setenv("GIT_CONFIG_GLOBAL", global)
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	t.Setenv("XDG_CONFIG_HOME", dir)
+}
+
+// check ends the test on an error of the fixture's own.
+func check(tb testing.TB, err error) {
+	tb.Helper()
+	if err != nil {
+		tb.Fatalf("gitfixture: %v", err)
+	}
 }

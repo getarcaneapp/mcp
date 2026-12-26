@@ -85,7 +85,12 @@ type Inventory struct {
 
 // Load parses the embedded files and checks them against each other.
 func Load() (*Inventory, error) {
-	spec, err := openapi.Default(api.OpenAPI)
+	return loadOver(openapi.Default(api.OpenAPI))
+}
+
+// loadOver is Load over Arcane's document as openapi parsed it, or the
+// error of a document it could not.
+func loadOver(spec *openapi.Spec, err error) (*Inventory, error) {
 	if err != nil {
 		return nil, err
 	}

@@ -396,7 +396,7 @@ func (r renderer) marks(spec *toolutil.ActionSpec) string {
 	case spec.Destructive:
 		notes = append(notes, "destructive")
 	}
-	if r.opts.SafeMode && (spec.Mutating || spec.Destructive) {
+	if r.opts.SafeMode && spec.Mutating { // the catalog refuses a destructive action that is not
 		notes = append(notes, "safe mode: preview only")
 	}
 	if len(notes) == 0 {

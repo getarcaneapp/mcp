@@ -256,13 +256,10 @@ func encodeRedacted(action string, value map[string]any) ([]byte, error) {
 // (the convention of D21's HTTP refusals), so a client tells a 401 or 403
 // from a failure of the server; anything else (Arcane unreachable, a
 // timeout) is an internal error. The message is the one a tool call would
-// get, hints included.
+// get, hints included. A reader without deps never gets here: run refuses its
+// reads with a JSON-RPC error of its own.
 func (r *reader) readError(uri string, err error) error {
-	hints := toolutil.ErrorHints{Render: r.render}
-	if r.deps != nil {
-		hints.Credential = r.deps.Credential
-	}
-	msg := toolutil.DescribeErrorWith(r.spec, err, hints)
+	msg := toolutil.DescribeErrorWith(r.spec, err, toolutil.ErrorHints{Render: r.render, Credential: r.deps.Credential})
 	ae, ok := errors.AsType[*arcane.APIError](err)
 	if !ok {
 		return &jsonrpc.Error{Code: jsonrpc.CodeInternalError, Message: msg, Data: errorData(uri, 0)}

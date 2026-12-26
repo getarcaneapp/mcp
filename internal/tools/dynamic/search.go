@@ -363,7 +363,8 @@ type scored struct {
 	score int
 }
 
-// search ranks actions against a free-text query.
+// search ranks actions against a free-text query. docs are in ID order, as
+// the catalog gives them, and actions with the same score keep it.
 func search(docs []*docIndex, query string) []scored {
 	q := strings.TrimSpace(strings.ToLower(query))
 	terms := tokenize(q)
@@ -374,11 +375,6 @@ func search(docs []*docIndex, query string) []scored {
 			out = append(out, scored{d.spec, score})
 		}
 	}
-	sort.SliceStable(out, func(i, j int) bool {
-		if out[i].score != out[j].score {
-			return out[i].score > out[j].score
-		}
-		return out[i].spec.ID < out[j].spec.ID
-	})
+	sort.SliceStable(out, func(i, j int) bool { return out[i].score > out[j].score })
 	return out
 }

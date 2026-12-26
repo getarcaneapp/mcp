@@ -69,6 +69,7 @@ func TestAttachSince_Refusals(t *testing.T) {
 		{"older than the floor", strings.Replace(okSince, "v2.12.0", "v2.9.0", 1), "v2.17.1", "older than the floor v2.10.0"},
 		{"newer than the vendored release", okSince, "v2.16.0", `"swarm-ws" = v2.16.1 is newer than the vendored release v2.16.0`},
 		{"bad floor", strings.Replace(okSince, "floor: v2.10.0", "floor: someday", 1), "v2.17.1", `floor "someday" is not a release`},
+		{"a prerelease as the floor", strings.Replace(okSince, "floor: v2.10.0", "floor: v2.10.0-rc.1", 1), "v2.17.1", `floor "v2.10.0-rc.1" is not a release`},
 		{"not YAML", "routes: [", "v2.17.1", "since.yaml"},
 	}
 	for _, tt := range tests {
@@ -78,6 +79,18 @@ func TestAttachSince_Refusals(t *testing.T) {
 				t.Fatalf("AttachSince = %v, want %q", err, tt.want)
 			}
 		})
+	}
+}
+
+// A document taken from a build with no release number bounds nothing from
+// above: the same history is refused under an older release.
+func TestAttachSince_VendoredBuildWithoutARelease_NoUpperBound(t *testing.T) {
+	inv := miniInventory(t)
+	if err := inv.AttachSince([]byte(okSince), "dev"); err != nil {
+		t.Fatalf("AttachSince: %v", err)
+	}
+	if got := inv.SinceOf("swarm-ws"); got != "v2.16.1" {
+		t.Errorf("SinceOf = %q, want v2.16.1", got)
 	}
 }
 
@@ -147,5 +160,16 @@ func TestSince_Marshal_IDOrder(t *testing.T) {
 	a, b, c, d := strings.Index(out, "  a-op:"), strings.Index(out, "  b-op:"), strings.Index(out, "  c-op:"), strings.Index(out, "  d-op:")
 	if a < 0 || a > b || b > c || c > d {
 		t.Fatalf("Marshal order:\n%s", out)
+	}
+	// Enough entries that map order is never theirs: each ID is one letter
+	// after the one before.
+	many := &inventory.Since{Floor: "v2.10.0", Routes: map[string]string{}}
+	var want strings.Builder
+	for id := 'a'; id <= 'z'; id++ {
+		many.Routes[string(id)] = "v2.10.0"
+		want.WriteString("  " + string(id) + ": v2.10.0\n")
+	}
+	if got := string(many.Marshal()); !strings.HasSuffix(got, "(26) ---\n"+want.String()) {
+		t.Fatalf("Marshal order:\n%s", got)
 	}
 }

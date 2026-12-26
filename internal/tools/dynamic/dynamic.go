@@ -246,14 +246,11 @@ func Register(server *mcp.Server, cat *actioncatalog.Catalog, deps *toolutil.Dep
 // against. One per process: the HTTP server registers the tools once per
 // session.
 var executeEnvelope = sync.OnceValues(func() (*jsonschema.Schema, *toolutil.ActionSpec) {
-	var schema map[string]any
-	served, err := jsonschema.For[ExecuteInput](nil)
-	if err == nil {
-		err = json.Unmarshal([]byte(toolutil.JSONText(served, "")), &schema)
-	}
-	if err != nil {
-		panic(fmt.Sprintf("the input schema of %s: %v", ExecuteToolName, err)) // a Go type of this package
-	}
+	schema := toolutil.SchemaFor[ExecuteInput]()
+	// SchemaFor reflected the same type, and panics when it cannot. The
+	// served form keeps the order of the struct's fields, which a map loses,
+	// and a test holds the two equal.
+	served, _ := jsonschema.For[ExecuteInput](nil)
 	return served, &toolutil.ActionSpec{ID: ExecuteToolName, InputSchema: schema}
 })
 

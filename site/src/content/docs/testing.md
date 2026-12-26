@@ -167,15 +167,15 @@ Unit tests cover 98.5% of the statements of `internal/...` and `cmd/...` (measur
 | --- | ---: | ---: |
 | `cmd/arcane-mcp` | 534 of 534 | 0 |
 | `internal/arcane` | 463 of 472 | 9 |
-| `internal/completions` | 174 of 174 | 0 |
+| `internal/completions` | 178 of 178 | 0 |
 | `internal/config` | 741 of 746 | 5 |
 | `internal/openapi` | 586 of 604 | 18 |
-| `internal/prompts` | 93 of 94 | 1 |
-| `internal/resources` | 132 of 136 | 4 |
+| `internal/prompts` | 92 of 92 | 0 |
+| `internal/resources` | 134 of 134 | 0 |
 | `internal/toolutil` | 3083 of 3104 | 21 |
-| `internal/tools/container` | 93 of 94 | 1 |
-| `internal/tools/dynamic` | 185 of 188 | 3 |
-| `internal/tools/livestream` | 246 of 248 | 2 |
+| `internal/tools/container` | 92 of 92 | 0 |
+| `internal/tools/dynamic` | 172 of 172 | 0 |
+| `internal/tools/livestream` | 248 of 248 | 0 |
 | `internal/wiring` | 986 of 986 | 0 |
 
 The mutants were measured with gremlins v0.8.0, over whole packages or over the files a change touched, and every mutant that gremlins did not kill was run again by hand. The tests kill every one that changes what the code does, except the known gaps listed below. The mutants that remain are equivalent: no test can tell them from the original code. A mutant that times out counts as detected, because it makes a test wait until its deadline. A mutant that does not compile (often a `+` between two strings turned into `-`) counts as neither.

@@ -36,13 +36,27 @@ func SetSinceForTests(releases map[string]string) {
 // AllSpecs returns every declared action with its OpenAPI operation and
 // input schema attached, in ID order.
 func AllSpecs() ([]toolutil.ActionSpec, error) {
-	spec, err := openapi.Default(api.OpenAPI)
+	return specsOver(openapi.Default(api.OpenAPI))
+}
+
+// specsOver is AllSpecs over Arcane's document as openapi parsed it, or
+// the error of a document it could not.
+func specsOver(spec *openapi.Spec, err error) ([]toolutil.ActionSpec, error) {
 	if err != nil {
 		return nil, err
 	}
-	var out []toolutil.ActionSpec
-	var errs []error
-	for domain, specs := range domainSpecs() {
+	out, errs := collectSpecs(domainSpecs(), spec)
+	errs = append(errs, applyParamHelp(out, toolutil.CommonParamDescriptions))
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	errs = append(errs, toolutil.ValidateRendering(out), attachAccess(out, &generatedAccess), attachOutputSchemas(out, builtOutputs, operationAdds))
+	return out, errors.Join(errs...)
+}
+
+// collectSpecs lists the actions of every domain of domains, in no order,
+// each with its operation of spec, and refuses an action that its package
+// declares for another domain.
+func collectSpecs(domains map[string][]toolutil.ActionSpec, spec *openapi.Spec) (out []toolutil.ActionSpec, errs []error) {
+	for domain, specs := range domains {
 		for _, s := range specs {
 			if s.Domain != domain {
 				errs = append(errs, fmt.Errorf("%s declared in package of domain %s", s.ID, domain))
@@ -54,10 +68,7 @@ func AllSpecs() ([]toolutil.ActionSpec, error) {
 			out = append(out, s)
 		}
 	}
-	errs = append(errs, applyParamHelp(out, toolutil.CommonParamDescriptions))
-	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
-	errs = append(errs, toolutil.ValidateRendering(out), attachAccess(out, &generatedAccess), attachOutputSchemas(out, builtOutputs, operationAdds))
-	return out, errors.Join(errs...)
+	return out, errs
 }
 
 // attachOperation gives s its operation of Arcane's document, when it has

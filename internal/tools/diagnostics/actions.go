@@ -89,11 +89,8 @@ func runCommand(ctx context.Context, deps *toolutil.Deps, _ *toolutil.ActionSpec
 	}
 	defer func() { _ = conn.CloseNow() }()
 	id := "arcane-mcp-" + strconv.FormatInt(time.Now().UnixNano(), 36)
-	cmd, err := json.Marshal(map[string]any{"id": id, "type": in.Command})
-	if err != nil {
-		return nil, fmt.Errorf("encode command: %w", err)
-	}
-	if err = conn.Write(cctx, websocket.MessageText, cmd); err != nil {
+	cmd := toolutil.JSONText(map[string]string{"id": id, "type": in.Command}, "")
+	if err = conn.Write(cctx, websocket.MessageText, []byte(cmd)); err != nil {
 		return nil, fmt.Errorf("send command: %w", err)
 	}
 	msg, err := readCommandResult(cctx, conn, in.Command, id)

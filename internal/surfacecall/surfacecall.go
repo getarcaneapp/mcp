@@ -49,6 +49,11 @@ func Connect(ctx context.Context, surface string, cat *actioncatalog.Catalog, de
 		return nil, err
 	}
 	st, ct := mcp.NewInMemoryTransports()
+	return connect(ctx, surface, server, st, ct)
+}
+
+// connect joins server and a new client, each over its end of a connection.
+func connect(ctx context.Context, surface string, server *mcp.Server, st, ct mcp.Transport) (*Caller, error) {
 	ss, err := server.Connect(ctx, st, nil)
 	if err != nil {
 		return nil, fmt.Errorf("server connect: %w", err)
@@ -123,11 +128,9 @@ func decode(res *mcp.CallToolResult) (*Result, error) {
 	}
 	out.Text = strings.Join(texts, "\n")
 	if res.StructuredContent != nil {
-		raw, err := json.Marshal(res.StructuredContent)
-		if err != nil {
-			return nil, fmt.Errorf("encode structured content: %w", err)
-		}
-		if err = json.Unmarshal(raw, &out.Data); err != nil {
+		// Decoded again, so its numbers are float64s as in any decoded JSON:
+		// the client holds whole ones as int64s.
+		if err := json.Unmarshal([]byte(toolutil.JSONText(res.StructuredContent, "")), &out.Data); err != nil {
 			return nil, fmt.Errorf("decode structured content: %w", err)
 		}
 	}

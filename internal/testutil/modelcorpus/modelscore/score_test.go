@@ -264,6 +264,35 @@ func TestScore_ProducedRefsOutOfReach(t *testing.T) {
 	}
 }
 
+// TestScore_SourceWithoutAValue_IsNoMatch: a fact the attempt does not hold
+// and a member the earlier result does not have give no value, so an empty
+// argument is wrong and not taken for theirs.
+func TestScore_SourceWithoutAValue_IsNoMatch(t *testing.T) {
+	create := call("network.create", modelrecord.OutcomeOK, nil)
+	create.Result = json.RawMessage(`{"name":""}`)
+	for _, tt := range []struct {
+		name  string
+		truth modelcorpus.Truth
+		right int
+	}{
+		{"unknown fact", modelcorpus.Truth{Facts: []string{"no_such_fact"}}, 0},
+		{"absent member", modelcorpus.Truth{Produced: []modelcorpus.Ref{{Step: 1, Field: "id"}}}, 0},
+		{"empty member", modelcorpus.Truth{Produced: []modelcorpus.Ref{{Step: 1, Field: "name"}}}, 1},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			key := modelcorpus.Key{Steps: []modelcorpus.Step{
+				{Action: "network.create"},
+				{Action: "network.connect_container", Args: []modelcorpus.Arg{{Name: "networkId", Required: true, Truth: tt.truth}}},
+			}}
+			v := Score(attempt(modelrecord.EndedAnswered, create,
+				call("network.connect_container", modelrecord.OutcomeOK, map[string]any{"networkId": ""})), modelcorpus.KindSequence, key, info)
+			if v.Args != 1 || v.ArgsRight != tt.right {
+				t.Errorf("verdict %+v, want %d of 1 right", v, tt.right)
+			}
+		})
+	}
+}
+
 // TestScore_ProducedRefs_OnlyEarlierSteps: a value a step's own result or a
 // later step's gives is no source for the step's argument, though the first
 // call of the attempt, which a step not reached yet used to stand for,

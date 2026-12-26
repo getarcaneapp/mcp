@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -455,6 +456,34 @@ func (c toolCallCase) check(t *testing.T, cs *mcp.ClientSession) {
 		if !strings.Contains(got, w) {
 			t.Errorf("text missing %q:\n%s", w, got)
 		}
+	}
+}
+
+// A client is told the same input schema that a call's arguments are
+// validated against: the two are reflected apart.
+func TestRegister_ExecuteInputSchema_IsTheValidatedOne(t *testing.T) {
+	cs := connect(t, smallCatalog(t, "alpha.frob"), &toolutil.Deps{}, toolutil.Policy{})
+	list, err := cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatalf("ListTools: %v", err)
+	}
+	i := slices.IndexFunc(list.Tools, func(tl *mcp.Tool) bool { return tl.Name == dynamic.ExecuteToolName })
+	if i < 0 {
+		t.Fatalf("%s is not listed", dynamic.ExecuteToolName)
+	}
+	served, ok := list.Tools[i].InputSchema.(map[string]any)
+	if !ok {
+		t.Fatalf("input schema = %T, want an object", list.Tools[i].InputSchema)
+	}
+	if got, want := toJSON(t, served), toJSON(t, toolutil.SchemaFor[dynamic.ExecuteInput]()); got != want {
+		t.Fatalf("served input schema =\n%s\nwant the validated one\n%s", got, want)
+	}
+	props := toolutil.SchemaProperties(served)
+	if got := slices.Sorted(maps.Keys(props)); !slices.Equal(got, []string{"action", "confirm", "params"}) {
+		t.Errorf("properties = %v, want action, confirm and params", got)
+	}
+	if got := toJSON(t, served["required"]); got != `["action"]` {
+		t.Errorf("required = %s, want action alone", got)
 	}
 }
 

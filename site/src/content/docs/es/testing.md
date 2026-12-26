@@ -167,15 +167,15 @@ Los tests unitarios cubren el 98,5 % de las sentencias de `internal/...` y `cmd/
 | --- | ---: | ---: |
 | `cmd/arcane-mcp` | 534 de 534 | 0 |
 | `internal/arcane` | 463 de 472 | 9 |
-| `internal/completions` | 174 de 174 | 0 |
+| `internal/completions` | 178 de 178 | 0 |
 | `internal/config` | 741 de 746 | 5 |
 | `internal/openapi` | 586 de 604 | 18 |
-| `internal/prompts` | 93 de 94 | 1 |
-| `internal/resources` | 132 de 136 | 4 |
+| `internal/prompts` | 92 de 92 | 0 |
+| `internal/resources` | 134 de 134 | 0 |
 | `internal/toolutil` | 3083 de 3104 | 21 |
-| `internal/tools/container` | 93 de 94 | 1 |
-| `internal/tools/dynamic` | 185 de 188 | 3 |
-| `internal/tools/livestream` | 246 de 248 | 2 |
+| `internal/tools/container` | 92 de 92 | 0 |
+| `internal/tools/dynamic` | 172 de 172 | 0 |
+| `internal/tools/livestream` | 248 de 248 | 0 |
 | `internal/wiring` | 986 de 986 | 0 |
 
 Los mutantes se midieron con gremlins v0.8.0, sobre paquetes enteros o sobre los ficheros que tocaba un cambio, y cada mutante que gremlins no eliminó se volvió a ejecutar a mano. Los tests eliminan todos los que cambian lo que hace el código, salvo las carencias conocidas que se enumeran más abajo. Los mutantes que quedan son equivalentes: ningún test puede distinguirlos del código original. Un mutante que agota el tiempo cuenta como detectado, porque hace que un test espere hasta su plazo. Uno que no compila (a menudo un `+` entre dos cadenas convertido en `-`) no cuenta ni como detectado ni como vivo.
