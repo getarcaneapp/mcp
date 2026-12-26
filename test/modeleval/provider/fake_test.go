@@ -6,8 +6,10 @@ package provider
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 
+	"github.com/jmrplens/arcane-mcp/v3/internal/testutil/catalogfixture"
 	"github.com/jmrplens/arcane-mcp/v3/internal/testutil/jsontree"
 	"github.com/jmrplens/arcane-mcp/v3/internal/testutil/modelcorpus"
 )
@@ -129,8 +131,45 @@ func TestFake_Refusals(t *testing.T) {
 	if _, err := f.call(modelcorpus.Step{Action: "no.such"}, 0, Replay{Surface: "dynamic"}); err == nil {
 		t.Error("an unknown action was spelled")
 	}
+	// A key may name a number JSON cannot write.
+	_, err := f.call(modelcorpus.Step{
+		Action: "diagnostics.pprof_trace",
+		Args:   []modelcorpus.Arg{{Name: "seconds", Truth: modelcorpus.Truth{Literals: []string{"NaN"}}}},
+	}, 1, Replay{Surface: "dynamic"})
+	if err == nil || !strings.HasPrefix(err.Error(), "fake: encode step 2: ") {
+		t.Errorf("a number that is none was spelled: %v", err)
+	}
 	if f.Spec().Model != FakePerfect {
 		t.Error("Spec")
+	}
+}
+
+// An argument whose fact the fixtures did not make is left out of the call,
+// for the scorer to miss, and the others are sent.
+func TestFake_ArgumentWithoutItsFact_IsLeftOut(t *testing.T) {
+	f := &fakeAdapter{spec: Spec{Provider: Fake, Model: FakePerfect}}
+	call, err := f.call(modelcorpus.Step{Action: "container.logs", Args: []modelcorpus.Arg{
+		{Name: "containerId", Truth: modelcorpus.Truth{Facts: []string{"container_name"}}},
+		{Name: "tail", Truth: modelcorpus.Truth{Literals: []string{"20"}}},
+	}}, 0, Replay{Surface: "individual"})
+	if err != nil || string(call.Arguments) != `{"tail":"20"}` {
+		t.Errorf("call %s %s, %v", call.Name, call.Arguments, err)
+	}
+}
+
+// Without a catalog the fake says so, not that it has no such action.
+func TestFake_CatalogDoesNotBuild(t *testing.T) {
+	cached := fakeCatalog
+	t.Cleanup(func() { fakeCatalog = cached })
+	fakeCatalog = readCatalog
+	catalogfixture.Break(t)
+	p, err := New(Config{Spec: Spec{Provider: Fake, Model: FakePerfect}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := p.Call(t.Context(), Request{Replay: Replay{Case: "R-01", Surface: "dynamic", Facts: fakeFacts()}})
+	if err == nil || !strings.HasPrefix(err.Error(), "fake: build the catalog: "+catalogfixture.Broken) || resp.Detail != err.Error() || resp.Status != StatusRequestError {
+		t.Errorf("Call = %+v, %v", resp, err)
 	}
 }
 
@@ -139,13 +178,19 @@ func TestFake_Pieces(t *testing.T) {
 		value, typ string
 		want       any
 	}{
-		{"20", "integer", int64(20)}, {"1.5", "number", 1.5}, {"true", "boolean", true}, {"x", "integer", "x"}, {"20", "string", "20"},
+		{"20", "integer", int64(20)},
+		{"1.5", "number", 1.5},
+		{"true", "boolean", true},
+		{"20", "string", "20"},
+		{"x", "integer", "x"},
+		{"x", "number", "x"},
+		{"x", "boolean", "x"},
 	} {
 		if got := typed(tc.value, tc.typ); got != tc.want {
 			t.Errorf("typed(%q, %q) = %v (%T)", tc.value, tc.typ, got, got)
 		}
 	}
-	if schemaType("x") != "" || schemaType(map[string]any{"type": []any{"null", "array"}}) != "array" || schemaType(map[string]any{}) != "" {
+	if schemaType("x") != "" || schemaType(map[string]any{"type": []any{1, "null", "array"}}) != "array" || schemaType(map[string]any{}) != "" {
 		t.Error("schemaType")
 	}
 	if v, ok := firstValue(modelcorpus.Truth{Authored: true}, Replay{}); !ok || v == "" {
@@ -161,6 +206,10 @@ func TestFake_Pieces(t *testing.T) {
 	setPath(out, "options.driver", "bridge")
 	if jsontree.Obj(t, out, "options")["driver"] != "bridge" {
 		t.Error("setPath over a non-object")
+	}
+	setPath(out, "options.scope", "local")
+	if options := jsontree.Obj(t, out, "options"); options["driver"] != "bridge" || options["scope"] != "local" {
+		t.Errorf("setPath into an object: %v", options)
 	}
 	if len(FakeVariants()) != 5 {
 		t.Error("FakeVariants")

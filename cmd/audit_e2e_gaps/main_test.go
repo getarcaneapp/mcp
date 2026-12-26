@@ -14,6 +14,7 @@ import (
 
 	"github.com/jmrplens/arcane-mcp/v3/cmd/audit_e2e_coverage/ledger"
 	"github.com/jmrplens/arcane-mcp/v3/internal/surfacecall"
+	"github.com/jmrplens/arcane-mcp/v3/internal/testutil/catalogfixture"
 	"github.com/jmrplens/arcane-mcp/v3/internal/tools"
 	"github.com/jmrplens/arcane-mcp/v3/internal/tools/actioncatalog"
 )
@@ -165,6 +166,17 @@ func TestRealMain_Allow_AcceptsUnreachableActionsAndRejectsUnknownOnes(t *testin
 	}
 }
 
+// An action both listed and allowed keeps the reason it is listed with.
+func TestRealMain_AllowListedAction_KeepsItsReason(t *testing.T) {
+	dir := t.TempDir()
+	listed := writeFile(t, dir, "untested.yaml", "untested:\n  - {id: image.tag, reason: needs a registry}\n")
+	var out, errOut strings.Builder
+	if code := realMain([]string{"-list", "-ledger", writeFile(t, dir, "ledger.json", "{}"), "-untested", listed, "-allow", "image.tag,container.list"}, &out, &errOut); code != 1 {
+		t.Fatalf("an empty ledger must still fail; code = %d", code)
+	}
+	checkStdoutHolds(t, out.String(), []string{"untested: needs a registry", "untested: not reachable from this environment (-allow)", "2 untestable"})
+}
+
 func TestRealMain_Version2Ledger_ReadsSuccessesPerSurface(t *testing.T) {
 	cat, err := tools.BuildCatalog(actioncatalog.Options{})
 	if err != nil {
@@ -187,5 +199,30 @@ func TestRealMain_Version2Ledger_ReadsSuccessesPerSurface(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "1 partial") || !strings.Contains(out.String(), "partial: container.delete") {
 		t.Fatalf("v2 ledger misread:\n%s", out.String())
+	}
+}
+
+// Without a catalog there is nothing to hold the ledger to: the command says
+// why it does not build and reports no coverage.
+func TestRealMain_CatalogDoesNotBuild_ExitsOne(t *testing.T) {
+	path := writeFile(t, t.TempDir(), "ledger.json", "{}")
+	catalogfixture.Break(t)
+	var out, errOut strings.Builder
+	if code := realMain([]string{"-ledger", path}, &out, &errOut); code != 1 || !strings.HasPrefix(errOut.String(), "audit_e2e_gaps: "+catalogfixture.Broken) || out.Len() != 0 {
+		t.Errorf("code = %d, stdout %q, stderr %q", code, out.String(), errOut.String())
+	}
+}
+
+// main hands the process arguments after its own name to realMain, and its
+// status to the exit seam.
+func TestMain_UnknownFlag_ExitsTwo(t *testing.T) {
+	args, exit := os.Args, osExit
+	t.Cleanup(func() { os.Args, osExit = args, exit })
+	got := -1
+	os.Args = []string{"audit_e2e_gaps", "-nope"}
+	osExit = func(code int) { got = code }
+	main()
+	if got != 2 {
+		t.Errorf("exit %d, want 2", got)
 	}
 }

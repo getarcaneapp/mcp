@@ -165,7 +165,7 @@ func applyOption(s *Spec, key, value string) error {
 			return fmt.Errorf("max_tokens_field=%q is not max_tokens or max_completion_tokens", value)
 		}
 		s.MaxTokensField = value
-	case OptionReasoningEffort:
+	default: // OptionReasoningEffort, the one other option of allowedOptions
 		s.ReasoningEffort = value
 	}
 	return nil

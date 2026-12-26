@@ -84,38 +84,69 @@ func measure(ctx context.Context, cat *actioncatalog.Catalog, surface string) (m
 		return measurement{}, fmt.Errorf("%s: %w", surface, err)
 	}
 	st, ct := mcp.NewInMemoryTransports()
-	ss, err := server.Connect(ctx, st, nil)
+	m, err := measureServer(ctx, server, st, ct)
 	if err != nil {
-		return measurement{}, fmt.Errorf("%s: connect: %w", surface, err)
+		return measurement{}, fmt.Errorf("%s: %w", surface, err)
+	}
+	m.Surface = surface
+	return m, nil
+}
+
+// measureServer measures what server lists to a client at the other end of a
+// transport, of no surface yet.
+func measureServer(ctx context.Context, server *mcp.Server, serverEnd, clientEnd mcp.Transport) (measurement, error) {
+	pages, err := toolPages(ctx, server, serverEnd, clientEnd)
+	if err != nil {
+		return measurement{}, err
+	}
+	return weigh(pages)
+}
+
+// toolPages connects server and a client over the two ends of a transport,
+// and returns every page of tools/list as the client receives it.
+func toolPages(ctx context.Context, server *mcp.Server, serverEnd, clientEnd mcp.Transport) ([]*mcp.ListToolsResult, error) {
+	ss, err := server.Connect(ctx, serverEnd, nil)
+	if err != nil {
+		return nil, fmt.Errorf("connect: %w", err)
 	}
 	defer func() { _ = ss.Close() }()
-	cs, err := mcp.NewClient(&mcp.Implementation{Name: "audit_tokens", Version: "1"}, nil).Connect(ctx, ct, nil)
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "audit_tokens", Version: "1"}, nil).Connect(ctx, clientEnd, nil)
 	if err != nil {
-		return measurement{}, fmt.Errorf("%s: client: %w", surface, err)
+		return nil, fmt.Errorf("client: %w", err)
 	}
 	defer func() { _ = cs.Close() }()
-	m := measurement{Surface: surface}
-	var tools []*mcp.Tool
+	var pages []*mcp.ListToolsResult
 	cursor := ""
 	for {
-		res, listErr := cs.ListTools(ctx, &mcp.ListToolsParams{Cursor: cursor})
+		page, listErr := cs.ListTools(ctx, &mcp.ListToolsParams{Cursor: cursor})
 		if listErr != nil {
-			return measurement{}, fmt.Errorf("%s: tools/list: %w", surface, listErr)
+			return nil, fmt.Errorf("tools/list: %w", listErr)
 		}
-		wire, encErr := json.Marshal(res)
-		if encErr != nil {
-			return measurement{}, fmt.Errorf("%s: encode: %w", surface, encErr)
+		pages = append(pages, page)
+		if page.NextCursor == "" {
+			return pages, nil
 		}
-		m.WireBytes += len(wire)
-		tools = append(tools, res.Tools...)
-		if res.NextCursor == "" {
-			break
-		}
-		cursor = res.NextCursor
+		cursor = page.NextCursor
+	}
+}
+
+// weigh measures the pages of a tools/list, of no surface yet.
+func weigh(pages []*mcp.ListToolsResult) (measurement, error) {
+	var m measurement
+	var tools []*mcp.Tool
+	for _, page := range pages {
+		tools = append(tools, page.Tools...)
 	}
 	data, err := served.ModelDefinitions(tools)
 	if err != nil {
-		return measurement{}, fmt.Errorf("%s: encode: %w", surface, err)
+		return m, err
+	}
+	for _, page := range pages {
+		wire, encErr := json.Marshal(page)
+		if encErr != nil {
+			return m, fmt.Errorf("encode the tools/list result: %w", encErr)
+		}
+		m.WireBytes += len(wire)
 	}
 	m.Tools, m.ModelBytes, m.Tokens = len(tools), len(data), served.EstimateTokens(string(data))
 	return m, nil
@@ -273,9 +304,18 @@ func roundBytes(n int) string {
 // run measures every surface, prints the figures and, with check, checks
 // the documents under root; it returns how many claims drifted.
 func run(ctx context.Context, root string, check bool, tolerance float64, out io.Writer) (int, error) {
+	measured, err := measureAll(ctx, out)
+	if err != nil || !check {
+		return 0, err
+	}
+	return checkDocuments(root, measured, tolerance, out)
+}
+
+// measureAll measures every surface of the catalog and prints the figures.
+func measureAll(ctx context.Context, out io.Writer) (map[string]measurement, error) {
 	cat, err := wiring.BuildCatalog(wiring.Options{})
 	if err != nil {
-		return 0, fmt.Errorf("build catalog: %w", err)
+		return nil, fmt.Errorf("build catalog: %w", err)
 	}
 	measured := map[string]measurement{}
 	_, _ = fmt.Fprintln(out, "| Surface | Tools | tools/list bytes | Model bytes | Tokens (estimate) | As the pages write it |")
@@ -283,14 +323,17 @@ func run(ctx context.Context, root string, check bool, tolerance float64, out io
 	for _, s := range surfaces {
 		m, mErr := measure(ctx, cat, s)
 		if mErr != nil {
-			return 0, mErr
+			return nil, mErr
 		}
 		measured[s] = m
 		_, _ = fmt.Fprintf(out, "| %s | %d | %d | %d | %d | %s (%s) |\n", s, m.Tools, m.WireBytes, m.ModelBytes, m.Tokens, roundBytes(m.ModelBytes), roundTokens(m.Tokens))
 	}
-	if !check {
-		return 0, nil
-	}
+	return measured, nil
+}
+
+// checkDocuments compares the figures the documents under root quote with
+// the measured ones, by surface; it prints and counts those that drifted.
+func checkDocuments(root string, measured map[string]measurement, tolerance float64, out io.Writer) (int, error) {
 	paths, err := documents(root)
 	if err != nil {
 		return 0, err

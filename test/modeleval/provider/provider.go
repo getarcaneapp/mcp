@@ -286,7 +286,7 @@ func (b httpBase) exchange(ctx context.Context, url string, headers map[string]s
 	case resp.StatusCode >= http.StatusInternalServerError:
 		answer, err = b.fail(answer, StatusServerError, string(raw))
 		return answer, raw, err
-	case resp.StatusCode < 200 || resp.StatusCode >= 300:
+	case resp.StatusCode/100 != 2:
 		answer, err = b.fail(answer, StatusRequestError, string(raw))
 		return answer, raw, err
 	}
@@ -332,10 +332,7 @@ func NewTool(name, description string, schema json.RawMessage) (Tool, error) {
 	if _, ok := decoded["type"]; !ok {
 		decoded["type"] = "object"
 	}
-	normalized, err := json.Marshal(decoded)
-	if err != nil {
-		return Tool{}, fmt.Errorf("re-encode the schema of %s: %w", name, err)
-	}
+	normalized, _ := json.Marshal(decoded) //nolint:errchkjson // what was decoded from JSON encodes again
 	return Tool{Name: name, Description: description, Schema: normalized}, nil
 }
 

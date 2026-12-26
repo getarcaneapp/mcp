@@ -39,7 +39,8 @@ var readers = map[string]bool{
 }
 
 // commandSegments splits a command line at its shell separators, keeping
-// for each segment whether a single pipe (not ||) feeds the next one.
+// for each segment whether a single pipe (not ||) feeds the next one, which
+// the last segment never does.
 func commandSegments(line string) (segs []string, piped []bool) {
 	start := 0
 	for i := 0; i < len(line); i++ {
@@ -75,7 +76,7 @@ func fetches(line string) []fetchUse {
 		switch {
 		case !toStdout:
 			out = append(out, fetchUse{kind: fetchFile, file: file})
-		case piped[i] && i+1 < len(segs):
+		case piped[i]:
 			if into := commandName(segs[i+1]); !readers[into] {
 				out = append(out, fetchUse{kind: fetchPipe, into: into})
 			}

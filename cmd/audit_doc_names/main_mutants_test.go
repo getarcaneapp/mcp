@@ -66,9 +66,9 @@ func TestIsWordByte_RangeEdges(t *testing.T) {
 	}
 }
 
-// TestServedTexts_UsageAndPromptMessages checks that every usage note with
-// text is read (and none without), and that prompts are read with their
-// messages, not only their descriptions.
+// TestServedTexts_UsageAndPromptMessages checks that every action's usage
+// note is read, and that prompts are read with their messages, not only their
+// descriptions.
 func TestServedTexts_UsageAndPromptMessages(t *testing.T) {
 	cat, err := tools.BuildCatalog(actioncatalog.Options{})
 	if err != nil {
@@ -78,25 +78,23 @@ func TestServedTexts_UsageAndPromptMessages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	withUsage, usages, promptMessages := 0, 0, 0
-	for _, s := range cat.Actions() {
-		if s.Usage != "" {
-			withUsage++
-		}
-	}
+	usages, promptMessages := map[string]string{}, 0
 	for _, tx := range texts {
+		id, isUsage := strings.CutPrefix(tx.source, "usage ")
 		switch {
-		case strings.HasPrefix(tx.source, "usage "):
-			usages++
-			if tx.body == "" {
-				t.Errorf("%s: an empty usage note was read", tx.source)
-			}
-		case strings.HasPrefix(tx.source, "prompt ") && strings.Contains(tx.body, "\n{"):
+		case isUsage:
+			usages[id] = tx.body
+		case strings.HasPrefix(tx.source, "prompt ") && strings.Contains(tx.body, "\n# "):
 			promptMessages++
 		}
 	}
-	if withUsage == 0 || usages != withUsage {
-		t.Errorf("read %d usage notes, the catalog has %d", usages, withUsage)
+	if len(usages) != cat.Len() {
+		t.Errorf("read %d usage notes, the catalog has %d actions", len(usages), cat.Len())
+	}
+	for _, s := range cat.Actions() {
+		if usages[s.ID] != s.Usage {
+			t.Errorf("the usage note of %s was read as %q, want %q", s.ID, usages[s.ID], s.Usage)
+		}
 	}
 	if promptMessages == 0 {
 		t.Error("no prompt was read with its messages")

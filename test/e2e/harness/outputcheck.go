@@ -426,11 +426,9 @@ func (r *OutputRecorder) Report() OutputReport {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	data, err := json.Marshal(r.report)
+	data, _ := json.Marshal(r.report) //nolint:errchkjson // texts and counts always encode, and read back the same
 	var out OutputReport
-	if err == nil {
-		_ = json.Unmarshal(data, &out)
-	}
+	_ = json.Unmarshal(data, &out)
 	return out
 }
 
@@ -441,12 +439,9 @@ func (r *OutputRecorder) Save() error {
 	}
 	r.mu.Lock()
 	r.report.Generated = time.Now().UTC().Format(time.RFC3339)
-	data, err := json.MarshalIndent(r.report, "", "  ")
+	data, _ := json.MarshalIndent(r.report, "", "  ") //nolint:errchkjson // texts and counts always encode
 	r.mu.Unlock()
-	if err != nil {
-		return fmt.Errorf("encode output report: %w", err)
-	}
-	if err = os.WriteFile(r.path, append(data, '\n'), 0o600); err != nil {
+	if err := os.WriteFile(r.path, append(data, '\n'), 0o600); err != nil {
 		return fmt.Errorf("write output report: %w", err)
 	}
 	return nil

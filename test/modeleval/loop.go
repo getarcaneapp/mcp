@@ -154,8 +154,7 @@ func (c *conversation) run(ctx context.Context) outcome {
 // was actually sent.
 func (c *conversation) ask(ctx context.Context, index int, messages []provider.Message, replay provider.Replay, out *outcome) (provider.Response, error) {
 	req := provider.Request{Tools: c.tools, System: c.contract, Messages: messages, Replay: replay}
-	var lastErr error
-	for try := 1; try <= providerTries; try++ {
+	for try := 1; ; try++ {
 		response, err := c.adapter.Call(ctx, req)
 		c.budget.charge(response.Usage)
 		out.Turns = append(out.Turns, modelrecord.Turn{
@@ -165,9 +164,8 @@ func (c *conversation) ask(ctx context.Context, index int, messages []provider.M
 		if err == nil {
 			return response, nil
 		}
-		lastErr = err
 		if !response.Retryable() || try == providerTries {
-			break
+			return provider.Response{}, err
 		}
 		select {
 		case <-ctx.Done():
@@ -175,7 +173,6 @@ func (c *conversation) ask(ctx context.Context, index int, messages []provider.M
 		case <-time.After(c.backoff(try)):
 		}
 	}
-	return provider.Response{}, lastErr
 }
 
 // defaultBackoff waits 1 s, then 4 s, before a retry.

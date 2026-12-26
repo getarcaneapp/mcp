@@ -85,6 +85,10 @@ func TestScanFigures_ReleasedChangelog_IsHistory(t *testing.T) {
 	if got := scanFigures(history, fixed, func(string, string) bool { return false }); len(got) != 0 {
 		t.Errorf("a changelog that opens with a release: findings %v, want none", got)
 	}
+	unreleased := text{source: "site/src/content/docs/changelog.md", body: "## Unreleased\n\n450 actions\n"}
+	if got := scanFigures(unreleased, fixed, func(string, string) bool { return false }); len(got) != 1 || got[0].line != 3 {
+		t.Errorf("a changelog without a release: findings %v, want one on line 3", got)
+	}
 }
 
 func TestFigureFinding_String_NamesTheCatalogFigure(t *testing.T) {

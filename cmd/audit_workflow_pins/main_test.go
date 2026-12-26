@@ -201,6 +201,7 @@ func TestAuditDependabot_Cooldowns(t *testing.T) {
 		{"semver only", "updates:\n  - package-ecosystem: npm\n    cooldown:\n      semver-major-days: 30\n", []string{"cooldown@004"}},
 		{"cooldown not a mapping", "updates:\n  - package-ecosystem: npm\n    cooldown: 7\n", []string{"cooldown@002"}},
 		{"directories", "updates:\n  - package-ecosystem: docker\n    directories:\n      - /\n      - /test\n", []string{"cooldown@002"}},
+		{"directories not a list", "updates:\n  - package-ecosystem: docker\n    directory: /, /test\n    directories: /other\n", []string{"cooldown@002"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "dependabot.yml")
@@ -212,7 +213,7 @@ func TestAuditDependabot_Cooldowns(t *testing.T) {
 			if got := rules(findings); !sameList(got, c.want) {
 				t.Errorf("findings %v, want %v\n%v", got, c.want, findings)
 			}
-			if c.name == "directories" && !strings.Contains(findings[0].msg, "docker in /, /test") {
+			if strings.HasPrefix(c.name, "directories") && !strings.Contains(findings[0].msg, "docker in /, /test") {
 				t.Errorf("label: %s", findings[0].msg)
 			}
 		})
@@ -735,6 +736,9 @@ func TestAuditDownloads_Fetches(t *testing.T) {
 		{"registry npm", "npm install -g npm@11.21.1", 1},
 		{"local npm checked", "curl -fsSL -o n.tgz https://r/n.tgz\necho \"$S  n.tgz\" | sha512sum -c -\nnpm install -g --ignore-scripts \"$RUNNER_TEMP/n.tgz\"", 0},
 		{"local npm unchecked", "npm i --global ./n.tgz", 1},
+		{"registry npm, global by its location", "npm i --location=global npm@11.21.1", 1},
+		{"registry npm, in the project by its location", "npm i --location=project left-pad@1.3.0", 0},
+		{"a name no URL gives", "curl -fsSLO tool\necho \"$S  tool\" | sha256sum -c -", 1},
 		{"npm from a variable", "curl -fsSL -o n.tgz https://r/n.tgz\necho \"$S  n.tgz\" | sha512sum -c -\nnpm i -g $PKG", 1},
 		{"npm local file not the checked one", "curl -fsSL -o n.tgz https://r/n.tgz\necho \"$S  n.tgz\" | sha512sum -c -\nnpm i -g ./other.tgz", 1},
 		{"local npm install", "npm install ./pkg", 0},
@@ -813,6 +817,71 @@ jobs:
 	want := []string{"download@004", "download@011", "download@023", "download@026", "download@029", "download@033", "download@034"}
 	if !sameList(got, want) {
 		t.Errorf("findings %v, want %v", got, want)
+	}
+}
+
+// TestAuditInstaller_Inputs: what a tool-installing step gives the action,
+// and what is wrong with it.
+func TestAuditInstaller_Inputs(t *testing.T) {
+	const lint, goreleaser = "golangci/golangci-lint-action", "goreleaser/goreleaser-action"
+	for _, c := range []struct {
+		name, action string
+		with         map[string]string
+		want         []string
+	}{
+		{"golangci-lint built from source", lint, map[string]string{"version": "v2.15.0", "install-mode": "goinstall"}, nil},
+		{"golangci-lint installed by another step", lint, map[string]string{"version": "v2.15.0", "install-mode": "none"}, nil},
+		{"golangci-lint's archive", lint, map[string]string{"version": "v2.15.0", "install-mode": "binary"}, []string{
+			"job j: " + lint + ": golangci-lint-action's binary install mode checks no checksum: set install-mode: goinstall (go install, held to the Go checksum database)",
+		}},
+		// An action without a file input is not pinned by an input without a
+		// name.
+		{"an input without a name", goreleaser, map[string]string{"": "go.mod"}, []string{
+			"job j: " + goreleaser + ": name the tool's exact version in version (the default is whatever the action picks)",
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := &step{uses: c.action + "@" + sha, with: map[string]scalar{}}
+			for name, value := range c.with {
+				s.with[name] = scalar{value: value}
+			}
+			var got []string
+			for _, f := range auditInstaller(&workflowFile{path: "w.yml"}, &job{id: "j"}, s) {
+				got = append(got, f.msg)
+			}
+			if !slices.Equal(got, c.want) {
+				t.Errorf("findings %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+// TestParseJob_ListsAndScalarsOfAnotherKind: a job's steps that are no list
+// hold no step, a condition that is no text is none, and an environment that
+// is no mapping sets nothing.
+func TestParseJob_ListsAndScalarsOfAnotherKind(t *testing.T) {
+	wf, err := parseWorkflow([]byte("jobs:\n  a:\n    if: [x]\n    env: [T, U]\n    steps:\n      one: {run: x}\n  b:\n    if: x\n    env: {T: u}\n    steps:\n      - run: x\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, b := wf.jobs[0], wf.jobs[1]
+	if len(a.steps) != 0 || a.cond != (scalar{}) || len(a.env) != 0 {
+		t.Errorf("job a has %d steps, the condition %+v and the environment %v, want none", len(a.steps), a.cond, a.env)
+	}
+	if len(b.steps) != 1 || b.cond != (scalar{value: "x", line: 8}) || b.env["T"] != (scalar{value: "u", line: 9}) {
+		t.Errorf("job b has %d steps, the condition %+v and the environment %v, want one, x and T=u", len(b.steps), b.cond, b.env)
+	}
+}
+
+// TestAuditPins_KeyThatIsAnAlias: a key whose anchor is named uses is the key
+// the anchor stands for, not a reference to an action.
+func TestAuditPins_KeyThatIsAnAlias(t *testing.T) {
+	var node yaml.Node
+	if err := yaml.Unmarshal([]byte("name: &uses title\n*uses : actions/checkout@v7\n"), &node); err != nil {
+		t.Fatal(err)
+	}
+	if findings, n := auditPins("w.yml", &node); n != 0 || len(findings) != 0 {
+		t.Errorf("%d references, findings %v, want none", n, findings)
 	}
 }
 
@@ -1273,5 +1342,19 @@ func TestResolveAliases_DepthAndMergeKeys(t *testing.T) {
 		if got := resolveAliases("w.yml", &d); len(got) != c.want {
 			t.Errorf("%q: findings %v, want %d", c.doc, got, c.want)
 		}
+	}
+}
+
+// main hands the process arguments after its own name to realMain, and its
+// status to the exit seam.
+func TestMain_UnknownFlag_ExitsTwo(t *testing.T) {
+	args, exit := os.Args, osExit
+	t.Cleanup(func() { os.Args, osExit = args, exit })
+	got := -1
+	os.Args = []string{"audit_workflow_pins", "-nope"}
+	osExit = func(code int) { got = code }
+	main()
+	if got != 2 {
+		t.Errorf("exit %d, want 2", got)
 	}
 }

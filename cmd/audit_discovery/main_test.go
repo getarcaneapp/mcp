@@ -7,11 +7,13 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/jmrplens/arcane-mcp/v3/internal/openapi"
+	"github.com/jmrplens/arcane-mcp/v3/internal/testutil/catalogfixture"
 	"github.com/jmrplens/arcane-mcp/v3/internal/toolutil"
 )
 
@@ -108,6 +110,15 @@ func TestCompare_Ratchet(t *testing.T) {
 	}
 	if p := compare(baseline, baseline); len(p) != 0 {
 		t.Errorf("the same items: %q", p)
+	}
+}
+
+// The items of a domain's actions stay together, each under its action.
+func TestSplitByDomain_ActionsOfOneDomain(t *testing.T) {
+	got := splitByDomain(map[string][]string{"image.pull": {"a"}, "image.tag": {"b", "c"}, "volume.list": {"d"}})
+	want := map[string]map[string][]string{"image": {"image.pull": {"a"}, "image.tag": {"b", "c"}}, "volume": {"volume.list": {"d"}}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("splitByDomain = %v, want %v", got, want)
 	}
 }
 
@@ -378,5 +389,30 @@ func TestWriteDeclared(t *testing.T) {
 		"s3_destination.create: empty in example region: ignored by MinIO\n"
 	if b.String() != want {
 		t.Errorf("declared:\n%s", b.String())
+	}
+}
+
+// Without a catalog there is nothing to hold the baseline to: the command
+// says why it does not build, and writes nothing.
+func TestRealMain_CatalogDoesNotBuild_ExitsOne(t *testing.T) {
+	root := t.TempDir()
+	catalogfixture.Break(t)
+	var out, errOut bytes.Buffer
+	if code := realMain([]string{"-update", "-root", root}, &out, &errOut); code != 1 || !strings.HasPrefix(errOut.String(), "audit_discovery: "+catalogfixture.Broken) || out.Len() != 0 {
+		t.Errorf("code = %d, stdout %q, stderr %q", code, out.String(), errOut.String())
+	}
+}
+
+// main hands the process arguments after its own name to realMain, and its
+// status to the exit seam.
+func TestMain_UnknownFlag_ExitsTwo(t *testing.T) {
+	args, exit := os.Args, osExit
+	t.Cleanup(func() { os.Args, osExit = args, exit })
+	got := -1
+	os.Args = []string{"audit_discovery", "-nope"}
+	osExit = func(code int) { got = code }
+	main()
+	if got != 2 {
+		t.Errorf("exit %d, want 2", got)
 	}
 }

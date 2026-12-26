@@ -18,6 +18,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"os"
 	"path/filepath"
@@ -184,31 +185,22 @@ func (m Manager) EnvironmentID(role string) (string, error) {
 // Save writes e to path atomically with owner-only permissions: the file
 // carries live credentials.
 func (e *Estate) Save(path string) error {
-	data, err := json.MarshalIndent(e, "", "  ")
-	if err != nil {
-		return fmt.Errorf("encode estate: %w", err)
-	}
-	return writeSecretFile(path, append(data, '\n'))
+	data, _ := json.MarshalIndent(e, "", "  ") //nolint:errchkjson // strings, an int and maps of them always encode
+	return writeSecretFile(path, bytes.NewReader(append(data, '\n')))
 }
 
-// writeSecretFile writes data to path via a temporary file and a rename, so
-// a reader never sees a half-written file, with mode 0600.
-func writeSecretFile(path string, data []byte) error {
+// writeSecretFile copies content to path via a temporary file and a rename,
+// so a reader never sees a half-written file, with mode 0600, the one
+// os.CreateTemp gives its files.
+func writeSecretFile(path string, content io.Reader) error {
 	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".tmp*")
 	if err != nil {
 		return fmt.Errorf("create temp file: %w", err)
 	}
 	defer func() { _ = os.Remove(tmp.Name()) }()
-	if err = tmp.Chmod(0o600); err != nil {
-		_ = tmp.Close()
-		return fmt.Errorf("chmod temp file: %w", err)
-	}
-	if _, err = tmp.Write(data); err != nil {
-		_ = tmp.Close()
+	_, copyErr := io.Copy(tmp, content)
+	if err = errors.Join(copyErr, tmp.Close()); err != nil {
 		return fmt.Errorf("write temp file: %w", err)
-	}
-	if err = tmp.Close(); err != nil {
-		return fmt.Errorf("close temp file: %w", err)
 	}
 	if err = os.Rename(tmp.Name(), path); err != nil {
 		return fmt.Errorf("rename temp file: %w", err)

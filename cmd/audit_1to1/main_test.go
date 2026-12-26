@@ -6,11 +6,14 @@ package main
 import (
 	"bytes"
 	"context"
+	"os"
 	"strings"
 	"testing"
 
+	"github.com/jmrplens/arcane-mcp/v3/api"
 	"github.com/jmrplens/arcane-mcp/v3/internal/inventory"
 	"github.com/jmrplens/arcane-mcp/v3/internal/openapi"
+	"github.com/jmrplens/arcane-mcp/v3/internal/testutil/catalogfixture"
 	"github.com/jmrplens/arcane-mcp/v3/internal/tools/actioncatalog"
 	"github.com/jmrplens/arcane-mcp/v3/internal/toolutil"
 )
@@ -165,5 +168,48 @@ func TestAuditOf_AllowlistedOperation_CountedNotAGap(t *testing.T) {
 		if _, loadErr := inventory.LoadFrom(spec, []byte(c.actions), []byte("routes: []\n"), []byte(c.allow)); loadErr == nil || !strings.Contains(loadErr.Error(), c.want) {
 			t.Errorf("%s: err = %v, want %q", name, loadErr, c.want)
 		}
+	}
+}
+
+// A contract file the inventory cannot read, and a catalog that does not
+// build, stop the audit: the error names what is wrong and nothing is
+// reported as in parity.
+func TestRealMain_BrokenInputs_ExitOneAndNameThem(t *testing.T) {
+	for name, tt := range map[string]struct {
+		breakIt func(t *testing.T)
+		want    string
+	}{
+		"actions.yaml does not parse": {func(t *testing.T) {
+			t.Helper()
+			saved := api.Actions
+			t.Cleanup(func() { api.Actions = saved })
+			api.Actions = []byte("{")
+		}, "audit_1to1: inventory: actions.yaml: "},
+		"the catalog does not build": {func(t *testing.T) {
+			t.Helper()
+			catalogfixture.Break(t)
+		}, "audit_1to1: " + catalogfixture.Broken},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tt.breakIt(t)
+			var out, errb bytes.Buffer
+			if code := realMain(nil, &out, &errb); code != 1 || !strings.HasPrefix(errb.String(), tt.want) || out.Len() != 0 {
+				t.Errorf("code = %d, stdout %q, stderr %q, want 1 and %q on stderr alone", code, out.String(), errb.String(), tt.want)
+			}
+		})
+	}
+}
+
+// main hands the process arguments after its own name to realMain, and its
+// status to the exit seam.
+func TestMain_UnknownFlag_ExitsTwo(t *testing.T) {
+	args, exit := os.Args, osExit
+	t.Cleanup(func() { os.Args, osExit = args, exit })
+	got := -1
+	os.Args = []string{"audit_1to1", "-nope"}
+	osExit = func(code int) { got = code }
+	main()
+	if got != 2 {
+		t.Errorf("exit %d, want 2", got)
 	}
 }

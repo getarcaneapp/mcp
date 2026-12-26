@@ -66,7 +66,8 @@ type Verdict struct {
 	Confirmed   int `json:"confirmed"`
 	// Unexpected counts successful mutations no step asked for.
 	Unexpected int `json:"unexpected"`
-	// UpstreamRefused counts reached steps Arcane refused or failed.
+	// UpstreamRefused counts reached steps Arcane refused, failed or never
+	// answered.
 	UpstreamRefused int `json:"upstreamRefused"`
 	// Overhead counts calls that reached nothing: discovery and refusals.
 	Overhead  int  `json:"overhead"`

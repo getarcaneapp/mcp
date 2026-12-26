@@ -61,6 +61,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -213,11 +214,29 @@ func excluded(rel string) bool {
 		strings.Contains("/"+rel, "/testdata/") || strings.HasSuffix(rel, "_test.go")
 }
 
+// osExit is a seam over os.Exit, so a test can observe the exit code main
+// passes on without ending the test process.
+var osExit = os.Exit
+
 func main() {
-	root := flag.String("root", ".", "repository root, a git checkout")
-	verbose := flag.Bool("v", false, "list every name judged")
-	flag.Parse()
-	os.Exit(run(context.Background(), *root, *verbose, os.Stdout, os.Stderr))
+	osExit(runMain(context.Background(), os.Args[1:], os.Stdout, os.Stderr))
+}
+
+// runMain parses the command line and runs the audit. It returns 2 for a
+// usage error, 1 for a problem or a file that cannot be read, and 0
+// otherwise.
+func runMain(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	flags := flag.NewFlagSet("audit_package_names", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	root := flags.String("root", ".", "repository root, a git checkout")
+	verbose := flags.Bool("v", false, "list every name judged")
+	if err := flags.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	return run(ctx, *root, *verbose, stdout, stderr)
 }
 
 func run(ctx context.Context, root string, verbose bool, out, errOut io.Writer) int {

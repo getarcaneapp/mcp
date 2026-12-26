@@ -307,7 +307,7 @@ func WriteAgentEnv(path string, tokens AgentTokens) error {
 	if err != nil {
 		return err
 	}
-	return writeSecretFile(path, []byte(content))
+	return writeSecretFile(path, strings.NewReader(content))
 }
 
 func (o *RegisterOptions) logf() func(string, ...any) {

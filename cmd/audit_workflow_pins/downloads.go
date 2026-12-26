@@ -150,7 +150,7 @@ func downloadProblems(line string, checks []string) []lineProblem {
 		switch {
 		case f.kind == fetchPipe:
 			problems = append(problems, lineProblem{msg: "a download piped into " + f.into + " is used before anything can check it: save it, check it against a pinned SHA-256/SHA-512 or a signature, then use it"})
-		case f.file == "" || !names(checks, f.file):
+		case !names(checks, f.file):
 			problems = append(problems, lineProblem{msg: "the downloaded file " + f.file + " must be named by a check in the same step against a pinned SHA-256/SHA-512 (sha256sum -c) or a signature (cosign verify-blob)"})
 		}
 	}

@@ -147,6 +147,12 @@ func TestNewTool(t *testing.T) {
 	if tool, _ = NewTool("t", "d", nil); !strings.Contains(string(tool.Schema), "object") {
 		t.Error("an absent schema is not an object")
 	}
+	if null, nullErr := NewTool("t", "d", json.RawMessage("null")); nullErr != nil || string(null.Schema) != string(tool.Schema) {
+		t.Errorf("a null schema = %s, %v, want what an absent one is", null.Schema, nullErr)
+	}
+	if typed, typedErr := NewTool("t", "d", json.RawMessage(`{"type":["object","null"]}`)); typedErr != nil || string(typed.Schema) != `{"type":["object","null"]}` {
+		t.Errorf("a schema with a type = %s, %v, want it as it is", typed.Schema, typedErr)
+	}
 	if _, err = NewTool("", "d", nil); err == nil {
 		t.Error("a nameless tool")
 	}

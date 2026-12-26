@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -170,28 +169,61 @@ func TestRun_Errors(t *testing.T) {
 	}
 }
 
-// mainHelperEnv makes TestMain_FailedRunExitsOne's child call main().
-const mainHelperEnv = "PROVISION_TEST_MAIN_HELPER"
+// A registration whose files cannot be written, or whose environments never
+// come up, says which.
+func TestRun_FilesAndAwaitFail(t *testing.T) {
+	dir := t.TempDir()
+	missing := filepath.Join(dir, "none", "file")
+	estatePath := filepath.Join(dir, "estate.json")
+	var srv *httptest.Server
+	register := func(estatePath, envPath string) error {
+		_, srv = newFakeManager(t) // a manager registers its environments once
+		return run(t.Context(), []string{"register", "-manager-a", srv.URL, "-manager-b", "", "-timeout", "30s", "-estate", estatePath, "-agent-env", envPath}, &strings.Builder{})
+	}
+	if err := register(estatePath, missing); err == nil || !strings.HasPrefix(err.Error(), "write agent env file: ") {
+		t.Errorf("no place for the agent env file: %v", err)
+	}
+	if _, err := os.Stat(estatePath); !os.IsNotExist(err) {
+		t.Errorf("the estate was written without its agents' tokens: %v", err)
+	}
+	if err := register(missing, filepath.Join(dir, "agents.env")); err == nil || !strings.HasPrefix(err.Error(), "write estate: ") {
+		t.Errorf("no place for the estate: %v", err)
+	}
+	if err := register(estatePath, filepath.Join(dir, "agents.env")); err != nil {
+		t.Fatal(err)
+	}
+	srv.Close()
+	err := run(t.Context(), []string{"await", "-estate", estatePath, "-timeout", "300ms"}, &strings.Builder{})
+	if err == nil || !strings.HasPrefix(err.Error(), "await: ") || !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("the manager went away: %v", err)
+	}
+}
 
-// main reports a failed run and exits 1. The test runs its own binary
-// again: the child calls main() with a bad command, which must not return.
+// main hands the process arguments after its own name to realMain, and its
+// status to the exit seam.
 func TestMain_FailedRunExitsOne(t *testing.T) {
-	if os.Getenv(mainHelperEnv) == "1" {
-		os.Args = []string{"provision", "bogus"}
-		main()
-		return // a main that returns lets the child pass with exit code 0
+	args, exit := os.Args, osExit
+	t.Cleanup(func() { os.Args, osExit = args, exit })
+	got := -1
+	os.Args = []string{"provision", "bogus"}
+	osExit = func(code int) { got = code }
+	main()
+	if got != 1 {
+		t.Errorf("exit %d, want 1", got)
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestMain_FailedRunExitsOne$")
-	cmd.Env = append(os.Environ(), mainHelperEnv+"=1")
-	out, err := cmd.CombinedOutput()
-	var exitErr *exec.ExitError
-	if !errors.As(err, &exitErr) || exitErr.ExitCode() != 1 {
-		t.Fatalf("child err %v, want exit code 1, output:\n%s", err, out)
+}
+
+func TestRealMain_Status(t *testing.T) {
+	_, srv := newFakeManager(t)
+	dir := t.TempDir()
+	good := []string{"register", "-manager-a", srv.URL, "-manager-b", "", "-timeout", "30s", "-estate", filepath.Join(dir, "estate.json"), "-agent-env", filepath.Join(dir, "agents.env")}
+	var stderr strings.Builder
+	if code := realMain(t.Context(), good, &stderr); code != 0 || !strings.Contains(stderr.String(), "provision: registered in ") {
+		t.Errorf("exit %d, want 0; stderr:\n%s", code, stderr.String())
 	}
-	if want := "provision: usage: provision register|await"; !strings.Contains(string(out), want) {
-		t.Fatalf("child output lacks %q:\n%s", want, out)
+	stderr.Reset()
+	if code := realMain(t.Context(), []string{"bogus"}, &stderr); code != 1 || stderr.String() != "provision: usage: provision register|await [flags]\n" {
+		t.Errorf("exit %d, want 1; stderr:\n%s", code, stderr.String())
 	}
 }
 

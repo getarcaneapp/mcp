@@ -82,6 +82,7 @@ func TestFetches(t *testing.T) {
 		{"curl under every remote name", "curl -fsSL --remote-name-all " + url, file("tool")},
 		{"curl under no name a URL gives", "curl -fsSLO tool", file("")},
 		{"written to standard output by its path", "curl -fsSL -o /dev/stdout " + url + " | tar xz", pipe("tar")},
+		{"an output option without its value", "curl -fsSL " + url + " -o", nil},
 		{"redirected to nothing", "curl -fsSL " + url + " >", nil},
 		{"a URL without a scheme", "curl -fsSLO example.com/dl/tool", file("tool")},
 	} {

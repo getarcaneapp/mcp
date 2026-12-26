@@ -30,11 +30,21 @@ import (
 	"github.com/jmrplens/arcane-mcp/v3/test/e2e/estate"
 )
 
+// osExit is os.Exit, which a test replaces.
+var osExit = os.Exit
+
 func main() {
-	if err := run(context.Background(), os.Args[1:], os.Stderr); err != nil {
-		log.SetFlags(0)
-		log.Fatalf("provision: %v", err)
+	osExit(realMain(context.Background(), os.Args[1:], os.Stderr))
+}
+
+// realMain runs the command and returns its exit status: 1, with the reason
+// on stderr, when it fails.
+func realMain(ctx context.Context, args []string, stderr io.Writer) int {
+	if err := run(ctx, args, stderr); err != nil {
+		_, _ = fmt.Fprintf(stderr, "provision: %v\n", err)
+		return 1
 	}
+	return 0
 }
 
 type options struct {
@@ -99,13 +109,10 @@ func run(ctx context.Context, args []string, stderr io.Writer) error {
 	httpClient := newHTTPClient()
 	start := time.Now()
 
-	switch cmd {
-	case "register":
+	if cmd == "register" {
 		return register(ctx, o, httpClient, logger, start)
-	case "await":
-		return await(ctx, o, httpClient, logger, start)
 	}
-	return nil
+	return await(ctx, o, httpClient, logger, start)
 }
 
 // managerKeyName is the display name of the API key created on each manager.

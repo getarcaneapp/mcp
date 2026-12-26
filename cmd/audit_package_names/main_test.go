@@ -720,3 +720,40 @@ func TestCommandLines(t *testing.T) {
 		break
 	}
 }
+
+func TestRunMain_Arguments(t *testing.T) {
+	root := tree(t, goodServerJSON, map[string]string{"README.md": goodPage})
+	for _, tt := range []struct {
+		name                   string
+		args                   []string
+		code                   int
+		wantStdout, wantStderr string
+	}{
+		{"a tree", []string{"-root", root}, 0, "audit_package_names: 5 package names, every one published by this project\n", ""},
+		{"a tree, every name listed", []string{"-root", root, "-v"}, 0, "README.md:1: PyPI jmrplens-arcane-mcp\n", ""},
+		{"help", []string{"-h"}, 0, "", "Usage of audit_package_names:"},
+		{"an unknown flag", []string{"-nope"}, 2, "", "flag provided but not defined: -nope"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			code := runMain(t.Context(), tt.args, &out, &errOut)
+			if code != tt.code || !strings.HasPrefix(out.String(), tt.wantStdout) || !strings.HasPrefix(errOut.String(), tt.wantStderr) {
+				t.Errorf("code %d, stdout %q, stderr %q, want %d, %q and %q", code, out.String(), errOut.String(), tt.code, tt.wantStdout, tt.wantStderr)
+			}
+		})
+	}
+}
+
+// main hands the process arguments after its own name to runMain, and its
+// status to the exit seam.
+func TestMain_UnknownFlag_ExitsTwo(t *testing.T) {
+	args, exit := os.Args, osExit
+	t.Cleanup(func() { os.Args, osExit = args, exit })
+	got := -1
+	os.Args = []string{"audit_package_names", "-nope"}
+	osExit = func(code int) { got = code }
+	main()
+	if got != 2 {
+		t.Errorf("exit %d, want 2", got)
+	}
+}

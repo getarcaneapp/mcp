@@ -37,6 +37,7 @@ func TestScan_FindsUnknownNamesOnly(t *testing.T) {
 		"Tools: `arcane_container_list`, arcane_find_action, arcane_contaner",       // 6: one typo
 		"Patterns: arcane_<domain>, arcane_container_*, arcane_ prefix",             // 7
 		"Not tools: ARCANE_URL, github.com/x/arcane_old, my-arcane_x",               // 8
+		"Classes: container.box-shadow",                                             // 9: a longer word
 	}, "\n")
 	none := func(string, string) bool { return false }
 	var got []string

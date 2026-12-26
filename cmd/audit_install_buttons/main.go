@@ -123,11 +123,29 @@ var scanExt = map[string]bool{".md": true, ".mdx": true, ".astro": true, ".html"
 // scanSkip are the directories of the site's packages and build output.
 var scanSkip = map[string]bool{"node_modules": true, "dist": true, ".astro": true}
 
+// osExit is a seam over os.Exit, so a test can observe the exit code main
+// passes on without ending the test process.
+var osExit = os.Exit
+
 func main() {
-	root := flag.String("root", ".", "repository root")
-	verbose := flag.Bool("v", false, "list every button")
-	flag.Parse()
-	os.Exit(run(*root, *verbose, os.Stdout, os.Stderr))
+	osExit(runMain(os.Args[1:], os.Stdout, os.Stderr))
+}
+
+// runMain parses the command line and runs the audit. It returns 2 for a
+// usage error, 1 for a problem or a file that cannot be read, and 0
+// otherwise.
+func runMain(args []string, stdout, stderr io.Writer) int {
+	flags := flag.NewFlagSet("audit_install_buttons", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	root := flags.String("root", ".", "repository root")
+	verbose := flags.Bool("v", false, "list every button")
+	if err := flags.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	return run(*root, *verbose, stdout, stderr)
 }
 
 func run(root string, verbose bool, out, errOut io.Writer) int {
@@ -347,8 +365,8 @@ func checkMCPJSON(root string, f facts) []string {
 	if jsonErr := json.Unmarshal(b, &doc); jsonErr != nil {
 		return []string{fmt.Sprintf("mcp.json: %v", jsonErr)}
 	}
-	server, ok := doc.MCPServers["arcane"]
-	if !ok || len(doc.MCPServers) != 1 || server.Type != "stdio" || server.Command != "docker" {
+	server := doc.MCPServers["arcane"] // without a type when there is none
+	if len(doc.MCPServers) != 1 || server.Type != "stdio" || server.Command != "docker" {
 		return []string{"mcp.json: want one stdio server, arcane, running docker"}
 	}
 	vars, problems := forwarded(f, "mcp.json", server.Args)
@@ -377,24 +395,19 @@ func collect(root string) ([]button, []link, error) {
 }
 
 // collectUnder reads one of scanRoots, where the repository has it: the file
-// itself, whatever its extension, or every file under the directory that has
-// one of scanExt's and is not in one of scanSkip's.
+// itself, or every file under the directory that is not in one of scanSkip's,
+// with one of scanExt's extensions.
 func collectUnder(root, r string) (buttons []button, links []link, err error) {
 	start := filepath.Join(root, r)
-	info, err := os.Stat(start)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil, nil
-	}
-	if err != nil {
-		return nil, nil, fmt.Errorf("scan %s: %w", r, err)
-	}
 	err = filepath.WalkDir(start, func(p string, d fs.DirEntry, err error) error {
 		switch {
+		case p == start && errors.Is(err, fs.ErrNotExist):
+			return fs.SkipAll
 		case err != nil:
 			return err
-		case d.IsDir() && p != start && scanSkip[d.Name()]:
+		case d.IsDir() && scanSkip[d.Name()]:
 			return fs.SkipDir
-		case d.IsDir(), info.IsDir() && !scanExt[strings.ToLower(filepath.Ext(p))]:
+		case d.IsDir(), !scanExt[strings.ToLower(filepath.Ext(p))]:
 			return nil
 		}
 		b, l, scanErr := scan(root, p)

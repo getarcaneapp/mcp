@@ -18,7 +18,8 @@ import (
 )
 
 // TestSelfSigned: the certificate SelfSigned writes serves TLS for
-// 127.0.0.1, and TLSClient trusts it while a default client does not.
+// 127.0.0.1 and localhost, and TLSClient trusts it while a default client
+// does not.
 func TestSelfSigned(t *testing.T) {
 	certFile, keyFile, pool, err := SelfSigned(t.TempDir())
 	if err != nil {
@@ -44,8 +45,10 @@ func TestSelfSigned(t *testing.T) {
 		_ = resp.Body.Close()
 		t.Error("a client that does not trust the certificate connected")
 	}
-	if _, _, _, err = SelfSigned(t.TempDir() + "/missing"); err == nil {
-		t.Error("SelfSigned wrote into a missing directory")
+	for host, want := range map[string]bool{"127.0.0.1": true, "localhost": true, "example.com": false} {
+		if verifyErr := cert.Leaf.VerifyHostname(host); (verifyErr == nil) != want {
+			t.Errorf("the certificate for %s: %v", host, verifyErr)
+		}
 	}
 }
 

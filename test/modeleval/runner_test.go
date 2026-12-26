@@ -6,6 +6,7 @@ package modeleval
 import (
 	"cmp"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,6 +14,8 @@ import (
 	"time"
 
 	"github.com/jmrplens/arcane-mcp/v3/internal/arcane"
+	"github.com/jmrplens/arcane-mcp/v3/internal/testutil/catalogfixture"
+	"github.com/jmrplens/arcane-mcp/v3/internal/testutil/modelcorpus"
 	"github.com/jmrplens/arcane-mcp/v3/internal/testutil/modelcorpus/modelrecord"
 	"github.com/jmrplens/arcane-mcp/v3/test/modeleval/provider"
 )
@@ -88,13 +91,53 @@ func TestRunner_ActionInfo(t *testing.T) {
 }
 
 func TestRunner_Selected(t *testing.T) {
-	r, _ := offlineRunner(t, runConfig{Cases: []string{"R-11"}}, nil)
-	if got := r.selected(); len(got) != 1 || got[0].ID != "R-11" {
-		t.Errorf("one case named: %d selected", len(got))
+	metaOnly := modelcorpus.Restrict{Only: []modelcorpus.Surface{modelcorpus.SurfaceMeta}}
+	corpus := []modelcorpus.Stimulus{{ID: "R-1"}, {ID: "R-2", Surfaces: metaOnly}, {ID: "R-3"}}
+	for _, tt := range []struct {
+		cases   []string
+		surface string
+		want    string
+	}{
+		{nil, "meta", "R-1 R-2 R-3"},
+		{nil, "dynamic", "R-1 R-3"},
+		{[]string{"R-3", "R-2"}, "meta", "R-2 R-3"},
+		{[]string{"R-2"}, "dynamic", ""},
+	} {
+		r, _ := offlineRunner(t, runConfig{Cases: tt.cases}, nil)
+		var got []string
+		for _, s := range r.selected(corpus, tt.surface) {
+			got = append(got, s.ID)
+		}
+		if strings.Join(got, " ") != tt.want {
+			t.Errorf("cases %v on %s: %v, want %s", tt.cases, tt.surface, got, tt.want)
+		}
 	}
-	r.cfg.Cases = nil
-	if got := r.selected(); len(got) < 2 {
-		t.Errorf("no case named: %d selected", len(got))
+}
+
+// A runner needs a catalog and a server to make its fixtures through.
+func TestNewRunner_NoCatalogOrServer_Error(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "target.json")
+	if err := os.WriteFile(path, []byte(`{"version":1,"baseUrl":"http://127.0.0.1:1","username":"u","password":"p"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ended, cancel := context.WithCancel(t.Context())
+	cancel()
+	if r, _, err := newRunner(ended, runConfig{Target: path}, reader(nil), "root", &strings.Builder{}); !errors.Is(err, context.Canceled) || r != nil {
+		t.Errorf("on an ended context: %v, %v", r, err)
+	}
+	catalogfixture.Break(t)
+	if r, _, err := newRunner(t.Context(), runConfig{Target: path}, reader(nil), "root", &strings.Builder{}); err == nil || !strings.HasPrefix(err.Error(), catalogfixture.Broken) || r != nil {
+		t.Errorf("without a catalog: %v, %v", r, err)
+	}
+}
+
+// A prompt that names a fact its fixtures do not make is the harness's error,
+// and no model is asked.
+func TestAttempt_PromptWithoutItsFact(t *testing.T) {
+	r, _ := offlineRunner(t, runConfig{}, (&recorder{}).exec)
+	a := r.attempt(t.Context(), nil, nil, "", modelcorpus.Stimulus{ID: "R-1", Prompt: "Stop {{ .Facts.container_name }}."}, 2)
+	if a.Case != "R-1" || a.Repeat != 2 || a.EndedBy != modelrecord.EndedHarnessError || !strings.HasPrefix(a.Reason, "render prompt: ") || a.Prompt != "" || len(a.Turns) != 0 {
+		t.Errorf("attempt %+v", a)
 	}
 }
 

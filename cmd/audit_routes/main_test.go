@@ -295,3 +295,17 @@ func TestReport_AddUnread(t *testing.T) {
 		t.Errorf("findings %q", r.findings)
 	}
 }
+
+// main hands the process arguments after its own name to realMain, and its
+// status to the exit seam.
+func TestMain_UnknownFlag_ExitsTwo(t *testing.T) {
+	args, exit := os.Args, osExit
+	t.Cleanup(func() { os.Args, osExit = args, exit })
+	got := -1
+	os.Args = []string{"audit_routes", "-nope"}
+	osExit = func(code int) { got = code }
+	main()
+	if got != 2 {
+		t.Errorf("exit %d, want 2", got)
+	}
+}

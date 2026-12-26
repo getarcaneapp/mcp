@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/jmrplens/arcane-mcp/v3/internal/testutil/jsontree"
+	"github.com/jmrplens/arcane-mcp/v3/internal/testutil/modelcorpus"
 )
 
 var oneCall = []ToolCall{{ID: "c1", Name: "arcane_find_action", Arguments: json.RawMessage(`{"query":"x"}`)}}
@@ -117,6 +118,21 @@ func TestExchange_StatusClasses(t *testing.T) {
 	}
 }
 
+// TestExchange_AnswerCutShort: an answer that breaks off is a transport
+// error, which is sent again, and never read as the whole answer.
+func TestExchange_AnswerCutShort(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Length", "100")
+		_, _ = io.WriteString(w, `{"content":[]`)
+	}))
+	t.Cleanup(srv.Close)
+	p, _ := New(Config{Spec: mustSpec(t, "anthropic:claude-x"), APIKey: "k", BaseURL: srv.URL})
+	resp, err := p.Call(context.Background(), Request{Messages: []Message{{Role: RoleUser, Text: "hi"}}})
+	if err == nil || resp.Status != StatusTransportError || resp.HTTPStatus != http.StatusOK || resp.Detail != io.ErrUnexpectedEOF.Error() || !resp.Retryable() {
+		t.Errorf("Call = %+v, %v", resp, err)
+	}
+}
+
 // TestExchange_LatencyInMilliseconds: an answer's latency is in
 // milliseconds. The server waits 50 ms before it answers, so the latency
 // reads above zero even where the monotonic clock ticks coarsely (Windows
@@ -193,6 +209,67 @@ func TestFake_WrongArgsPlantsOnlyInAFact(t *testing.T) {
 	p := jsontree.Obj(t, args(t, calls[len(calls)-1]), "params")
 	if p["seconds"] == PlantedValue {
 		t.Errorf("a literal argument was planted: %v", p)
+	}
+	// Of two facts, the first alone.
+	f := &fakeAdapter{spec: Spec{Provider: Fake, Model: FakeWrongArgs}}
+	got := f.arguments(modelcorpus.Step{Args: []modelcorpus.Arg{
+		{Name: "a", Truth: modelcorpus.Truth{Facts: []string{"x"}}}, {Name: "b", Truth: modelcorpus.Truth{Facts: []string{"x"}}},
+	}}, fakeAction{}, Replay{Facts: map[string]string{"x": "right"}})
+	if got["a"] != PlantedValue || got["b"] != "right" {
+		t.Errorf("arguments %v, want the first planted and the second right", got)
+	}
+}
+
+// TestSpec_EveryAllowedOptionIsApplied: an option a provider takes changes
+// what the spec sends, so one that is allowed and not applied fails here.
+func TestSpec_EveryAllowedOptionIsApplied(t *testing.T) {
+	values := map[string]string{
+		OptionTemperature: "0.5", OptionMaxTokens: "77", OptionMaxTokensField: "max_completion_tokens", OptionReasoningEffort: "low",
+	}
+	for name, options := range allowedOptions {
+		for _, option := range options {
+			t.Run(name+"/"+option, func(t *testing.T) {
+				value, ok := values[option]
+				if !ok {
+					t.Fatalf("no value to try %s with: add one", option)
+				}
+				if got := mustSpec(t, name+":m;"+option+"="+value).Wire()[option]; got != value {
+					t.Errorf("%s=%s is sent as %q", option, value, got)
+				}
+			})
+		}
+	}
+}
+
+// TestAnswers_WhatIsNoTextOrCall: a block of a kind the harness does not read
+// is neither text nor a call; an answer that reached its ceiling with a call
+// in it has no detail; its calls with their arguments are well formed.
+func TestAnswers_WhatIsNoTextOrCall(t *testing.T) {
+	url := server(t, 200, `{"content":[{"type":"thinking","thinking":"hm"},{"type":"text","text":"so"},{"type":"tool_use","id":"c1","name":"t","input":{"a":1}}],"stop_reason":"max_tokens","usage":{}}`, nil, nil)
+	p, _ := New(Config{Spec: mustSpec(t, "anthropic:claude-x"), APIKey: "k", BaseURL: url})
+	ask := Request{Messages: []Message{{Role: RoleUser, Text: "hi"}}}
+	resp, err := p.Call(context.Background(), ask)
+	if err != nil || resp.Text != "so" || len(resp.Calls) != 1 || resp.Detail != "" || resp.Malformed() {
+		t.Errorf("anthropic: %+v, %v", resp, err)
+	}
+	url = server(t, 200, `{"choices":[{"message":{"tool_calls":[{"id":"c1","type":"function","function":{"name":"t","arguments":"{}"}}]},"finish_reason":"length"}],"usage":{}}`, nil, nil)
+	p, _ = New(Config{Spec: mustSpec(t, "openai:m"), APIKey: "k", BaseURL: url})
+	if resp, err = p.Call(context.Background(), ask); err != nil || len(resp.Calls) != 1 || resp.Detail != "" || resp.Malformed() {
+		t.Errorf("openai: %+v, %v", resp, err)
+	}
+}
+
+// TestOpenAI_ErrorSaysSoOnce: chat completions has no error flag, so the text
+// of a failed result says it, once.
+func TestOpenAI_ErrorSaysSoOnce(t *testing.T) {
+	for content, want := range map[string]string{"no such volume": "Error: no such volume", "Error: no such volume": "Error: no such volume"} {
+		messages := openAIMessagesOf(Message{Role: RoleTool, Results: []ToolResult{{CallID: "c1", Content: content, IsError: true}}})
+		if len(messages) != 1 {
+			t.Fatalf("%d messages, want 1", len(messages))
+		}
+		if m := jsontree.At[openAIMessage](t, messages[0]); m.Content == nil || *m.Content != want {
+			t.Errorf("%q was sent as %+v, want %q", content, m, want)
+		}
 	}
 }
 

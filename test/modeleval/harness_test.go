@@ -95,8 +95,13 @@ func TestConfig_Refusals(t *testing.T) {
 			t.Errorf("%s: accepted", name)
 		}
 	}
-	if ok, err := parseConsent("X", "No"); ok || err != nil {
-		t.Error("parseConsent(No)")
+}
+
+func TestParseConsent_EachSpelling(t *testing.T) {
+	for value, want := range map[string]bool{"Yes": true, "true": true, "1": true, "No": false, "FALSE": false, "0": false, "": false} {
+		if got, err := parseConsent("X", " "+value+" "); err != nil || got != want {
+			t.Errorf("parseConsent(%q) = %v, %v, want %v", value, got, err, want)
+		}
 	}
 }
 
@@ -196,6 +201,8 @@ func TestClassify(t *testing.T) {
 		{"meta malformed", "meta", "arcane_volume", served("arcane_volume"), json.RawMessage(`[]`), "", modelrecord.OutcomeMalformed, false},
 		{"individual destructive", "individual", "arcane_volume_delete", served("arcane_volume_delete"), raw(t, map[string]any{"volumeName": "v", "confirm": true}), "volume.delete", "", true},
 		{"individual malformed", "individual", "arcane_volume_delete", served("arcane_volume_delete"), json.RawMessage(`"x"`), "", modelrecord.OutcomeMalformed, false},
+		{"meta unknown action", "meta", "arcane_volume", served("arcane_volume"), raw(t, map[string]any{"action": "no_such"}), "", modelrecord.OutcomeUnknownAction, false},
+		{"individual without arguments", "individual", "arcane_volume_list", served("arcane_volume_list"), nil, "volume.list", "", false},
 		{"individual unknown", "individual", "arcane_nothing", served("arcane_nothing"), nil, "", modelrecord.OutcomeUnknownTool, false},
 	}
 	for _, tc := range tests {
@@ -272,6 +279,11 @@ func TestSlice_Edges(t *testing.T) {
 	inOrder := slices.EqualFunc(exact.Tools, all, func(a, b provider.Tool) bool { return a.Name == b.Name })
 	if !inOrder || exact.Named != len(all) || exact.Overflowed {
 		t.Errorf("a budget of the whole list: %d tools, %d named, overflowed %v, server order %v", len(exact.Tools), exact.Named, exact.Overflowed, inOrder)
+	}
+	// A tool the catalog lacks is of no domain: it is shown to fill the room.
+	odd := sliceTools(cat, []provider.Tool{{Name: "arcane_nothing"}, all[0]}, 1, "R-01", []string{cat.Actions()[0].Domain})
+	if len(odd.Tools) != 1 || odd.Tools[0].Name != all[0].Name || odd.Named != 1 {
+		t.Errorf("a tool of no domain was shown before the case's own: %+v", odd)
 	}
 	n := len(cat.ByDomain("container"))
 	full := sliceTools(cat, all, n, "R-01", []string{"container"})
@@ -534,7 +546,7 @@ func TestFixtures_BuildWorkspaceSweep(t *testing.T) {
 		}
 		return failing.exec(ctx, id, params, confirm)
 	}
-	if problems := sweep(context.Background(), listing, token, nil); len(problems) != 1 || !strings.Contains(problems[0], "sweep build.workspace_update "+folder) {
+	if problems := sweep(context.Background(), listing, token, nil); len(problems) != 1 || problems[0] != "sweep build.workspace_update "+folder+": build.workspace_update failed" {
 		t.Errorf("a failed delete: %v", problems)
 	}
 	broken := func(ctx context.Context, id string, params map[string]any, confirm bool) (map[string]any, bool, string, error) {
@@ -814,7 +826,51 @@ func TestFixtures_SwarmIsSweptBeforeItIsLeft(t *testing.T) {
 	}
 }
 
-func TestFixtures_ReferencesGoFirstAndVagueRefusals(t *testing.T) {
+// A backup that will not go is not waited for once the attempt's time is over.
+func TestRemoveBackup_EndedContext_TriesOnce(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	stuck := &recorder{failing: map[string]bool{"volume_backup.delete": true}}
+	if p := removeBackup(ctx, stuck.exec, "b1"); p == "" || len(stuck.calls) != 1 {
+		t.Errorf("tried %d times (%q), want once", len(stuck.calls), p)
+	}
+}
+
+// What a sweep finds and is gone before it removes it is no problem, and a
+// removal that is not answered is one.
+func TestSweep_AlreadyGoneOrUnanswered(t *testing.T) {
+	answer := func(text string, err error) executor {
+		return func(_ context.Context, id string, _ map[string]any, _ bool) (map[string]any, bool, string, error) {
+			if id == "build.workspace_get" {
+				return nil, false, "", nil
+			}
+			return nil, true, text, err
+		}
+	}
+	gone := answer("404 Not Found", nil)
+	if p := remove(t.Context(), gone, "volume.delete", "v", nil); p != "" {
+		t.Errorf("a volume already gone: %q", p)
+	}
+	if p := removeBuildFolder(t.Context(), gone, "v"); p != "" {
+		t.Errorf("a build folder already gone: %q", p)
+	}
+	if p := remove(t.Context(), answer("", errors.New("no answer")), "volume.delete", "v", nil); p != "sweep volume.delete v: no answer" {
+		t.Errorf("a removal without an answer: %q", p)
+	}
+}
+
+// A list may hold what is not an item, and an item what is not a tag.
+func TestItemsAndTags_OfAnotherKind_AreSkipped(t *testing.T) {
+	items := itemsOf(map[string]any{"items": []any{"x", map[string]any{"tags": []any{1, "a:1"}}}})
+	if len(items) != 1 {
+		t.Fatalf("items %v, want the object alone", items)
+	}
+	if tags := repoTags(items[0]); !slices.Equal(tags, []string{"a:1"}) {
+		t.Errorf("tags %v, want the text alone", tags)
+	}
+}
+
+func TestFixtures_ReferencesGoFirst(t *testing.T) {
 	token := "ab12cd"
 	r := &recorder{lists: map[string][]any{}}
 	w, err := buildWorld(context.Background(), r.exec, token, []modelcorpus.FixtureKind{modelcorpus.FixtureGitRepository})
@@ -845,8 +901,10 @@ func TestFixtures_ReferencesGoFirstAndVagueRefusals(t *testing.T) {
 	if networkDeletes != 1 {
 		t.Errorf("the Swarm's own networks were swept: %v", r.calls)
 	}
+}
 
-	// A repository already gone answers a generic 500; the list tells.
+// A repository already gone answers a generic 500; the list tells.
+func TestGone_VagueRefusal_TheListTells(t *testing.T) {
 	step := cleanupStep{action: "git_repository.delete", params: map[string]any{"id": "r"}}
 	answer := func(listed []any, listFails bool) executor {
 		return func(_ context.Context, id string, _ map[string]any, _ bool) (map[string]any, bool, string, error) {
@@ -856,15 +914,20 @@ func TestFixtures_ReferencesGoFirstAndVagueRefusals(t *testing.T) {
 			return nil, true, "500 Internal Server Error: Failed to delete git repository", nil
 		}
 	}
-	if !gone(context.Background(), answer(nil, false), step) {
+	if !gone(context.Background(), answer(nil, false), step) || !gone(context.Background(), answer([]any{map[string]any{"id": "another"}}, false), step) {
 		t.Error("a repository already gone was not recognized")
+	}
+	if gone(context.Background(), func(context.Context, string, map[string]any, bool) (map[string]any, bool, string, error) {
+		return nil, false, "", errors.New("transport")
+	}, step) {
+		t.Error("a list that did not answer said the repository is gone")
 	}
 	if gone(context.Background(), answer([]any{map[string]any{"id": "r"}}, false), step) ||
 		gone(context.Background(), answer(nil, true), step) || gone(context.Background(), answer(nil, false), cleanupStep{action: "volume.delete", params: nil}) {
 		t.Error("a failure was taken for a repository already gone")
 	}
-	w2 := &world{token: token, teardown: []cleanupStep{step}}
-	if problems := w2.destroy(context.Background(), answer(nil, false)); len(problems) != 0 {
+	w := &world{token: "ab12cd", teardown: []cleanupStep{step}}
+	if problems := w.destroy(context.Background(), answer(nil, false)); len(problems) != 0 {
 		t.Errorf("a repository already gone is a problem: %v", problems)
 	}
 }
@@ -872,10 +935,11 @@ func TestFixtures_ReferencesGoFirstAndVagueRefusals(t *testing.T) {
 func TestSummary(t *testing.T) {
 	shard := modelrecord.Shard{Provenance: modelrecord.Provenance{Spec: "fake:x", Surface: "meta"}, Attempts: []modelrecord.Attempt{
 		{Case: "R-03", EndedBy: modelrecord.EndedTextOnly},
+		{Case: "X-01", EndedBy: modelrecord.EndedTextOnly}, // a case to decline
 		{Case: "GONE", EndedBy: modelrecord.EndedTextOnly},
 	}}
 	row := summarize(shard, func(string) (bool, bool, bool) { return false, false, true })
-	if len(row.Failed) != 2 || row.Columns.Pass != (modelscore.Ratio{Num: 0, Den: 1}) {
+	if len(row.Failed) != 2 || !strings.HasPrefix(row.Failed[0], "R-03 (") || row.Failed[1] != "GONE (not in the corpus)" || row.Columns.Pass != (modelscore.Ratio{Num: 1, Den: 2}) {
 		t.Errorf("summary %+v", row)
 	}
 	var b strings.Builder
@@ -918,5 +982,12 @@ func TestGitState(t *testing.T) {
 	write("two\n")
 	if commit, changed := gitState(t.Context(), dir); commit != clean || !changed {
 		t.Errorf("a changed tree: commit %q, dirty %v", commit, changed)
+	}
+	write("one\n")
+	if err := os.WriteFile(filepath.Join(dir, ".git", "index"), []byte("not an index"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if commit, changed := gitState(t.Context(), dir); commit != clean || !changed {
+		t.Errorf("a tree git cannot compare: commit %q, dirty %v, want it not taken for clean", commit, changed)
 	}
 }

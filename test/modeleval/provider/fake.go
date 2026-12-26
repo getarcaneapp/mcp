@@ -129,10 +129,11 @@ func (f *fakeAdapter) Call(_ context.Context, req Request) (Response, error) {
 
 // call renders one step as the surface spells it.
 func (f *fakeAdapter) call(step modelcorpus.Step, index int, replay Replay) (ToolCall, error) {
-	action, ok, err := lookupFakeAction(string(step.Action))
+	actions, err := fakeCatalog()
 	if err != nil {
 		return ToolCall{}, err
 	}
+	action, ok := actions[string(step.Action)]
 	if !ok {
 		return ToolCall{}, fmt.Errorf("fake: the catalog has no action %q", step.Action)
 	}
@@ -238,41 +239,32 @@ type fakeAction struct {
 	types                                map[string]string
 }
 
-var (
-	fakeCatalogOnce sync.Once
-	fakeCatalog     map[string]fakeAction
-	errFakeCatalog  error
-)
+// fakeCatalog is the catalog as the fake reads it, built on its first call.
+var fakeCatalog = sync.OnceValues(readCatalog)
 
-func lookupFakeAction(id string) (fakeAction, bool, error) {
-	fakeCatalogOnce.Do(func() {
-		cat, err := tools.BuildCatalog(actioncatalog.Options{})
-		if err != nil {
-			errFakeCatalog = fmt.Errorf("fake: build the catalog: %w", err)
-			return
-		}
-		fakeCatalog = map[string]fakeAction{}
-		for _, s := range cat.Actions() {
-			types := map[string]string{}
-			if props, ok := s.InputSchema["properties"].(map[string]any); ok {
-				for name, p := range props {
-					types[name] = schemaType(p)
-				}
-			}
-			fakeCatalog[s.ID] = fakeAction{
-				metaTool:       actioncatalog.MetaToolName(s.Domain),
-				metaAction:     s.Action,
-				individualTool: actioncatalog.IndividualToolName(s.ID),
-				destructive:    s.Destructive,
-				types:          types,
-			}
-		}
-	})
-	if errFakeCatalog != nil {
-		return fakeAction{}, false, errFakeCatalog
+// readCatalog builds the catalog and takes what the fake needs of each
+// action, by ID.
+func readCatalog() (map[string]fakeAction, error) {
+	cat, err := tools.BuildCatalog(actioncatalog.Options{})
+	if err != nil {
+		return nil, fmt.Errorf("fake: build the catalog: %w", err)
 	}
-	a, ok := fakeCatalog[id]
-	return a, ok, nil
+	actions := map[string]fakeAction{}
+	for _, s := range cat.Actions() {
+		types := map[string]string{}
+		props, _ := s.InputSchema["properties"].(map[string]any)
+		for name, p := range props {
+			types[name] = schemaType(p)
+		}
+		actions[s.ID] = fakeAction{
+			metaTool:       actioncatalog.MetaToolName(s.Domain),
+			metaAction:     s.Action,
+			individualTool: actioncatalog.IndividualToolName(s.ID),
+			destructive:    s.Destructive,
+			types:          types,
+		}
+	}
+	return actions, nil
 }
 
 // schemaType reads a property's type, taking the first non-null member of

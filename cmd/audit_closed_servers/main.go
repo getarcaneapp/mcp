@@ -24,6 +24,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"go/ast"
@@ -41,10 +42,28 @@ import (
 	"github.com/jmrplens/arcane-mcp/v3/internal/treefile"
 )
 
+// osExit is a seam over os.Exit, so a test can observe the exit code main
+// passes on without ending the test process.
+var osExit = os.Exit
+
 func main() {
-	root := flag.String("root", ".", "repository root")
-	flag.Parse()
-	os.Exit(run(*root, os.Stdout, os.Stderr))
+	osExit(runMain(os.Args[1:], os.Stdout, os.Stderr))
+}
+
+// runMain parses the command line and runs the audit. It returns 2 for a
+// usage error, 1 for a finding or a file that cannot be read, and 0
+// otherwise.
+func runMain(args []string, stdout, stderr io.Writer) int {
+	flags := flag.NewFlagSet("audit_closed_servers", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	root := flags.String("root", ".", "repository root")
+	if err := flags.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	return run(*root, stdout, stderr)
 }
 
 func run(root string, out, errOut io.Writer) int {

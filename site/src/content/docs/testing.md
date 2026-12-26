@@ -193,7 +193,6 @@ A run is slow. With two workers on four shared cores, `internal/toolutil` and `i
 - **Positions and depths in the code and text scanners.** Two statements, or a figure and the word it follows, never start at the same place, a YAML mapping always has an even number of nodes, and a depth limit that exists to stop a cycle can move by one level.
 - **Characters and paths refused either way**: DEL against `unicode.MaxASCII`, and `filepath.Separator` beside `/` on Linux, where both are the same byte.
 - **Times that never decide**: the timeout of a dialer whose callers all set a shorter deadline, and the polling intervals of the test harness.
-- **A guard whose division gives the same answer**: `measured > 0` against `>= 0` in `cmd/audit_tokens`. A figure divided by a measurement of zero is infinite or not a number, and neither is within the tolerance.
 - **A guard whose fall-through gives the same answer**: `sameValue` in `toolutil` tells strings, numbers and other kinds apart first, and two values of different kinds are unequal without that step too.
 - **A guard that always holds**: a text download in `toolutil` always has a content type and a size to show, so its `len(rest) > 0` is never false.
 - **A list read only where both forms fill it alike**: `cmd/audit_e2e_coverage` lists the tests that called an action outside a cleanup, and reads the list only for an action without cleanup calls, where every recorded test has a call.
@@ -209,7 +208,6 @@ A run is slow. With two workers on four shared cores, `internal/toolutil` and `i
 - **Errors that cannot happen**: writing to a buffer in memory, encoding a JSON value that was just decoded, compiling a schema that was compiled before.
 - **Defensive checks** that production code never triggers: in `arcane`, an answer always has a body to read, even when it is empty.
 - **Combinations refused earlier**: an action that is destructive but does not change state, which the catalog refuses.
-- **Other platforms**: conditions of the test harness on `runtime.GOOS` that are true only on Windows, where the `Cross-platform` workflow runs the tests.
 - **A limit of the tool**: gobco does not record the panic branch of `SchemaFor`, although `TestSchemaFor_UnsupportedType_Panics` takes it.
 
 A change that leaves a mutant or a condition of a new kind adds it to this list, in English and in Spanish.

@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -260,6 +261,12 @@ func TestAudit_RepositoryShapes(t *testing.T) {
 				"other":  map[string]any{"type": "stdio", "command": "docker", "args": goodMCPArgs},
 			}}))
 		}, want: "mcp.json: want one stdio server, arcane, running docker"},
+		{name: "mcp.json with its server under another name", mutate: func(t *testing.T, dir string) {
+			t.Helper()
+			writeFile(t, dir, "mcp.json", mustJSON(t, map[string]any{"mcpServers": map[string]any{
+				"other": map[string]any{"type": "stdio", "command": "docker", "args": goodMCPArgs},
+			}}))
+		}, want: "mcp.json: want one stdio server, arcane, running docker"},
 		{name: "mcp.json running another command", mutate: func(t *testing.T, dir string) {
 			t.Helper()
 			writeFile(t, dir, "mcp.json", mustJSON(t, map[string]any{"mcpServers": map[string]any{
@@ -452,5 +459,110 @@ func TestRun_ExitCodes(t *testing.T) {
 	bad := repo(t, cursorButton(t, map[string]any{"command": "npx", "args": goodArgs}), goodMCPArgs)
 	if code := run(bad, false, &out, &errOut); code != 1 || !strings.Contains(errOut.String(), "problem(s)") {
 		t.Errorf("a bad button exited %d: %s", code, errOut.String())
+	}
+}
+
+// What the audit cannot read stops it, named: a button in it, or a variable
+// internal/config reads, would go unseen.
+func TestAudit_UnreadablePlaces_Named(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		mutate func(t *testing.T, dir string)
+		want   string
+	}{
+		{"a source of internal/config", func(t *testing.T, dir string) {
+			t.Helper()
+			if err := os.Mkdir(filepath.Join(dir, "internal", "config", "x.go"), 0o750); err != nil {
+				t.Fatal(err)
+			}
+		}, "internal/config: in "},
+		{"a page", func(t *testing.T, dir string) {
+			t.Helper()
+			writeFile(t, dir, "docs/a.md", "text")
+			if err := os.Symlink("missing", filepath.Join(dir, "docs", "b.md")); err != nil {
+				t.Skipf("no symbolic links here: %v", err)
+			}
+		}, "scan docs: read "},
+		{"a file where the site's directory goes", func(t *testing.T, dir string) {
+			t.Helper()
+			if runtime.GOOS == "windows" {
+				t.Skip("Windows says a path below a file does not exist, as for a repository without a site")
+			}
+			writeFile(t, dir, "site", "a file")
+		}, "scan site/src: "},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := repo(t, cursorButton(t, plainConfig()), goodMCPArgs)
+			tt.mutate(t, dir)
+			if problems, buttons, err := audit(dir); err == nil || !strings.HasPrefix(err.Error(), tt.want) || problems != nil || buttons != nil {
+				t.Errorf("audit = %v, %v, %v, want an error starting with %q", problems, buttons, err, tt.want)
+			}
+		})
+	}
+}
+
+// An image server.json does not declare is a problem even when it is the
+// one every button must run, and a variable beside the two placeholders may
+// have any value.
+func TestAudit_UndeclaredImageAndFreeValue(t *testing.T) {
+	args := []string{"run", "-i", "--rm", "-e", "ARCANE_URL", "-e", "ARCANE_API_KEY", "-e", "ARCANE_MCP_READ_ONLY", image}
+	readme := cursorButton(t, map[string]any{
+		"command": "docker", "args": args,
+		"env": map[string]string{"ARCANE_URL": placeholder["ARCANE_URL"], "ARCANE_API_KEY": placeholder["ARCANE_API_KEY"], "ARCANE_MCP_READ_ONLY": "true"},
+	})
+	dir := repo(t, readme, goodMCPArgs)
+	if problems, _, err := audit(dir); err != nil || len(problems) != 0 {
+		t.Fatalf("a third variable: %v, %v", problems, err)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "server.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, dir, "server.json", strings.Replace(string(data), "ghcr.io/jmrplens/arcane-mcp:0.1.0", "ghcr.io/jmrplens/other:0.1.0", 1))
+	problems, _, err := audit(dir)
+	want := []string{
+		`README.md:1: runs the image "` + image + `", want ` + image + ` (server.json declares [ghcr.io/jmrplens/other])`,
+		`mcp.json: runs the image "` + image + `", want ` + image + ` (server.json declares [ghcr.io/jmrplens/other])`,
+	}
+	if err != nil || !slices.Equal(problems, want) {
+		t.Errorf("problems %q, %v, want %q", problems, err, want)
+	}
+}
+
+func TestRunMain_Arguments(t *testing.T) {
+	root := repo(t, cursorButton(t, plainConfig()), goodMCPArgs)
+	const summary = "audit_install_buttons: 1 buttons and mcp.json agree with server.json and internal/config\n"
+	for _, tt := range []struct {
+		name                   string
+		args                   []string
+		code                   int
+		wantStdout, wantStderr string
+	}{
+		{"a repository", []string{"-root", root}, 0, summary, ""},
+		{"a repository, every button listed", []string{"-root", root, "-v"}, 0, "README.md:1 (cursor.com) {", ""},
+		{"help", []string{"-h"}, 0, "", "Usage of audit_install_buttons:"},
+		{"an unknown flag", []string{"-nope"}, 2, "", "flag provided but not defined: -nope"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			code := runMain(tt.args, &out, &errOut)
+			if code != tt.code || !strings.HasPrefix(out.String(), tt.wantStdout) || !strings.HasPrefix(errOut.String(), tt.wantStderr) {
+				t.Errorf("code %d, stdout %q, stderr %q, want %d, %q and %q", code, out.String(), errOut.String(), tt.code, tt.wantStdout, tt.wantStderr)
+			}
+		})
+	}
+}
+
+// main hands the process arguments after its own name to runMain, and its
+// status to the exit seam.
+func TestMain_UnknownFlag_ExitsTwo(t *testing.T) {
+	args, exit := os.Args, osExit
+	t.Cleanup(func() { os.Args, osExit = args, exit })
+	got := -1
+	os.Args = []string{"audit_install_buttons", "-nope"}
+	osExit = func(code int) { got = code }
+	main()
+	if got != 2 {
+		t.Errorf("exit %d, want 2", got)
 	}
 }

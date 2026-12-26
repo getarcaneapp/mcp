@@ -69,14 +69,15 @@ const (
 	itemFiller    = "param-filler:"
 )
 
-// helpCatalog is the catalog's actions and domains, for the help rules.
+// helpCatalog is the catalog's actions, all that toolutil.FillerProblem asks
+// for: the rule about domains is of ParamNote.ExternalID, which the build of
+// the catalog holds.
 func helpCatalog(specs []toolutil.ActionSpec) toolutil.HelpCatalog {
-	ids, domains := map[string]bool{}, map[string]bool{}
+	ids := map[string]bool{}
 	for i := range specs {
 		ids[specs[i].ID] = true
-		domains[specs[i].Domain] = true
 	}
-	return toolutil.HelpCatalog{Action: func(id string) bool { return ids[id] }, Domain: func(d string) bool { return domains[d] }}
+	return toolutil.HelpCatalog{Action: func(id string) bool { return ids[id] }}
 }
 
 // fillerParams lists the paths of an action's parameters whose
@@ -123,8 +124,12 @@ func description(p toolutil.SchemaParam) string {
 	return ""
 }
 
+// osExit is a seam over os.Exit, so a test can observe the exit code main
+// passes on without ending the test process.
+var osExit = os.Exit
+
 func main() {
-	os.Exit(realMain(os.Args[1:], os.Stdout, os.Stderr))
+	osExit(realMain(os.Args[1:], os.Stdout, os.Stderr))
 }
 
 // realMain is main without the process, returning the exit code.

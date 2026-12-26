@@ -109,6 +109,15 @@ func TestCheck(t *testing.T) {
 	_ = got`,
 		},
 		{
+			name: "a URL beside a derived function's answer is still the URL",
+			body: `srv := httptest.NewServer(nil)
+	join := joiner(srv.URL)
+	got := srv.URL + join("/api")
+	srv.Close()
+	_ = got`,
+			want: []string{"got (from srv.URL)"},
+		},
+		{
 			name: "only the first Close of a server counts",
 			body: `srv := httptest.NewServer(nil)
 	srv.Close()
@@ -303,4 +312,59 @@ func TestRun(t *testing.T) {
 			t.Fatalf("code %d", code)
 		}
 	})
+}
+
+// A Go file that cannot be read stops the audit and is named: what it holds
+// is not known to be clean.
+func TestRun_UnreadableFile_ExitsOne(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Symlink("missing.go", filepath.Join(root, "dangling.go")); err != nil {
+		t.Skipf("no symbolic links here: %v", err)
+	}
+	var out, errOut bytes.Buffer
+	if code := run(root, &out, &errOut); code != 1 || out.Len() != 0 {
+		t.Fatalf("code %d, stdout %q", code, out.String())
+	}
+	if got := errOut.String(); !strings.HasPrefix(got, "audit_closed_servers: walk ") || !strings.Contains(got, ": read "+filepath.Join(root, "dangling.go")+": ") {
+		t.Errorf("stderr %q", got)
+	}
+}
+
+func TestRunMain_Arguments(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "a.go"), []byte("package a\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		name                   string
+		args                   []string
+		code                   int
+		wantStdout, wantStderr string
+	}{
+		{"a tree", []string{"-root", root}, 0, "audit_closed_servers: 1 Go files, no closed httptest server's URL in use\n", ""},
+		{"help", []string{"-h"}, 0, "", "Usage of audit_closed_servers:"},
+		{"an unknown flag", []string{"-nope"}, 2, "", "flag provided but not defined: -nope"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			code := runMain(tt.args, &out, &errOut)
+			if code != tt.code || out.String() != tt.wantStdout || !strings.HasPrefix(errOut.String(), tt.wantStderr) {
+				t.Errorf("code %d, stdout %q, stderr %q, want %d, %q and %q", code, out.String(), errOut.String(), tt.code, tt.wantStdout, tt.wantStderr)
+			}
+		})
+	}
+}
+
+// main hands the process arguments after its own name to runMain, and its
+// status to the exit seam.
+func TestMain_UnknownFlag_ExitsTwo(t *testing.T) {
+	args, exit := os.Args, osExit
+	t.Cleanup(func() { os.Args, osExit = args, exit })
+	got := -1
+	os.Args = []string{"audit_closed_servers", "-nope"}
+	osExit = func(code int) { got = code }
+	main()
+	if got != 2 {
+		t.Errorf("exit %d, want 2", got)
+	}
 }

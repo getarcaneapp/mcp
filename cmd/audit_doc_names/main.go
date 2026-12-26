@@ -54,6 +54,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
 	"github.com/jmrplens/arcane-mcp/v3/internal/config"
 	"github.com/jmrplens/arcane-mcp/v3/internal/prompts"
 	"github.com/jmrplens/arcane-mcp/v3/internal/resources"
@@ -240,9 +242,7 @@ func isWordByte(b byte) bool {
 func servedTexts(cat *actioncatalog.Catalog) ([]text, error) {
 	var out []text
 	for _, s := range cat.Actions() {
-		if s.Usage != "" {
-			out = append(out, text{source: "usage " + s.ID, body: s.Usage})
-		}
+		out = append(out, text{source: "usage " + s.ID, body: s.Usage})
 	}
 	for _, surface := range []string{config.SurfaceDynamic, config.SurfaceMeta, config.SurfaceIndividual} {
 		out = append(out, text{
@@ -280,11 +280,22 @@ func promptText(cat *actioncatalog.Catalog, p prompts.Prompt, surface string) (s
 	var body strings.Builder
 	body.WriteString(p.Description)
 	for _, m := range res.Messages {
-		if b, encErr := m.Content.MarshalJSON(); encErr == nil {
-			body.WriteString("\n" + string(b))
-		}
+		body.WriteString("\n" + messageText(m.Content))
 	}
 	return body.String(), nil
+}
+
+// messageText is the text of a prompt's message: the instructions, or the
+// guide attached to them. It is read as it is written, not as JSON, whose
+// "\n" would run into the first word of the next line and hide it.
+func messageText(content mcp.Content) string {
+	switch c := content.(type) {
+	case *mcp.TextContent:
+		return c.Text
+	case *mcp.EmbeddedResource:
+		return c.Resource.Text
+	}
+	return ""
 }
 
 // siteTexts are the directories that hold the documentation site's prose,

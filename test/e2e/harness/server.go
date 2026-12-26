@@ -14,7 +14,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -74,21 +73,9 @@ func ServerBinary(ctx context.Context, dir string) (string, error) {
 	return BuildServer(ctx, root, dir)
 }
 
-// executable reports whether the file at path may be run: an execute bit
-// on Unix; on Windows, which keeps no execute bits, an .exe name.
-func executable(path string, info os.FileInfo) bool {
-	if runtime.GOOS == "windows" {
-		return strings.EqualFold(filepath.Ext(path), ".exe")
-	}
-	return info.Mode().Perm()&0o111 != 0
-}
-
 // BuildServer builds ./cmd/arcane-mcp of the module at root into dir.
 func BuildServer(ctx context.Context, root, dir string) (string, error) {
-	out := filepath.Join(dir, "arcane-mcp")
-	if runtime.GOOS == "windows" {
-		out += ".exe"
-	}
+	out := filepath.Join(dir, "arcane-mcp"+exeSuffix)
 	cmd := exec.CommandContext(ctx, "go", "build", "-trimpath", "-o", out, "./cmd/arcane-mcp")
 	cmd.Dir = root
 	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")

@@ -136,7 +136,7 @@ func (c *Client) do(ctx context.Context, method, path string, in any) ([]byte, e
 	if err != nil {
 		return nil, fmt.Errorf("read %s %s: %w", method, path, err)
 	}
-	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+	if resp.StatusCode/100 != 2 {
 		return nil, ParseAPIError(method, path, resp.StatusCode, data)
 	}
 	return data, nil

@@ -5,13 +5,13 @@ package harness
 
 import (
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
+	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"maps"
 	"math/big"
@@ -42,36 +42,25 @@ func (l *Launcher) Workdir() string { return l.dir }
 // SelfSigned writes a self-signed certificate for 127.0.0.1 and localhost
 // and its key into dir, and returns their paths and a pool that trusts it.
 func SelfSigned(dir string) (certFile, keyFile string, pool *x509.CertPool, err error) {
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		return "", "", nil, fmt.Errorf("certificate key: %w", err)
-	}
+	seed := make([]byte, ed25519.SeedSize)
+	_, _ = rand.Read(seed) // never fails
+	key := ed25519.NewKeyFromSeed(seed)
 	tmpl := &x509.Certificate{
 		SerialNumber: big.NewInt(time.Now().UnixNano()), Subject: pkix.Name{CommonName: "arcane-mcp-e2e"},
 		DNSNames: []string{"localhost"}, IPAddresses: []net.IP{net.IPv4(127, 0, 0, 1)},
 		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(24 * time.Hour),
 	}
-	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
-	if err != nil {
-		return "", "", nil, fmt.Errorf("certificate: %w", err)
-	}
-	kder, err := x509.MarshalECPrivateKey(key)
-	if err != nil {
-		return "", "", nil, fmt.Errorf("certificate key: %w", err)
-	}
+	der, certErr := x509.CreateCertificate(rand.Reader, tmpl, tmpl, key.Public(), key)
+	keyDER, keyErr := x509.MarshalPKCS8PrivateKey(key)
+	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER})
 	certFile, keyFile = filepath.Join(dir, "cert.pem"), filepath.Join(dir, "key.pem")
-	if err = os.WriteFile(certFile, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o600); err != nil {
-		return "", "", nil, fmt.Errorf("write certificate: %w", err)
-	}
-	if err = os.WriteFile(keyFile, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: kder}), 0o600); err != nil {
-		return "", "", nil, fmt.Errorf("write certificate key: %w", err)
-	}
-	leaf, err := x509.ParseCertificate(der)
+	err = errors.Join(certErr, keyErr, os.WriteFile(certFile, certPEM, 0o600), os.WriteFile(keyFile, keyPEM, 0o600))
 	if err != nil {
-		return "", "", nil, fmt.Errorf("certificate: %w", err)
+		return "", "", nil, fmt.Errorf("self-signed certificate: %w", err)
 	}
 	pool = x509.NewCertPool()
-	pool.AddCert(leaf)
+	pool.AppendCertsFromPEM(certPEM)
 	return certFile, keyFile, pool, nil
 }
 

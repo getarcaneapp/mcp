@@ -190,8 +190,12 @@ const (
 	ruleTrigger     = "trigger"
 )
 
+// osExit is a seam over os.Exit, so a test can observe the exit code main
+// passes on without ending the test process.
+var osExit = os.Exit
+
 func main() {
-	os.Exit(realMain(os.Args[1:], os.Stdout, os.Stderr))
+	osExit(realMain(os.Args[1:], os.Stdout, os.Stderr))
 }
 
 // realMain is main without the process, returning the exit code.

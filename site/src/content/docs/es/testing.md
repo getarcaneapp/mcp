@@ -193,7 +193,6 @@ Una ejecución es lenta. Con dos procesos en cuatro núcleos compartidos, `inter
 - **Posiciones y profundidades en los analizadores de código y de texto.** Dos sentencias, o una cifra y la palabra a la que sigue, nunca empiezan en el mismo sitio, un mapa YAML siempre tiene un número par de nodos, y un límite de profundidad que existe para cortar un ciclo puede moverse un nivel.
 - **Caracteres y rutas que se rechazan en ambos casos**: DEL frente a `unicode.MaxASCII`, y `filepath.Separator` junto a `/` en Linux, donde ambos son el mismo byte.
 - **Tiempos que nunca deciden**: el tiempo de espera de una conexión cuyos llamadores fijan todos un plazo más corto, y los intervalos de sondeo del harness de pruebas.
-- **Una guarda cuya división da la misma respuesta**: `measured > 0` frente a `>= 0` en `cmd/audit_tokens`. Una cifra dividida por una medida de cero es infinita o no es un número, y ninguna de las dos entra en la tolerancia.
 - **Una guarda sin la cual la respuesta es la misma**: `sameValue`, en `toolutil`, separa primero las cadenas, los números y los demás tipos, y dos valores de tipos distintos también son desiguales sin ese paso.
 - **Una guarda que siempre se cumple**: la descarga de un texto, en `toolutil`, siempre tiene un tipo de contenido y un tamaño que mostrar, así que su `len(rest) > 0` nunca es falso.
 - **Una lista que solo se lee donde ambas formas la llenan igual**: `cmd/audit_e2e_coverage` anota los tests que llamaron a una acción fuera de una limpieza, y lee esa lista solo para una acción sin llamadas de limpieza, donde cada test registrado tiene alguna llamada.
@@ -209,7 +208,6 @@ Una ejecución es lenta. Con dos procesos en cuatro núcleos compartidos, `inter
 - **Errores que no pueden ocurrir**: escribir en un búfer en memoria, codificar un valor JSON recién decodificado o compilar un esquema que ya se había compilado.
 - **Comprobaciones defensivas** que el código en producción nunca activa: en `arcane`, una respuesta siempre tiene un cuerpo que leer, aunque esté vacío.
 - **Combinaciones rechazadas antes**: una acción destructiva que no cambia el estado, que el catálogo rechaza.
-- **Otras plataformas**: condiciones del harness de pruebas sobre `runtime.GOOS` que solo son ciertas en Windows, donde el flujo `Cross-platform` ejecuta los tests.
 - **Un límite de la herramienta**: gobco no registra la rama de panic de `SchemaFor`, aunque `TestSchemaFor_UnsupportedType_Panics` la recorre.
 
 Un cambio que deja un mutante o una condición de un tipo nuevo lo añade a esta lista, en inglés y en español.

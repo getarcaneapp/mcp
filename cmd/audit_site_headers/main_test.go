@@ -374,3 +374,23 @@ func TestTestingPage_HeadersSection_ShowsEveryValueThisCheckAsksFor(t *testing.T
 		})
 	}
 }
+
+// TestRunMain_SummaryDiskFull_FailsTheRun verifies that a summary that cannot
+// be written fails a run whose headers all hold: the step's page would
+// otherwise lack the report and nobody would know.
+func TestRunMain_SummaryDiskFull_FailsTheRun(t *testing.T) {
+	t.Parallel()
+	const full = "/dev/full"
+	if _, err := os.Stat(full); err != nil {
+		t.Skipf("this system has no %s: %v", full, err)
+	}
+	var asked []string
+	var stdout, stderr bytes.Buffer
+	fetch := scriptedFetch(t, []response{{status: 200, header: siteResponse()}}, &asked)
+	if code := runMain([]string{"-url", defaultSiteURL, "-summary", full}, &stdout, &stderr, fetch, func(time.Duration) {}); code != 1 {
+		t.Errorf("runMain = %d, want 1", code)
+	}
+	if want := "audit_site_headers: write summary: write /dev/full: no space left on device\n"; stderr.String() != want {
+		t.Errorf("stderr = %q, want %q", stderr.String(), want)
+	}
+}

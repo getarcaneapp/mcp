@@ -4,7 +4,9 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -113,9 +115,8 @@ func appendSummary(path string, pages []page) error {
 	if err != nil {
 		return fmt.Errorf("open: %w", err)
 	}
-	writeSummary(file, pages)
-	if err = file.Close(); err != nil {
-		return fmt.Errorf("close: %w", err)
-	}
-	return nil
+	var report bytes.Buffer
+	writeSummary(&report, pages)
+	_, err = file.Write(report.Bytes())
+	return errors.Join(err, file.Close())
 }

@@ -64,7 +64,8 @@ const (
 	// OutcomeConfirmRequired: a destructive action sent without confirm.
 	OutcomeConfirmRequired = "confirm_required"
 	// OutcomeUpstreamError: dispatched with valid arguments and refused or
-	// failed by Arcane itself.
+	// failed by Arcane itself, or never answered (the attempt's time was
+	// over, or the session broke).
 	OutcomeUpstreamError = "upstream_error"
 	// OutcomeUnknownTool: no tool of that name is served.
 	OutcomeUnknownTool = "unknown_tool"

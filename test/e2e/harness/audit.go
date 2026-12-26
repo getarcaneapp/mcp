@@ -86,9 +86,7 @@ func textAttrs(line string) (map[string]string, bool) {
 			if err != nil {
 				return nil, false
 			}
-			if value, err = strconv.Unquote(quoted); err != nil {
-				return nil, false // unreachable: QuotedPrefix found a valid literal
-			}
+			value, _ = strconv.Unquote(quoted) // QuotedPrefix found a valid literal
 			rest = rest[len(quoted):]
 			if rest != "" && !strings.HasPrefix(rest, " ") {
 				return nil, false

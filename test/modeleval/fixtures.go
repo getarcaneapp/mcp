@@ -303,13 +303,10 @@ func (w *world) buildNetwork(ctx context.Context, exec executor) error {
 
 func (w *world) buildProject(ctx context.Context, exec executor, up bool) error {
 	name := namePrefix(w.token) + "proj"
-	project, err := json.Marshal(map[string]any{
+	project, _ := json.Marshal(map[string]string{ //nolint:errchkjson // texts always encode
 		"name":           name,
 		"composeContent": "services:\n  app:\n    image: " + fixtureImage + "\n    command: [\"sh\", \"-c\", \"trap 'exit 0' TERM; while true; do sleep 1; done\"]\n",
 	})
-	if err != nil {
-		return fmt.Errorf("encode the project fixture: %w", err)
-	}
 	id, err := create(ctx, exec, "project.create", map[string]any{"project": string(project), "manifest": `{"fileChanges":[]}`})
 	if err != nil {
 		return err
@@ -568,10 +565,7 @@ func deleteFolder(relativePath string) map[string]any {
 // removeBuildFolder is the build workspace sweeper's removal.
 func removeBuildFolder(ctx context.Context, exec executor, relativePath string) string {
 	isError, text, err := buildChange(ctx, exec, deleteFolder(relativePath))
-	if err != nil || (isError && !notFound(text)) {
-		return fmt.Sprintf("sweep %s %s: %v %s", buildWorkspaceUpdate, relativePath, err, firstLine(text))
-	}
-	return ""
+	return removalProblem(buildWorkspaceUpdate, relativePath, isError, text, err)
 }
 
 // nestedPath reports a workspace entry inside a folder: the sweep removes
@@ -861,8 +855,17 @@ func (s sweeper) removeItem(ctx context.Context, exec executor, id string) strin
 // gone (including when it already was).
 func remove(ctx context.Context, exec executor, action, id string, params map[string]any) string {
 	_, isError, text, err := exec(ctx, action, params, true)
-	if err != nil || (isError && !notFound(text)) {
-		return fmt.Sprintf("sweep %s %s: %v %s", action, id, err, firstLine(text))
+	return removalProblem(action, id, isError, text, err)
+}
+
+// removalProblem words what a removal came to: why it was not answered, or
+// what Arcane said when it refused, or "" when the resource is gone.
+func removalProblem(action, id string, isError bool, text string, err error) string {
+	switch {
+	case err != nil:
+		return fmt.Sprintf("sweep %s %s: %v", action, id, err)
+	case isError && !notFound(text):
+		return fmt.Sprintf("sweep %s %s: %s", action, id, firstLine(text))
 	}
 	return ""
 }

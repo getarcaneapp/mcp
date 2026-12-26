@@ -6,16 +6,21 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/jmrplens/arcane-mcp/v3/internal/testutil/catalogfixture"
 	"github.com/jmrplens/arcane-mcp/v3/internal/tools/actioncatalog"
 	"github.com/jmrplens/arcane-mcp/v3/internal/toolutil"
-	"github.com/jmrplens/arcane-mcp/v3/internal/wiring"
 )
 
 func TestParseNumber(t *testing.T) {
@@ -56,6 +61,9 @@ func TestClaimsIn(t *testing.T) {
 	}
 	if mb := claimsIn("x.md", "dynamic costs 1.5 MB (~400 tokens)"); len(mb) != 2 || mb[1].Value != 1.5e6 {
 		t.Fatalf("MB figure: %+v", mb)
+	}
+	if none := claimsIn("x.md", "5 KB (~400 tokens) of the dynamic surface"); len(none) != 0 {
+		t.Fatalf("figures before any surface: %+v", none)
 	}
 }
 
@@ -129,40 +137,50 @@ func docRoot(t *testing.T, line string) string {
 	return root
 }
 
-// TestRun_ChecksTheQuotedFigures measures the real catalog once and checks
-// a document quoting those figures (passes) and a stale one (fails, named).
-func TestRun_ChecksTheQuotedFigures(t *testing.T) {
-	ctx := context.Background()
+// figures are measurements a test writes: measuring the real catalog takes
+// seconds, minutes with the race detector on a loaded host.
+var figures = map[string]measurement{
+	"dynamic":    {Tokens: 400, ModelBytes: 1800},
+	"meta":       {Tokens: 18000, ModelBytes: 66000},
+	"individual": {Tokens: 300000, ModelBytes: 1200000},
+}
+
+// TestMeasureAll_FiguresAsThePagesWriteThem measures the real catalog once:
+// a document quoting what the table says to write passes.
+func TestMeasureAll_FiguresAsThePagesWriteThem(t *testing.T) {
 	var table bytes.Buffer
-	if _, err := run(ctx, t.TempDir(), false, defaultTolerance, &table); err != nil {
+	measured, err := measureAll(t.Context(), &table)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(table.String(), "| individual | 549 |") {
 		t.Fatalf("table:\n%s", table.String())
 	}
-	cat, err := wiring.BuildCatalog(wiring.Options{})
-	if err != nil {
-		t.Fatal(err)
+	dyn := measured["dynamic"]
+	quoted := fmt.Sprintf("%s (%s)", roundBytes(dyn.ModelBytes), roundTokens(dyn.Tokens))
+	if !strings.Contains(table.String(), "| "+quoted+" |") {
+		t.Errorf("the table does not say to write %q:\n%s", quoted, table.String())
 	}
-	dyn, err := measure(ctx, cat, "dynamic")
-	if err != nil {
-		t.Fatal(err)
-	}
-	fresh := docRoot(t, fmt.Sprintf("dynamic **%s (%s)**", roundBytes(dyn.ModelBytes), roundTokens(dyn.Tokens)))
-	if drift, runErr := run(ctx, fresh, true, defaultTolerance, io.Discard); runErr != nil || drift != 0 {
-		t.Fatalf("fresh figures: drift %d, %v", drift, runErr)
-	}
-	stale := docRoot(t, "| `dynamic` | ~9 k tokens |")
 	var out bytes.Buffer
-	if drift, _ := run(ctx, stale, true, defaultTolerance, &out); drift != 1 || !strings.Contains(out.String(), `README.md:1: dynamic quotes "9 k tokens"`) {
-		t.Fatalf("stale figure: drift %d\n%s", drift, out.String())
+	drift, err := checkDocuments(docRoot(t, "dynamic **"+quoted+"**"), measured, defaultTolerance, &out)
+	if err != nil || drift != 0 || out.String() != "2 figure(s) checked, 0 out of tolerance\n" {
+		t.Fatalf("fresh figures: drift %d, %v\n%s", drift, err, out.String())
+	}
+}
+
+func TestCheckDocuments_StaleFigure(t *testing.T) {
+	var out bytes.Buffer
+	drift, err := checkDocuments(docRoot(t, "| `dynamic` | ~9 k tokens |"), figures, defaultTolerance, &out)
+	want := "README.md:1: dynamic quotes \"9 k tokens\", measured 400 tokens (more than 15% apart)\n1 figure(s) checked, 1 out of tolerance\n"
+	if err != nil || drift != 1 || out.String() != want {
+		t.Fatalf("drift %d, %v\n%s\nwant\n%s", drift, err, out.String(), want)
 	}
 }
 
 // A stale size fails the check also when its token figure is only named.
-func TestRun_StaleSizeBesideANamedTokenFigure(t *testing.T) {
+func TestCheckDocuments_StaleSizeBesideANamedTokenFigure(t *testing.T) {
 	var out bytes.Buffer
-	drift, err := run(context.Background(), docRoot(t, "dynamic **99 KB (~%%tokens.dynamic%% tokens)**"), true, defaultTolerance, &out)
+	drift, err := checkDocuments(docRoot(t, "dynamic **99 KB (~%%tokens.dynamic%% tokens)**"), figures, defaultTolerance, &out)
 	if err != nil || drift != 1 || !strings.Contains(out.String(), `README.md:1: dynamic quotes "99 KB"`) {
 		t.Fatalf("drift %d, %v\n%s", drift, err, out.String())
 	}
@@ -170,9 +188,6 @@ func TestRun_StaleSizeBesideANamedTokenFigure(t *testing.T) {
 
 func TestCLI_ExitCodes(t *testing.T) {
 	stale := docRoot(t, "meta ~1 tokens")
-	if code := cli([]string{"-root", stale}, io.Discard, io.Discard); code != 1 {
-		t.Errorf("stale: exit %d, want 1", code)
-	}
 	if code := cli([]string{"-root", stale, "-check=false"}, io.Discard, io.Discard); code != 0 {
 		t.Errorf("-check=false: exit %d, want 0", code)
 	}
@@ -189,7 +204,7 @@ func TestCLI_ExitCodes(t *testing.T) {
 	os.Args = []string{"audit_tokens", "-root", stale}
 	main()
 	if got != 1 {
-		t.Errorf("main exit %d, want 1", got)
+		t.Errorf("main, a stale figure: exit %d, want 1", got)
 	}
 }
 
@@ -211,15 +226,21 @@ func TestMeasure_Failures_NameTheSurface(t *testing.T) {
 	}
 }
 
-// A document that cannot be read stops the check with exit 1 and names it.
-func TestCLI_UnreadableDocument_ExitsOne(t *testing.T) {
+// A document that cannot be read, or a root that is no pattern to look for
+// them, stops the check.
+func TestCheckDocuments_Unreadable_Error(t *testing.T) {
 	root := docRoot(t, "nothing quoted")
-	if err := os.MkdirAll(filepath.Join(root, "docs", "folder.md"), 0o700); err != nil {
+	folder := filepath.Join(root, "docs", "folder.md")
+	if err := os.MkdirAll(folder, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	var stderr bytes.Buffer
-	if code := cli([]string{"-root", root}, io.Discard, &stderr); code != 1 || !strings.Contains(stderr.String(), "folder.md") {
-		t.Errorf("exit %d, stderr %q", code, stderr.String())
+	for dir, want := range map[string]string{
+		root: "read " + folder + ": ",
+		"[":  "glob README.md: syntax error in pattern",
+	} {
+		if _, err := checkDocuments(dir, figures, defaultTolerance, io.Discard); err == nil || !strings.HasPrefix(err.Error(), want) {
+			t.Errorf("checkDocuments(%q) = %v, want an error starting with %q", dir, err, want)
+		}
 	}
 }
 
@@ -251,7 +272,7 @@ func TestMeasure_CountsOutputSchemas(t *testing.T) {
 // documents reads README.md, docs/*.md and every Markdown page of the site
 // (.md and .mdx, the reference pages and their other directories included)
 // but the generated tool reference; a site without pages is no error.
-func TestRun_ReadsEverySitePage(t *testing.T) {
+func TestCheckDocuments_ReadsEverySitePage(t *testing.T) {
 	root := docRoot(t, "nothing quoted")
 	pages := filepath.Join(root, "site", "src", "content", "docs")
 	for name, body := range map[string]string{
@@ -259,6 +280,7 @@ func TestRun_ReadsEverySitePage(t *testing.T) {
 		"install/clients.mdx":     "individual ~2 tokens\n",
 		"reference/schemas.md":    "dynamic ~3 tokens\n",
 		"reference/guides/c.md":   "meta ~7 tokens\n",
+		"install/tools/d.md":      "meta ~8 tokens\n",
 		"reference/tools/a.md":    "dynamic ~4 tokens\n",
 		"notes.txt":               "dynamic ~5 tokens\n",
 		"es/reference/tools/b.md": "dynamic ~6 tokens\n",
@@ -272,7 +294,7 @@ func TestRun_ReadsEverySitePage(t *testing.T) {
 		}
 	}
 	var out bytes.Buffer
-	drift, err := run(context.Background(), root, true, defaultTolerance, &out)
+	drift, err := checkDocuments(root, figures, defaultTolerance, &out)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -281,17 +303,144 @@ func TestRun_ReadsEverySitePage(t *testing.T) {
 		`site/src/content/docs/install/clients.mdx:1: individual quotes "2 tokens"`,
 		`site/src/content/docs/reference/schemas.md:1: dynamic quotes "3 tokens"`,
 		`site/src/content/docs/reference/guides/c.md:1: meta quotes "7 tokens"`,
+		`site/src/content/docs/install/tools/d.md:1: meta quotes "8 tokens"`,
 		"(more than 15% apart)",
-		"\n4 figure(s) checked, 4 out of tolerance",
+		"\n5 figure(s) checked, 5 out of tolerance",
 	} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("output lacks %q:\n%s", want, out.String())
 		}
 	}
-	if drift != 4 {
-		t.Errorf("drift %d, want 4:\n%s", drift, out.String())
+	if drift != 5 {
+		t.Errorf("drift %d, want 5:\n%s", drift, out.String())
 	}
 	if paths, docErr := documents(t.TempDir()); docErr != nil || len(paths) != 0 {
 		t.Errorf("a root without a site: %v, %v", paths, docErr)
+	}
+}
+
+// deadTransport is a transport that cannot be opened.
+type deadTransport struct{ err error }
+
+func (d deadTransport) Connect(context.Context) (mcp.Connection, error) { return nil, d.err }
+
+// threeTools is a server that lists its three tools in pages of size, and
+// refuses the page a cursor names when it is told to.
+func threeTools(size int, refuseSecond bool) *mcp.Server {
+	s := mcp.NewServer(&mcp.Implementation{Name: "fake", Version: "1"}, &mcp.ServerOptions{PageSize: size})
+	for _, name := range []string{"a", "b", "c"} {
+		s.AddTool(&mcp.Tool{Name: name, InputSchema: map[string]any{"type": "object"}}, nil)
+	}
+	s.AddReceivingMiddleware(func(next mcp.MethodHandler) mcp.MethodHandler {
+		return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+			if list, ok := req.(*mcp.ListToolsRequest); ok && refuseSecond && list.Params.Cursor != "" {
+				return nil, errors.New("not today")
+			}
+			return next(ctx, method, req)
+		}
+	})
+	return s
+}
+
+// A server that pages its tools is read to the last page: every tool counts
+// once, and the wire bytes are the sum of the pages.
+func TestToolPages_ReadsEveryPage(t *testing.T) {
+	for size, want := range map[int]int{1: 3, 2: 2, 3: 1} {
+		t.Run(fmt.Sprint(size, " a page"), func(t *testing.T) {
+			st, ct := mcp.NewInMemoryTransports()
+			pages, err := toolPages(t.Context(), threeTools(size, false), st, ct)
+			if err != nil || len(pages) != want {
+				t.Fatalf("%d pages, %v, want %d", len(pages), err, want)
+			}
+			m, err := weigh(pages)
+			if err != nil {
+				t.Fatal(err)
+			}
+			wire := 0
+			for _, page := range pages {
+				data, encErr := json.Marshal(page)
+				if encErr != nil {
+					t.Fatal(encErr)
+				}
+				wire += len(data)
+			}
+			const tool = `{"name":"a","description":"","input_schema":{"type":"object"}}`
+			const model = len(`[` + tool + `,` + tool + `,` + tool + `]`)
+			if m.Tools != 3 || m.WireBytes != wire || m.ModelBytes != model {
+				t.Errorf("measured %+v, want 3 tools, %d bytes on the wire and %d for the model", m, wire, model)
+			}
+		})
+	}
+}
+
+// A listing that breaks off is an error, never the figure of a part of it.
+func TestToolPages_Failures_NameTheStep(t *testing.T) {
+	boom := errors.New("no wire")
+	for _, tt := range []struct {
+		name string
+		ends func() (server, client mcp.Transport)
+		want string
+	}{
+		{"the server's end", func() (server, client mcp.Transport) {
+			_, ct := mcp.NewInMemoryTransports()
+			return deadTransport{boom}, ct
+		}, "connect: no wire"},
+		{"the client's end", func() (server, client mcp.Transport) {
+			st, _ := mcp.NewInMemoryTransports()
+			return st, deadTransport{boom}
+		}, "client: no wire"},
+		{"the second page", func() (server, client mcp.Transport) {
+			return mcp.NewInMemoryTransports()
+		}, `tools/list: calling "tools/list": not today`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			st, ct := tt.ends()
+			if pages, err := toolPages(t.Context(), threeTools(2, true), st, ct); err == nil || err.Error() != tt.want || pages != nil {
+				t.Errorf("%d pages, %v, want %q", len(pages), err, tt.want)
+			}
+		})
+	}
+}
+
+// A tool JSON cannot carry has no size.
+func TestWeigh_NotJSON_Error(t *testing.T) {
+	for name, tt := range map[string]struct {
+		tool *mcp.Tool
+		want string
+	}{
+		"its input schema": {&mcp.Tool{Name: "a", InputSchema: func() {}}, "encode the tool definitions: "},
+		"its metadata":     {&mcp.Tool{Name: "a", Meta: mcp.Meta{"x": func() {}}}, "encode the tools/list result: "},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := weigh([]*mcp.ListToolsResult{{Tools: []*mcp.Tool{tt.tool}}}); err == nil || !strings.HasPrefix(err.Error(), tt.want) {
+				t.Errorf("err = %v, want it to start with %q", err, tt.want)
+			}
+		})
+	}
+}
+
+// Without a catalog there is nothing to measure: exit 1, and the reason.
+func TestCLI_CatalogDoesNotBuild_ExitsOne(t *testing.T) {
+	catalogfixture.Break(t)
+	want := "audit_tokens: build catalog: " + catalogfixture.Broken
+	var stderr bytes.Buffer
+	if code := cli([]string{"-root", t.TempDir()}, io.Discard, &stderr); code != 1 || !strings.HasPrefix(stderr.String(), want) {
+		t.Errorf("exit %d, stderr %q, want 1 and %q", code, stderr.String(), want)
+	}
+}
+
+// A file where the site's directory goes is an error, not a site without
+// pages.
+func TestDocuments_SiteIsAFile_Error(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows says a path below a file does not exist, as for a repository without a site")
+	}
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "site"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	want := "walk " + filepath.Join(root, "site", "src", "content", "docs") + ": "
+	if paths, err := documents(root); err == nil || !strings.HasPrefix(err.Error(), want) || paths != nil {
+		t.Errorf("documents = %v, %v, want an error starting with %q", paths, err, want)
 	}
 }

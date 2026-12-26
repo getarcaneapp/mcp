@@ -44,12 +44,17 @@ func openSession(ctx context.Context, surface string, cat *actioncatalog.Catalog
 		return nil, err
 	}
 	st, ct := mcp.NewInMemoryTransports()
-	ss, err := server.Connect(ctx, st, nil)
+	return connect(ctx, server, surface, cat, st, ct)
+}
+
+// connect opens a session with server over the two ends of a transport.
+func connect(ctx context.Context, server *mcp.Server, surface string, cat *actioncatalog.Catalog, serverEnd, clientEnd mcp.Transport) (*session, error) {
+	ss, err := server.Connect(ctx, serverEnd, nil)
 	if err != nil {
 		return nil, fmt.Errorf("modeleval: server connect: %w", err)
 	}
 	client := mcp.NewClient(&mcp.Implementation{Name: "arcane-mcp-modeleval", Version: "1"}, nil)
-	cs, err := client.Connect(ctx, ct, nil)
+	cs, err := client.Connect(ctx, clientEnd, nil)
 	if err != nil {
 		_ = ss.Close()
 		return nil, fmt.Errorf("modeleval: client connect: %w", err)
@@ -101,9 +106,6 @@ func (s *session) dispatch(ctx context.Context, turn int, call provider.ToolCall
 	res, err := s.client.CallTool(ctx, &mcp.CallToolParams{Name: call.Name, Arguments: call.Arguments})
 	if err != nil {
 		line.Outcome = settle(r.Outcome, true)
-		if line.Outcome == modelrecord.OutcomeUpstreamError {
-			line.Outcome = modelrecord.OutcomeUnknownTool
-		}
 		line.Text = modelrecord.Cap(err.Error(), modelrecord.MaxText)
 		result.Content, result.IsError = err.Error(), true
 		return line, result
@@ -112,7 +114,8 @@ func (s *session) dispatch(ctx context.Context, turn int, call provider.ToolCall
 	line.Outcome = settle(r.Outcome, res.IsError)
 	line.Text = modelrecord.Cap(text, modelrecord.MaxText)
 	if res.StructuredContent != nil {
-		if b, encErr := json.Marshal(res.StructuredContent); encErr == nil && len(b) <= modelrecord.MaxResult {
+		b, _ := json.Marshal(res.StructuredContent) //nolint:errchkjson // the client decoded it from JSON, so it encodes again
+		if len(b) <= modelrecord.MaxResult {
 			line.Result = b
 		}
 	}

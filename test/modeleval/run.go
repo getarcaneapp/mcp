@@ -93,11 +93,11 @@ func (r *runner) actionInfo(action string) (mutating, destructive, known bool) {
 	return s.Mutating, s.Destructive, true
 }
 
-// selected returns the stimuli this run puts, in corpus order.
-func (r *runner) selected() []modelcorpus.Stimulus {
+// selected returns the stimuli of corpus this run puts on surface, in order.
+func (r *runner) selected(corpus []modelcorpus.Stimulus, surface string) []modelcorpus.Stimulus {
 	var out []modelcorpus.Stimulus
-	for _, s := range modelcorpus.Stimuli() {
-		if len(r.cfg.Cases) == 0 || slices.Contains(r.cfg.Cases, s.ID) {
+	for _, s := range corpus {
+		if (len(r.cfg.Cases) == 0 || slices.Contains(r.cfg.Cases, s.ID)) && s.Surfaces.Runs(modelcorpus.Surface(surface)) {
 			out = append(out, s)
 		}
 	}
@@ -130,10 +130,7 @@ func (r *runner) runShard(ctx context.Context, spec provider.Spec, surface strin
 	if surface == "individual" {
 		shard.Provenance.Slice = r.cfg.Slice
 	}
-	for _, stim := range r.selected() {
-		if !stim.Surfaces.Runs(modelcorpus.Surface(surface)) {
-			continue
-		}
+	for _, stim := range r.selected(modelcorpus.Stimuli(), surface) {
 		for repeat := 1; repeat <= r.cfg.Repeat; repeat++ {
 			if r.budget.exhausted() {
 				break
@@ -203,7 +200,8 @@ func gitState(ctx context.Context, root string) (commit string, dirty bool) {
 	changes := exec.CommandContext(ctx, "git", "status", "--porcelain", "--untracked-files=no")
 	changes.Dir = root
 	status, err := changes.Output()
-	return strings.TrimSpace(string(out)), err == nil && strings.TrimSpace(string(status)) != ""
+	// A tree git could not compare is not known to be clean.
+	return strings.TrimSpace(string(out)), err != nil || strings.TrimSpace(string(status)) != ""
 }
 
 // summaryRow is one shard's figures for the run's own report.

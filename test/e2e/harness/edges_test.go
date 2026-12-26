@@ -19,6 +19,8 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/jmrplens/arcane-mcp/v3/internal/testutil/catalogfixture"
 )
 
 // unparsable is a loopback address no URL can name: its port is no number.
@@ -160,6 +162,34 @@ func TestLauncher_ConnectWith_CloseAfterTheProcessDied(t *testing.T) {
 	}
 }
 
+// TestLauncher_HTTPProcessThatDied_IsReplaced: the next session of a
+// configuration whose process is gone gets a process of its own, which counts
+// that session alone.
+func TestLauncher_HTTPProcessThatDied_IsReplaced(t *testing.T) {
+	ctx := guard(t)
+	l := httpLauncher(t, 1)
+	lost, dead := helperSession(ctx, t, l, "replaced")
+	if err := dead.cmd.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-dead.Done():
+	case <-ctx.Done():
+		t.Fatal("the killed process has not exited")
+	}
+	rc, p := helperSession(ctx, t, l, "replaced")
+	if p == dead || exited(p) {
+		t.Errorf("the session is on process %p (exited %v), the dead one is %p", p, exited(p), dead)
+	}
+	if err := lost.Close(); err == nil {
+		t.Error("a session on a dead process closed without an error")
+	}
+	if got := l.procs[httpHelper("replaced").key()].sessions; got != 1 {
+		t.Errorf("%d sessions counted on the new process, want 1", got)
+	}
+	closeAll(t, rc)
+}
+
 // TestLauncher_NoDirectoryOrProcess: a launcher with no place for its
 // directory is refused, and one over HTTP whose binary does not start fails
 // the connection.
@@ -248,18 +278,126 @@ func TestStartHTTPS_Healthy(t *testing.T) {
 	}
 }
 
-// TestSelfSigned_NowhereToWrite: a certificate or a key that cannot be
-// written is an error that says which.
-func TestSelfSigned_NowhereToWrite(t *testing.T) {
-	if _, _, _, err := SelfSigned(filepath.Join(t.TempDir(), "none")); err == nil || !strings.HasPrefix(err.Error(), "write certificate: ") {
-		t.Errorf("no directory: %v", err)
-	}
-	dir := t.TempDir()
-	if err := os.Mkdir(filepath.Join(dir, "key.pem"), 0o700); err != nil {
+// TestProcess_Stop_ProcessThatStays: a process that does not leave when asked
+// is killed once the grace is over, and reported.
+func TestProcess_Stop_ProcessThatStays(t *testing.T) {
+	p, err := StartHTTP(guard(t), testBinary(t), t.TempDir(), httpHelper("stays", httpStaysEnv, "1"))
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, _, err := SelfSigned(dir); err == nil || !strings.HasPrefix(err.Error(), "write certificate key: ") {
-		t.Errorf("a directory in the key's place: %v", err)
+	const grace = 50 * time.Millisecond
+	if err = p.Stop(grace); err == nil || !strings.HasPrefix(err.Error(), "arcane-mcp did not exit within 50ms of "+TerminationSignalName+"; stderr:\n") {
+		t.Errorf("Stop = %v", err)
+	}
+	if !exited(p) {
+		t.Error("the process outlived Stop")
+	}
+}
+
+// Both kinds of session read the audit records the server logs to its
+// standard error.
+func TestSessions_AuditReadsTheServersLog(t *testing.T) {
+	buf := &SyncBuffer{}
+	const line = `level=INFO msg="tool call" surface=meta tool=t action=a.b outcome=ok` + "\n"
+	if _, err := buf.Write([]byte(line)); err != nil {
+		t.Fatal(err)
+	}
+	for name, s := range map[string]interface {
+		Stderr() string
+		Audit() *AuditLog
+	}{"RemoteCaller": &RemoteCaller{stderr: buf}, "ClientSession": &ClientSession{stderr: buf}} {
+		if got := s.Stderr(); got != line {
+			t.Errorf("%s: Stderr = %q", name, got)
+		}
+		if r, ok := s.Audit().Await(guard(t), 0, "meta", "t", "a.b", 0); !ok || r.Outcome != "ok" {
+			t.Errorf("%s: the record read is %+v, %v", name, r, ok)
+		}
+	}
+}
+
+// The harness reads the estate file as the provisioner wrote it, from where
+// the environment says or from the directory of the suite.
+func TestEstate_FoundAndRead(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv(EstateEnvVar, "")
+	path := DefaultEstatePath(dir)
+	if want := filepath.Join(dir, ".estate.json"); path != want {
+		t.Errorf("DefaultEstatePath = %s, want %s", path, want)
+	}
+	t.Setenv(EstateEnvVar, "elsewhere.json")
+	if got := DefaultEstatePath(dir); got != "elsewhere.json" {
+		t.Errorf("DefaultEstatePath with %s set = %s", EstateEnvVar, got)
+	}
+	written := &Estate{Version: EstateSchemaVersion, Managers: map[string]Manager{
+		ManagerA: {BaseURL: "http://127.0.0.1:1", APIKey: "k", Environments: map[string]string{RoleLocal: LocalEnvironmentID}},
+	}}
+	if err := written.Save(path); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := LoadEstate(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := ParseEstate(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, e := range map[string]*Estate{"LoadEstate": loaded, "ParseEstate": parsed} {
+		if m := e.Managers[ManagerA]; m.APIKey != "k" || m.Environments[RoleLocal] != LocalEnvironmentID {
+			t.Errorf("%s: manager a is %+v", name, m)
+		}
+	}
+	if _, err = ParseEstate([]byte("{}")); err == nil {
+		t.Error("an estate without managers was read")
+	}
+}
+
+// Without a catalog there are no schemas to hold a result to.
+func TestOutputRecorderFromEnv_CatalogDoesNotBuild(t *testing.T) {
+	t.Setenv(ValidateOutputEnv, "")
+	catalogfixture.Break(t)
+	if r, err := OutputRecorderFromEnv(); err == nil || !strings.HasPrefix(err.Error(), "output validation: "+catalogfixture.Broken) || r != nil {
+		t.Errorf("OutputRecorderFromEnv = %v, %v", r, err)
+	}
+}
+
+// A launcher without its binary leaves no directory behind.
+func TestNewLauncher_NoBinary_LeavesNothing(t *testing.T) {
+	tmp := t.TempDir()
+	for _, k := range []string{"TMPDIR", "TMP", "TEMP"} { // the last two on Windows
+		t.Setenv(k, tmp)
+	}
+	t.Setenv(ServerBinaryEnv, filepath.Join(tmp, "none"))
+	if l, err := NewLauncher(t.Context(), TransportHTTP); err == nil || !strings.HasPrefix(err.Error(), ServerBinaryEnv+": ") || l != nil {
+		t.Errorf("NewLauncher = %v, %v", l, err)
+	}
+	if left, err := os.ReadDir(tmp); err != nil || len(left) != 0 {
+		t.Errorf("left behind %v, %v", left, err)
+	}
+}
+
+// TestSelfSigned_NowhereToWrite: a certificate or a key that cannot be
+// written is an error that names it, and only it.
+func TestSelfSigned_NowhereToWrite(t *testing.T) {
+	for taken, written := range map[string]string{"cert.pem": "key.pem", "key.pem": "cert.pem"} {
+		t.Run(taken, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.Mkdir(filepath.Join(dir, taken), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			certFile, keyFile, pool, err := SelfSigned(dir)
+			if err == nil || !strings.HasPrefix(err.Error(), "self-signed certificate: ") ||
+				!strings.Contains(err.Error(), filepath.Join(dir, taken)) || strings.Contains(err.Error(), filepath.Join(dir, written)) {
+				t.Errorf("a directory in the place of %s: %v", taken, err)
+			}
+			if certFile != "" || keyFile != "" || pool != nil {
+				t.Errorf("answered %q, %q, %v with the error", certFile, keyFile, pool)
+			}
+		})
 	}
 }
 

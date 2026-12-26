@@ -4,6 +4,7 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -159,13 +160,8 @@ func (r figureRule) wrong(line string, want []int) []string {
 
 // firstNumber is the first non-empty submatch, as a number.
 func firstNumber(groups []string) (int, bool) {
-	for _, g := range groups {
-		if g != "" {
-			n, err := strconv.Atoi(g)
-			return n, err == nil
-		}
-	}
-	return 0, false
+	n, err := strconv.Atoi(cmp.Or(groups...))
+	return n, err == nil
 }
 
 // listings are the registry and marketplace descriptions, and the other

@@ -81,11 +81,13 @@ func runAsHelper() {
 // (as StartHTTP starts the binary), an MCP server with no tools on ADDR/mcp
 // that answers ADDR/healthz, until it is terminated. Its value tells
 // configurations apart. With httpNoMCPEnv set, /mcp answers 404; the exit
-// code after the termination is httpExitEnv's value, 0 when unset.
+// code after the termination is httpExitEnv's value, 0 when unset; with
+// httpStaysEnv set it goes on serving when it is asked to stop.
 const (
 	httpHelperEnv = "ARCANE_E2E_TEST_HTTP_HELPER"
 	httpNoMCPEnv  = "ARCANE_E2E_TEST_HTTP_HELPER_NO_MCP"
 	httpExitEnv   = "ARCANE_E2E_TEST_HTTP_HELPER_EXIT"
+	httpStaysEnv  = "ARCANE_E2E_TEST_HTTP_HELPER_STAYS"
 )
 
 // serveHTTPHelper is the httpHelperEnv helper; it returns the exit code.
@@ -107,6 +109,9 @@ func serveHTTPHelper() int {
 	hs := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		<-ctx.Done()
+		if os.Getenv(httpStaysEnv) != "" {
+			return
+		}
 		shutdown, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
 		_ = hs.Shutdown(shutdown)
