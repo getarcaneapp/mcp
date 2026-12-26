@@ -54,12 +54,7 @@ func TestDispatch_ResourceLink(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			res := toolutil.Dispatch(context.Background(), tt.deps, toolutil.Policy{}, toolutil.Call{Spec: tt.spec, Args: tt.args})
-			var link *mcp.ResourceLink
-			for _, c := range res.Content {
-				if l, ok := c.(*mcp.ResourceLink); ok {
-					link = l
-				}
-			}
+			link := lastResourceLink(res)
 			switch {
 			case tt.wantURI == "" && link != nil:
 				t.Fatalf("unexpected link %+v", link)
@@ -68,4 +63,15 @@ func TestDispatch_ResourceLink(t *testing.T) {
 			}
 		})
 	}
+}
+
+// lastResourceLink is the last resource_link of res, nil when it has none.
+func lastResourceLink(res *mcp.CallToolResult) *mcp.ResourceLink {
+	var link *mcp.ResourceLink
+	for _, c := range res.Content {
+		if l, ok := c.(*mcp.ResourceLink); ok {
+			link = l
+		}
+	}
+	return link
 }

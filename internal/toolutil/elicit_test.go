@@ -104,19 +104,26 @@ func answering(action string, asked *atomic.Int32, message *atomic.Value) func(c
 	}
 }
 
+// unansweredRefusal is the whole refusal of destructiveSpec when nobody was
+// asked.
+const unansweredRefusal = "volume.delete is destructive (Delete a volume). Nothing was done. Repeat the call with confirm: true once the user has approved it."
+
+// answerCase is a call of destructiveSpec and what the user's answer makes
+// of it.
+type answerCase struct {
+	name      string
+	action    string // the user's answer; "" declares no elicitation
+	policy    toolutil.Policy
+	confirm   bool
+	wantRuns  int32
+	wantAsked int32
+	wantError bool
+	wantText  string
+}
+
 func TestDispatch_Elicitation_AnswersDecideTheCall(t *testing.T) {
-	const refusal = "volume.delete is destructive (Delete a volume). Nothing was done. Repeat the call with confirm: true once the user has approved it."
-	args := map[string]any{"volumeName": "data", "force": true, "adminPassword": "hunter2"}
-	tests := []struct {
-		name      string
-		action    string // the user's answer; "" declares no elicitation
-		policy    toolutil.Policy
-		confirm   bool
-		wantRuns  int32
-		wantAsked int32
-		wantError bool
-		wantText  string
-	}{
+	const refusal = unansweredRefusal
+	tests := []answerCase{
 		{"accept runs the action", "accept", toolutil.Policy{}, false, 1, 1, false, "deleted"},
 		{"decline does nothing", "decline", toolutil.Policy{}, false, 0, 1, false, "The user declined to run volume.delete"},
 		{"cancel does nothing", "cancel", toolutil.Policy{}, false, 0, 1, false, "dismissed the confirmation of volume.delete"},
@@ -130,27 +137,36 @@ func TestDispatch_Elicitation_AnswersDecideTheCall(t *testing.T) {
 	for _, protocol := range []string{protocolLegacy, protocolMRTR} {
 		for _, tt := range tests {
 			t.Run(protocol+"/"+tt.name, func(t *testing.T) {
-				var runs, asked atomic.Int32
-				var message atomic.Value
-				client := elicitClient{protocol: protocol}
-				if tt.action != "" {
-					client.handler = answering(tt.action, &asked, &message)
-				}
-				res := callThroughSession(t, destructiveSpec(&runs), tt.policy, client, args, tt.confirm)
-				text := resultText(t, res)
-				if res.IsError != tt.wantError || !strings.Contains(text, tt.wantText) {
-					t.Fatalf("IsError=%v text=%q, want IsError=%v containing %q", res.IsError, text, tt.wantError, tt.wantText)
-				}
-				if tt.action == "" && text != refusal {
-					t.Fatalf("refusal changed: %q", text)
-				}
-				if runs.Load() != tt.wantRuns || asked.Load() != tt.wantAsked {
-					t.Fatalf("runs=%d asked=%d, want %d and %d", runs.Load(), asked.Load(), tt.wantRuns, tt.wantAsked)
-				}
-				checkQuestion(t, tt.wantAsked, &message)
+				checkAnsweredCall(t, protocol, tt)
 			})
 		}
 	}
+}
+
+// checkAnsweredCall calls destructiveSpec over protocol as tt says and checks
+// the result, how often the action ran and the user was asked, and the
+// question.
+func checkAnsweredCall(t *testing.T, protocol string, tt answerCase) {
+	t.Helper()
+	var runs, asked atomic.Int32
+	var message atomic.Value
+	client := elicitClient{protocol: protocol}
+	if tt.action != "" {
+		client.handler = answering(tt.action, &asked, &message)
+	}
+	args := map[string]any{"volumeName": "data", "force": true, "adminPassword": "hunter2"}
+	res := callThroughSession(t, destructiveSpec(&runs), tt.policy, client, args, tt.confirm)
+	text := resultText(t, res)
+	if res.IsError != tt.wantError || !strings.Contains(text, tt.wantText) {
+		t.Fatalf("IsError=%v text=%q, want IsError=%v containing %q", res.IsError, text, tt.wantError, tt.wantText)
+	}
+	if tt.action == "" && text != unansweredRefusal {
+		t.Fatalf("refusal changed: %q", text)
+	}
+	if runs.Load() != tt.wantRuns || asked.Load() != tt.wantAsked {
+		t.Fatalf("runs=%d asked=%d, want %d and %d", runs.Load(), asked.Load(), tt.wantRuns, tt.wantAsked)
+	}
+	checkQuestion(t, tt.wantAsked, &message)
 }
 
 // checkQuestion checks the question the user was asked about the call of
@@ -276,16 +292,23 @@ func TestDispatch_Elicitation_RoundTripState(t *testing.T) {
 			if runs.Load() != tt.wantRuns {
 				t.Fatalf("runs = %d", runs.Load())
 			}
-			if tt.wantError == "" {
-				if res.IsError {
-					t.Fatalf("result = %q", resultText(t, res))
-				}
-				return
-			}
-			if !res.IsError || !strings.Contains(resultText(t, res), tt.wantError) {
-				t.Fatalf("result = %+v", res)
-			}
+			checkSecondRound(t, res, tt.wantError)
 		})
+	}
+}
+
+// checkSecondRound checks the result of a call that carries the user's
+// answer: a success when wantError is empty, else an error that says it.
+func checkSecondRound(t *testing.T, res *mcp.CallToolResult, wantError string) {
+	t.Helper()
+	if wantError == "" {
+		if res.IsError {
+			t.Fatalf("result = %q", resultText(t, res))
+		}
+		return
+	}
+	if !res.IsError || !strings.Contains(resultText(t, res), wantError) {
+		t.Fatalf("result = %+v", res)
 	}
 }
 

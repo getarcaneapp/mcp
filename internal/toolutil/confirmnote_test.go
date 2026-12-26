@@ -253,32 +253,8 @@ func TestConfirmNote_ShownWhereConfirmationIs(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			var runs, asked atomic.Int32
-			var message atomic.Value
-			spec := updaterRunSpec(&runs, note)
-			var got string
-			switch tt.path {
-			case "ask":
-				client := elicitClient{protocol: protocolLegacy, handler: answering("decline", &asked, &message)}
-				callThroughSession(t, spec, toolutil.Policy{}, client, tt.args, false)
-				got, _ = message.Load().(string)
-				if asked.Load() != 1 || !strings.HasSuffix(got, "Accept to run it now, or decline to do nothing.") {
-					t.Fatalf("asked %d times: %q", asked.Load(), got)
-				}
-			case "refuse":
-				res := toolutil.Dispatch(context.Background(), &toolutil.Deps{}, toolutil.Policy{}, toolutil.Call{Spec: spec, Args: tt.args})
-				if !res.IsError {
-					t.Fatalf("not refused: %+v", res)
-				}
-				got = resultText(t, res)
-			case "preview":
-				res := toolutil.Dispatch(context.Background(), &toolutil.Deps{}, toolutil.Policy{SafeMode: true}, toolutil.Call{Spec: spec, Args: tt.args, Confirm: true})
-				data := previewOf(t, res, &toolutil.Deps{}, spec, tt.args)
-				got, _ = data["confirmNote"].(string)
-				if got != "" && !strings.Contains(resultText(t, res), "- **Confirmation note**: ") {
-					t.Fatalf("the text lacks the note: %q", resultText(t, res))
-				}
-			}
+			var runs atomic.Int32
+			got := confirmationText(t, tt.path, updaterRunSpec(&runs, note), tt.args)
 			if strings.Contains(got, runNote) != tt.wantNote {
 				t.Fatalf("%s: note shown=%v, want %v: %q", tt.path, !tt.wantNote, tt.wantNote, got)
 			}
@@ -287,6 +263,40 @@ func TestConfirmNote_ShownWhereConfirmationIs(t *testing.T) {
 			}
 		})
 	}
+}
+
+// confirmationText calls spec with args so that it takes path, checks that it
+// did, and returns what path says about the approval: the question ("ask"),
+// the refusal without confirm ("refuse"), or the note of the safe-mode
+// preview ("preview").
+func confirmationText(t *testing.T, path string, spec *toolutil.ActionSpec, args map[string]any) string {
+	t.Helper()
+	var got string
+	switch path {
+	case "ask":
+		var asked atomic.Int32
+		var message atomic.Value
+		client := elicitClient{protocol: protocolLegacy, handler: answering("decline", &asked, &message)}
+		callThroughSession(t, spec, toolutil.Policy{}, client, args, false)
+		got, _ = message.Load().(string)
+		if asked.Load() != 1 || !strings.HasSuffix(got, "Accept to run it now, or decline to do nothing.") {
+			t.Fatalf("asked %d times: %q", asked.Load(), got)
+		}
+	case "refuse":
+		res := toolutil.Dispatch(context.Background(), &toolutil.Deps{}, toolutil.Policy{}, toolutil.Call{Spec: spec, Args: args})
+		if !res.IsError {
+			t.Fatalf("not refused: %+v", res)
+		}
+		got = resultText(t, res)
+	case "preview":
+		res := toolutil.Dispatch(context.Background(), &toolutil.Deps{}, toolutil.Policy{SafeMode: true}, toolutil.Call{Spec: spec, Args: args, Confirm: true})
+		data := previewOf(t, res, &toolutil.Deps{}, spec, args)
+		got, _ = data["confirmNote"].(string)
+		if got != "" && !strings.Contains(resultText(t, res), "- **Confirmation note**: ") {
+			t.Fatalf("the text lacks the note: %q", resultText(t, res))
+		}
+	}
+	return got
 }
 
 // A note that Lists a parameter names every value in the question and in

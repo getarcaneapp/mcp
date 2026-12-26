@@ -702,16 +702,22 @@ func TestApplyParamHelp_EmptyInExample(t *testing.T) {
 			if tt.example != nil {
 				s.Example = tt.example
 			}
-			err := s.ApplyParamHelp(nil, known)
-			if tt.want == "" {
-				if err != nil {
-					t.Fatalf("err = %v", err)
-				}
-				return
-			}
-			if err == nil || !strings.Contains(err.Error(), tt.want) {
-				t.Fatalf("err = %v, want %q", err, tt.want)
-			}
+			checkHelpError(t, s.ApplyParamHelp(nil, known), tt.want)
 		})
+	}
+}
+
+// checkHelpError checks the error ApplyParamHelp returned: none when want is
+// empty, else one that says want.
+func checkHelpError(t *testing.T, err error, want string) {
+	t.Helper()
+	if want == "" {
+		if err != nil {
+			t.Fatalf("err = %v", err)
+		}
+		return
+	}
+	if err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("err = %v, want %q", err, want)
 	}
 }

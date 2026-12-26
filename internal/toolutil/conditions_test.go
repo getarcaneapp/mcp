@@ -108,20 +108,24 @@ func TestDispatch_SafeModePreview_QueryAndBody(t *testing.T) {
 			tt.spec.Mutating = true
 			res := toolutil.Dispatch(context.Background(), deps, toolutil.Policy{SafeMode: true}, toolutil.Call{Spec: tt.spec, Args: tt.args})
 			data := previewOf(t, res, deps, tt.spec, tt.args)
-			q, hasQ := data["query"]
-			if (tt.wantQuery != "") != hasQ || (hasQ && q != tt.wantQuery) {
-				t.Errorf("query = %v (present %v), want %q", q, hasQ, tt.wantQuery)
-			}
-			b, hasB := data["body"]
-			if (tt.wantBody != "") != hasB || (hasB && b != tt.wantBody) {
-				t.Errorf("body = %v (present %v), want %q", b, hasB, tt.wantBody)
-			}
+			checkPreviewField(t, data, "query", tt.wantQuery)
+			checkPreviewField(t, data, "body", tt.wantBody)
 			if tt.spec.Operation == nil && tt.spec.Method == "" {
 				if _, ok := data["request"]; ok {
 					t.Errorf("request = %v for an action with no route", data["request"])
 				}
 			}
 		})
+	}
+}
+
+// checkPreviewField checks that field name of a preview is want, and that it
+// is absent when want is empty.
+func checkPreviewField(t *testing.T, data map[string]any, name, want string) {
+	t.Helper()
+	got, has := data[name]
+	if (want != "") != has || (has && got != want) {
+		t.Errorf("%s = %v (present %v), want %q", name, got, has, want)
 	}
 }
 
@@ -235,17 +239,24 @@ func TestReadResponse_Cookies_DeletionsAndCollisions(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ReadResponse: %v", err)
 			}
-			got, ok := res.Data["cookies"]
-			if tt.want == nil {
-				if ok {
-					t.Fatalf("cookies = %v, want none", got)
-				}
-				return
-			}
-			if toJSON(t, got) != toJSON(t, tt.want) {
-				t.Fatalf("cookies = %v, want %v", got, tt.want)
-			}
+			checkCookies(t, res.Data, tt.want)
 		})
+	}
+}
+
+// checkCookies checks that the cookies member of data is want, or absent
+// when want is nil.
+func checkCookies(t *testing.T, data map[string]any, want any) {
+	t.Helper()
+	got, ok := data["cookies"]
+	if want == nil {
+		if ok {
+			t.Fatalf("cookies = %v, want none", got)
+		}
+		return
+	}
+	if toJSON(t, got) != toJSON(t, want) {
+		t.Fatalf("cookies = %v, want %v", got, want)
 	}
 }
 

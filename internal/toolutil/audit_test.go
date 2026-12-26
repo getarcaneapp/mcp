@@ -54,6 +54,22 @@ func (l *auditLog) only(t *testing.T) map[string]any {
 	return recs[0]
 }
 
+// checkRecord checks that an audit record has each field of want with its
+// value and none of the fields absent names.
+func checkRecord(t *testing.T, rec, want map[string]any, absent []string) {
+	t.Helper()
+	for k, v := range want {
+		if rec[k] != v {
+			t.Fatalf("%s = %v, want %v (record %v)", k, rec[k], v, rec)
+		}
+	}
+	for _, k := range absent {
+		if _, ok := rec[k]; ok {
+			t.Fatalf("record has %s: %v", k, rec)
+		}
+	}
+}
+
 func TestDispatch_Audit_OneRecordPerCall(t *testing.T) {
 	_, deps := newArcaneServer(t, jsonHandler(404, `{"success":false,"error":"no such container"}`))
 	var runs atomic.Int32
@@ -126,16 +142,7 @@ func TestDispatch_Audit_OneRecordPerCall(t *testing.T) {
 			tt.policy.Audit = opts
 			toolutil.Dispatch(context.Background(), deps, tt.policy, toolutil.Call{Spec: tt.spec, Args: tt.args, Confirm: tt.conf, Render: toolutil.RenderOptions{Surface: "test"}, Request: req})
 			rec := log.only(t)
-			for k, v := range tt.want {
-				if rec[k] != v {
-					t.Fatalf("%s = %v, want %v (record %v)", k, rec[k], v, rec)
-				}
-			}
-			for _, k := range tt.absent {
-				if _, ok := rec[k]; ok {
-					t.Fatalf("record has %s: %v", k, rec)
-				}
-			}
+			checkRecord(t, rec, tt.want, tt.absent)
 			if _, ok := rec["duration"]; !ok {
 				t.Fatalf("no duration: %v", rec)
 			}
@@ -163,12 +170,7 @@ func TestDispatch_Audit_ElicitationOutcomes(t *testing.T) {
 			callThroughSession(t, destructiveSpec(&runs), toolutil.Policy{Audit: log.options()},
 				elicitClient{protocol: protocolLegacy, handler: answering(tt.action, &asked, &message)},
 				map[string]any{"volumeName": "v"}, false)
-			rec := log.only(t)
-			for k, v := range tt.want {
-				if rec[k] != v {
-					t.Fatalf("%s = %v, want %v (record %v)", k, rec[k], v, rec)
-				}
-			}
+			checkRecord(t, log.only(t), tt.want, nil)
 		})
 	}
 }

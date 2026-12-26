@@ -314,21 +314,28 @@ plain text
 			if got := n.messages(); strings.Join(got, "|") != strings.Join(tt.want, "|") {
 				t.Fatalf("messages = %q, want %q", got, tt.want)
 			}
-			// The result is the same with and without a progress token.
-			plainRes, plainErr := readStream(context.Background(), tt.body)
-			if (withErr != nil) != tt.wantErr || (plainErr != nil) != tt.wantErr {
-				t.Fatalf("errors = %v / %v", withErr, plainErr)
-			}
-			if tt.wantErr {
-				if withErr.Error() != plainErr.Error() {
-					t.Fatalf("errors differ: %v / %v", withErr, plainErr)
-				}
-				return
-			}
-			if toJSON(t, withRes.Data) != toJSON(t, plainRes.Data) {
-				t.Fatalf("results differ:\n%v\n%v", withRes.Data, plainRes.Data)
-			}
+			checkSameWithoutToken(t, tt.body, tt.wantErr, withRes, withErr)
 		})
+	}
+}
+
+// checkSameWithoutToken reads the stream body in a call without a progress
+// token and checks that it ends as withRes and withErr, the outcome of the
+// call that had one: in an error only when wantErr is true.
+func checkSameWithoutToken(t *testing.T, body string, wantErr bool, withRes *toolutil.Result, withErr error) {
+	t.Helper()
+	plainRes, plainErr := readStream(context.Background(), body)
+	if (withErr != nil) != wantErr || (plainErr != nil) != wantErr {
+		t.Fatalf("errors = %v / %v", withErr, plainErr)
+	}
+	if wantErr {
+		if withErr.Error() != plainErr.Error() {
+			t.Fatalf("errors differ: %v / %v", withErr, plainErr)
+		}
+		return
+	}
+	if toJSON(t, withRes.Data) != toJSON(t, plainRes.Data) {
+		t.Fatalf("results differ:\n%v\n%v", withRes.Data, plainRes.Data)
 	}
 }
 
@@ -402,12 +409,20 @@ func TestCollectWS_Progress(t *testing.T) {
 			if got := n.messages(); strings.Join(got, "|") != strings.Join(tt.want, "|") {
 				t.Fatalf("messages = %q, want %q", got, tt.want)
 			}
-			if all := n.all(); len(all) > 0 {
-				last := all[len(all)-1]
-				if !near(last.Total, tt.lastTot) || last.Progress < tt.lastProg {
-					t.Fatalf("last = %+v", last)
-				}
-			}
+			checkLastNotification(t, n.all(), tt.lastTot, tt.lastProg)
 		})
+	}
+}
+
+// checkLastNotification checks that the last notification of all, if any was
+// sent, has about the total given and at least the progress given.
+func checkLastNotification(t *testing.T, all []*mcp.ProgressNotificationParams, total, progress float64) {
+	t.Helper()
+	if len(all) == 0 {
+		return
+	}
+	last := all[len(all)-1]
+	if !near(last.Total, total) || last.Progress < progress {
+		t.Fatalf("last = %+v", last)
 	}
 }

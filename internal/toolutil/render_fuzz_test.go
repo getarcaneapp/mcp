@@ -90,31 +90,38 @@ func FuzzFinish(f *testing.F) {
 		}
 		spec := actions[int(action)%len(actions)]
 		opts := surfaces[int(surface)%len(surfaces)]
-		before := toolutil.JSONText(res.Data, "")
-		out := toolutil.Finish(spec, res, opts)
-		if got := toolutil.JSONText(out.StructuredContent, ""); got != before {
-			t.Fatalf("%s: structured content changed:\n%s\n%s", spec.ID, before, got)
-		}
-		text := resultText(t, out)
-		if !strings.HasPrefix(text, "## ") {
-			t.Fatalf("%s: no heading:\n%s", spec.ID, text)
-		}
 		// The input is the body as it is (a map in a table cell is written
 		// as JSON, which spells ESC as \u001b) and its strings decoded.
 		input := string(body) + "\n" + strings.Join(decodedStrings(v, nil), "\n")
-		if problem := textProblemFor(text, input); problem != "" {
-			t.Fatalf("%s: %s:\n%s", spec.ID, problem, text)
-		}
-		if !utf8.ValidString(text) {
-			t.Fatalf("%s: invalid UTF-8 in the text", spec.ID)
-		}
-		if again := toolutil.NormalizeText(text); again != text {
-			t.Fatalf("%s: the text changes under NormalizeText:\n%q\n%q", spec.ID, text, again)
-		}
-		if again := resultText(t, toolutil.Finish(spec, res, opts)); again != text {
-			t.Fatalf("%s: two renderings differ:\n%s\n---\n%s", spec.ID, text, again)
-		}
+		checkFinish(t, spec, res, opts, input)
 	})
+}
+
+// checkFinish finishes res, read from input, for spec and checks the
+// structured content and the text as FuzzFinish says.
+func checkFinish(t *testing.T, spec *toolutil.ActionSpec, res *toolutil.Result, opts toolutil.RenderOptions, input string) {
+	t.Helper()
+	before := toolutil.JSONText(res.Data, "")
+	out := toolutil.Finish(spec, res, opts)
+	if got := toolutil.JSONText(out.StructuredContent, ""); got != before {
+		t.Fatalf("%s: structured content changed:\n%s\n%s", spec.ID, before, got)
+	}
+	text := resultText(t, out)
+	if !strings.HasPrefix(text, "## ") {
+		t.Fatalf("%s: no heading:\n%s", spec.ID, text)
+	}
+	if problem := textProblemFor(text, input); problem != "" {
+		t.Fatalf("%s: %s:\n%s", spec.ID, problem, text)
+	}
+	if !utf8.ValidString(text) {
+		t.Fatalf("%s: invalid UTF-8 in the text", spec.ID)
+	}
+	if again := toolutil.NormalizeText(text); again != text {
+		t.Fatalf("%s: the text changes under NormalizeText:\n%q\n%q", spec.ID, text, again)
+	}
+	if again := resultText(t, toolutil.Finish(spec, res, opts)); again != text {
+		t.Fatalf("%s: two renderings differ:\n%s\n---\n%s", spec.ID, text, again)
+	}
 }
 
 // decodedStrings appends the keys and string values in v to out.
@@ -191,15 +198,7 @@ func FuzzEscapeInline(f *testing.F) {
 			"EscapeCell":    toolutil.EscapeCell(s),
 			"EscapeHeading": toolutil.EscapeHeading(s),
 		} {
-			if strings.ContainsAny(got, "\n\r") {
-				t.Fatalf("%s(%q) = %q spans lines", name, s, got)
-			}
-			if toolutil.NormalizeText(got) != got {
-				t.Fatalf("%s(%q) = %q changes under NormalizeText", name, s, got)
-			}
-			if problem := lineProblemFor(got, s); problem != "" {
-				t.Fatalf("%s(%q) = %q: %s", name, s, got, problem)
-			}
+			checkEscaped(t, name, s, got)
 		}
 		if cells := cellCount("| " + toolutil.EscapeCell(s) + " |"); cells != 1 {
 			t.Fatalf("EscapeCell(%q) = %q makes %d cells", s, toolutil.EscapeCell(s), cells)
@@ -210,4 +209,19 @@ func FuzzEscapeInline(f *testing.F) {
 			}
 		}
 	})
+}
+
+// checkEscaped checks got, what the escaper called name wrote for s: one
+// line, stable under NormalizeText, without a tag or link outside code spans.
+func checkEscaped(t *testing.T, name, s, got string) {
+	t.Helper()
+	if strings.ContainsAny(got, "\n\r") {
+		t.Fatalf("%s(%q) = %q spans lines", name, s, got)
+	}
+	if toolutil.NormalizeText(got) != got {
+		t.Fatalf("%s(%q) = %q changes under NormalizeText", name, s, got)
+	}
+	if problem := lineProblemFor(got, s); problem != "" {
+		t.Fatalf("%s(%q) = %q: %s", name, s, got, problem)
+	}
 }

@@ -67,22 +67,30 @@ func TestDispatch_MarkerInAnArgument_Refused(t *testing.T) {
 		for policyName, policy := range map[string]toolutil.Policy{"default": {}, "safe mode": {SafeMode: true}} {
 			for _, confirm := range []bool{false, true} {
 				t.Run(tt.name+"/"+policyName, func(t *testing.T) {
-					var runs atomic.Int32
-					var logBuf bytes.Buffer
-					policy.Audit = toolutil.AuditOptions{Logger: slog.New(slog.NewTextHandler(&logBuf, nil))}
-					res := toolutil.Dispatch(t.Context(), &toolutil.Deps{}, policy, toolutil.Call{Spec: writeSpec(&runs, true), Args: tt.args, Confirm: confirm})
-					want := "invalid params for container.edit: " + tt.arg + " holds a marker this server writes in place of a value it hides, not the value itself. Nothing was done. Send the real value: container.get with includeSecretValues true returns those hidden in config.env, container.edit_config returns a container's whole environment, and any other marker names the action that returns the value."
-					if got := resultText(t, res); !res.IsError || got != want {
-						t.Errorf("result = %q (error %v)\nwant %q", got, res.IsError, want)
-					}
-					if runs.Load() != 0 {
-						t.Errorf("the action ran")
-					}
-					wantAudit(t, logBuf.String(), []string{"outcome=refused", "reason=invalid_args"}, []string{"destructive=", "confirmed=", "plain-secret"})
+					checkMarkerRefused(t, policy, tt.args, confirm, tt.arg)
 				})
 			}
 		}
 	}
+}
+
+// checkMarkerRefused calls writeSpec with args under policy and checks that
+// the call is refused for the marker in the argument arg, does not run, and
+// is recorded as refused without the argument's value.
+func checkMarkerRefused(t *testing.T, policy toolutil.Policy, args map[string]any, confirm bool, arg string) {
+	t.Helper()
+	var runs atomic.Int32
+	var logBuf bytes.Buffer
+	policy.Audit = toolutil.AuditOptions{Logger: slog.New(slog.NewTextHandler(&logBuf, nil))}
+	res := toolutil.Dispatch(t.Context(), &toolutil.Deps{}, policy, toolutil.Call{Spec: writeSpec(&runs, true), Args: args, Confirm: confirm})
+	want := "invalid params for container.edit: " + arg + " holds a marker this server writes in place of a value it hides, not the value itself. Nothing was done. Send the real value: container.get with includeSecretValues true returns those hidden in config.env, container.edit_config returns a container's whole environment, and any other marker names the action that returns the value."
+	if got := resultText(t, res); !res.IsError || got != want {
+		t.Errorf("result = %q (error %v)\nwant %q", got, res.IsError, want)
+	}
+	if runs.Load() != 0 {
+		t.Errorf("the action ran")
+	}
+	wantAudit(t, logBuf.String(), []string{"outcome=refused", "reason=invalid_args"}, []string{"destructive=", "confirmed=", "plain-secret"})
 }
 
 // The user is not asked to confirm a call that will be refused.

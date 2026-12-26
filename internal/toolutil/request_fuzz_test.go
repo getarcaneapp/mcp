@@ -114,25 +114,32 @@ func FuzzBuildRequest(f *testing.F) {
 		if !ok {
 			return
 		}
-		spec := &toolutil.ActionSpec{ID: "fuzz." + op.ID, Operation: op}
-		req, err := toolutil.BuildRequest(&toolutil.Deps{EnvironmentID: env}, spec, args)
-		if dotRefused(t, op, env, args, err) || environmentListRefused(t, op, env, args, err) {
-			return
-		}
-		if err != nil {
-			for _, known := range bindErrors {
-				if strings.Contains(err.Error(), known) {
-					return
-				}
-			}
-			t.Fatalf("%s: unexpected error %v for %s", op.ID, err, raw)
-		}
-		// What the executor accepts, the client's last check accepts too.
-		if pathErr := arcane.CheckPath(req.Path); pathErr != nil {
-			t.Fatalf("%s: built path refused by the client: %v", op.ID, pathErr)
-		}
-		checkRequest(t, op, env, args, req)
+		checkBuild(t, op, env, args, raw)
 	})
+}
+
+// checkBuild builds the request of op for args, decoded from raw, and checks
+// what comes out: a documented refusal, or a request that carries args.
+func checkBuild(t *testing.T, op *openapi.Operation, env string, args map[string]any, raw []byte) {
+	t.Helper()
+	spec := &toolutil.ActionSpec{ID: "fuzz." + op.ID, Operation: op}
+	req, err := toolutil.BuildRequest(&toolutil.Deps{EnvironmentID: env}, spec, args)
+	if dotRefused(t, op, env, args, err) || environmentListRefused(t, op, env, args, err) {
+		return
+	}
+	if err != nil {
+		for _, known := range bindErrors {
+			if strings.Contains(err.Error(), known) {
+				return
+			}
+		}
+		t.Fatalf("%s: unexpected error %v for %s", op.ID, err, raw)
+	}
+	// What the executor accepts, the client's last check accepts too.
+	if pathErr := arcane.CheckPath(req.Path); pathErr != nil {
+		t.Fatalf("%s: built path refused by the client: %v", op.ID, pathErr)
+	}
+	checkRequest(t, op, env, args, req)
 }
 
 // dotRefused checks BuildRequest's dot-segment refusal against the
@@ -172,7 +179,7 @@ func hasEnvironmentList(op *openapi.Operation, env string, args map[string]any) 
 		if b.In != openapi.InPath || b.Property != openapi.EnvironmentProperty {
 			continue
 		}
-		if s, isString := pathArg(b, env, args).(string); isString && strings.Contains(s, ",") {
+		if s, isString := boundArg(b, env, args).(string); isString && strings.Contains(s, ",") {
 			return true
 		}
 	}
@@ -186,7 +193,7 @@ func hasDotPathArg(op *openapi.Operation, env string, args map[string]any) bool 
 		if b.In != openapi.InPath {
 			continue
 		}
-		v := pathArg(b, env, args)
+		v := boundArg(b, env, args)
 		if v == nil {
 			continue
 		}
@@ -197,10 +204,9 @@ func hasDotPathArg(op *openapi.Operation, env string, args map[string]any) bool 
 	return false
 }
 
-// pathArg is the argument of path binding b in args, or the default
-// environment when b takes it and the argument is left out; nil when there
-// is none.
-func pathArg(b openapi.Binding, env string, args map[string]any) any {
+// boundArg is the argument of binding b in args, or the default environment
+// when b takes it and the argument is left out; nil when there is none.
+func boundArg(b openapi.Binding, env string, args map[string]any) any {
 	if v, present := args[b.Property]; present {
 		return v
 	}
@@ -286,42 +292,52 @@ func checkNoBody(t *testing.T, op *openapi.Operation, _ map[string]any, req arca
 func checkParameters(t *testing.T, op *openapi.Operation, env string, args map[string]any, req arcane.Request) {
 	t.Helper()
 	segments := pathSegments(t, op.Path, req.Path)
-	query := url.Values{}
 	cookies := map[string]string{}
 	for _, c := range req.Cookies {
 		cookies[c.Name] = c.Value
 	}
 	for _, b := range op.Bindings {
-		v, present := args[b.Property]
-		if !present && b.EnvironmentDefault {
-			v, present = env, true
-		}
-		if b.In != openapi.InPath && (!present || v == nil) {
+		v := boundArg(b, env, args)
+		if b.In != openapi.InPath && v == nil {
 			continue
 		}
 		var got string
 		switch b.In {
 		case openapi.InPath:
 			got = segments[b.Wire]
-		case openapi.InQuery:
-			if arr, isArr := v.([]any); isArr && b.Explode {
-				for _, x := range arr {
-					query.Add(b.Wire, spelled(x))
-				}
-				continue
-			}
-			query.Set(b.Wire, queryValue(v))
-			continue
 		case openapi.InHeader:
 			got = req.Header.Get(b.Wire)
 		case openapi.InCookie:
 			got = cookies[b.Wire]
-		default:
+		default: // the query is compared whole below, the body by bodyChecks
 			continue
 		}
 		if want := spelled(v); got != want {
 			t.Fatalf("%s: %s %s carries %q, want %q (path %s)", op.ID, b.In, b.Wire, got, want, req.Path)
 		}
+	}
+	if query := expectedQuery(op, env, args); !reflect.DeepEqual(req.Query, query) {
+		t.Fatalf("%s: query %v, want %v", op.ID, req.Query, query)
+	}
+}
+
+// expectedQuery is the query a request of op carries for args: the bound
+// arguments, an exploded array as one value per element, and the constants
+// of the operation; nil when there is none.
+func expectedQuery(op *openapi.Operation, env string, args map[string]any) url.Values {
+	query := url.Values{}
+	for _, b := range op.Bindings {
+		v := boundArg(b, env, args)
+		if b.In != openapi.InQuery || v == nil {
+			continue
+		}
+		if arr, isArr := v.([]any); isArr && b.Explode {
+			for _, x := range arr {
+				query.Add(b.Wire, spelled(x))
+			}
+			continue
+		}
+		query.Set(b.Wire, queryValue(v))
 	}
 	// A required query parameter with one allowed value (swarm-join-tokens-
 	// action's action=rotate) is no binding but a constant every request
@@ -331,11 +347,9 @@ func checkParameters(t *testing.T, op *openapi.Operation, env string, args map[s
 		query.Set(name, v)
 	}
 	if len(query) == 0 {
-		query = nil
+		return nil
 	}
-	if !reflect.DeepEqual(req.Query, query) {
-		t.Fatalf("%s: query %v, want %v", op.ID, req.Query, query)
-	}
+	return query
 }
 
 // queryValue is how a query argument is spelled when it is one value: a
@@ -484,24 +498,30 @@ func checkMultipartBody(t *testing.T, op *openapi.Operation, args map[string]any
 			files, _ = v.([]any)
 		}
 		for _, item := range files {
-			obj, _ := item.(map[string]any)
-			name, _ := obj[openapi.FileName].(string)
-			if name == "" {
-				name = b.Wire
-			}
-			content, isText := obj[openapi.FileContent].(string)
-			if !isText {
-				b64, _ := obj[openapi.FileContentBase64].(string)
-				data, _ := base64.StdEncoding.DecodeString(b64)
-				content = string(data)
-			}
-			want = append(want, part{name: b.Wire, filename: sentFileName(name), file: true, content: content})
+			want = append(want, expectedFilePart(b, item))
 		}
 	}
 	got := multipartParts(t, req)
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("%s: parts %+v, want %+v", op.ID, got, want)
 	}
+}
+
+// expectedFilePart is the part that carries item, a file object given to
+// form binding b.
+func expectedFilePart(b openapi.Binding, item any) part {
+	obj, _ := item.(map[string]any)
+	name, _ := obj[openapi.FileName].(string)
+	if name == "" {
+		name = b.Wire
+	}
+	content, isText := obj[openapi.FileContent].(string)
+	if !isText {
+		b64, _ := obj[openapi.FileContentBase64].(string)
+		data, _ := base64.StdEncoding.DecodeString(b64)
+		content = string(data)
+	}
+	return part{name: b.Wire, filename: sentFileName(name), file: true, content: content}
 }
 
 // multipartParts decodes a multipart body, reading each part's file name

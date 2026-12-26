@@ -180,19 +180,7 @@ func TestDispatch_DestructiveWhen(t *testing.T) {
 		t.Fatalf("kill with confirm: IsError=%v runs=%d audit=%s", res.IsError, runs.Load(), logBuf.String())
 	}
 
-	// Safe mode: a harmless call is previewed, a destructive one without
-	// confirm is refused as before; neither runs.
-	res = toolutil.Dispatch(context.Background(), &toolutil.Deps{}, toolutil.Policy{SafeMode: true}, toolutil.Call{Spec: spec, Args: map[string]any{"podId": "p", "action": "stop"}})
-	if !res.IsError || !strings.Contains(resultText(t, res), "**NOT EXECUTED.**") {
-		t.Fatalf("safe mode stop = %q", resultText(t, res))
-	}
-	res = toolutil.Dispatch(context.Background(), &toolutil.Deps{}, toolutil.Policy{SafeMode: true}, toolutil.Call{Spec: spec, Args: map[string]any{"podId": "p", "action": "kill"}})
-	if !res.IsError || !strings.Contains(resultText(t, res), "confirm: true") {
-		t.Fatalf("safe mode kill without confirm = %q", resultText(t, res))
-	}
-	if runs.Load() != 2 {
-		t.Fatalf("safe mode ran the action: runs=%d", runs.Load())
-	}
+	checkSafeModeWithoutConfirm(t, spec, &runs)
 
 	// An action that is always destructive records no destructive= field.
 	logBuf.Reset()
@@ -200,6 +188,26 @@ func TestDispatch_DestructiveWhen(t *testing.T) {
 	toolutil.Dispatch(context.Background(), &toolutil.Deps{}, toolutil.Policy{Audit: audit}, toolutil.Call{Spec: always, Args: map[string]any{"podId": "p"}, Confirm: true})
 	if strings.Contains(logBuf.String(), "destructive=") {
 		t.Fatalf("audit of an always destructive action: %s", logBuf.String())
+	}
+}
+
+// checkSafeModeWithoutConfirm checks the calls of spec, destructive only for
+// action=kill, in safe mode: a harmless call is previewed, a destructive one
+// without confirm is refused as before, and neither runs. The handler of spec
+// counts in runs.
+func checkSafeModeWithoutConfirm(t *testing.T, spec *toolutil.ActionSpec, runs *atomic.Int32) {
+	t.Helper()
+	before := runs.Load()
+	res := toolutil.Dispatch(context.Background(), &toolutil.Deps{}, toolutil.Policy{SafeMode: true}, toolutil.Call{Spec: spec, Args: map[string]any{"podId": "p", "action": "stop"}})
+	if !res.IsError || !strings.Contains(resultText(t, res), "**NOT EXECUTED.**") {
+		t.Fatalf("safe mode stop = %q", resultText(t, res))
+	}
+	res = toolutil.Dispatch(context.Background(), &toolutil.Deps{}, toolutil.Policy{SafeMode: true}, toolutil.Call{Spec: spec, Args: map[string]any{"podId": "p", "action": "kill"}})
+	if !res.IsError || !strings.Contains(resultText(t, res), "confirm: true") {
+		t.Fatalf("safe mode kill without confirm = %q", resultText(t, res))
+	}
+	if runs.Load() != before {
+		t.Fatalf("safe mode ran the action: runs=%d", runs.Load())
 	}
 }
 

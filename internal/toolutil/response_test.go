@@ -131,17 +131,7 @@ not json at all
 {"done":true}
 `,
 			wantStatus: "completed",
-			check: func(t *testing.T, d map[string]any) {
-				t.Helper()
-				if d["activityId"] != "act-1" || d["events"] != 6 {
-					t.Errorf("activityId/events = %v/%v", d["activityId"], d["events"])
-				}
-				tail := jsontree.At[[]string](t, d, "tail")
-				want := []string{"abc Downloading", "Pull complete", "not json at all", "done"}
-				if strings.Join(tail, "|") != strings.Join(want, "|") {
-					t.Errorf("tail = %q, want %q (consecutive duplicates folded)", tail, want)
-				}
-			},
+			check:      checkCompletedPull,
 		},
 		{
 			name: "build stream lines without done", ct: "application/x-ndjson",
@@ -151,12 +141,7 @@ not json at all
 		{
 			name: "empty stream", ct: "application/jsonl", body: "",
 			wantStatus: "ok",
-			check: func(t *testing.T, d map[string]any) {
-				t.Helper()
-				if _, ok := d["tail"]; ok {
-					t.Errorf("tail present on empty stream: %v", d)
-				}
-			},
+			check:      checkNoTail,
 		},
 		{
 			name: "error string", ct: "application/x-json-stream",
@@ -183,9 +168,7 @@ not json at all
 		t.Run(tt.name, func(t *testing.T) {
 			res, err := readWith(nil, http.StatusOK, tt.ct, tt.body)
 			if tt.wantErr != "" {
-				if err == nil || !strings.Contains(err.Error(), tt.wantErr) || !strings.Contains(err.Error(), `"status":"failed"`) {
-					t.Fatalf("err = %v, want failed summary containing %q", err, tt.wantErr)
-				}
+				checkFailedStream(t, err, tt.wantErr)
 				return
 			}
 			if err != nil {
@@ -198,6 +181,37 @@ not json at all
 				tt.check(t, res.Data)
 			}
 		})
+	}
+}
+
+// checkCompletedPull checks the summary of the "pull completes" stream: its
+// activity, how many events it had and its last lines.
+func checkCompletedPull(t *testing.T, d map[string]any) {
+	t.Helper()
+	if d["activityId"] != "act-1" || d["events"] != 6 {
+		t.Errorf("activityId/events = %v/%v", d["activityId"], d["events"])
+	}
+	tail := jsontree.At[[]string](t, d, "tail")
+	want := []string{"abc Downloading", "Pull complete", "not json at all", "done"}
+	if strings.Join(tail, "|") != strings.Join(want, "|") {
+		t.Errorf("tail = %q, want %q (consecutive duplicates folded)", tail, want)
+	}
+}
+
+// checkNoTail checks that the summary of an empty stream has no tail.
+func checkNoTail(t *testing.T, d map[string]any) {
+	t.Helper()
+	if _, ok := d["tail"]; ok {
+		t.Errorf("tail present on empty stream: %v", d)
+	}
+}
+
+// checkFailedStream fails t unless err holds want and the summary of a
+// failed stream.
+func checkFailedStream(t *testing.T, err error, want string) {
+	t.Helper()
+	if err == nil || !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), `"status":"failed"`) {
+		t.Fatalf("err = %v, want failed summary containing %q", err, want)
 	}
 }
 
@@ -250,14 +264,21 @@ func TestReadResponse_TextDownload_InlineWithTruncation(t *testing.T) {
 			if fn, _ := d["filename"].(string); fn != tt.wantFilename {
 				t.Fatalf("filename = %q, want %q", fn, tt.wantFilename)
 			}
-			note, hasNote := d["note"].(string)
-			if hasNote != tt.wantTruncated || (hasNote && !strings.Contains(note, "truncated at 5 bytes")) {
-				t.Fatalf("note = %q", note)
-			}
+			checkTruncationNote(t, d, tt.wantTruncated)
 			if len(res.Extra) != 0 {
 				t.Fatalf("text download produced %d extra blocks", len(res.Extra))
 			}
 		})
+	}
+}
+
+// checkTruncationNote checks that the value of a text download capped at 5
+// bytes has a note about the cut when it was truncated, and none otherwise.
+func checkTruncationNote(t *testing.T, d map[string]any, truncated bool) {
+	t.Helper()
+	note, hasNote := d["note"].(string)
+	if hasNote != truncated || (hasNote && !strings.Contains(note, "truncated at 5 bytes")) {
+		t.Fatalf("note = %q", note)
 	}
 }
 

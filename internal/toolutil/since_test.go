@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
 	"github.com/jmrplens/arcane-mcp/v3/internal/arcane"
 	"github.com/jmrplens/arcane-mcp/v3/internal/toolutil"
 )
@@ -128,12 +130,7 @@ func TestDispatch_Since_RefusesOnlyAKnownOlderRelease(t *testing.T) {
 			})
 			text := resultText(t, res)
 			if tt.wantRefused {
-				if !res.IsError || !strings.Contains(text, tt.wantText) || runs.Load() != 0 {
-					t.Fatalf("IsError=%v runs=%d text=%q, want a refusal containing %q", res.IsError, runs.Load(), text, tt.wantText)
-				}
-				if !strings.Contains(logs.String(), "outcome=refused reason=older_arcane") {
-					t.Fatalf("audit: %s", logs.String())
-				}
+				checkRefusedAsOlder(t, res, runs.Load(), logs.String(), tt.wantText)
 				return
 			}
 			if res.IsError || runs.Load() != 1 {
@@ -143,6 +140,20 @@ func TestDispatch_Since_RefusesOnlyAKnownOlderRelease(t *testing.T) {
 				t.Fatal("the version was read for an action at the floor")
 			}
 		})
+	}
+}
+
+// checkRefusedAsOlder checks that a call was refused with wantText because
+// the Arcane release is too old: the action never ran, and the audit log
+// gives that reason.
+func checkRefusedAsOlder(t *testing.T, res *mcp.CallToolResult, runs int32, audit, wantText string) {
+	t.Helper()
+	text := resultText(t, res)
+	if !res.IsError || !strings.Contains(text, wantText) || runs != 0 {
+		t.Fatalf("IsError=%v runs=%d text=%q, want a refusal containing %q", res.IsError, runs, text, wantText)
+	}
+	if !strings.Contains(audit, "outcome=refused reason=older_arcane") {
+		t.Fatalf("audit: %s", audit)
 	}
 }
 

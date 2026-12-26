@@ -98,15 +98,11 @@ func TestDispatch_ValidationError_FieldLines(t *testing.T) {
 			if !res.IsError {
 				t.Fatalf("not an error: %q", text)
 			}
-			for _, w := range tt.want {
-				if !strings.Contains(text, w) {
-					t.Errorf("text %q\nmissing %q", text, w)
-				}
+			for _, w := range missingFrom(text, tt.want) {
+				t.Errorf("text %q\nmissing %q", text, w)
 			}
-			for _, w := range tt.notWant {
-				if strings.Contains(text, w) {
-					t.Errorf("text %q\ncontains %q", text, w)
-				}
+			for _, w := range foundIn(text, tt.notWant) {
+				t.Errorf("text %q\ncontains %q", text, w)
 			}
 		})
 	}
@@ -145,15 +141,11 @@ func TestDescribeError_FieldLines_Bindings(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got := toolutil.DescribeError(tt.spec, &arcane.APIError{Method: "POST", Path: "/x", Status: 422, Errors: tt.details}, nil)
-			for _, w := range tt.want {
-				if !strings.Contains(got, w) {
-					t.Errorf("text %q\nmissing %q", got, w)
-				}
+			for _, w := range missingFrom(got, tt.want) {
+				t.Errorf("text %q\nmissing %q", got, w)
 			}
-			for _, w := range tt.notWant {
-				if strings.Contains(got, w) {
-					t.Errorf("text %q\ncontains %q", got, w)
-				}
+			for _, w := range foundIn(got, tt.notWant) {
+				t.Errorf("text %q\ncontains %q", got, w)
 			}
 		})
 	}

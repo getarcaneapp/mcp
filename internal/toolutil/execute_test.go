@@ -17,6 +17,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/jmrplens/arcane-mcp/v3/internal/arcane"
 	"github.com/jmrplens/arcane-mcp/v3/internal/openapi"
 	"github.com/jmrplens/arcane-mcp/v3/internal/toolutil"
 )
@@ -42,21 +43,25 @@ func TestBuildRequest_PathParams_EscapedAndEnvironmentDefaulted(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			req, err := toolutil.BuildRequest(&toolutil.Deps{EnvironmentID: tt.envID}, spec, tt.args)
 			if tt.wantErr != "" {
-				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
-					t.Fatalf("err = %v, want containing %q", err, tt.wantErr)
-				}
+				checkErrorContains(t, err, tt.wantErr)
 				return
 			}
 			if err != nil {
 				t.Fatalf("BuildRequest: %v", err)
 			}
-			if req.Path != tt.wantPath || req.Method != http.MethodGet {
-				t.Fatalf("got %s %s, want GET %s", req.Method, req.Path, tt.wantPath)
-			}
-			if req.Body != nil || req.ContentType != "" || req.Query != nil {
-				t.Fatalf("unexpected body/query: %+v", req)
-			}
+			checkPlainGet(t, req, tt.wantPath)
 		})
+	}
+}
+
+// checkPlainGet checks that req is a GET of path without body or query.
+func checkPlainGet(t *testing.T, req arcane.Request, path string) {
+	t.Helper()
+	if req.Path != path || req.Method != http.MethodGet {
+		t.Fatalf("got %s %s, want GET %s", req.Method, req.Path, path)
+	}
+	if req.Body != nil || req.ContentType != "" || req.Query != nil {
+		t.Fatalf("unexpected body/query: %+v", req)
 	}
 }
 
@@ -338,27 +343,32 @@ func TestBuildRequest_JSONBody_FlattenedOrWhole(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			req, err := toolutil.BuildRequest(&toolutil.Deps{EnvironmentID: "0"}, opSpec(t, tt.op), tt.args)
 			if tt.wantErr != "" {
-				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
-					t.Fatalf("err = %v, want containing %q", err, tt.wantErr)
-				}
+				checkErrorContains(t, err, tt.wantErr)
 				return
 			}
 			if err != nil {
 				t.Fatalf("BuildRequest: %v", err)
 			}
-			wantCT := "application/json"
-			if tt.wantBody == "" {
-				wantCT = ""
-			}
-			if req.ContentType != wantCT || string(req.Body) != tt.wantBody {
-				t.Fatalf("body = %s (%s), want %s", req.Body, req.ContentType, tt.wantBody)
-			}
+			checkSentJSON(t, req, tt.wantBody)
 		})
 	}
 	// The colliding query parameter stays a query parameter.
 	req, _ := toolutil.BuildRequest(&toolutil.Deps{EnvironmentID: "0"}, opSpec(t, "prune-images"), map[string]any{"dangling": true, "body": map[string]any{}})
 	if req.Query.Get("dangling") != "true" {
 		t.Fatalf("query = %v", req.Query)
+	}
+}
+
+// checkSentJSON checks that req carries body as JSON, or no body and no
+// content type when body is empty.
+func checkSentJSON(t *testing.T, req arcane.Request, body string) {
+	t.Helper()
+	wantCT := "application/json"
+	if body == "" {
+		wantCT = ""
+	}
+	if req.ContentType != wantCT || string(req.Body) != body {
+		t.Fatalf("body = %s (%s), want %s", req.Body, req.ContentType, body)
 	}
 }
 
@@ -499,21 +509,25 @@ func TestBuildRequest_OctetStream_ContentExclusive(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			req, err := toolutil.BuildRequest(&toolutil.Deps{EnvironmentID: "0"}, spec, tt.args)
 			if tt.wantErr != "" {
-				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
-					t.Fatalf("err = %v, want containing %q", err, tt.wantErr)
-				}
+				checkErrorContains(t, err, tt.wantErr)
 				return
 			}
 			if err != nil {
 				t.Fatalf("BuildRequest: %v", err)
 			}
-			if req.Path != "/agents/0/uploads/image/u1/chunks/3" {
-				t.Errorf("path = %q", req.Path)
-			}
-			if req.ContentType != "application/octet-stream" || string(req.Body) != tt.wantBody {
-				t.Fatalf("body = %q (%s), want %q", req.Body, req.ContentType, tt.wantBody)
-			}
+			checkSentChunk(t, req, tt.wantBody)
 		})
+	}
+}
+
+// checkSentChunk checks that req uploads body as chunk 3 of the image u1.
+func checkSentChunk(t *testing.T, req arcane.Request, body string) {
+	t.Helper()
+	if req.Path != "/agents/0/uploads/image/u1/chunks/3" {
+		t.Errorf("path = %q", req.Path)
+	}
+	if req.ContentType != "application/octet-stream" || string(req.Body) != body {
+		t.Fatalf("body = %q (%s), want %q", req.Body, req.ContentType, body)
 	}
 }
 

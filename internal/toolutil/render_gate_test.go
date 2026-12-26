@@ -81,15 +81,7 @@ func (g *fixtureGen) value(schema map[string]any, depth int) any {
 	case "object":
 		return g.object(schema, depth)
 	case "array":
-		if g.empty || depth > fixtureDepth {
-			return []any{}
-		}
-		item, _ := schema["items"].(map[string]any)
-		out := make([]any, 3)
-		for i := range out {
-			out[i] = g.value(item, depth+1)
-		}
-		return out
+		return g.array(schema, depth)
 	case "string":
 		g.n++
 		return hostileStrings[g.n%len(hostileStrings)]
@@ -101,6 +93,19 @@ func (g *fixtureGen) value(schema map[string]any, depth int) any {
 		return true
 	}
 	return nil
+}
+
+// array is a list of three values of the items schema, or an empty one.
+func (g *fixtureGen) array(schema map[string]any, depth int) any {
+	if g.empty || depth > fixtureDepth {
+		return []any{}
+	}
+	item, _ := schema["items"].(map[string]any)
+	out := make([]any, 3)
+	for i := range out {
+		out[i] = g.value(item, depth+1)
+	}
+	return out
 }
 
 func (g *fixtureGen) object(schema map[string]any, depth int) any {

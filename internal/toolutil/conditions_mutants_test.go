@@ -99,15 +99,11 @@ func TestRender_ListBoundaries(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			out := toolutil.Render(spec, &toolutil.Result{Data: map[string]any{"items": tt.items}})
-			for _, w := range tt.want {
-				if !strings.Contains(out, w) {
-					t.Errorf("Render:\n%s\nwant %q", out, w)
-				}
+			for _, w := range missingFrom(out, tt.want) {
+				t.Errorf("Render:\n%s\nwant %q", out, w)
 			}
-			for _, w := range tt.without {
-				if strings.Contains(out, w) {
-					t.Errorf("Render:\n%s\nwant no %q", out, w)
-				}
+			for _, w := range foundIn(out, tt.without) {
+				t.Errorf("Render:\n%s\nwant no %q", out, w)
 			}
 		})
 	}

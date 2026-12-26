@@ -80,10 +80,8 @@ func TestFinish_NextStepsBySurface(t *testing.T) {
 			before := toolutil.JSONText(r.Data, "")
 			out := toolutil.Finish(spec, r, tt.opts)
 			text := resultText(t, out)
-			for _, w := range tt.want {
-				if !strings.Contains(text, w) {
-					t.Errorf("missing %q:\n%s", w, text)
-				}
+			for _, w := range missingFrom(text, tt.want) {
+				t.Errorf("missing %q:\n%s", w, text)
 			}
 			if strings.Contains(text, "hidden") && tt.opts.Lookup != nil {
 				t.Errorf("withheld action offered:\n%s", text)
@@ -233,21 +231,28 @@ func TestFinish_DropInForToolResult(t *testing.T) {
 				t.Fatalf("%d content blocks, want %d", len(got.Content), len(old.Content))
 			}
 			text, _ := got.Content[0].(*mcp.TextContent)
-			oldText := resultText(t, old)
-			if !strings.HasPrefix(text.Text, oldText) {
-				t.Fatalf("text does not start with ToolResult's:\n%s\n---\n%s", text.Text, oldText)
-			}
-			if rest := strings.TrimPrefix(text.Text, oldText); rest != "" && !strings.HasPrefix(rest, "\n### Next steps\n\n") {
-				t.Fatalf("unexpected addition %q", rest)
-			}
-			if text.Annotations == nil || !slices.Equal(text.Annotations.Audience, []mcp.Role{"assistant"}) {
-				t.Fatalf("text annotations = %+v", text.Annotations)
-			}
+			checkFinishedText(t, text, resultText(t, old))
 			checkExtras(t, tt.res(), got, old)
 		})
 	}
 	if blob.Annotations != nil {
 		t.Fatal("Finish modified the caller's content block")
+	}
+}
+
+// checkFinishedText checks the text block of Finish against oldText, the
+// text of ToolResult: the same, with at most the next steps after it, and
+// meant for the assistant.
+func checkFinishedText(t *testing.T, text *mcp.TextContent, oldText string) {
+	t.Helper()
+	if !strings.HasPrefix(text.Text, oldText) {
+		t.Fatalf("text does not start with ToolResult's:\n%s\n---\n%s", text.Text, oldText)
+	}
+	if rest := strings.TrimPrefix(text.Text, oldText); rest != "" && !strings.HasPrefix(rest, "\n### Next steps\n\n") {
+		t.Fatalf("unexpected addition %q", rest)
+	}
+	if text.Annotations == nil || !slices.Equal(text.Annotations.Audience, []mcp.Role{"assistant"}) {
+		t.Fatalf("text annotations = %+v", text.Annotations)
 	}
 }
 

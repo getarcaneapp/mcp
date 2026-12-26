@@ -105,22 +105,26 @@ func TestDispatch_ArcaneNotReached_Hints(t *testing.T) {
 			if !strings.HasPrefix(text, "test.get_container failed: arcane: GET /agents/0/containers/x: ") {
 				t.Errorf("text %q does not start with the action's failure", text)
 			}
-			for _, w := range tt.want {
-				if !strings.Contains(text, w) {
-					t.Errorf("text %q missing %q", text, w)
-				}
+			for _, w := range missingFrom(text, tt.want) {
+				t.Errorf("text %q missing %q", text, w)
 			}
 			if strings.Count(text, "\nHint: ") != 1 {
 				t.Errorf("text %q has not exactly one hint", text)
 			}
-			// Served text (D47): the hint is printable ASCII without ";".
 			_, hint, _ := strings.Cut(text, "\nHint: ")
-			for _, r := range hint {
-				if r < 0x20 || r > 0x7e || r == ';' {
-					t.Errorf("hint %q has %q", hint, r)
-				}
-			}
+			checkHintCharacters(t, hint)
 		})
+	}
+}
+
+// checkHintCharacters checks that a hint is served text as D47 wants it:
+// printable ASCII without ";", on one line.
+func checkHintCharacters(t *testing.T, hint string) {
+	t.Helper()
+	for _, r := range hint {
+		if r < 0x20 || r > 0x7e || r == ';' {
+			t.Errorf("hint %q has %q", hint, r)
+		}
 	}
 }
 

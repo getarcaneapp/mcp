@@ -115,20 +115,28 @@ func TestRecordInitialize_HTTPSessionsAreForgotten(t *testing.T) {
 				waitForgotten(t, ss)
 				return
 			}
-			h := map[string]string{"Mcp-Session-Id": sessionID, "MCP-Protocol-Version": "2026-07-28"}
-			call := `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"act","arguments":{},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{"elicitation":{"form":{}}}}}}`
-			if s, _, b := exchange(t, http.MethodPost, srv.URL, call, h); s != http.StatusBadRequest || !strings.Contains(b, "-32022") {
-				t.Fatalf("a stateful call claiming 2026-07-28: %d %s, want the SDK's -32022", s, b)
-			}
-			if !recorded(ss) {
-				t.Fatal("the live stateful session lost its record")
-			}
-			if s, _, b := exchange(t, http.MethodDelete, srv.URL, "", h); s != http.StatusNoContent {
-				t.Fatalf("DELETE of the session: %d %s", s, b)
-			}
-			waitForgotten(t, ss)
+			checkStatefulSession(t, srv.URL, sessionID, ss)
 		})
 	}
+}
+
+// checkStatefulSession checks the life of ss, which initialize made on the
+// server at url under sessionID: a call that claims 2026-07-28 is refused
+// and leaves its record, and the record goes when the client ends it.
+func checkStatefulSession(t *testing.T, url, sessionID string, ss *mcp.ServerSession) {
+	t.Helper()
+	h := map[string]string{"Mcp-Session-Id": sessionID, "MCP-Protocol-Version": "2026-07-28"}
+	call := `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"act","arguments":{},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{"elicitation":{"form":{}}}}}}`
+	if s, _, b := exchange(t, http.MethodPost, url, call, h); s != http.StatusBadRequest || !strings.Contains(b, "-32022") {
+		t.Fatalf("a stateful call claiming 2026-07-28: %d %s, want the SDK's -32022", s, b)
+	}
+	if !recorded(ss) {
+		t.Fatal("the live stateful session lost its record")
+	}
+	if s, _, b := exchange(t, http.MethodDelete, url, "", h); s != http.StatusNoContent {
+		t.Fatalf("DELETE of the session: %d %s", s, b)
+	}
+	waitForgotten(t, ss)
 }
 
 // exchange sends a request (a JSON-RPC message, or no body) to url and

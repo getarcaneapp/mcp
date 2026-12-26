@@ -135,9 +135,7 @@ func TestCollectWS_StopReasons(t *testing.T) {
 			conn := wsDial(t, tt.serve)
 			msgs, reason, err := toolutil.CollectWS(context.Background(), conn, tt.opts)
 			if tt.wantErr {
-				if err == nil || msgs != nil {
-					t.Fatalf("msgs=%v reason=%q err=%v, want error", msgs, reason, err)
-				}
+				checkNothingCollected(t, msgs, reason, err)
 				return
 			}
 			if err != nil {
@@ -147,6 +145,15 @@ func TestCollectWS_StopReasons(t *testing.T) {
 				t.Fatalf("reason=%q count=%d, want %q/%d", reason, len(msgs), tt.want, tt.wantCount)
 			}
 		})
+	}
+}
+
+// checkNothingCollected checks that a collection failed and came back with
+// no message.
+func checkNothingCollected(t *testing.T, msgs []toolutil.WSMessage, reason toolutil.StopReason, err error) {
+	t.Helper()
+	if err == nil || msgs != nil {
+		t.Fatalf("msgs=%v reason=%q err=%v, want error", msgs, reason, err)
 	}
 }
 

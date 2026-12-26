@@ -40,6 +40,37 @@ func opSpec(t *testing.T, operationID string) *toolutil.ActionSpec {
 	}
 }
 
+// missingFrom returns the entries of want that text does not contain, in
+// their order.
+func missingFrom(text string, want []string) []string {
+	var missing []string
+	for _, w := range want {
+		if !strings.Contains(text, w) {
+			missing = append(missing, w)
+		}
+	}
+	return missing
+}
+
+// foundIn returns the entries of unwanted that text contains, in their order.
+func foundIn(text string, unwanted []string) []string {
+	var found []string
+	for _, w := range unwanted {
+		if strings.Contains(text, w) {
+			found = append(found, w)
+		}
+	}
+	return found
+}
+
+// checkErrorContains fails t unless err is an error whose text contains want.
+func checkErrorContains(t *testing.T, err error, want string) {
+	t.Helper()
+	if err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("err = %v, want containing %q", err, want)
+	}
+}
+
 // syntheticSpec wraps a hand-built operation, for binding shapes the vendored
 // spec does not contain.
 func syntheticSpec(op *openapi.Operation) *toolutil.ActionSpec {

@@ -450,10 +450,8 @@ func TestDispatch_KeyCondition_QuestionShowsTheKey(t *testing.T) {
 			if !strings.Contains(q.Message, tt.want) {
 				t.Fatalf("question %q lacks %q", q.Message, tt.want)
 			}
-			for _, w := range tt.without {
-				if strings.Contains(q.Message, w) {
-					t.Fatalf("question %q contains %q", q.Message, w)
-				}
+			if found := foundIn(q.Message, tt.without); len(found) > 0 {
+				t.Fatalf("question %q contains %q", q.Message, found[0])
 			}
 		})
 	}

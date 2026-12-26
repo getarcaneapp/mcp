@@ -89,21 +89,23 @@ func TestDispatch_SafeMode_PreviewRendering(t *testing.T) {
 			if srv.count() != 0 {
 				t.Fatalf("hits=%d: %q", srv.count(), text)
 			}
-			for _, w := range tt.want {
-				if !strings.Contains(text, w) {
-					t.Errorf("text %q\nmissing %q", text, w)
-				}
+			for _, w := range missingFrom(text, tt.want) {
+				t.Errorf("text %q\nmissing %q", text, w)
 			}
-			for _, w := range tt.notWant {
-				if strings.Contains(text, w) {
-					t.Errorf("text %q\ncontains %q", text, w)
-				}
+			for _, w := range foundIn(text, tt.notWant) {
+				t.Errorf("text %q\ncontains %q", text, w)
 			}
-			data := previewOf(t, res, deps, tt.spec, tt.args)
-			if data["safeMode"] != true || data["executed"] != false || data["action"] != tt.spec.ID || data["destructive"] != tt.destructive {
-				t.Errorf("structured = %v", data)
-			}
+			checkPreviewData(t, previewOf(t, res, deps, tt.spec, tt.args), tt.spec.ID, tt.destructive)
 		})
+	}
+}
+
+// checkPreviewData checks the fields every preview has: that nothing ran,
+// the action and whether the call is destructive.
+func checkPreviewData(t *testing.T, data map[string]any, action string, destructive bool) {
+	t.Helper()
+	if data["safeMode"] != true || data["executed"] != false || data["action"] != action || data["destructive"] != destructive {
+		t.Errorf("structured = %v", data)
 	}
 }
 
@@ -236,16 +238,24 @@ func TestDispatch_SafeMode_PreviewHidesEnvContentsAndURLLogins(t *testing.T) {
 			if !strings.Contains(text, "**NOT EXECUTED.**") || strings.Contains(text, leak) {
 				t.Fatalf("not a preview, or it leaks %q:\n%s", leak, text)
 			}
-			params, body, found := strings.Cut(text, "### Body")
-			if found != tc.both {
-				t.Fatalf("body shown = %v, want %v:\n%s", found, tc.both, text)
-			}
-			for _, w := range tc.want {
-				if !strings.Contains(params, w) || tc.both && !strings.Contains(body, w) {
-					t.Errorf("text lacks %q:\n%s", w, text)
-				}
-			}
+			checkPreviewShows(t, text, tc.want, tc.both)
 		})
+	}
+}
+
+// checkPreviewShows checks that the text of a preview shows a body only when
+// both is true, and each entry of want before the body and, when both is
+// true, in the body as well.
+func checkPreviewShows(t *testing.T, text string, want []string, both bool) {
+	t.Helper()
+	params, body, found := strings.Cut(text, "### Body")
+	if found != both {
+		t.Fatalf("body shown = %v, want %v:\n%s", found, both, text)
+	}
+	for _, w := range want {
+		if !strings.Contains(params, w) || both && !strings.Contains(body, w) {
+			t.Errorf("text lacks %q:\n%s", w, text)
+		}
 	}
 }
 

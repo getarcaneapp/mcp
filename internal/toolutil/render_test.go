@@ -32,15 +32,11 @@ func runRenderCases(t *testing.T, tests []renderCase) {
 				spec = &toolutil.ActionSpec{ID: "a.b", Domain: "a", Action: "b"}
 			}
 			got := toolutil.Render(spec, tt.res)
-			for _, w := range tt.want {
-				if !strings.Contains(got, w) {
-					t.Errorf("Render missing %q:\n%s", w, got)
-				}
+			for _, w := range missingFrom(got, tt.want) {
+				t.Errorf("Render missing %q:\n%s", w, got)
 			}
-			for _, w := range tt.notWant {
-				if strings.Contains(got, w) {
-					t.Errorf("Render contains %q:\n%s", w, got)
-				}
+			for _, w := range foundIn(got, tt.notWant) {
+				t.Errorf("Render contains %q:\n%s", w, got)
 			}
 		})
 	}

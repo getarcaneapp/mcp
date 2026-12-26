@@ -91,19 +91,26 @@ func TestBuiltValues_FitTheirSchemas(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, m := range tc.members {
-				if _, ok := res.Data[m]; !ok {
-					t.Errorf("the value lacks %s: %v", m, res.Data)
-				}
-				if _, ok := jsontree.Obj(t, tc.schema, "properties")[m]; !ok {
-					t.Errorf("the schema does not document %s", m)
-				}
-			}
+			checkMembers(t, tc.members, tc.schema, res.Data)
 			fitsWholly(t, tc.schema, res.Data)
 			if v := openapi.Check(toolutil.DispatchOutputSchema(), res.Data); len(v) > 0 {
 				t.Errorf("%v does not fit the dispatch schema: %v", res.Data, v)
 			}
 		})
+	}
+}
+
+// checkMembers checks that value has each of members and that schema
+// documents it.
+func checkMembers(t *testing.T, members []string, schema, value map[string]any) {
+	t.Helper()
+	for _, m := range members {
+		if _, ok := value[m]; !ok {
+			t.Errorf("the value lacks %s: %v", m, value)
+		}
+		if _, ok := jsontree.Obj(t, schema, "properties")[m]; !ok {
+			t.Errorf("the schema does not document %s", m)
+		}
 	}
 }
 

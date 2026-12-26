@@ -235,22 +235,27 @@ func TestDescribeErrorWith_PluginCheckFailed(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got := toolutil.DescribeErrorWith(spec, tt.ae, toolutil.ErrorHints{Render: tt.render})
-			if len(tt.want) == 0 && strings.Contains(got, "Hint:") {
-				t.Fatalf("DescribeErrorWith = %q, want no hint", got)
-			}
-			for _, w := range tt.want {
-				if !strings.Contains(got, w) {
-					t.Errorf("DescribeErrorWith = %q, want %q", got, w)
-				}
-			}
-			if len(tt.want) > 0 && strings.Count(got, "Hint:") != 1 {
-				t.Errorf("DescribeErrorWith = %q, want exactly one hint", got)
-			}
+			checkOnlyHint(t, got, tt.want)
 		})
 	}
 	refused := toolutil.DescribeError(spec, &arcane.APIError{Status: 403, Title: "Forbidden", Detail: "image-gate: no latest tags"}, nil)
 	if !strings.Contains(refused, "Arcane gives its reason above") || strings.Contains(refused, opening) {
 		t.Errorf("a plugin's refusal = %q, want the general 403 hint", refused)
+	}
+}
+
+// checkOnlyHint checks that got, the text of an error, has exactly one hint
+// and each entry of want, or no hint at all when want is empty.
+func checkOnlyHint(t *testing.T, got string, want []string) {
+	t.Helper()
+	if len(want) == 0 && strings.Contains(got, "Hint:") {
+		t.Fatalf("DescribeErrorWith = %q, want no hint", got)
+	}
+	for _, w := range missingFrom(got, want) {
+		t.Errorf("DescribeErrorWith = %q, want %q", got, w)
+	}
+	if len(want) > 0 && strings.Count(got, "Hint:") != 1 {
+		t.Errorf("DescribeErrorWith = %q, want exactly one hint", got)
 	}
 }
 
