@@ -298,6 +298,14 @@ func TestClientWatches_BoundedAndShared(t *testing.T) {
 	if cw.get("https://a.example.com", pub) != a {
 		t.Fatal("the most recently used watch was dropped")
 	}
+	// Whatever order the map is walked in, the one dropped is the least
+	// recently used: with a kept in use, always the other.
+	for i := range 32 {
+		cw.get(fmt.Sprintf("https://n%d.example.com", i), pub)
+		if cw.len() != 2 || cw.get("https://a.example.com", pub) != a {
+			t.Fatalf("round %d: %d watches, or the most recently used one was dropped", i, cw.len())
+		}
+	}
 	// A watch never reaches a refused address: the read fails, the version
 	// stays unknown.
 	local := newClientArcane(t, "k", "v2.17.3")

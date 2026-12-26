@@ -31,6 +31,7 @@ func TestClientAddr_Of(t *testing.T) {
 		{name: "an address with a port", proxies: []string{"10.0.0.0/8"}, header: "X-Forwarded-For", remote: "10.0.0.1:1", values: []string{"198.51.100.1:8080"}, want: "198.51.100.1"},
 		{name: "a bracketed IPv6 hop, charged by its /64", proxies: []string{"10.0.0.0/8"}, header: "X-Forwarded-For", remote: "10.0.0.1:1", values: []string{"[2001:db8:1:2::99]:443"}, want: "2001:db8:1:2::/64"},
 		{name: "an IPv6 peer, by its /64", remote: "[2001:db8:1:2:3:4:5:6]:9", want: "2001:db8:1:2::/64"},
+		{name: "a link-local IPv6 peer, by its /64 without the zone", remote: "[fe80::1%eth0]:9", want: "fe80::/64"},
 		{name: "an IPv4-mapped peer is IPv4", proxies: []string{"10.0.0.1"}, header: "X-Real-IP", remote: "[::ffff:10.0.0.1]:9", values: []string{"198.51.100.1"}, want: "198.51.100.1"},
 		{name: "a unix socket peer", remote: "@", want: "unix"},
 		{name: "a unix socket peer with no address at all", remote: "", values: []string{"198.51.100.1"}, want: "unix"},

@@ -7,8 +7,6 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
-	"fmt"
 	"log/slog"
 	"math"
 	"net/http"
@@ -17,6 +15,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/jmrplens/arcane-mcp/v3/internal/toolutil"
 	"github.com/jmrplens/arcane-mcp/v3/internal/version"
 )
 
@@ -109,11 +108,7 @@ func NewServerCardHandler(opts ServerCardOptions) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
-	body, err := json.MarshalIndent(buildServerCard(opts), "", "  ")
-	if err != nil {
-		return nil, fmt.Errorf("server card: %w", err)
-	}
-	body = append(body, '\n')
+	body := []byte(toolutil.JSONText(buildServerCard(opts), "  ") + "\n")
 	c := &serverCard{body: body, etag: entityTag(body), addr: addr}
 	if opts.RateLimitRPS > 0 && opts.RateLimitBurst > 0 {
 		c.rates = newKeyRates(opts.RateLimitRPS, opts.RateLimitBurst)
@@ -192,7 +187,7 @@ func buildServerCard(opts ServerCardOptions) map[string]any {
 // forward, a unix socket), so the URL is a template whose base the client
 // fills in, rather than a guess from the listener or the Host header.
 func serverCardRemote(opts ServerCardOptions) map[string]any {
-	remote := map[string]any{
+	return map[string]any{
 		"type": "streamable-http",
 		"url":  "{baseUrl}/mcp",
 		"variables": map[string]any{
@@ -204,11 +199,8 @@ func serverCardRemote(opts ServerCardOptions) map[string]any {
 			},
 		},
 		"supportedProtocolVersions": servedProtocolVersions(opts.Stateless),
+		"headers":                   serverCardHeaders(opts),
 	}
-	if headers := serverCardHeaders(opts); len(headers) > 0 {
-		remote["headers"] = headers
-	}
-	return remote
 }
 
 // servedProtocolVersions are the revisions the endpoint serves, newest

@@ -165,6 +165,7 @@ Unit tests cover 98.5% of the statements of `internal/...` and `cmd/...` (measur
 
 | Package | Conditions evaluated both ways | Left |
 | --- | ---: | ---: |
+| `cmd/arcane-mcp` | 534 of 534 | 0 |
 | `internal/arcane` | 463 of 472 | 9 |
 | `internal/completions` | 174 of 174 | 0 |
 | `internal/config` | 741 of 746 | 5 |
@@ -175,7 +176,7 @@ Unit tests cover 98.5% of the statements of `internal/...` and `cmd/...` (measur
 | `internal/tools/container` | 93 of 94 | 1 |
 | `internal/tools/dynamic` | 185 of 188 | 3 |
 | `internal/tools/livestream` | 246 of 248 | 2 |
-| `internal/wiring` | 1010 of 1028 | 18 |
+| `internal/wiring` | 986 of 986 | 0 |
 
 The mutants were measured with gremlins v0.8.0, over whole packages or over the files a change touched, and every mutant that gremlins did not kill was run again by hand. The tests kill every one that changes what the code does, except the known gaps listed below. The mutants that remain are equivalent: no test can tell them from the original code. A mutant that times out counts as detected, because it makes a test wait until its deadline. A mutant that does not compile (often a `+` between two strings turned into `-`) counts as neither.
 
@@ -200,15 +201,14 @@ A run is slow. With two workers on four shared cores, `internal/toolutil` and `i
 
 **Known gaps**, which are not equivalent:
 
-- In `wiring`, a check at the end of stdin protects against a write that still holds the lock of stdout. A test would have to stop the scheduler at that instant.
 - In `toolutil`, a progress notification sent at the exact instant its interval ends. The code reads the system clock, so a test cannot produce that instant.
 - In `config`, a list of keys or tokens made only of commas (`ARCANE_API_KEY=,`), which no configuration means.
 
 **Conditions with one outcome only:**
 
 - **Errors that cannot happen**: writing to a buffer in memory, encoding a JSON value that was just decoded, compiling a schema that was compiled before.
-- **Defensive checks** that production code never triggers: the stdio writer never receives an empty message, and the HTTP limits receive a request without a body only from a test.
-- **Combinations refused earlier**: an action that is destructive but does not change state, which the catalog refuses, or a trusted unix proxy without a header, which the configuration refuses.
+- **Defensive checks** that production code never triggers: in `arcane`, an answer always has a body to read, even when it is empty.
+- **Combinations refused earlier**: an action that is destructive but does not change state, which the catalog refuses.
 - **Other platforms**: conditions of the test harness on `runtime.GOOS` that are true only on Windows, where the `Cross-platform` workflow runs the tests.
 - **A limit of the tool**: gobco does not record the panic branch of `SchemaFor`, although `TestSchemaFor_UnsupportedType_Panics` takes it.
 

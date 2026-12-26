@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/jmrplens/arcane-mcp/v3/internal/config"
+	"github.com/jmrplens/arcane-mcp/v3/internal/toolutil"
 	"github.com/jmrplens/arcane-mcp/v3/internal/version"
 )
 
@@ -136,11 +137,6 @@ func configDigest(cfg *config.Config) string {
 		ServerCard: !cfg.DisableServerCard, CardRPS: cfg.HTTPDiscoveryRateLimitRPS, CardBurst: cfg.HTTPDiscoveryRateLimitBurst,
 		Endpoint: cfg.HTTPEndpoint, ArcaneNetworks: cfg.HTTPArcaneNetworks, MaxKeysPerClient: cfg.HTTPMaxAPIKeysPerClient,
 	}
-	raw, err := json.Marshal(s)
-	if err != nil {
-		// Unreachable: the struct holds only JSON-encodable values.
-		return ""
-	}
-	sum := sha256.Sum256(raw)
+	sum := sha256.Sum256([]byte(toolutil.JSONText(s, "")))
 	return hex.EncodeToString(sum[:6])
 }

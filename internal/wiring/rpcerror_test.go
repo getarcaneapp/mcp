@@ -136,10 +136,29 @@ type iotestErr struct{}
 
 func (iotestErr) Read([]byte) (int, error) { return 0, errors.New("connection reset") }
 
-func TestErrorBody_NullIDWhenUnknown(t *testing.T) {
-	got := string(errorBody(nil, codeParseError, "Parse error"))
-	if got != `{"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"Parse error"}}`+"\n" {
-		t.Fatalf("errorBody = %q", got)
+// TestErrorBody_ID: the id is written as it was read, null when there is
+// none, and an id that is not JSON still gets an answer, a different one.
+func TestErrorBody_ID(t *testing.T) {
+	const refusal = `,"error":{"code":-32700,"message":"Parse error"}}` + "\n"
+	tests := []struct {
+		name string
+		id   any
+		want string
+	}{
+		{"no id", nil, `{"jsonrpc":"2.0","id":null` + refusal},
+		{"no raw id", json.RawMessage(nil), `{"jsonrpc":"2.0","id":null` + refusal},
+		{"a number", int64(7), `{"jsonrpc":"2.0","id":7` + refusal},
+		{"a number as it was written", json.Number("-3.50"), `{"jsonrpc":"2.0","id":-3.50` + refusal},
+		{"a string", `a"b`, `{"jsonrpc":"2.0","id":"a\"b"` + refusal},
+		{"a raw id", json.RawMessage(`"x"`), `{"jsonrpc":"2.0","id":"x"` + refusal},
+		{"not JSON", json.RawMessage(`{`), `{"jsonrpc":"2.0","id":null,"error":{"code":-32603,"message":"internal error"}}` + "\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := string(errorBody(tt.id, codeParseError, "Parse error")); got != tt.want {
+				t.Fatalf("errorBody = %q, want %q", got, tt.want)
+			}
+		})
 	}
 }
 
@@ -304,20 +323,20 @@ func TestBodyCapture_ReadsTheRestForTheID(t *testing.T) {
 func TestRequestID_OnlyForRequests(t *testing.T) {
 	tests := []struct {
 		body string
-		want string
+		want any
 	}{
-		{`{"jsonrpc":"2.0","id":1,"method":"ping"}`, "1"},
-		{`{"jsonrpc":"2.0","id":"x","method":"ping"}`, `"x"`},
-		{`{"jsonrpc":"2.0","method":"ping"}`, ""},
-		{`{"jsonrpc":"2.0","id":1,"result":{}}`, ""},
-		{`[{"jsonrpc":"2.0","id":1,"method":"ping"}]`, ""},
-		{`nope`, ""},
-		{`{"jsonrpc":"2.0","id":0,"method":""}0`, ""},
-		{` {"jsonrpc":"2.0","id":2,"method":"x"} {"jsonrpc":"2.0","id":3,"method":"y"}`, ""},
+		{`{"jsonrpc":"2.0","id":1,"method":"ping"}`, int64(1)},
+		{`{"jsonrpc":"2.0","id":"x","method":"ping"}`, "x"},
+		{`{"jsonrpc":"2.0","method":"ping"}`, nil},
+		{`{"jsonrpc":"2.0","id":1,"result":{}}`, nil},
+		{`[{"jsonrpc":"2.0","id":1,"method":"ping"}]`, nil},
+		{`nope`, nil},
+		{`{"jsonrpc":"2.0","id":0,"method":""}0`, nil},
+		{` {"jsonrpc":"2.0","id":2,"method":"x"} {"jsonrpc":"2.0","id":3,"method":"y"}`, nil},
 	}
 	for _, tt := range tests {
-		if got := string(requestID([]byte(tt.body))); got != tt.want {
-			t.Errorf("requestID(%s) = %q, want %q", tt.body, got, tt.want)
+		if got := requestID([]byte(tt.body)); got != tt.want {
+			t.Errorf("requestID(%s) = %#v, want %#v", tt.body, got, tt.want)
 		}
 	}
 }

@@ -209,8 +209,11 @@ func TestTLSConfigFor(t *testing.T) {
 	if err != nil || cfg.MinVersion != tls.VersionTLS12 || cfg.GetCertificate == nil {
 		t.Fatalf("%+v %v", cfg, err)
 	}
-	if _, err = tlsConfigFor(certFile+".missing", keyFile); err == nil {
-		t.Fatal("a missing certificate")
+	if _, err = tlsConfigFor(certFile+".missing", keyFile); err == nil || !strings.HasPrefix(err.Error(), "TLS certificate: stat certificate: ") {
+		t.Fatalf("a missing certificate: %v", err)
+	}
+	if _, err = tlsConfigFor(certFile, keyFile+".missing"); err == nil || !strings.HasPrefix(err.Error(), "TLS certificate: stat key: ") {
+		t.Fatalf("a missing key: %v", err)
 	}
 	if _, err = tlsConfigFor(certFile, certFile); err == nil {
 		t.Fatal("a key that is not one")

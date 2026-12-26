@@ -108,10 +108,10 @@ func (c clientAddr) of(r *http.Request) string {
 	peer, ok := peerAddr(r)
 	fallback := budgetKey(peer)
 	switch {
-	case !ok && (!c.unix || c.header == ""):
+	case !ok && !c.unix:
 		// A unix socket has no peer address: every caller shares one
-		// budget, unless "unix" is a trusted proxy and its header names the
-		// client.
+		// budget, unless "unix" is a trusted proxy (which then has a header,
+		// see newClientAddr) and its header names the client.
 		return unixPeer
 	case !ok:
 		fallback = unixPeer
@@ -172,9 +172,6 @@ func budgetKey(addr netip.Addr) string {
 	if addr.Is4() {
 		return addr.String()
 	}
-	p, err := addr.WithZone("").Prefix(64)
-	if err != nil {
-		return addr.String()
-	}
-	return p.String()
+	// PrefixFrom drops the zone.
+	return netip.PrefixFrom(addr, 64).Masked().String()
 }

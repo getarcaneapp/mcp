@@ -15,6 +15,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -57,24 +58,24 @@ func runProbe(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 	}
 	path, timeout := "/healthz", defaultProbeTimeout
 	for _, o := range opts {
-		switch {
-		case o == "ready":
+		if o == "ready" {
 			path = "/readyz"
-		case strings.HasPrefix(o, "timeout="):
-			timeout, _ = time.ParseDuration(strings.TrimPrefix(o, "timeout="))
+		}
+		if d, given := strings.CutPrefix(o, "timeout="); given {
+			timeout, _ = time.ParseDuration(d)
 		}
 	}
 	if target.Addr == "" {
 		_, _ = fmt.Fprintln(stdout, "arcane-mcp --probe: stdio mode (ARCANE_MCP_HTTP_ADDR is not set): no HTTP listener to probe. A stdio server is healthy while its process runs")
 		return probeHealthy
 	}
-	client, url, err := probeClient(target, path, timeout)
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	client, url, err := probeClient(ctx, target, path, timeout)
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "arcane-mcp --probe:", err)
 		return probeUsage
 	}
-	ctx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, http.NoBody)
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "arcane-mcp --probe:", err)
@@ -102,8 +103,9 @@ func runProbe(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 // a certificate the probe speaks HTTPS: to loopback or a socket without
 // verifying it (the probe asks its own server, which may well present a
 // certificate for a public name or a self-signed one), elsewhere verified
-// against the system roots plus that certificate.
-func probeClient(target config.ProbeTarget, path string, timeout time.Duration) (*http.Client, string, error) {
+// against the system roots plus that certificate. The port may be a name
+// (127.0.0.1:http) and an IPv6 host may have a zone, as for the listener.
+func probeClient(ctx context.Context, target config.ProbeTarget, path string, timeout time.Duration) (*http.Client, string, error) {
 	scheme := "http"
 	if target.TLSCert != "" {
 		scheme = "https"
@@ -124,7 +126,11 @@ func probeClient(target config.ProbeTarget, path string, timeout time.Duration) 
 	if err != nil {
 		return nil, "", fmt.Errorf("ARCANE_MCP_HTTP_ADDR %q is not host:port or a socket path: %w", target.Addr, err)
 	}
-	if port == "0" {
+	number, err := net.DefaultResolver.LookupPort(ctx, "tcp", port)
+	if err != nil {
+		return nil, "", fmt.Errorf("ARCANE_MCP_HTTP_ADDR %q has no usable port: %w", target.Addr, err)
+	}
+	if number == 0 {
 		return nil, "", errors.New("the server listens on port 0, chosen by the kernel: give --probe the port it logged (--http 127.0.0.1:<port>)")
 	}
 	loopback := true
@@ -142,15 +148,18 @@ func probeClient(target config.ProbeTarget, path string, timeout time.Duration) 
 	case loopback:
 		tr.TLSClientConfig = ownListenerTLS()
 	default:
-		tr.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: probeRoots(target.TLSCert)}
+		tr.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: probeRoots(x509.SystemCertPool, target.TLSCert)}
 	}
-	return client, scheme + "://" + net.JoinHostPort(host, port) + path, nil
+	// In a URL the "%" before a zone is escaped (RFC 6874).
+	host = strings.ReplaceAll(host, "%", "%25")
+	return client, scheme + "://" + net.JoinHostPort(host, strconv.Itoa(number)) + path, nil
 }
 
-// probeRoots is the system roots plus the server's own certificate, for a
-// listener on a non-loopback address.
-func probeRoots(certFile string) *x509.CertPool {
-	pool, err := x509.SystemCertPool()
+// probeRoots is the system's roots, as system reads them, plus the server's
+// own certificate, for a listener on a non-loopback address. When the
+// system's cannot be read, only that certificate is trusted.
+func probeRoots(system func() (*x509.CertPool, error), certFile string) *x509.CertPool {
+	pool, err := system()
 	if err != nil {
 		pool = x509.NewCertPool()
 	}

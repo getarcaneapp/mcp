@@ -564,12 +564,14 @@ func (h *HTTPHandler) serveSDK(w http.ResponseWriter, r *http.Request, entry *po
 		r = r.WithContext(context.WithValue(r.Context(), serverKey{}, entry.server))
 	}
 	rw := &rpcErrorWriter{ResponseWriter: w, onHeader: onHeader}
-	if r.Method == http.MethodPost && r.Body != nil {
+	if r.Method == http.MethodPost {
 		rw.body = &bodyCapture{ReadCloser: r.Body}
 		r.Body = rw.body
 	}
 	h.sdk.ServeHTTP(rw, r)
-	if b, deep := tooDeep(r); deep && rw.intercepted {
+	if b, deep := tooDeep(r); deep {
+		// Nothing is sent yet: the SDK reads the whole body before it
+		// answers, and what it said of the failed read was held back by rw.
 		refuseTooDeep(rw.ResponseWriter, b)
 		return
 	}

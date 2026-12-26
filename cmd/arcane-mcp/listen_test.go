@@ -6,14 +6,17 @@ package main
 import (
 	"context"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -130,6 +133,161 @@ func TestListenHTTP_StaleSocketReplacedOtherFilesKept(t *testing.T) {
 	}
 }
 
+// staleSocket leaves a socket file nobody answers on in dir.
+func staleSocket(t *testing.T, dir string) string {
+	t.Helper()
+	path := filepath.Join(dir, "stale.sock")
+	l, err := (&net.ListenConfig{}).Listen(t.Context(), "unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ul, ok := l.(*net.UnixListener); ok {
+		ul.SetUnlinkOnClose(false)
+	}
+	_ = l.Close()
+	return path
+}
+
+// TestListenHTTP_UnixSocketFailures: a socket that cannot be put in place is
+// an error that names it, and what is already there stays.
+func TestListenHTTP_UnixSocketFailures(t *testing.T) {
+	ended, end := context.WithCancel(context.Background())
+	end()
+	for _, tt := range []struct {
+		name string
+		ctx  context.Context
+		path func(t *testing.T, dir string) string
+		want string
+		// kept is whether path names a file that must stay.
+		kept bool
+	}{
+		{"below a file", t.Context(), socketBelowAFile, "unix socket ", false},
+		{"stopped while it checks an old socket", ended, staleSocket, "exists and cannot be checked. Remove it if no server uses it: ", true},
+		{"an old socket that cannot be removed", t.Context(), lockedStaleSocket, "removing the stale unix socket ", true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			path := tt.path(t, shortDir(t))
+			assertNotServed(tt.ctx, t, path, tt.want)
+			if _, err := os.Lstat(path); (err == nil) != tt.kept {
+				t.Errorf("the file at the path: %v, want it kept %v", err, tt.kept)
+			}
+		})
+	}
+}
+
+// assertNotServed checks that listenHTTP refuses the unix socket path with
+// an error that holds want and the path.
+func assertNotServed(ctx context.Context, t *testing.T, path, want string) {
+	t.Helper()
+	ln, _, err := listenHTTP(ctx, &config.Config{HTTPAddr: "unix:" + path, HTTPSocketMode: 0o600})
+	if err == nil {
+		_ = ln.Close()
+		t.Fatal("it listened")
+	}
+	for _, part := range []string{"serve HTTP: ", want, strconv.Quote(path)} {
+		if !strings.Contains(err.Error(), part) {
+			t.Errorf("err = %v, want %q in it", err, part)
+		}
+	}
+}
+
+// socketBelowAFile is a path that cannot exist: its parent is a file.
+func socketBelowAFile(t *testing.T, dir string) string {
+	t.Helper()
+	file := filepath.Join(dir, "file")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Join(file, "mcp.sock")
+}
+
+// lockedStaleSocket is a stale socket in a directory nothing can be removed
+// from.
+func lockedStaleSocket(t *testing.T, dir string) string {
+	t.Helper()
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("a read-only directory stops neither root nor Windows from removing a file in it")
+	}
+	path := staleSocket(t, dir)
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// TestWithPrivateUmask: a file made inside is its owner's alone, one made
+// after is not, and a system without a umask (Windows) runs the function all
+// the same.
+func TestWithPrivateUmask(t *testing.T) {
+	create := func(t *testing.T, private bool) os.FileMode {
+		t.Helper()
+		path := filepath.Join(t.TempDir(), "file")
+		var err error
+		write := func() { err = os.WriteFile(path, nil, 0o644) }
+		if private {
+			withPrivateUmask(write)
+		} else {
+			write()
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatalf("the function did not run: %v", err)
+		}
+		return info.Mode().Perm()
+	}
+	usual := create(t, false)
+	if mode := create(t, true); runtime.GOOS != "windows" && mode != 0o600 {
+		t.Errorf("mode %v inside, want 0600", mode)
+	}
+	if mode := create(t, false); mode != usual {
+		t.Errorf("mode %v after, want %v as before", mode, usual)
+	}
+	system := umask
+	t.Cleanup(func() { umask = system })
+	umask = nil
+	if mode := create(t, true); mode != usual {
+		t.Errorf("mode %v without a umask, want %v", mode, usual)
+	}
+}
+
+// TestListenHTTP_AbstractSocketRefused: a name in Linux's abstract namespace
+// has no file, so it cannot be given ARCANE_MCP_HTTP_SOCKET_MODE and anyone
+// on the host could use it. It does not stay bound either.
+func TestListenHTTP_AbstractSocketRefused(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("only Linux has abstract sockets")
+	}
+	name := "@" + filepath.Base(shortDir(t))
+	assertNotServed(t.Context(), t, name, "chmod ")
+	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "unix", name)
+	if err != nil {
+		t.Fatalf("the name is still bound: %v", err)
+	}
+	_ = ln.Close()
+}
+
+// TestIsConnRefused: only a refusal, with POSIX's number or Winsock's, says
+// that nobody listens on a socket file.
+func TestIsConnRefused(t *testing.T) {
+	for _, tt := range []struct {
+		err  error
+		want bool
+	}{
+		{syscall.ECONNREFUSED, true},
+		{syscall.Errno(10061), true},
+		{syscall.EACCES, false},
+		{context.DeadlineExceeded, false},
+	} {
+		if got := isConnRefused(&net.OpError{Op: "dial", Err: os.NewSyscallError("connect", tt.err)}); got != tt.want {
+			t.Errorf("%v: %v, want %v", tt.err, got, tt.want)
+		}
+	}
+}
+
 func TestHealthHandler_PlainAndJSON(t *testing.T) {
 	draining := make(chan struct{})
 	cfg := &config.Config{
@@ -170,6 +328,21 @@ func TestHealthHandler_PlainAndJSON(t *testing.T) {
 	checkDigestFollowsSettings(t, cfg, digest)
 }
 
+// TestConfigDigest_SameAsTheLastRelease: replicas of two releases started with
+// the same settings show one digest, so a rolling upgrade does not look like a
+// change of configuration. The value is v3.0.0's. A new digested setting
+// changes it, and then the changelog says so.
+func TestConfigDigest_SameAsTheLastRelease(t *testing.T) {
+	cfg := &config.Config{
+		Surface: "dynamic", APIKey: "arc_secret", ReadOnly: true, Exclude: []string{"swarm", "a <b> & c"},
+		Timeout: 30 * time.Second, HTTPRateLimitRPS: 2.5, HTTPSocketMode: 0o660,
+		Instances: []config.Instance{{Name: "home", URL: "https://nas.internal"}},
+	}
+	if got, want := configDigest(cfg), "d9f3bb873ca3"; got != want {
+		t.Errorf("digest %q, want %q", got, want)
+	}
+}
+
 // checkNamesNoSecret holds a health answer to naming neither a secret nor the
 // host of an instance.
 func checkNamesNoSecret(t *testing.T, body string) {
@@ -193,9 +366,24 @@ func checkDigestFollowsSettings(t *testing.T, cfg *config.Config, digest string)
 	if configDigest(&other) != digest {
 		t.Fatal("the digest depends on a secret's value")
 	}
-	other.ReadOnly = true
-	if configDigest(&other) == digest {
-		t.Fatal("the digest ignores read-only")
+	seen := map[string]string{digest: "nothing changed"}
+	for name, change := range map[string]func(*config.Config){
+		"read-only":       func(c *config.Config) { c.ReadOnly = true },
+		"no icons":        func(c *config.Config) { c.DisableIcons = true },
+		"a certificate":   func(c *config.Config) { c.HTTPTLSCert = "cert.pem" },
+		"no token":        func(c *config.Config) { c.HTTPToken = "" },
+		"one exclusion":   func(c *config.Config) { c.Exclude = []string{"swarm image"} },
+		"two exclusions":  func(c *config.Config) { c.Exclude = []string{"swarm", "image"} },
+		"a rate limit":    func(c *config.Config) { c.HTTPRateLimitRPS = 1 },
+		"an infinite one": func(c *config.Config) { c.HTTPRateLimitRPS = math.Inf(1) },
+	} {
+		other = *cfg
+		change(&other)
+		got := configDigest(&other)
+		if same, dup := seen[got]; dup || len(got) != 12 {
+			t.Errorf("%s: digest %q, as with %s", name, got, same)
+		}
+		seen[got] = name
 	}
 }
 

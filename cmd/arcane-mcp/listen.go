@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net"
 	"os"
+	"syscall"
 	"time"
 
 	"github.com/jmrplens/arcane-mcp/v3/internal/config"
@@ -51,11 +52,8 @@ func listenUnix(ctx context.Context, path string, mode os.FileMode) (net.Listene
 	if err != nil {
 		return nil, nil, fmt.Errorf("serve HTTP: unix socket %q: %w", path, err)
 	}
-	// net.UnixListener removes its file on Close; the cleanup below covers a
-	// listener closed elsewhere.
-	if ul, ok := ln.(*net.UnixListener); ok {
-		ul.SetUnlinkOnClose(true)
-	}
+	// The listener removes its file on Close, as net does with a socket it
+	// created; the cleanup below covers a file left all the same.
 	if err = os.Chmod(path, mode); err != nil {
 		_ = ln.Close()
 		return nil, nil, fmt.Errorf("serve HTTP: unix socket %q: %w", path, err)
@@ -66,6 +64,17 @@ func listenUnix(ctx context.Context, path string, mode os.FileMode) (net.Listene
 		}
 	}
 	return ln, cleanup, nil
+}
+
+// withPrivateUmask runs f with a umask that gives files it creates no group
+// or other permission. The umask is process-wide; this runs once, at startup,
+// before anything else creates files. Windows has no umask, and a unix socket
+// there takes the directory's permissions.
+func withPrivateUmask(f func()) {
+	if umask != nil {
+		defer umask(umask(0o177))
+	}
+	f()
 }
 
 // clearStaleSocket removes a socket at path that no server answers on.
@@ -93,4 +102,14 @@ func clearStaleSocket(ctx context.Context, path string) error {
 	}
 	slog.Warn("removed a stale unix socket left by an earlier run", "path", path)
 	return nil
+}
+
+// wsaeConnRefused is WSAECONNREFUSED, what Winsock returns for a socket file
+// nobody listens on: on Windows syscall.ECONNREFUSED is a different, invented
+// number. No other system has an error of this number.
+const wsaeConnRefused = 10061
+
+// isConnRefused reports whether a dial failed because nobody listens.
+func isConnRefused(err error) bool {
+	return errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, syscall.Errno(wsaeConnRefused))
 }

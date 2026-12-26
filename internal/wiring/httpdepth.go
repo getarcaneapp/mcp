@@ -53,7 +53,7 @@ type depthKey struct{}
 // request's context (depthOf). It reads nothing itself; it runs after
 // authentication, since HTTPHandler is behind the gate.
 func limitDepth(r *http.Request) *http.Request {
-	if r.Method != http.MethodPost || r.Body == nil || r.Body == http.NoBody {
+	if r.Method != http.MethodPost || r.Body == http.NoBody {
 		return r
 	}
 	b := &depthBody{ReadCloser: r.Body, depth: newJSONDepth(MaxJSONDepth)}
@@ -82,7 +82,7 @@ func refuseTooDeep(w http.ResponseWriter, b *depthBody) {
 // the id comes before the point the body was cut (a request's id usually
 // precedes its params): a top-level "id" string or number. Anything else,
 // a batch included, gives nil, which is written as null.
-func leadingID(head []byte) json.RawMessage {
+func leadingID(head []byte) any {
 	dec := json.NewDecoder(bytes.NewReader(head))
 	dec.UseNumber()
 	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
@@ -104,12 +104,9 @@ func leadingID(head []byte) json.RawMessage {
 		if err != nil {
 			return nil
 		}
-		switch v := val.(type) {
-		case string:
-			raw, _ := json.Marshal(v) //nolint:errchkjson // a string always encodes
-			return raw
-		case json.Number:
-			return json.RawMessage(v.String())
+		switch val.(type) {
+		case string, json.Number:
+			return val
 		}
 		return nil
 	}

@@ -125,6 +125,8 @@ func TestWarnExposure(t *testing.T) {
 		{"with a token", &config.Config{HTTPToken: "t"}, all, false, false},
 		{"loopback without a token", &config.Config{}, loopback, true, false},
 		{"every address without a token", &config.Config{}, all, true, true},
+		{"an address that is not TCP, which may be reached from anywhere", &config.Config{}, &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)}, true, true},
+		{"a unix socket", &config.Config{}, &net.UnixAddr{Name: "/run/arcane-mcp.sock", Net: "unix"}, false, false},
 		{"every address with allowed hosts", &config.Config{HTTPAllowedHosts: []string{"mcp"}}, all, true, false},
 	}
 	for _, tt := range tests {

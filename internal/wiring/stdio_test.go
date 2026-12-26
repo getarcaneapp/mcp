@@ -4,7 +4,6 @@
 package wiring
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -38,12 +37,23 @@ func (b *syncBuffer) String() string {
 	return b.buf.String()
 }
 
+// stdioPipes are the two ends the SDK gets of a transport over in and out,
+// with a line limit of maxLine.
+func stdioPipes(t *testing.T, in io.Reader, out io.Writer, maxLine int) (io.ReadCloser, io.WriteCloser) {
+	t.Helper()
+	tr, ok := NewStdioTransportWith(in, out, StdioOptions{MaxLineBytes: maxLine}).(*mcp.IOTransport)
+	if !ok {
+		t.Fatal("NewStdioTransportWith is not an *mcp.IOTransport")
+	}
+	return tr.Reader, tr.Writer
+}
+
 // filterAll runs input through a stdinFilter with a line limit of maxLine
 // and returns what the SDK would read and what was answered on stdout.
 func filterAll(t *testing.T, input string, maxLine int) (passed, answered string) {
 	t.Helper()
 	var out syncBuffer
-	f := &stdinFilter{in: bufio.NewReader(strings.NewReader(input)), out: &out, maxLine: maxLine}
+	f, _ := stdioPipes(t, strings.NewReader(input), &out, maxLine)
 	got, err := io.ReadAll(f)
 	if err != nil {
 		t.Fatalf("ReadAll: %v", err)
@@ -289,7 +299,7 @@ func (r *errReader) Read(p []byte) (int, error) {
 
 func TestStdinFilter_ReadErrorReachesTheSDK(t *testing.T) {
 	boom := errors.New("pipe broke")
-	f := &stdinFilter{in: bufio.NewReader(&errReader{data: ping + "\n" + pingTwo, err: boom}), out: io.Discard, maxLine: 1 << 20}
+	f, _ := stdioPipes(t, &errReader{data: ping + "\n" + pingTwo, err: boom}, io.Discard, 1<<20)
 	got, err := io.ReadAll(f)
 	if !errors.Is(err, boom) {
 		t.Fatalf("err = %v", err)
@@ -313,16 +323,29 @@ func (c *closeRecorder) Close() error {
 
 func TestStdinFilter_CloseClosesStdin(t *testing.T) {
 	src := &closeRecorder{Reader: strings.NewReader("")}
-	f := &stdinFilter{in: bufio.NewReader(src), src: src}
-	if err := f.Close(); err != nil || !src.closed {
-		t.Fatalf("Close = %v, closed %v", err, src.closed)
+	in, out := stdioPipes(t, src, io.Discard, 0)
+	// Twice: the SDK may close a transport more than once.
+	for range 2 {
+		if err := in.Close(); err != nil || !src.closed {
+			t.Fatalf("Close = %v, closed %v", err, src.closed)
+		}
 	}
-	plain := &stdinFilter{src: strings.NewReader("")}
+	plain, _ := stdioPipes(t, strings.NewReader(""), io.Discard, 0)
 	if err := plain.Close(); err != nil {
 		t.Fatalf("Close of a reader without Close = %v", err)
 	}
-	if err := (&lockedWriter{}).Close(); err != nil {
+	if err := out.Close(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// TestLockedWriter_EmptyWrite: a write of nothing answers nothing, and
+// reaches stdout as it is.
+func TestLockedWriter_EmptyWrite(t *testing.T) {
+	var out bytes.Buffer
+	_, w := stdioPipes(t, strings.NewReader(""), &out, 0)
+	if n, err := w.Write(nil); n != 0 || err != nil || out.Len() != 0 {
+		t.Fatalf("Write(nil) = %d, %v, wrote %q", n, err, out.String())
 	}
 }
 

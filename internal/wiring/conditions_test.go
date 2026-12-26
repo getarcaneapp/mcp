@@ -24,6 +24,7 @@ import (
 
 	"github.com/jmrplens/arcane-mcp/v3/internal/tools"
 	"github.com/jmrplens/arcane-mcp/v3/internal/tools/actioncatalog"
+	"github.com/jmrplens/arcane-mcp/v3/internal/toolutil"
 )
 
 // A /48 whose record has lapsed starts a new window with the next refused
@@ -278,5 +279,32 @@ func TestWithoutIcons_ErrorsAndOtherResults(t *testing.T) {
 		if res != c.res || !errors.Is(err, c.err) && c.err != nil {
 			t.Fatalf("withoutIcons = %v, %v", res, err)
 		}
+	}
+}
+
+// TestKeyOf_AGateWithoutAKeyIsNoCredential: a request the gate passed runs
+// as the key the gate checked and as nothing else, so an empty one is no
+// credential even where the instance has its own.
+func TestKeyOf_AGateWithoutAKeyIsNoCredential(t *testing.T) {
+	inst := &HTTPInstance{DefaultKey: "the server's", HasLogin: true}
+	for key, want := range map[string]bool{"": false, "alice": true} {
+		r := httptest.NewRequestWithContext(context.WithValue(t.Context(), callerKey{}, key), http.MethodPost, "/mcp", nil)
+		r.Header.Set(CallerHeader, "bob")
+		pk, id, ok := (&HTTPHandler{}).keyOf(r, inst)
+		if ok != want || pk != key || id != keyID(key) {
+			t.Errorf("gate key %q: %q %q %v, want ok %v", key, pk, id, ok, want)
+		}
+	}
+}
+
+// TestBuildCatalog_ADeclarationThatBreaksItsRules: no catalog is built from
+// declarations that are wrong, and the error names the one at fault.
+func TestBuildCatalog_ADeclarationThatBreaksItsRules(t *testing.T) {
+	const name = "notAParameter"
+	toolutil.CommonParamDescriptions[name] = "short"
+	t.Cleanup(func() { delete(toolutil.CommonParamDescriptions, name) })
+	cat, err := BuildCatalog(Options{})
+	if cat != nil || err == nil || !strings.Contains(err.Error(), "CommonParamDescriptions["+name+"]") {
+		t.Fatalf("BuildCatalog = %v, %v", cat, err)
 	}
 }

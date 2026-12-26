@@ -165,6 +165,7 @@ Los tests unitarios cubren el 98,5 % de las sentencias de `internal/...` y `cmd/
 
 | Paquete | Condiciones evaluadas en ambos sentidos | Quedan |
 | --- | ---: | ---: |
+| `cmd/arcane-mcp` | 534 de 534 | 0 |
 | `internal/arcane` | 463 de 472 | 9 |
 | `internal/completions` | 174 de 174 | 0 |
 | `internal/config` | 741 de 746 | 5 |
@@ -175,7 +176,7 @@ Los tests unitarios cubren el 98,5 % de las sentencias de `internal/...` y `cmd/
 | `internal/tools/container` | 93 de 94 | 1 |
 | `internal/tools/dynamic` | 185 de 188 | 3 |
 | `internal/tools/livestream` | 246 de 248 | 2 |
-| `internal/wiring` | 1010 de 1028 | 18 |
+| `internal/wiring` | 986 de 986 | 0 |
 
 Los mutantes se midieron con gremlins v0.8.0, sobre paquetes enteros o sobre los ficheros que tocaba un cambio, y cada mutante que gremlins no eliminó se volvió a ejecutar a mano. Los tests eliminan todos los que cambian lo que hace el código, salvo las carencias conocidas que se enumeran más abajo. Los mutantes que quedan son equivalentes: ningún test puede distinguirlos del código original. Un mutante que agota el tiempo cuenta como detectado, porque hace que un test espere hasta su plazo. Uno que no compila (a menudo un `+` entre dos cadenas convertido en `-`) no cuenta ni como detectado ni como vivo.
 
@@ -200,15 +201,14 @@ Una ejecución es lenta. Con dos procesos en cuatro núcleos compartidos, `inter
 
 **Carencias conocidas**, que no son equivalentes:
 
-- En `wiring`, una comprobación al final de stdin protege frente a una escritura que todavía retiene el bloqueo de stdout. Un test tendría que detener el planificador en ese instante.
 - En `toolutil`, una notificación de progreso enviada en el instante exacto en que termina su intervalo. El código lee el reloj del sistema, así que un test no puede producir ese instante.
 - En `config`, una lista de claves o tokens hecha solo de comas (`ARCANE_API_KEY=,`), que no corresponde a ninguna configuración con sentido.
 
 **Condiciones con un solo resultado posible:**
 
 - **Errores que no pueden ocurrir**: escribir en un búfer en memoria, codificar un valor JSON recién decodificado o compilar un esquema que ya se había compilado.
-- **Comprobaciones defensivas** que el código en producción nunca activa: el escritor de stdio nunca recibe un mensaje vacío, y los límites HTTP solo reciben una petición sin cuerpo desde un test.
-- **Combinaciones rechazadas antes**: una acción destructiva que no cambia el estado, que el catálogo rechaza, o un proxy unix de confianza sin cabecera, que la configuración rechaza.
+- **Comprobaciones defensivas** que el código en producción nunca activa: en `arcane`, una respuesta siempre tiene un cuerpo que leer, aunque esté vacío.
+- **Combinaciones rechazadas antes**: una acción destructiva que no cambia el estado, que el catálogo rechaza.
 - **Otras plataformas**: condiciones del harness de pruebas sobre `runtime.GOOS` que solo son ciertas en Windows, donde el flujo `Cross-platform` ejecuta los tests.
 - **Un límite de la herramienta**: gobco no registra la rama de panic de `SchemaFor`, aunque `TestSchemaFor_UnsupportedType_Panics` la recorre.
 

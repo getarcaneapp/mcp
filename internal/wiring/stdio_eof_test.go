@@ -6,9 +6,12 @@ package wiring
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
@@ -332,4 +335,177 @@ func TestNewStdioTransport_EOF_NotHeldBySubscriptionsListen(t *testing.T) {
 	}
 	_ = sOutW.Close()
 	_ = cs.Close()
+}
+
+// heldWriter is a stdout whose reader is slow: a write stays in progress
+// until release is closed, or, with an err, fails then.
+type heldWriter struct {
+	syncBuffer
+	release chan struct{}
+	err     error
+}
+
+func (w *heldWriter) Write(p []byte) (int, error) {
+	<-w.release
+	if w.err != nil {
+		return 0, w.err
+	}
+	return w.syncBuffer.Write(p)
+}
+
+// TestStdioTransport_EOF_WaitsForTheWriteOfTheLastAnswer: the SDK sees
+// stdin's end only once the write of the last answer is over, whether stdin
+// ends before that write or in the middle of it, and also when it fails.
+func TestStdioTransport_EOF_WaitsForTheWriteOfTheLastAnswer(t *testing.T) {
+	const answer = `{"jsonrpc":"2.0","id":1,"result":{}}` + "\n"
+	for _, tt := range []struct {
+		name     string
+		eofFirst bool
+		err      error
+		want     string
+	}{
+		{"stdin ends before the write", true, nil, answer},
+		{"stdin ends during the write", false, nil, answer},
+		{"the write fails", false, io.ErrClosedPipe, ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				h := holdLastAnswer(t, tt.eofFirst, tt.err)
+				synctest.Wait()
+				select {
+				case <-h.eof:
+					t.Fatal("the SDK saw stdin's end with the answer half written")
+				default:
+				}
+				close(h.out.release)
+				synctest.Wait()
+				select {
+				case <-h.eof:
+				default:
+					t.Fatal("stdin's end was held once the write was over")
+				}
+				if got := h.out.String(); got != tt.want {
+					t.Fatalf("stdout = %q, want %q", got, tt.want)
+				}
+			})
+		})
+	}
+}
+
+// heldAnswer is a transport whose only request is being answered on a
+// stdout that does not take the answer yet.
+type heldAnswer struct {
+	tr  *mcp.IOTransport
+	out *heldWriter
+	// eof is closed when the SDK's side of stdin ends.
+	eof chan struct{}
+}
+
+// holdLastAnswer passes one request to the SDK, then ends stdin and starts
+// the write of its answer, in the order eofFirst says. Stdin's end is held
+// for an hour at most. Called in a synctest bubble.
+func holdLastAnswer(t *testing.T, eofFirst bool, err error) *heldAnswer {
+	t.Helper()
+	h := &heldAnswer{out: &heldWriter{release: make(chan struct{}), err: err}, eof: make(chan struct{})}
+	tr, ok := NewStdioTransport(strings.NewReader(ping+"\n"), h.out, time.Hour).(*mcp.IOTransport)
+	if !ok {
+		t.Fatal("not an IOTransport")
+	}
+	h.tr = tr
+	if _, readErr := io.ReadFull(tr.Reader, make([]byte, len(ping)+1)); readErr != nil {
+		t.Fatal(readErr)
+	}
+	steps := []func(){
+		func() {
+			_, _ = io.Copy(io.Discard, tr.Reader)
+			close(h.eof)
+		},
+		func() { _, _ = io.WriteString(tr.Writer, `{"jsonrpc":"2.0","id":1,"result":{}}`+"\n") },
+	}
+	if !eofFirst {
+		slices.Reverse(steps)
+	}
+	for _, step := range steps {
+		go step()
+		synctest.Wait()
+	}
+	return h
+}
+
+// TestStdioTransport_EOF_AStuckStdoutDoesNotHoldItForever: a client that
+// stops reading holds the write of the last answer, and with it stdin's end,
+// for no longer than the drain, or until the transport is closed.
+func TestStdioTransport_EOF_AStuckStdoutDoesNotHoldItForever(t *testing.T) {
+	for _, closed := range []bool{false, true} {
+		t.Run(fmt.Sprintf("closed=%v", closed), func(t *testing.T) {
+			log := captureLog(t)
+			synctest.Test(t, func(t *testing.T) {
+				h := holdLastAnswer(t, true, nil)
+				defer close(h.out.release)
+				if closed {
+					if err := h.tr.Reader.Close(); err != nil {
+						t.Fatal(err)
+					}
+				} else {
+					time.Sleep(time.Hour - time.Nanosecond)
+					synctest.Wait()
+					select {
+					case <-h.eof:
+						t.Fatal("stdin's end came before the drain was over")
+					default:
+					}
+					time.Sleep(time.Nanosecond)
+				}
+				synctest.Wait()
+				select {
+				case <-h.eof:
+				default:
+					t.Fatal("stdin's end is still held")
+				}
+			})
+			if strings.Contains(log.String(), `msg="stdin closed: left with calls still unanswered" waited=1h0m0s`) == closed {
+				t.Fatalf("closed %v, log %q", closed, log.String())
+			}
+		})
+	}
+}
+
+// TestOwedAnswers_AWriteThatAnswersNothing: a write that began with nothing
+// owed holds nothing, even when a request comes and is canceled meanwhile.
+func TestOwedAnswers_AWriteThatAnswersNothing(t *testing.T) {
+	id, _ := jsonrpc.MakeID(float64(1))
+	o := newOwedAnswers()
+	idle := func() bool {
+		select {
+		case <-o.idleCh():
+			return true
+		default:
+			return false
+		}
+	}
+	o.writing([]byte(`{"jsonrpc":"2.0","method":"notifications/message"}`))
+	if !idle() {
+		t.Fatal("busy with nothing owed")
+	}
+	o.add(id)
+	if idle() {
+		t.Fatal("idle with a request owed")
+	}
+	o.forget(id) // canceled while the notification is still being written
+	if !idle() {
+		t.Fatal("a write that answers nothing is waited for")
+	}
+	o.add(id)
+	o.written()
+	if idle() {
+		t.Fatal("idle with a request owed, once the notification is written")
+	}
+	o.writing([]byte(`{"jsonrpc":"2.0","id":1,"result":{}}`))
+	if idle() {
+		t.Fatal("idle while its answer is written")
+	}
+	o.written()
+	if !idle() {
+		t.Fatal("busy once its answer is written")
+	}
 }

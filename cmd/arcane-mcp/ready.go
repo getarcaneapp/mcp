@@ -454,7 +454,7 @@ func (vw *versionWatch) ArcaneVersion(ctx context.Context, maxAge time.Duration)
 		defer cancel()
 		vw.read(rctx)
 	}
-	if vw.failed || vw.readAt.IsZero() {
+	if vw.failed {
 		return arcane.Version{}
 	}
 	return vw.version

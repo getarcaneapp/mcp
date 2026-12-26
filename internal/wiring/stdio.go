@@ -83,7 +83,7 @@ func NewStdioTransportWith(in io.Reader, out io.Writer, opts StdioOptions) mcp.T
 	}
 	return &mcp.IOTransport{
 		Reader: &stdinFilter{
-			in: bufio.NewReader(in), src: in, out: w, writer: w, maxLine: maxLine, maxDepth: MaxStdioJSONDepth,
+			in: bufio.NewReader(in), src: in, writer: w, maxLine: maxLine,
 			batches: pending, owed: owed, eofDrain: opts.EOFDrain, closed: make(chan struct{}),
 		},
 		Writer: w,
@@ -98,26 +98,24 @@ func NewStdioTransportWith(in io.Reader, out io.Writer, opts StdioOptions) mcp.T
 type lockedWriter struct {
 	mu sync.Mutex
 	w  io.Writer
-	// batches, when set, forgets the requests of each batch answer written.
+	// batches forgets the requests of each batch answer written.
 	batches *batchIDs
-	// owed, when set, forgets the request of every answer written.
+	// owed forgets the request of every answer written.
 	owed *owedAnswers
 }
 
 func (l *lockedWriter) Write(p []byte) (int, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if l.owed != nil {
-		// Forgotten before the write, under mu: a request with this id that
-		// arrives once the answer is out is a new one, never taken for the
-		// answered one, and stdin's end waits for mu after the last answer
-		// is forgotten, so the answer is written before the SDK sees the EOF.
-		// Forgotten even when the write fails: no answer is owed on a
-		// stdout that is gone.
-		l.owed.answered(p)
-	}
+	// Forgotten before the write: a request with this id that arrives once
+	// the answer is out is a new one, never taken for the answered one.
+	// Stdin's end still waits until the write is over (written), so the
+	// answer is out before the SDK sees the EOF. Forgotten even when the
+	// write fails: no answer is owed on a stdout that is gone.
+	l.owed.writing(p)
+	defer l.owed.written()
 	n, err := l.w.Write(p)
-	if l.batches != nil && len(p) > 0 && p[0] == '[' {
+	if bytes.HasPrefix(p, []byte{'['}) {
 		// Only the SDK writes arrays: the answer to a batch. It has
 		// forgotten the batch's requests already; forgetting them after
 		// the write keeps the filter's set the larger one.
@@ -132,12 +130,6 @@ func (l *lockedWriter) writeOwn(p []byte) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	_, _ = l.w.Write(p)
-}
-
-// flushed returns once no write is in progress.
-func (l *lockedWriter) flushed() {
-	l.mu.Lock()
-	l.mu.Unlock() //nolint:staticcheck,gocritic // SA2001/badLock: the empty critical section is the point: it waits for the write holding mu
 }
 
 // batchIDs are the request ids of the batches passed to the SDK that it has
@@ -187,7 +179,8 @@ func (b *batchIDs) answered(answer []byte) {
 }
 
 // owedAnswers is the set of request ids passed to the SDK whose answer is
-// not written yet; idle is closed whenever it is empty. A set, not a count:
+// not written yet; idle is closed whenever it is empty and the last answer's
+// write is over. A set, not a count:
 // an id is forgotten before its answer is written (lockedWriter.Write), so
 // an id still owed when a request arrives with it again belongs to a request
 // in flight, and the SDK drops that duplicate without an answer. (A
@@ -195,8 +188,13 @@ func (b *batchIDs) answered(answer []byte) {
 // can still be answered after stdin's end has gone through; the client
 // broke the protocol by reusing an id in flight.)
 type owedAnswers struct {
-	mu   sync.Mutex
-	ids  map[jsonrpc.ID]bool
+	mu  sync.Mutex
+	ids map[jsonrpc.ID]bool
+	// inWrite is set while a write that began with an answer owed is in
+	// progress: it may be that answer's, no longer in ids.
+	inWrite bool
+	// busy is whether idle is open.
+	busy bool
 	idle chan struct{}
 }
 
@@ -211,11 +209,9 @@ func (o *owedAnswers) add(ids ...jsonrpc.ID) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	for _, id := range ids {
-		if len(o.ids) == 0 {
-			o.idle = make(chan struct{})
-		}
 		o.ids[id] = true
 	}
+	o.settle()
 }
 
 // forget drops ids, if owed.
@@ -223,14 +219,40 @@ func (o *owedAnswers) forget(ids ...jsonrpc.ID) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	for _, id := range ids {
-		if !o.ids[id] {
-			continue
-		}
 		delete(o.ids, id)
-		if len(o.ids) == 0 {
-			close(o.idle)
-		}
 	}
+	o.settle()
+}
+
+// writing forgets what p answers, as its write to stdout begins; written
+// says that the write is over, whether or not it succeeded. Writes are
+// serialized (lockedWriter), so there is one at a time.
+func (o *owedAnswers) writing(p []byte) {
+	o.mu.Lock()
+	o.inWrite = o.busy
+	o.mu.Unlock()
+	o.answered(p)
+}
+
+func (o *owedAnswers) written() {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.inWrite = false
+	o.settle()
+}
+
+// settle opens or closes idle after a change. Called with mu held.
+func (o *owedAnswers) settle() {
+	busy := len(o.ids) > 0 || o.inWrite
+	if busy == o.busy {
+		return
+	}
+	o.busy = busy
+	if busy {
+		o.idle = make(chan struct{})
+		return
+	}
+	close(o.idle)
 }
 
 // answered forgets the requests a message written to stdout answers: a
@@ -271,7 +293,7 @@ func messagesOf(frame []byte) ([]json.RawMessage, bool) {
 	return batch, true
 }
 
-// idleCh is closed while no answer is owed.
+// idleCh is closed while no answer is owed or being written.
 func (o *owedAnswers) idleCh() <-chan struct{} {
 	o.mu.Lock()
 	defer o.mu.Unlock()
@@ -295,12 +317,9 @@ func (l *lockedWriter) Close() error { return nil }
 type stdinFilter struct {
 	in  *bufio.Reader
 	src io.Reader
-	out io.Writer
-	// writer is out when it is the transport's own (see reply).
+	// writer is the transport's own: the filter answers on it.
 	writer  *lockedWriter
 	maxLine int
-	// maxDepth bounds the JSON nesting of a line; 0 does not check it.
-	maxDepth int
 	// pending is the rest of the line being handed over.
 	pending []byte
 	// revision is the protocol revision the client asked for in its
@@ -311,7 +330,7 @@ type stdinFilter struct {
 	batches *batchIDs
 	// owed are the requests passed to the SDK and not answered yet (shared
 	// with the writer); stdin's end waits for them for up to eofDrain.
-	// closed ends that wait (Close). A filter without owed never waits.
+	// closed ends that wait (Close).
 	owed      *owedAnswers
 	eofDrain  time.Duration
 	closed    chan struct{}
@@ -364,7 +383,7 @@ func (s *stdinFilter) Read(p []byte) (int, error) {
 		line, oversize, err := s.readLine()
 		switch {
 		case oversize:
-			s.reply(errorBody(nil, codeInvalidRequest,
+			s.writer.writeOwn(errorBody(nil, codeInvalidRequest,
 				fmt.Sprintf("Invalid Request: message exceeds the %d byte limit", s.maxLine)))
 		case len(line) > 0:
 			s.accept(line)
@@ -382,46 +401,26 @@ func (s *stdinFilter) Read(p []byte) (int, error) {
 	return n, nil
 }
 
-// drain waits, at stdin's end, until every request passed to the SDK is
-// answered, eofDrain passes or the transport is closed.
+// drain waits, at stdin's end, until the answer of every request passed to
+// the SDK is written, eofDrain passes or the transport is closed.
 func (s *stdinFilter) drain() {
-	if s.owed == nil || s.eofDrain <= 0 {
+	if s.eofDrain <= 0 {
 		return
-	}
-	idle := s.owed.idleCh()
-	select {
-	case <-idle:
-		return
-	default:
 	}
 	timer := time.NewTimer(s.eofDrain)
 	defer timer.Stop()
 	select {
-	case <-idle:
-		if s.writer != nil {
-			s.writer.flushed()
-		}
+	case <-s.owed.idleCh():
 	case <-s.closed:
 	case <-timer.C:
 		slog.Warn("stdin closed: left with calls still unanswered", "waited", s.eofDrain)
 	}
 }
 
-// reply writes one of the filter's own answers to stdout.
-func (s *stdinFilter) reply(p []byte) {
-	if s.writer != nil {
-		s.writer.writeOwn(p)
-		return
-	}
-	_, _ = s.out.Write(p)
-}
-
 // Close closes stdin, as the SDK's own stdio transport does, so that its read
 // loop ends, and ends a wait for the answers owed at stdin's end.
 func (s *stdinFilter) Close() error {
-	if s.closed != nil {
-		s.closeOnce.Do(func() { close(s.closed) })
-	}
+	s.closeOnce.Do(func() { close(s.closed) })
 	if c, ok := s.src.(io.Closer); ok {
 		return c.Close() //nolint:wrapcheck // the SDK reports the reader's own error
 	}
@@ -454,7 +453,7 @@ func (s *stdinFilter) accept(line []byte) {
 	if len(frame) == 0 {
 		return
 	}
-	answer := refuseLine(frame, s.maxDepth)
+	answer := refuseLine(frame)
 	if answer == nil && frame[0] == '[' && !s.batchesOK() {
 		answer = errorBody(nil, codeInvalidRequest, "Invalid Request: JSON-RPC batches are not supported from protocol revision 2025-06-18 on")
 	}
@@ -463,7 +462,7 @@ func (s *stdinFilter) accept(line []byte) {
 		lines, answer = s.passLines(frame)
 	}
 	if answer != nil {
-		s.reply(answer)
+		s.writer.writeOwn(answer)
 		return
 	}
 	s.noteInitialize(frame)
@@ -486,9 +485,6 @@ const methodSubscriptionsListen = "subscriptions/listen"
 // the one a notifications/cancelled names: the SDK need not answer a request
 // its client cancelled.
 func (s *stdinFilter) noteOwed(lines [][]byte) {
-	if s.owed == nil {
-		return
-	}
 	for _, line := range lines {
 		raws, _ := messagesOf(line) // refuseLine has decoded it already
 		for _, raw := range raws {
@@ -543,9 +539,6 @@ func (s *stdinFilter) passLines(frame []byte) (lines [][]byte, answer []byte) {
 			calls = append(calls, raw)
 		}
 	}
-	if s.batches == nil {
-		s.batches = &batchIDs{}
-	}
 	if s.batches.pending(ids) {
 		return nil, errorBody(nil, codeInvalidRequest, "Invalid Request: the batch reuses the id of a batch request not answered yet")
 	}
@@ -562,9 +555,9 @@ func (s *stdinFilter) passLines(frame []byte) (lines [][]byte, answer []byte) {
 // refuseLine returns the answer to a frame the SDK must not be given, or nil
 // for one it decodes: a single message, or a batch of them (the SDK accepts
 // batches from clients that negotiated a revision before 2025-06-18). A frame
-// with a message nested deeper than maxDepth (0: no bound) is refused before
+// with a message nested deeper than MaxStdioJSONDepth is refused before
 // anything decodes it.
-func refuseLine(frame []byte, maxDepth int) []byte {
+func refuseLine(frame []byte) []byte {
 	// json.Valid only scans (linear, no recursion, no values built), so it
 	// runs first: a line that is not JSON is -32700 at any depth, and
 	// -32600 stays for JSON that is not a valid request.
@@ -572,10 +565,10 @@ func refuseLine(frame []byte, maxDepth int) []byte {
 		// Not JSON, or more than one value; the id cannot be read.
 		return errorBody(nil, codeParseError, "Parse error")
 	}
-	if maxDepth > 0 && exceedsMessageDepth(frame, maxDepth) {
+	if exceedsMessageDepth(frame, MaxStdioJSONDepth) {
 		// The id cannot be read without the decode the bound is there to
 		// avoid, so it is null.
-		return errorBody(nil, codeInvalidRequest, fmt.Sprintf("Invalid Request: message nests JSON deeper than %d levels", maxDepth))
+		return errorBody(nil, codeInvalidRequest, fmt.Sprintf("Invalid Request: message nests JSON deeper than %d levels", MaxStdioJSONDepth))
 	}
 	if frame[0] == '[' {
 		return refuseBatch(frame)

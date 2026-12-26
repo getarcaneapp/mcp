@@ -7,6 +7,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -78,7 +80,37 @@ func TestRealMain_Terminal_PrintsFirstRunHint(t *testing.T) {
 	}
 }
 
-// Whatever go test connects as stdin, the probe answers without failing.
-func TestStdinIsTerminal_Answers(t *testing.T) {
-	t.Logf("stdin is a terminal: %v", stdinIsTerminal())
+// TestStdinIsTerminal: a character device, as a terminal is, counts, and a
+// file or a stdin that is closed does not.
+func TestStdinIsTerminal(t *testing.T) {
+	open := func(name string) *os.File {
+		f, err := os.Open(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = f.Close() })
+		return f
+	}
+	regular := filepath.Join(t.TempDir(), "requests")
+	if err := os.WriteFile(regular, []byte("{}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	closed := open(regular)
+	_ = closed.Close()
+	saved := os.Stdin
+	t.Cleanup(func() { os.Stdin = saved })
+	for _, tt := range []struct {
+		name  string
+		stdin *os.File
+		want  bool
+	}{
+		{"a character device", open(os.DevNull), true},
+		{"a file", open(regular), false},
+		{"closed", closed, false},
+	} {
+		os.Stdin = tt.stdin
+		if got := stdinIsTerminal(); got != tt.want {
+			t.Errorf("%s: %v, want %v", tt.name, got, tt.want)
+		}
+	}
 }

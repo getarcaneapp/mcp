@@ -44,9 +44,9 @@ const maxErrorTextBytes = 4 << 10
 
 // rpcError is a JSON-RPC 2.0 error response.
 type rpcError struct {
-	JSONRPC string          `json:"jsonrpc"`
-	ID      json.RawMessage `json:"id"`
-	Error   rpcErrorObject  `json:"error"`
+	JSONRPC string         `json:"jsonrpc"`
+	ID      any            `json:"id"`
+	Error   rpcErrorObject `json:"error"`
 }
 
 type rpcErrorObject struct {
@@ -56,13 +56,11 @@ type rpcErrorObject struct {
 
 // errorBody is one JSON-RPC error response, newline-terminated. A nil id is
 // written as null, which JSON-RPC prescribes when the id cannot be read.
-func errorBody(id json.RawMessage, code int, message string) []byte {
-	if len(id) == 0 {
-		id = json.RawMessage("null")
-	}
+func errorBody(id any, code int, message string) []byte {
 	body, err := json.Marshal(rpcError{JSONRPC: "2.0", ID: id, Error: rpcErrorObject{Code: code, Message: message}})
 	if err != nil {
-		// Unreachable: id is either null or an id requestID re-encoded.
+		// An id that is not JSON, which no caller passes: each one read it
+		// from a message that decoded. An answer still goes out.
 		body = []byte(`{"jsonrpc":"2.0","id":null,"error":{"code":-32603,"message":"internal error"}}`)
 	}
 	return append(body, '\n')
@@ -72,7 +70,7 @@ func errorBody(id json.RawMessage, code int, message string) []byte {
 // a 4xx whose body is a JSON-RPC error with the request's id as the answer to
 // that request (the SDK client then keeps its connection); a plain-text body
 // tells it nothing and, with the SDK client, fails the connection.
-func writeRPCError(w http.ResponseWriter, status int, id json.RawMessage, code int, message string) {
+func writeRPCError(w http.ResponseWriter, status int, id any, code int, message string) {
 	h := w.Header()
 	h.Del("Content-Length")
 	h.Set("Content-Type", "application/json")
@@ -99,7 +97,7 @@ func Refuse(w http.ResponseWriter, r *http.Request, status int, message string) 
 // authentication: it reads at most maxIDProbeBytes of the body, for at most
 // probeTimeout, to answer with the request's id.
 func RefuseWithID(w http.ResponseWriter, r *http.Request, status int, message string) {
-	var id json.RawMessage
+	var id any
 	if r.Method == http.MethodPost && r.Body != nil {
 		c := &bodyCapture{ReadCloser: r.Body}
 		if body, whole := c.complete(w); whole {
@@ -111,10 +109,11 @@ func RefuseWithID(w http.ResponseWriter, r *http.Request, status int, message st
 	writeRPCError(w, status, id, transportCode(status), message)
 }
 
-// requestID returns the id of body when body is a single JSON-RPC request
-// whose id the SDK can hold, and nil otherwise (a notification, a response, a
-// batch, or not a JSON-RPC message). The SDK's own decoder decides.
-func requestID(body []byte) json.RawMessage {
+// requestID returns the id of body (a string or an int64) when body is a
+// single JSON-RPC request whose id the SDK can hold, and nil otherwise (a
+// notification, a response, a batch, or not a JSON-RPC message). The SDK's
+// own decoder decides.
+func requestID(body []byte) any {
 	body = bytes.TrimSpace(body)
 	if !json.Valid(body) {
 		// The SDK's decoder reads the first value and ignores what
@@ -130,11 +129,7 @@ func requestID(body []byte) json.RawMessage {
 	if !ok || !req.ID.IsValid() {
 		return nil
 	}
-	raw, err := json.Marshal(req.ID.Raw())
-	if err != nil {
-		return nil
-	}
-	return raw
+	return req.ID.Raw()
 }
 
 // bodyCapture keeps the first maxIDProbeBytes of a request body as the SDK
@@ -183,10 +178,10 @@ func (c *bodyCapture) complete(w http.ResponseWriter) ([]byte, bool) {
 		_, _ = io.Copy(io.Discard, io.LimitReader(c, maxIDProbeBytes+1))
 		_ = rc.SetReadDeadline(time.Time{})
 	}
-	if c.truncated || !c.ended {
-		return nil, false
-	}
-	return c.buf, true
+	// A body that is not truncated has ended: the copy stops at the end, at
+	// an error or past maxIDProbeBytes, and the last two truncate it (which
+	// drops buf).
+	return c.buf, !c.truncated
 }
 
 // rpcErrorWriter turns the SDK's plain-text error answers (http.Error) into
@@ -270,7 +265,7 @@ func (w *rpcErrorWriter) finish() {
 	if !complete && w.body != nil {
 		w.Header().Set("Connection", "close")
 	}
-	var id json.RawMessage
+	var id any
 	if complete {
 		id = requestID(body)
 	}

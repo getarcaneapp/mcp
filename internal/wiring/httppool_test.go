@@ -8,7 +8,9 @@ import (
 	"errors"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -412,46 +414,57 @@ func TestServerPool_FullPool_CountsABuildInProgress(t *testing.T) {
 	}
 }
 
-func TestServerPool_ConcurrentAcquiresOfOneKey_ShareAServer(t *testing.T) {
+// acquired is what one acquire answered.
+type acquired struct {
+	entry *poolEntry
+	err   error
+}
+
+// acquireTwice acquires one key twice at a time from a pool of one server
+// whose build answers build's error, and returns the pool and both answers.
+// The build goes on only once one acquire is in it and the other waits for
+// it, and there is only that one. Called in a synctest bubble.
+func acquireTwice(t *testing.T, build error) (p *serverPool, first, second acquired) {
+	t.Helper()
 	gate := make(chan struct{})
-	p := newServerPool(1, 0, 0, func(string) (*mcp.Server, error) {
+	var builds atomic.Int32
+	p = newServerPool(1, 0, 0, func(string) (*mcp.Server, error) {
+		builds.Add(1)
 		<-gate
+		if build != nil {
+			return nil, build
+		}
 		return plainServer("")
 	})
-	p.start()
-	defer p.close()
-	results := make(chan *poolEntry, 2)
+	answers := make(chan acquired, 2)
 	for range 2 {
 		go func() {
 			e, err := p.acquire("a", "k", "")
-			if err != nil {
-				t.Error(err)
-			}
-			results <- e
+			answers <- acquired{e, err}
 		}()
 	}
-	// Both builds are under way: the cap of one counts the one building.
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		p.mu.Lock()
-		building := len(p.building)
-		p.mu.Unlock()
-		if building >= 1 {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("no build started")
-		}
-		time.Sleep(time.Millisecond)
+	synctest.Wait()
+	if len(answers) != 0 {
+		t.Fatal("an acquire did not wait for the build")
 	}
 	close(gate)
-	first, second := <-results, <-results
-	if first == nil || second == nil {
-		t.Fatal("an acquire failed")
+	first, second = <-answers, <-answers
+	if n := builds.Load(); n != 1 {
+		t.Errorf("%d builds, want 1", n)
 	}
-	if first != second || p.size() != 1 || first.calls != 2 {
-		t.Fatalf("two entries for one key (same %v, size %d, calls %d)", first == second, p.size(), first.calls)
-	}
+	return p, first, second
+}
+
+func TestServerPool_ConcurrentAcquiresOfOneKey_ShareAServer(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p, first, second := acquireTwice(t, nil)
+		if first.err != nil || second.err != nil {
+			t.Fatalf("acquire = %v and %v", first.err, second.err)
+		}
+		if first.entry != second.entry || p.size() != 1 || first.entry.calls != 2 {
+			t.Fatalf("two entries for one key (same %v, size %d, calls %d)", first.entry == second.entry, p.size(), first.entry.calls)
+		}
+	})
 }
 
 func TestServerPool_Track(t *testing.T) {
@@ -509,37 +522,14 @@ func TestServerPool_ReserveSession_BoundsOpenings(t *testing.T) {
 }
 
 func TestServerPool_ConcurrentAcquiresOfOneKey_ShareABuildError(t *testing.T) {
-	gate := make(chan struct{})
-	fail := errors.New("no client")
-	var mu sync.Mutex
-	builds := 0
-	p := newServerPool(0, 0, 0, func(string) (*mcp.Server, error) {
-		mu.Lock()
-		builds++
-		mu.Unlock()
-		<-gate
-		return nil, fail
-	})
-	errs := make(chan error, 2)
-	for range 2 {
-		go func() {
-			_, err := p.acquire("a", "k", "")
-			errs <- err
-		}()
-	}
-	waitFor(t, "both acquires to wait on one build", func() bool {
-		p.mu.Lock()
-		defer p.mu.Unlock()
-		return len(p.building) == 1
-	})
-	time.Sleep(20 * time.Millisecond) // let the second one reach the wait
-	close(gate)
-	for range 2 {
-		if err := <-errs; !errors.Is(err, fail) {
-			t.Fatalf("acquire = %v", err)
+	synctest.Test(t, func(t *testing.T) {
+		fail := errors.New("no client")
+		p, first, second := acquireTwice(t, fail)
+		if !errors.Is(first.err, fail) || !errors.Is(second.err, fail) {
+			t.Fatalf("acquire = %v and %v", first.err, second.err)
 		}
-	}
-	if builds > 2 || p.size() != 0 {
-		t.Fatalf("builds %d, size %d", builds, p.size())
-	}
+		if p.size() != 0 {
+			t.Fatalf("size %d", p.size())
+		}
+	})
 }

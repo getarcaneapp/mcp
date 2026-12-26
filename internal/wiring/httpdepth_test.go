@@ -4,6 +4,7 @@
 package wiring
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -57,23 +58,23 @@ func TestJSONDepth_BatchesAndChunks(t *testing.T) {
 func TestLeadingID(t *testing.T) {
 	tests := []struct {
 		head string
-		want string
+		want any
 	}{
-		{`{"jsonrpc":"2.0","id":7,"method":"x","params":{"a":[[[`, "7"},
-		{`{"jsonrpc":"2.0","id":"abc","params":[[`, `"abc"`},
-		{`{"jsonrpc":"2.0","meta":{"k":[1,2]},"id":-3.5,"params":[[`, "-3.5"},
-		{`{"jsonrpc":"2.0","params":[[[`, ""},
-		{`{"id":null}`, ""},
-		{`{"id":{"x":1}}`, ""},
-		{`[{"id":1}]`, ""},
-		{`not json`, ""},
-		{`{"id"`, ""},
-		{`{"a":`, ""},
-		{`{"id":true}`, ""},
+		{`{"jsonrpc":"2.0","id":7,"method":"x","params":{"a":[[[`, json.Number("7")},
+		{`{"jsonrpc":"2.0","id":"abc","params":[[`, "abc"},
+		{`{"jsonrpc":"2.0","meta":{"k":[1,2]},"id":-3.5,"params":[[`, json.Number("-3.5")},
+		{`{"jsonrpc":"2.0","params":[[[`, nil},
+		{`{"id":null}`, nil},
+		{`{"id":{"x":1}}`, nil},
+		{`[{"id":1}]`, nil},
+		{`not json`, nil},
+		{`{"id"`, nil},
+		{`{"a":`, nil},
+		{`{"id":true}`, nil},
 	}
 	for _, tt := range tests {
-		if got := string(leadingID([]byte(tt.head))); got != tt.want {
-			t.Errorf("leadingID(%s) = %q, want %q", tt.head, got, tt.want)
+		if got := leadingID([]byte(tt.head)); got != tt.want {
+			t.Errorf("leadingID(%s) = %#v, want %#v", tt.head, got, tt.want)
 		}
 	}
 }

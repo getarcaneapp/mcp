@@ -34,7 +34,7 @@ func wantsFirstRunHint(cfg *config.Config, loadErr error, stdio mcp.Transport) b
 	if stdio != nil {
 		return false
 	}
-	if loadErr == nil && cfg != nil && cfg.HTTPAddr != "" {
+	if loadErr == nil && cfg.HTTPAddr != "" {
 		return false
 	}
 	return stdinIsTerminal()

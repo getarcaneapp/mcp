@@ -32,11 +32,15 @@ import (
 	"github.com/jmrplens/arcane-mcp/v3/internal/wiring"
 )
 
+// osExit is a seam over os.Exit, so a test can observe the exit code main
+// passes on without ending the test process.
+var osExit = os.Exit
+
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	code := realMain(ctx, os.Args[1:], os.Stdout, os.Stderr, nil)
 	stop()
-	os.Exit(code)
+	osExit(code)
 }
 
 // realMain is main without the process: it returns the exit code, so tests
@@ -326,9 +330,28 @@ func serveHTTP(ctx context.Context, cfg *config.Config, cat *actioncatalog.Catal
 	warnExposure(cfg, ln.Addr())
 	logEndpointMode(cfg)
 	warnSharedClientAddress(cfg, ln.Addr())
+	return serveUntilDone(ctx, srv, ln, httpStop{drain: cfg.HTTPDrainDelay, markNotReady: markNotReady, grace: httpStopGrace})
+}
+
+// httpStopGrace is how long a signaled HTTP server waits for the requests in
+// flight before leaving them.
+const httpStopGrace = 10 * time.Second
+
+// httpStop is how serveUntilDone stops the server: the drain delay (see
+// drain), then up to grace for the requests in flight.
+type httpStop struct {
+	drain        time.Duration
+	markNotReady func()
+	grace        time.Duration
+}
+
+// serveUntilDone serves srv on ln, over TLS when srv has a configuration for
+// it, until ctx ends, then stops it as stop says. The server ending before
+// Shutdown asks it to is a failure whatever the error: the listener broke.
+func serveUntilDone(ctx context.Context, srv *http.Server, ln net.Listener, stop httpStop) error {
 	errc := make(chan error, 1)
 	go func() {
-		if tlsCfg != nil {
+		if srv.TLSConfig != nil {
 			errc <- srv.ServeTLS(ln, "", "")
 			return
 		}
@@ -336,28 +359,25 @@ func serveHTTP(ctx context.Context, cfg *config.Config, cat *actioncatalog.Catal
 	}()
 	select {
 	case <-ctx.Done():
-		if derr := drain(cfg.HTTPDrainDelay, markNotReady, errc); derr != nil {
-			return derr
-		}
-		// ctx is cancelled already: the grace period keeps its values alone.
-		shutdown, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-		defer cancel()
-		if err = srv.Shutdown(shutdown); err != nil {
-			return fmt.Errorf("shut down HTTP server: %w", err)
-		}
-		return nil
-	case err = <-errc:
-		if errors.Is(err, http.ErrServerClosed) {
-			return nil
-		}
+	case err := <-errc:
 		return fmt.Errorf("serve HTTP: %w", err)
 	}
+	if err := drain(stop.drain, stop.markNotReady, errc); err != nil {
+		return err
+	}
+	// ctx is cancelled already: the grace period keeps its values alone.
+	shutdown, cancel := context.WithTimeout(context.WithoutCancel(ctx), stop.grace)
+	defer cancel()
+	if err := srv.Shutdown(shutdown); err != nil {
+		return fmt.Errorf("shut down HTTP server: %w", err)
+	}
+	return nil
 }
 
 // drain turns /readyz to 503 and keeps serving for delay, so that a load
 // balancer stops sending new requests before the server stops accepting
 // them (ARCANE_MCP_HTTP_DRAIN_DELAY); it returns at once without a delay, or
-// with the server's error if it stops meanwhile.
+// with the server's error if it stops meanwhile (nothing shuts it down yet).
 func drain(delay time.Duration, markNotReady func(), errc <-chan error) error {
 	if delay <= 0 {
 		return nil
@@ -368,9 +388,6 @@ func drain(delay time.Duration, markNotReady func(), errc <-chan error) error {
 	case <-time.After(delay):
 		return nil
 	case err := <-errc:
-		if errors.Is(err, http.ErrServerClosed) {
-			return nil
-		}
 		return fmt.Errorf("serve HTTP: %w", err)
 	}
 }
@@ -456,6 +473,12 @@ func httpHandler(cfg *config.Config, cat *actioncatalog.Catalog, opts wiring.Opt
 			HasLogin: cfg.Username != "" && cfg.Password != "" && lendsLogin(cfg, in, in.APIKey, true),
 		})
 	}
+	var card http.Handler
+	if !cfg.DisableServerCard {
+		if card, err = serverCardHandler(cfg, served); err != nil {
+			return nil, nil, err
+		}
+	}
 	// Each instance's version watch serves /readyz and, through the deps of
 	// every server of that instance, the call-time check of D49.
 	ep, err := newEndpointParts(cfg, stopping)
@@ -518,12 +541,7 @@ func httpHandler(cfg *config.Config, cat *actioncatalog.Catalog, opts wiring.Opt
 	// without reading the body; only then does the endpoint read it.
 	mux.Handle("/mcp", wiring.ProtectHost(cfg.HTTPAllowedHosts,
 		wiring.ProtectOrigin(cfg.HTTPTrustedOrigins, gate)))
-	if !cfg.DisableServerCard {
-		card, cardErr := serverCardHandler(cfg, served)
-		if cardErr != nil {
-			mcpHandler.Close()
-			return nil, nil, cardErr
-		}
+	if card != nil {
 		mux.Handle(wiring.ServerCardPath, card)
 		mux.Handle(wiring.MCPServerCardPath, card)
 	}

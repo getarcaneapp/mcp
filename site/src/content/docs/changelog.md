@@ -52,6 +52,10 @@ This page is for the people who install and run arcane-mcp. It describes each re
 - A 403 that comes from Docker or a socket proxy, not from Arcane, says so instead of pointing to your Arcane permissions, with or without a reason in the answer.
 - A 503 from a plugin that checks actions before they run names the plugin.
 
+### Fixes
+
+- The health check `arcane-mcp --probe` works when `ARCANE_MCP_HTTP_ADDR` names its port (`127.0.0.1:http`) or has an IPv6 address with a zone (`[fe80::1%eth0]:8080`). Before, it failed on a healthy server.
+
 ## v3.0.0 (2026-12-24)
 
 The first release: an MCP server that gives an assistant every capability of [Arcane](https://github.com/getarcaneapp/arcane), the Docker management platform. The major version follows Arcane's, so there is no arcane-mcp 1.x or 2.x, nothing to upgrade from and nothing to migrate.

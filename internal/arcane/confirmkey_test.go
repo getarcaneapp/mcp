@@ -67,7 +67,7 @@ func TestClient_ProcessConfirmKey(t *testing.T) {
 	if got := key(spelled); got != want {
 		t.Errorf("the same server spelled another way has another key: %s", got)
 	}
-	if got := hex.EncodeToString(mustClient(t, base).ProcessConfirmKey([]byte("another process"))); got == want {
+	if hex.EncodeToString(mustClient(t, base).ProcessConfirmKey([]byte("another process"))) == want {
 		t.Error("another process has the same key")
 	}
 	for name, change := range map[string]func(*arcane.Options){
