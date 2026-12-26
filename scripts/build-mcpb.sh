@@ -58,7 +58,8 @@ LINUX=(server/linux/launch.sh server/linux/arcane-mcp-linux-amd64 server/linux/a
 # source_of prints the file a bundle entry is copied from. A function rather
 # than an associative array: macOS ships bash 3.2, which has none.
 source_of() {
-  case "$1" in
+  local entry="$1"
+  case "$entry" in
     icon.png) echo "$ROOT/site/public/logo-512.png" ;;
     LICENSE) echo "$ROOT/LICENSE" ;;
     THIRD_PARTY_NOTICES) echo "$ROOT/THIRD_PARTY_NOTICES" ;;
@@ -67,14 +68,15 @@ source_of() {
     server/linux/launch.sh) echo "$ROOT/mcpb/linux/launch.sh" ;;
     server/linux/arcane-mcp-linux-amd64) echo "$ASSETS/arcane-mcp-linux-amd64" ;;
     server/linux/arcane-mcp-linux-arm64) echo "$ASSETS/arcane-mcp-linux-arm64" ;;
-    *) echo "ERROR: no source for $1" >&2; exit 1 ;;
+    *) echo "ERROR: no source for $entry" >&2; exit 1 ;;
   esac
 }
 
 # sha256_of prints a file's SHA-256: sha256sum (GNU coreutils), or shasum on
 # a macOS without it.
 sha256_of() {
-  if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi
+  local file="$1"
+  if command -v sha256sum >/dev/null; then sha256sum "$file" | cut -d' ' -f1; else shasum -a 256 "$file" | cut -d' ' -f1; fi
 }
 
 for f in "$MANIFEST" "$PLATFORM_JQ"; do
@@ -88,7 +90,8 @@ done
 TARGETS=(darwin windows linux universal)
 
 output_of() {
-  if [[ "$1" == universal ]]; then echo "$OUT/arcane-mcp.mcpb"; else echo "$OUT/arcane-mcp-$1.mcpb"; fi
+  local target="$1"
+  if [[ "$target" == universal ]]; then echo "$OUT/arcane-mcp.mcpb"; else echo "$OUT/arcane-mcp-$target.mcpb"; fi
 }
 mkdir -p "$OUT"
 OUT="$(cd "$OUT" && pwd)"
@@ -102,7 +105,8 @@ trap 'rm -rf "$STAGING"; rm -f "${OUTPUTS[@]}"' EXIT
 # platform, empty for the universal one) and PLATFORMS (what the manifest
 # must list).
 select_target() {
-  case "$1" in
+  local target="$1"
+  case "$target" in
     darwin) ENTRIES=("${COMMON[@]}" "${DARWIN[@]}"); PLATFORM=darwin; PLATFORMS='["darwin"]' ;;
     windows) ENTRIES=("${COMMON[@]}" "${WINDOWS[@]}"); PLATFORM=win32; PLATFORMS='["win32"]' ;;
     linux) ENTRIES=("${COMMON[@]}" "${LINUX[@]}"); PLATFORM=linux; PLATFORMS='["linux"]' ;;
@@ -111,6 +115,7 @@ select_target() {
       PLATFORM=""
       PLATFORMS='["darwin","win32","linux"]'
       ;;
+    *) echo "ERROR: no bundle for $target" >&2; exit 1 ;;
   esac
 }
 
@@ -132,7 +137,7 @@ pack() {
     cd "$stage"
     chmod 0644 "${ENTRIES[@]}"
     for entry in "${ENTRIES[@]}"; do
-      case "$entry" in server/*) chmod 0755 "$entry" ;; esac
+      if [[ "$entry" == server/* ]]; then chmod 0755 "$entry"; fi
     done
     find . -exec touch -t 198001010000 {} +
     zip -q -X -D "$output" "${ENTRIES[@]}"
@@ -141,7 +146,8 @@ pack() {
 
 failures=0
 fail() {
-  echo "ERROR: $1" >&2
+  local reason="$1"
+  echo "ERROR: $reason" >&2
   failures=$((failures + 1))
 }
 
@@ -151,12 +157,10 @@ check() {
   actual="$(unzip -Z1 "$output")"
   [[ "$actual" == "$expected" ]] || fail "$output: entries differ from the expected list"
   for entry in "${ENTRIES[@]}"; do
-    case "$entry" in
-      server/*)
-        mode="$(unzip -Z "$output" "$entry" | awk -v n="$entry" '$NF == n { print $1, $3 }')"
-        [[ "$mode" == "-rwxr-xr-x unx" ]] || fail "$output: $entry is recorded as '$mode', not '-rwxr-xr-x unx'"
-        ;;
-    esac
+    if [[ "$entry" == server/* ]]; then
+      mode="$(unzip -Z "$output" "$entry" | awk -v n="$entry" '$NF == n { print $1, $3 }')"
+      [[ "$mode" == "-rwxr-xr-x unx" ]] || fail "$output: $entry is recorded as '$mode', not '-rwxr-xr-x unx'"
+    fi
   done
   entries_json="$(printf '%s\n' "${ENTRIES[@]}" | jq -R . | jq -s .)"
   problems="$(unzip -p "$output" manifest.json | jq -r --arg v "$VERSION" --argjson entries "$entries_json" --argjson platforms "$PLATFORMS" '

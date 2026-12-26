@@ -42,7 +42,7 @@ import sys
 NAME = "arcane-mcp.intoto.jsonl"
 STATEMENT = "https://in-toto.io/Statement/v1"
 SLSA = "https://slsa.dev/provenance/v1"
-SUM_LINE = re.compile(r"^([0-9a-f]{64})  (\S+)$")
+SUM_LINE = re.compile(r"^([0-9a-f]{64}) {2}(\S+)$")
 # A release asset's name: one path segment of these characters, so a name in
 # checksums.txt can never reach a file outside the directory being checked.
 ASSET_NAME = re.compile(r"^[A-Za-z0-9._+-]+$")

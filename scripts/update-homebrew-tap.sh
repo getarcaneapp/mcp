@@ -69,9 +69,9 @@ err() { echo "update-homebrew-tap: $*" >&2; exit 1; }
 [[ -f "$CHECKSUMS" ]] || err "$CHECKSUMS not found"
 
 sha_for() {
-  local sha
-  sha="$(awk -v n="$1" '{name=$2; sub(/^\*/, "", name)} name == n {print $1}' "$CHECKSUMS")"
-  [[ "$sha" =~ ^[0-9a-f]{64}$ ]] || err "no SHA-256 for $1 in $CHECKSUMS"
+  local asset="$1" sha
+  sha="$(awk -v n="$asset" '{name=$2; sub(/^\*/, "", name)} name == n {print $1}' "$CHECKSUMS")"
+  [[ "$sha" =~ ^[0-9a-f]{64}$ ]] || err "no SHA-256 for $asset in $CHECKSUMS"
   echo "$sha"
 }
 

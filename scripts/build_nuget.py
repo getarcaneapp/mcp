@@ -81,7 +81,9 @@ PLATFORMS = [
     ("arcane-mcp-windows-arm64.exe", "win-arm64"),
 ]
 
+CHECKSUMS = "checksums.txt"
 NOTICES = "THIRD_PARTY_NOTICES"
+README = "README.md"
 ZIP_DATE = (1980, 1, 1, 0, 0, 0)
 UNIX = 3
 NUSPEC_NS = "http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd"
@@ -139,13 +141,13 @@ def sha256_file(path):
 
 
 def read_checksums(directory):
-    path = os.path.join(directory, "checksums.txt")
+    path = os.path.join(directory, CHECKSUMS)
     if not os.path.isfile(path):
         return None
     entries = {}
     with open(path, encoding="utf-8") as fh:
         for line in fh:
-            m = re.match(r"^([0-9a-f]{64})\s+\*?(.+)$", line.strip())
+            m = re.match(r"^([0-9a-f]{64})\s+\*?(\S.*)$", line.strip())
             if m:
                 entries[m.group(2)] = m.group(1)
     return entries
@@ -159,7 +161,7 @@ def verified(directory, name, checksums):
     if checksums is not None:
         want = checksums.get(name)
         if want is None:
-            fail("{} is not listed in {}".format(name, os.path.join(directory, "checksums.txt")))
+            fail("{} is not listed in {}".format(name, os.path.join(directory, CHECKSUMS)))
         got = sha256_file(path)
         if got != want:
             fail("{} is sha256 {}, checksums.txt says {}".format(name, got, want))
@@ -283,7 +285,7 @@ def build_rid(out, version, commit, asset,rid, binary, licenses, icon):
         add(zf, pkg_id + ".nuspec", nuspec(pkg_id, version, commit, RID_DESCRIPTION.format(rid=rid), ("DotnetToolRidPackage",), icon))
         add(zf, "tools/any/{}/DotnetToolSettings.xml".format(rid), rid_settings(exe))
         add(zf, "tools/any/{}/{}".format(rid, exe), binary, executable=True)
-        add(zf, "README.md", RID_README.format(id=ID, rid=rid, command=COMMAND, docs=DOCS))
+        add(zf, README, RID_README.format(id=ID, rid=rid, command=COMMAND, docs=DOCS))
         add(zf, "icon.png", icon)
         for license_name, text in licenses:
             add(zf, license_name, text)
@@ -297,7 +299,7 @@ def build_pointer(out, version, commit, readme, server_doc, licenses, icon):
         add(zf, ID + ".nuspec", nuspec(ID, version, commit, POINTER_DESCRIPTION, ("DotnetTool", "McpServer"), icon))
         add(zf, "tools/{}/any/DotnetToolSettings.xml".format(TOOL_FRAMEWORK), pointer_settings())
         add(zf, ".mcp/server.json", server_doc)
-        add(zf, "README.md", readme)
+        add(zf, README, readme)
         add(zf, "icon.png", icon)
         for license_name, text in licenses:
             add(zf, license_name, text)
@@ -317,7 +319,7 @@ def main():
         fail("--version must be X.Y.Z, got {!r}".format(args.version))
     if args.commit is not None and not re.fullmatch(r"[0-9a-f]{40}", args.commit):
         fail("--commit must be a full commit SHA, got {!r}".format(args.commit))
-    with open(os.path.join(ROOT, "nuget", "README.md"), encoding="utf-8") as fh:
+    with open(os.path.join(ROOT, "nuget", README), encoding="utf-8") as fh:
         readme = fh.read()
     if not re.search(r"(?m)^mcp-name: " + re.escape(MCP_NAME) + r"$", readme):
         fail("nuget/README.md lacks the line 'mcp-name: {}' the MCP Registry looks for".format(MCP_NAME))
@@ -329,7 +331,7 @@ def main():
     checksums = read_checksums(args.binaries)
     if checksums is None and not args.allow_unverified:
         fail("{} not found: refusing unverified binaries (--allow-unverified)".format(
-            os.path.join(args.binaries, "checksums.txt")))
+            os.path.join(args.binaries, CHECKSUMS)))
     with open(os.path.join(ROOT, "LICENSE"), "rb") as fh:
         licenses = [("LICENSE", fh.read())]
     with open(verified(args.binaries, NOTICES, checksums), "rb") as fh:

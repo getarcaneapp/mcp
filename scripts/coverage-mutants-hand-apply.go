@@ -71,49 +71,61 @@ func run() int {
 		pos := fset.Position(p)
 		return pos.Line == line && pos.Column == col
 	}
+	if !apply(file, table, at) {
+		fmt.Fprintf(os.Stderr, "coverage-mutants-hand-apply: no %s at %s:%d:%d\n", mutator, path, line, col)
+		return 3
+	}
+	if err = write(path, fset, file); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	return 0
+}
+
+// apply replaces the operator of the first node of file whose operator is in
+// table and stands where at says, and reports whether there was one.
+func apply(file *ast.File, table map[token.Token]token.Token, at func(token.Pos) bool) bool {
 	applied := false
 	ast.Inspect(file, func(n ast.Node) bool {
 		if applied {
 			return false
 		}
-		switch x := n.(type) {
-		case *ast.BinaryExpr:
-			if to, ok := table[x.Op]; ok && at(x.OpPos) {
-				x.Op, applied = to, true
-			}
-		case *ast.UnaryExpr:
-			if to, ok := table[x.Op]; ok && at(x.OpPos) {
-				x.Op, applied = to, true
-			}
-		case *ast.AssignStmt:
-			if to, ok := table[x.Tok]; ok && at(x.TokPos) {
-				x.Tok, applied = to, true
-			}
-		case *ast.IncDecStmt:
-			if to, ok := table[x.Tok]; ok && at(x.TokPos) {
-				x.Tok, applied = to, true
+		if op, pos := operator(n); op != nil && at(pos) {
+			if to, ok := table[*op]; ok {
+				*op, applied = to, true
 			}
 		}
 		return true
 	})
-	if !applied {
-		fmt.Fprintf(os.Stderr, "coverage-mutants-hand-apply: no %s at %s:%d:%d\n", mutator, path, line, col)
-		return 3
+	return applied
+}
+
+// operator returns the operator token of a node gremlins can mutate and its
+// position, or nil for any other node.
+func operator(n ast.Node) (*token.Token, token.Pos) {
+	switch x := n.(type) {
+	case *ast.BinaryExpr:
+		return &x.Op, x.OpPos
+	case *ast.UnaryExpr:
+		return &x.Op, x.OpPos
+	case *ast.AssignStmt:
+		return &x.Tok, x.TokPos
+	case *ast.IncDecStmt:
+		return &x.Tok, x.TokPos
 	}
+	return nil, token.NoPos
+}
+
+// write prints file over the one at path.
+func write(path string, fset *token.FileSet, file *ast.File) error {
 	out, err := os.Create(path)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return 1
+		return err
 	}
 	cfg := printer.Config{Mode: printer.UseSpaces | printer.TabIndent, Tabwidth: 8}
 	if err = cfg.Fprint(out, fset, file); err != nil {
 		_ = out.Close()
-		fmt.Fprintln(os.Stderr, err)
-		return 1
+		return err
 	}
-	if err = out.Close(); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return 1
-	}
-	return 0
+	return out.Close()
 }

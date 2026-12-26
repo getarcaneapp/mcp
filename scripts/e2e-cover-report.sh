@@ -30,6 +30,6 @@ go tool covdata textfmt -i="$dir" -o="$profile"
 total=$(go tool cover -func="$profile" | awk '/^total:/ {print $NF}')
 line="e2e cover: the arcane-mcp binary's statements run by this e2e run: $total (reported, no floor; profile $profile)"
 echo "$line"
-if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
   echo "$line" >>"$GITHUB_STEP_SUMMARY"
 fi

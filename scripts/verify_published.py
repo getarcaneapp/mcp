@@ -75,7 +75,7 @@ import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.dont_write_bytecode = True  # leave no __pycache__ beside the scripts
-import release_provenance  # noqa: E402 - the sibling script, standard library only
+import release_provenance  # the sibling script, standard library only
 
 REPO = "jmrplens/arcane-mcp"
 NPM_SCOPE = "@jmrp.io"
@@ -86,33 +86,20 @@ PYPI_NAME = "jmrplens-arcane-mcp"
 NUGET_ID = "jmrplens-arcane-mcp"
 NOTICES = "THIRD_PARTY_NOTICES"
 
-# The six targets in each channel's vocabulary, against the release asset.
-# The same tables live in scripts/build-npm.mjs, build_pypi.py and
-# build_nuget.py; test/release holds them equal.
-NPM_ASSETS = {
-    "linux-x64": "arcane-mcp-linux-amd64",
-    "linux-arm64": "arcane-mcp-linux-arm64",
-    "darwin-x64": "arcane-mcp-darwin-amd64",
-    "darwin-arm64": "arcane-mcp-darwin-arm64",
-    "win32-x64": "arcane-mcp-windows-amd64.exe",
-    "win32-arm64": "arcane-mcp-windows-arm64.exe",
-}
-WHEEL_ASSETS = {
-    "manylinux_2_17_x86_64": "arcane-mcp-linux-amd64",
-    "manylinux_2_17_aarch64": "arcane-mcp-linux-arm64",
-    "macosx_13_0_x86_64": "arcane-mcp-darwin-amd64",
-    "macosx_13_0_arm64": "arcane-mcp-darwin-arm64",
-    "win_amd64": "arcane-mcp-windows-amd64.exe",
-    "win_arm64": "arcane-mcp-windows-arm64.exe",
-}
-NUGET_ASSETS = {
-    "linux-x64": "arcane-mcp-linux-amd64",
-    "linux-arm64": "arcane-mcp-linux-arm64",
-    "osx-x64": "arcane-mcp-darwin-amd64",
-    "osx-arm64": "arcane-mcp-darwin-arm64",
-    "win-x64": "arcane-mcp-windows-amd64.exe",
-    "win-arm64": "arcane-mcp-windows-arm64.exe",
-}
+# The six targets: the release asset, then its name in npm's, PyPI's and
+# NuGet's vocabulary. The same tables live in scripts/build-npm.mjs,
+# build_pypi.py and build_nuget.py; test/release holds them equal.
+TARGETS = (
+    ("arcane-mcp-linux-amd64", "linux-x64", "manylinux_2_17_x86_64", "linux-x64"),
+    ("arcane-mcp-linux-arm64", "linux-arm64", "manylinux_2_17_aarch64", "linux-arm64"),
+    ("arcane-mcp-darwin-amd64", "darwin-x64", "macosx_13_0_x86_64", "osx-x64"),
+    ("arcane-mcp-darwin-arm64", "darwin-arm64", "macosx_13_0_arm64", "osx-arm64"),
+    ("arcane-mcp-windows-amd64.exe", "win32-x64", "win_amd64", "win-x64"),
+    ("arcane-mcp-windows-arm64.exe", "win32-arm64", "win_arm64", "win-arm64"),
+)
+NPM_ASSETS = {npm: asset for asset, npm, _, _ in TARGETS}
+WHEEL_ASSETS = {tag: asset for asset, _, tag, _ in TARGETS}
+NUGET_ASSETS = {rid: asset for asset, _, _, rid in TARGETS}
 
 TIMEOUT = 60
 RETRY_BUDGET = 900.0
@@ -166,9 +153,9 @@ def fetch(url, budget):
         if left <= 0:
             raise FetchError(url, attempts, OSError("the run's hard deadline passed before this request"))
         try:
-            with urllib.request.urlopen(request, timeout=min(TIMEOUT, left)) as response:  # noqa: S310 - configured hosts
+            with urllib.request.urlopen(request, timeout=min(TIMEOUT, left)) as response:
                 return response.read()
-        except (urllib.error.URLError, OSError) as exc:
+        except OSError as exc:  # urllib.error.URLError is one
             if budget is None or not budget.wait():
                 raise FetchError(url, attempts, exc) from exc
             print(f"  .. {url}: not served yet; retrying (attempt {attempts + 1})", flush=True)
@@ -225,20 +212,25 @@ class Verifier:
                 continue
             self.compare("release", data, asset, f"{base}/{asset}")
         if self.args.mcpb_dir:
-            for name in sorted(f for f in os.listdir(self.args.mcpb_dir) if f.endswith(".mcpb")):
-                with open(os.path.join(self.args.mcpb_dir, name), "rb") as fh:
-                    want = sha256(fh.read())
-                try:
-                    got = sha256(fetch(f"{base}/{name}", self.budget))
-                except FetchError as exc:
-                    self.problem(f"release {name}: {exc}")
-                    continue
-                if got != want:
-                    self.problem(f"release {name}: served sha256 {got}, the build made {want}")
-                else:
-                    self.ok(f"{'release':<28} {name} (the build's bundle)")
-                shipped.append((want, name))
+            self.bundles(base, shipped)
         self.provenance(base, shipped)
+
+    def bundles(self, base, shipped):
+        """The .mcpb bundles, against the build's; each one served is added to
+        shipped."""
+        for name in sorted(f for f in os.listdir(self.args.mcpb_dir) if f.endswith(".mcpb")):
+            with open(os.path.join(self.args.mcpb_dir, name), "rb") as fh:
+                want = sha256(fh.read())
+            try:
+                got = sha256(fetch(f"{base}/{name}", self.budget))
+            except FetchError as exc:
+                self.problem(f"release {name}: {exc}")
+                continue
+            if got != want:
+                self.problem(f"release {name}: served sha256 {got}, the build made {want}")
+            else:
+                self.ok(f"{'release':<28} {name} (the build's bundle)")
+            shipped.append((want, name))
 
     def provenance(self, base, shipped):
         """The release's provenance asset names exactly the files it ships."""
@@ -297,24 +289,20 @@ class Verifier:
         except (FetchError, ValueError, KeyError) as exc:
             self.problem(f"npm {launcher}: {exc}")
         for key, asset in NPM_ASSETS.items():
-            name = f"{launcher}-{key}"
-            try:
-                _, tarball, blob = self.npm_tarball(name, handoff)
-                binary = notices = None
-                with tarfile.open(fileobj=io.BytesIO(blob), mode="r:gz") as tar:
-                    for member in tar.getmembers():
-                        if member.isfile() and member.name in ("package/" + b for b in BINARIES):
-                            binary = tar.extractfile(member).read()
-                        elif member.isfile() and member.name == "package/" + NOTICES:
-                            notices = tar.extractfile(member).read()
-            except (FetchError, ValueError, KeyError, tarfile.TarError) as exc:
-                self.problem(f"npm {name}: {exc}")
-                continue
-            if binary is None:
-                self.problem(f"npm {name}: {tarball} carries no {NAME} binary")
-            else:
-                self.compare(f"npm {key}", binary, asset, tarball)
-            self.notices(f"npm {key}", notices, tarball)
+            self.npm_platform(f"{launcher}-{key}", key, asset, handoff)
+
+    def npm_platform(self, name, key, asset, handoff):
+        """One platform package: its tarball, the binary and the notices in it."""
+        try:
+            _, tarball, blob = self.npm_tarball(name, handoff)
+            binary, notices = npm_contents(blob)
+        except (FetchError, ValueError, KeyError, tarfile.TarError) as exc:
+            return self.problem(f"npm {name}: {exc}")
+        if binary is None:
+            self.problem(f"npm {name}: {tarball} carries no {NAME} binary")
+        else:
+            self.compare(f"npm {key}", binary, asset, tarball)
+        self.notices(f"npm {key}", notices, tarball)
 
     def notices(self, label, data, where):
         if data is None:
@@ -331,7 +319,6 @@ class Verifier:
         except (FetchError, ValueError) as exc:
             return self.problem(f"pypi: {exc}")
         seen = set()
-        norm = PYPI_NAME.replace("-", "_")
         for entry in files:
             filename = entry.get("filename", "")
             asset = next((a for frag, a in WHEEL_ASSETS.items() if frag in filename), None)
@@ -339,33 +326,40 @@ class Verifier:
                 self.problem(f"pypi {filename}: no release target has this platform tag")
                 continue
             seen.add(asset)
-            try:
-                blob = fetch(entry["url"], self.budget)
-                with zipfile.ZipFile(io.BytesIO(blob)) as zf:
-                    names = zf.namelist()
-                    scripts = f"{norm}-{self.args.version}.data/scripts/"
-                    binary = next((zf.read(n) for n in names if n.startswith(scripts) and os.path.basename(n) in BINARIES), None)
-                    notices_name = f"{norm}-{self.args.version}.dist-info/licenses/{NOTICES}"
-                    notices = zf.read(notices_name) if notices_name in names else None
-            except (FetchError, KeyError, zipfile.BadZipFile) as exc:
-                self.problem(f"pypi {filename}: {exc}")
-                continue
-            if binary is None:
-                self.problem(f"pypi {filename}: carries no binary under {scripts}")
-            else:
-                self.compare(f"pypi {asset}", binary, asset, filename)
-            self.notices(f"pypi {asset}", notices, filename)
-            served = entry.get("digests", {}).get("sha256")
-            if served and served != sha256(blob):
-                self.problem(f"pypi {filename}: PyPI lists sha256 {served}, the downloaded file is {sha256(blob)}")
-            if handoff is not None:
-                if handoff.get(filename) != sha256(blob):
-                    self.problem(f"pypi {filename}: sha256 {sha256(blob)}, publish-pypi validated {handoff.get(filename)}")
-                else:
-                    self.ok(f"{'pypi wheel':<28} {filename} (the validated file)")
+            self.pypi_wheel(entry, filename, asset, handoff)
         missing = sorted(set(WHEEL_ASSETS.values()) - seen)
         if missing:
             self.problem(f"pypi: no wheel for {', '.join(missing)}")
+
+    def pypi_wheel(self, entry, filename, asset, handoff):
+        """One wheel: the binary and the notices in it, and the file itself
+        against the digests PyPI lists and publish-pypi recorded."""
+        prefix = f"{PYPI_NAME.replace('-', '_')}-{self.args.version}"
+        scripts = f"{prefix}.data/scripts/"
+        try:
+            blob = fetch(entry["url"], self.budget)
+            with zipfile.ZipFile(io.BytesIO(blob)) as zf:
+                names = zf.namelist()
+                binary = binary_under(zf, scripts)
+                notices_name = f"{prefix}.dist-info/licenses/{NOTICES}"
+                notices = zf.read(notices_name) if notices_name in names else None
+        except (FetchError, KeyError, zipfile.BadZipFile) as exc:
+            return self.problem(f"pypi {filename}: {exc}")
+        if binary is None:
+            self.problem(f"pypi {filename}: carries no binary under {scripts}")
+        else:
+            self.compare(f"pypi {asset}", binary, asset, filename)
+        self.notices(f"pypi {asset}", notices, filename)
+        digest = sha256(blob)
+        served = entry.get("digests", {}).get("sha256")
+        if served and served != digest:
+            self.problem(f"pypi {filename}: PyPI lists sha256 {served}, the downloaded file is {digest}")
+        if handoff is None:
+            return
+        if handoff.get(filename) != digest:
+            self.problem(f"pypi {filename}: sha256 {digest}, publish-pypi validated {handoff.get(filename)}")
+        else:
+            self.ok(f"{'pypi wheel':<28} {filename} (the validated file)")
 
     # --- NuGet ------------------------------------------------------------
 
@@ -395,38 +389,59 @@ class Verifier:
         handoff = read_sums(self.args.packages_sha256) if self.args.packages_sha256 else None
         if not self.nuget_listed():
             return
-        ids = [NUGET_ID] + [f"{NUGET_ID}.{rid}" for rid in NUGET_ASSETS]
-        for pkg_id in ids:
-            url = self.nuget_url(pkg_id)
-            try:
-                blob = fetch(url, self.deadline)
-            except FetchError as exc:
-                self.problem(f"nuget {pkg_id}: {exc}")
-                continue
-            rid = pkg_id[len(NUGET_ID) + 1:]
+        for rid in (None, *NUGET_ASSETS):
+            self.nuget_package(rid, handoff)
+
+    def nuget_package(self, rid, handoff):
+        """One package, the pointer when rid is None: a runtime package's
+        binary, and the unsigned file against publish-nuget's digest."""
+        pkg_id = f"{NUGET_ID}.{rid}" if rid else NUGET_ID
+        url = self.nuget_url(pkg_id)
+        try:
+            blob = fetch(url, self.deadline)
             if rid:
-                try:
-                    with zipfile.ZipFile(io.BytesIO(blob)) as zf:
-                        binary = next((zf.read(n) for n in zf.namelist()
-                                       if n.startswith(f"tools/any/{rid}/") and os.path.basename(n) in BINARIES), None)
-                except zipfile.BadZipFile as exc:
-                    self.problem(f"nuget {pkg_id}: {exc}")
-                    continue
-                if binary is None:
-                    self.problem(f"nuget {pkg_id}: carries no binary under tools/any/{rid}/")
-                else:
-                    self.compare(f"nuget {rid}", binary, NUGET_ASSETS[rid], url)
-            if handoff is not None:
-                filename = f"{pkg_id}.{self.args.version}.nupkg"
-                try:
-                    got = sha256(unsigned(blob))
-                except ValueError as exc:
-                    self.problem(f"nuget {pkg_id}: cannot remove the repository signature: {exc}")
-                    continue
-                if handoff.get(filename) != got:
-                    self.problem(f"nuget {pkg_id}: unsigned sha256 {got}, publish-nuget validated {handoff.get(filename)}")
-                else:
-                    self.ok(f"{'nuget package':<28} {filename} (the validated and attested file)")
+                self.nuget_binary(pkg_id, rid, blob, url)
+        except (FetchError, zipfile.BadZipFile) as exc:
+            return self.problem(f"nuget {pkg_id}: {exc}")
+        if handoff is None:
+            return
+        filename = f"{pkg_id}.{self.args.version}.nupkg"
+        try:
+            got = sha256(unsigned(blob))
+        except ValueError as exc:
+            return self.problem(f"nuget {pkg_id}: cannot remove the repository signature: {exc}")
+        if handoff.get(filename) != got:
+            self.problem(f"nuget {pkg_id}: unsigned sha256 {got}, publish-nuget validated {handoff.get(filename)}")
+        else:
+            self.ok(f"{'nuget package':<28} {filename} (the validated and attested file)")
+
+    def nuget_binary(self, pkg_id, rid, blob, url):
+        folder = f"tools/any/{rid}/"
+        with zipfile.ZipFile(io.BytesIO(blob)) as zf:
+            binary = binary_under(zf, folder)
+        if binary is None:
+            self.problem(f"nuget {pkg_id}: carries no binary under {folder}")
+        else:
+            self.compare(f"nuget {rid}", binary, NUGET_ASSETS[rid], url)
+
+
+def npm_contents(blob):
+    """The binary and the notices in an npm tarball, each None when missing."""
+    binary = notices = None
+    with tarfile.open(fileobj=io.BytesIO(blob), mode="r:gz") as tar:
+        for member in tar.getmembers():
+            if not member.isfile():
+                continue
+            if member.name in ("package/" + b for b in BINARIES):
+                binary = tar.extractfile(member).read()
+            elif member.name == "package/" + NOTICES:
+                notices = tar.extractfile(member).read()
+    return binary, notices
+
+
+def binary_under(zf, folder):
+    """The first arcane-mcp binary of an archive under folder, or None."""
+    return next((zf.read(n) for n in zf.namelist() if n.startswith(folder) and os.path.basename(n) in BINARIES), None)
 
 
 def unsigned(blob):
@@ -491,7 +506,7 @@ def main(argv=None, clock=time.monotonic, sleep=time.sleep):
         sys.exit(f"verify_published: version must be X.Y.Z, got {args.version!r}")
     if args.release_url is None:
         args.release_url = f"https://github.com/{REPO}/releases/download/v{args.version}"
-    global hard  # noqa: PLW0603 - one instant for the whole run
+    global hard  # one instant for the whole run
     hard = Budget(args.hard_deadline, 0, clock=clock, sleep=sleep)
     budget = Budget(args.retry_budget, args.retry_delay, clock=clock, sleep=sleep)
     deadline = Budget(args.nuget_deadline if args.retry_budget > 0 else 0, args.retry_delay, clock=clock, sleep=sleep)

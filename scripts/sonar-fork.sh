@@ -55,7 +55,8 @@ max_profile=536870912
 max_lcov=8388608
 
 fail() {
-  echo "::error::$1"
+  local reason=$1
+  echo "::error::$reason"
   exit 1
 }
 
@@ -72,8 +73,9 @@ take() {
 # nothing ends a run that has nothing to analyse: in success before the
 # approval, as a refusal after it.
 nothing() {
-  [[ "$mode" == check ]] || fail "$1 The approval is refused."
-  echo "::notice::$1"
+  local reason=$1
+  [[ "$mode" == check ]] || fail "$reason The approval is refused."
+  echo "::notice::$reason"
   exit 0
 }
 

@@ -191,7 +191,8 @@ if docker save --help 2>/dev/null | grep -q -- --platform; then
     save+=(--platform "$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}')")
 fi
 seed() {
-    "${save[@]}" "${seed_images[@]}" | "${compose[@]}" exec -T "$1" docker load -q >/dev/null
+    local daemon="$1"
+    "${save[@]}" "${seed_images[@]}" | "${compose[@]}" exec -T "$daemon" docker load -q >/dev/null
 }
 seed docker & seed_docker=$!
 seed docker-swarm & seed_swarm=$!

@@ -40,7 +40,7 @@ set -euo pipefail
 
 VERSION="${1:?Usage: $0 <expected-version> <image>=<platform> [...]}"
 shift
-if [ "$#" -eq 0 ]; then
+if [[ "$#" -eq 0 ]]; then
   echo "ERROR: name at least one <image>=<platform> pair" >&2
   exit 2
 fi
@@ -54,7 +54,7 @@ MCP_NAME="io.github.jmrplens/arcane-mcp"
 LICENSES=/usr/share/licenses/arcane-mcp
 BINARY=/usr/local/bin/arcane-mcp
 STDIO_WAIT="${SMOKE_STDIO_WAIT:-5}"
-DUMMY_ENV=(-e ARCANE_URL=http://arcane.invalid:3552 -e ARCANE_API_KEY=smoke-test-dummy)
+DUMMY_ENV=(-e ARCANE_URL=https://arcane.invalid:3552 -e ARCANE_API_KEY=smoke-test-dummy)
 INITIALIZE='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"smoke-test-image","version":"0"}}}'
 INITIALIZED='{"jsonrpc":"2.0","method":"notifications/initialized"}'
 TOOLS_LIST='{"jsonrpc":"2.0","id":2,"method":"tools/list"}'
@@ -62,7 +62,7 @@ TOOLS_LIST='{"jsonrpc":"2.0","id":2,"method":"tools/list"}'
 workdir="$(mktemp -d)"
 containers=()
 cleanup() {
-  if [ "${#containers[@]}" -gt 0 ]; then
+  if [[ "${#containers[@]}" -gt 0 ]]; then
     docker rm -f "${containers[@]}" >/dev/null 2>&1 || true
   fi
   rm -rf "$workdir"
@@ -98,11 +98,14 @@ check_image() {
 
   # 2. labels and user
   label="$(docker inspect --format '{{ index .Config.Labels "org.opencontainers.image.version" }}' "$image")"
-  [ "$label" = "$VERSION" ] || fail "$image: label org.opencontainers.image.version is '$label'" || return 1
+  [[ "$label" == "$VERSION" ]] || fail "$image: label org.opencontainers.image.version is '$label'" || return 1
   label="$(docker inspect --format '{{ index .Config.Labels "io.modelcontextprotocol.server.name" }}' "$image")"
-  [ "$label" = "$MCP_NAME" ] || fail "$image: label io.modelcontextprotocol.server.name is '$label'" || return 1
+  [[ "$label" == "$MCP_NAME" ]] || fail "$image: label io.modelcontextprotocol.server.name is '$label'" || return 1
   user="$(docker inspect --format '{{ .Config.User }}' "$image")"
-  case "$user" in "" | root | 0 | root:* | 0:*) fail "$image runs as root ('$user')" || return 1 ;; esac
+  case "$user" in
+    "" | root | 0 | root:* | 0:*) fail "$image runs as root ('$user')" || return 1 ;;
+    *) ;;
+  esac
   echo "    labels ok, user $user"
 
   # 3 and 4. files, copied out (the image has no shell or cat)
@@ -129,10 +132,10 @@ check_image() {
       > "$workdir/stdio.out" 2> "$workdir/stdio.err" ||
     { cat "$workdir/stdio.err" >&2; fail "$image ($platform): stdio session failed"; } || return 1
   out="$(jq -r 'select(.id == 1) | "\(.result.serverInfo.name) \(.result.serverInfo.version)"' "$workdir/stdio.out")"
-  [ "$out" = "arcane-mcp $VERSION" ] ||
+  [[ "$out" == "arcane-mcp $VERSION" ]] ||
     { cat "$workdir/stdio.err" >&2; fail "$image ($platform): stdio initialize answered '$out'"; } || return 1
   out="$(jq -r 'select(.id == 2) | [.result.tools[].name] | sort | join(",")' "$workdir/stdio.out")"
-  [ "$out" = "arcane_execute_action,arcane_find_action" ] ||
+  [[ "$out" == "arcane_execute_action,arcane_find_action" ]] ||
     fail "$image ($platform): stdio tools/list answered '$out'" || return 1
   echo "    stdio: initialize and tools/list ok"
 
@@ -143,25 +146,25 @@ check_image() {
   local port="" health="" i
   for i in $(seq 1 30); do
     port="$(docker port "$c" 8080/tcp 2>/dev/null | head -n 1 | sed 's/.*://')"
-    if [ -n "$port" ] && health="$(curl -fsS --max-time 2 "http://127.0.0.1:$port/healthz" 2>/dev/null)"; then
+    if [[ -n "$port" ]] && health="$(curl -fsS --max-time 2 "http://127.0.0.1:$port/healthz" 2>/dev/null)"; then
       break
     fi
     sleep 1
   done
-  [ "$health" = "ok" ] || { docker logs "$c" >&2; fail "$image ($platform): /healthz answered '$health' (after ${i}s)"; } || return 1
+  [[ "$health" == "ok" ]] || { docker logs "$c" >&2; fail "$image ($platform): /healthz answered '$health' (after ${i}s)"; } || return 1
   out="$(curl -fsS --max-time 10 -X POST "http://127.0.0.1:$port/mcp" \
     -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
     --data "$INITIALIZE" | sed -n -e 's/^data: //' -e '/^{/p' |
     jq -r 'select(.id == 1) | "\(.result.serverInfo.name) \(.result.serverInfo.version)"')" ||
     { docker logs "$c" >&2; fail "$image ($platform): POST /mcp failed"; } || return 1
-  [ "$out" = "arcane-mcp $VERSION" ] ||
+  [[ "$out" == "arcane-mcp $VERSION" ]] ||
     { docker logs "$c" >&2; fail "$image ($platform): HTTP initialize answered '$out'"; } || return 1
   docker exec "$c" "$BINARY" --probe >/dev/null ||
     { docker logs "$c" >&2; fail "$image ($platform): --probe failed against the HTTP listener"; } || return 1
   if docker exec "$c" "$BINARY" --probe --ready >/dev/null 2>&1; then
     fail "$image ($platform): --probe --ready succeeded with no Arcane to reach" || return 1
   fi
-  [ "$(docker inspect --format '{{json .Config.Healthcheck.Test}}' "$image")" = '["CMD","/usr/local/bin/arcane-mcp","--probe"]' ] ||
+  [[ "$(docker inspect --format '{{json .Config.Healthcheck.Test}}' "$image")" == '["CMD","/usr/local/bin/arcane-mcp","--probe"]' ]] ||
     fail "$image: the HEALTHCHECK is not arcane-mcp --probe" || return 1
   docker rm -f "$c" >/dev/null
   next_name
@@ -175,7 +178,7 @@ failures=0
 for pair in "$@"; do
   image="${pair%%=*}"
   platform="${pair#*=}"
-  if [ "$image" = "$pair" ] || [ -z "$image" ] || [ -z "$platform" ]; then
+  if [[ "$image" == "$pair" ]] || [[ -z "$image" ]] || [[ -z "$platform" ]]; then
     echo "ERROR: '$pair' is not <image>=<platform>" >&2
     exit 2
   fi
@@ -185,7 +188,7 @@ for pair in "$@"; do
   fi
 done
 
-if [ "$failures" -ne 0 ]; then
+if [[ "$failures" -ne 0 ]]; then
   echo "$failures image(s) failed the smoke test" >&2
   exit 1
 fi

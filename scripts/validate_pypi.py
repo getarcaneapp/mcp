@@ -62,7 +62,7 @@ import zipfile
 
 sys.dont_write_bytecode = True  # no __pycache__ beside the scripts
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import build_pypi  # noqa: E402  (the platform list and names live there)
+import build_pypi  # the platform list and names live there
 
 NAME = build_pypi.NAME
 DIST = build_pypi.DIST
@@ -70,6 +70,12 @@ COMMAND = build_pypi.COMMAND
 ROOT = build_pypi.ROOT
 MCP_NAME = build_pypi.MCP_NAME
 NOTICES = build_pypi.NOTICES
+
+RECORD = "/RECORD"  # in .dist-info; the wheel's list of its files
+
+# The Arcane of the smoke tests, which nothing answers: a name under .invalid
+# never resolves (RFC 2606).
+DUMMY_URL = "https://arcane.invalid:3552"
 
 problems = []
 
@@ -182,7 +188,7 @@ def check_wheel(path, version, entry, binaries):
     dist_info = "{}-{}.dist-info".format(DIST, version)
     exe = COMMAND + (".exe" if tag.startswith("win") else "")
     script = "{}-{}.data/scripts/{}".format(DIST, version, exe)
-    expected = [
+    data = read_entries(label, path, [
         "arcane_mcp/__init__.py",
         "arcane_mcp/__main__.py",
         script,
@@ -191,8 +197,40 @@ def check_wheel(path, version, entry, binaries):
         dist_info + "/entry_points.txt",
         dist_info + "/licenses/LICENSE",
         dist_info + "/licenses/" + NOTICES,
-        dist_info + "/RECORD",
-    ]
+        dist_info + RECORD,
+    ], script)
+
+    def text(name):
+        return data.get(name, b"").decode("utf-8")
+
+    check_record(label, text(dist_info + RECORD), data)
+    check_wheel_file(label, tag, text(dist_info + "/WHEEL"))
+    check_metadata(label, version, text(dist_info + "/METADATA"))
+
+    # One console script, named after the distribution (what `uvx <name>`
+    # and the registry's runtimeHint run): never one named like the binary,
+    # which it would replace on the scripts path.
+    entry_points = text(dist_info + "/entry_points.txt")
+    want_entry_points = "[console_scripts]\n{} = arcane_mcp:main\n".format(NAME)
+    if entry_points != want_entry_points:
+        problem("{}: entry_points.txt is {!r}, expected {!r}".format(label, entry_points, want_entry_points))
+
+    if data.get(dist_info + "/licenses/LICENSE") != read(os.path.join(ROOT, "LICENSE")):
+        problem("{}: licenses/LICENSE is not the repository's LICENSE".format(label))
+    notices = os.path.join(binaries or ROOT, NOTICES)
+    if data.get(dist_info + "/licenses/" + NOTICES) != read(notices):
+        problem("{}: licenses/{} is not {}".format(label, NOTICES, notices))
+
+    if '__version__ = "{}"'.format(version) not in text("arcane_mcp/__init__.py"):
+        problem("{}: arcane_mcp.__version__ is not {}".format(label, version))
+
+    if script in data:
+        check_packed_binary(label, entry, data[script], binaries)
+
+
+def read_entries(label, path, expected, executable):
+    """The wheel's entries by name, held to the expected names, in order, and
+    to the fixed modes and time."""
     with zipfile.ZipFile(path) as zf:
         infos = zf.infolist()
         names = [i.filename for i in infos]
@@ -200,62 +238,47 @@ def check_wheel(path, version, entry, binaries):
             problem("{}: entries {}, expected {}".format(label, names, expected))
         for info in infos:
             mode = info.external_attr >> 16
-            want = 0o100755 if info.filename == script else 0o100644
+            want = 0o100755 if info.filename == executable else 0o100644
             if mode != want or info.date_time != build_pypi.ZIP_DATE:
                 problem("{}: {} has mode {:o} and time {}, expected {:o} and {}".format(
                     label, info.filename, mode, info.date_time, want, build_pypi.ZIP_DATE))
-        data = {n: zf.read(n) for n in names}
+        return {n: zf.read(n) for n in names}
 
-    record = data.get(dist_info + "/RECORD", b"").decode("utf-8")
+
+def check_record(label, record, data):
+    """Hold RECORD to the entries: every one listed, with its hash and size,
+    and RECORD itself with neither."""
     rows = {}
     for line in record.splitlines():
         arc, digest, size = line.rsplit(",", 2)
         rows[arc] = (digest, size)
-    if sorted(rows) != sorted(names):
-        problem("{}: RECORD lists {}, the wheel holds {}".format(label, sorted(rows), sorted(names)))
-    for arc in names:
-        if arc.endswith("/RECORD"):
+    if sorted(rows) != sorted(data):
+        problem("{}: RECORD lists {}, the wheel holds {}".format(label, sorted(rows), sorted(data)))
+    for arc, content in data.items():
+        if arc.endswith(RECORD):
             if rows.get(arc) != ("", ""):
                 problem("{}: RECORD names itself with a hash".format(label))
-            continue
-        if rows.get(arc) != (record_hash(data[arc]), str(len(data[arc]))):
+        elif rows.get(arc) != (record_hash(content), str(len(content))):
             problem("{}: RECORD disagrees with {}".format(label, arc))
 
-    wheel = email.parser.HeaderParser().parsestr(data.get(dist_info + "/WHEEL", b"").decode("utf-8"))
+
+def check_wheel_file(label, tag, text):
+    wheel = email.parser.HeaderParser().parsestr(text)
     if wheel.get("Root-Is-Purelib") != "false" or wheel.get("Wheel-Version") != "1.0":
         problem("{}: WHEEL must be version 1.0 and platlib".format(label))
     want_tags = ["py3-none-" + t for t in tag.split(".")]
     if (wheel.get_all("Tag") or []) != want_tags:
         problem("{}: WHEEL tags {}, the file name says {}".format(label, wheel.get_all("Tag"), want_tags))
 
-    check_metadata(label, version, data.get(dist_info + "/METADATA", b"").decode("utf-8"))
 
-    # One console script, named after the distribution (what `uvx <name>`
-    # and the registry's runtimeHint run): never one named like the binary,
-    # which it would replace on the scripts path.
-    want_entry_points = "[console_scripts]\n{} = arcane_mcp:main\n".format(NAME)
-    if data.get(dist_info + "/entry_points.txt", b"").decode("utf-8") != want_entry_points:
-        problem("{}: entry_points.txt is {!r}, expected {!r}".format(
-            label, data.get(dist_info + "/entry_points.txt", b"").decode("utf-8"), want_entry_points))
-
-    if data.get(dist_info + "/licenses/LICENSE") != read(os.path.join(ROOT, "LICENSE")):
-        problem("{}: licenses/LICENSE is not the repository's LICENSE".format(label))
-    notices = os.path.join(binaries, NOTICES) if binaries else os.path.join(ROOT, NOTICES)
-    if data.get(dist_info + "/licenses/" + NOTICES) != read(notices):
-        problem("{}: licenses/{} is not {}".format(label, NOTICES, notices))
-
-    init = data.get("arcane_mcp/__init__.py", b"").decode("utf-8")
-    if '__version__ = "{}"'.format(version) not in init:
-        problem("{}: arcane_mcp.__version__ is not {}".format(label, version))
-
-    binary = data.get(script)
-    if binary is None:
-        return
+def check_packed_binary(label, entry, binary, binaries):
+    """Hold the packed binary to the digest build_pypi.py recorded, to the
+    release asset and to its tag."""
     if sha256(binary) != entry["sha256"]:
         problem("{}: the binary is sha256 {}, build_pypi.py recorded {}".format(label, sha256(binary), entry["sha256"]))
     if binaries and sha256(binary) != sha256(read(os.path.join(binaries, entry["asset"]))):
         problem("{}: the binary is not the release asset {}".format(label, entry["asset"]))
-    check_binary(label, tag, binary)
+    check_binary(label, entry["tag"], binary)
 
 
 def check_metadata(label, version, text):
@@ -278,20 +301,26 @@ def check_metadata(label, version, text):
             problem("{}: METADATA has the classifier {!r} beside License-Expression".format(label, classifier))
     if (headers.get_all("License-File") or []) != ["LICENSE", NOTICES]:
         problem("{}: License-File {}, expected LICENSE and {}".format(label, headers.get_all("License-File"), NOTICES))
-    urls = {}
-    for value in headers.get_all("Project-URL") or []:
-        key, _, url = value.partition(",")
-        urls[key.strip()] = url.strip()
-    for key, url in (("Issues", build_pypi.REPO + "/issues"), ("Security", build_pypi.REPO + "/security/policy"),
-                     ("Repository", build_pypi.REPO)):
-        if urls.get(key) != url:
-            problem("{}: Project-URL {} is {!r}, expected {!r}".format(label, key, urls.get(key), url))
+    check_project_urls(label, headers.get_all("Project-URL") or [])
     _, _, description = text.partition("\n\n")
     readme = read(os.path.join(ROOT, "pypi", "README.md"), "r")
     if description != readme:
         problem("{}: the description is not pypi/README.md".format(label))
     if "\nmcp-name: {}\n".format(MCP_NAME) not in description:
         problem("{}: the description lacks the line 'mcp-name: {}'".format(label, MCP_NAME))
+
+
+def check_project_urls(label, values):
+    """Hold METADATA's Project-URL values ("<label>, <url>") to the
+    repository's pages."""
+    urls = {}
+    for value in values:
+        key, _, url = value.partition(",")
+        urls[key.strip()] = url.strip()
+    for key, url in (("Issues", build_pypi.REPO + "/issues"), ("Security", build_pypi.REPO + "/security/policy"),
+                     ("Repository", build_pypi.REPO)):
+        if urls.get(key) != url:
+            problem("{}: Project-URL {} is {!r}, expected {!r}".format(label, key, urls.get(key), url))
 
 
 def check_reproducible(out, version, binaries, files):
@@ -409,7 +438,7 @@ def smoke(out, version, entries):
                 problem("{} printed {!r}".format(label, printed))
             else:
                 print("  {}: {}".format(label, printed))
-        env = dict(os.environ, ARCANE_URL="http://arcane.invalid:3552", ARCANE_API_KEY="pypi-smoke-test")
+        env = dict(os.environ, ARCANE_URL=DUMMY_URL, ARCANE_API_KEY="pypi-smoke-test")
         # A client may start either: the launcher has to hand stdin and stdout
         # on to the binary, which --version alone does not show.
         for label, argv in ((COMMAND, [command]), (NAME, [launcher])):
@@ -451,6 +480,22 @@ def uvx(wheel, want, tmp):
             print("  uvx --offline --from <wheel> {} --version: {}".format(command, printed))
 
 
+def check_manifest(out, manifest, version):
+    """Hold manifest.json to the version asked for and to the six wheels, and
+    wheels/ to exactly them."""
+    if version and version != manifest.get("version"):
+        problem("the wheels are {}, expected {}".format(manifest.get("version"), version))
+    if manifest.get("verified") is not True:
+        problem("the wheels were built from binaries not held to checksums.txt (--allow-unverified)")
+    entries = manifest.get("wheels", [])
+    expected = ["{}-{}-py3-none-{}.whl".format(DIST, manifest.get("version"), tag) for _, tag in build_pypi.PLATFORMS]
+    if [e.get("file") for e in entries] != expected or [e.get("asset") for e in entries] != [a for a, _ in build_pypi.PLATFORMS]:
+        problem("manifest lists {}, expected {}".format([e.get("file") for e in entries], expected))
+    present = sorted(os.listdir(os.path.join(out, "wheels")))
+    if present != sorted(expected):
+        problem("wheels/ holds {}, expected exactly {}".format(present, sorted(expected)))
+
+
 def main():
     parser = argparse.ArgumentParser(description="Validate the arcane-mcp wheels offline.")
     parser.add_argument("out", help="build_pypi.py's output directory")
@@ -461,17 +506,8 @@ def main():
 
     manifest = json.loads(read(os.path.join(args.out, "manifest.json"), "r"))
     version = manifest.get("version")
-    if args.version and args.version != version:
-        problem("the wheels are {}, expected {}".format(version, args.version))
-    if manifest.get("verified") is not True:
-        problem("the wheels were built from binaries not held to checksums.txt (--allow-unverified)")
     entries = manifest.get("wheels", [])
-    expected = ["{}-{}-py3-none-{}.whl".format(DIST, version, tag) for _, tag in build_pypi.PLATFORMS]
-    if [e.get("file") for e in entries] != expected or [e.get("asset") for e in entries] != [a for a, _ in build_pypi.PLATFORMS]:
-        problem("manifest lists {}, expected {}".format([e.get("file") for e in entries], expected))
-    present = sorted(os.listdir(os.path.join(args.out, "wheels")))
-    if present != sorted(expected):
-        problem("wheels/ holds {}, expected exactly {}".format(present, sorted(expected)))
+    check_manifest(args.out, manifest, args.version)
 
     print("PyPI wheels {}:".format(version))
     for entry in entries:

@@ -59,11 +59,11 @@ while IFS= read -r file; do
   esac
   NAMES+=("$file")
 done < <(git ls-files)
-if [ "${#NAMES[@]}" -eq 0 ]; then
+if [[ "${#NAMES[@]}" -eq 0 ]]; then
   echo "osv-scan: git tracks no lockfile under $ROOT" >&2
   exit 1
 fi
-if [ ! -f osv-scanner.toml ]; then
+if [[ ! -f osv-scanner.toml ]]; then
   echo "osv-scan: $ROOT/osv-scanner.toml is missing (the allow list, even when empty)" >&2
   exit 1
 fi
@@ -79,7 +79,7 @@ scan() {
   local name="$1" config="$2" format="$3" status=0 file line
   "$OSV" scan source --no-call-analysis=go --config "$config" --format "$format" "${LOCKS[@]}" \
     >"$WORK/$name.out" 2>"$WORK/$name.log" || status=$?
-  if [ "$status" -gt 1 ]; then
+  if [[ "$status" -gt 1 ]]; then
     cat "$WORK/$name.log" "$WORK/$name.out" >&2
     echo "osv-scan: the $name scan reached no verdict (osv-scanner exit $status)" >&2
     exit 1
@@ -114,7 +114,7 @@ mal="$(jq -r '[.results[]?.packages[]? | .package as $p | .vulnerabilities[]?
   | ([.id] + (.aliases // []) | map(select(startswith("MAL-")))) as $mal
   | select($mal | length > 0)
   | "\($p.ecosystem) \($p.name) \($p.version): \($mal | join(", "))"] | unique | .[]' "$WORK/malicious.out")"
-if [ -n "$mal" ]; then
+if [[ -n "$mal" ]]; then
   printf '%s\n' "$mal"
   echo "osv-scan: a malicious-package advisory (MAL-) names a locked package; no allow list sets one aside" >&2
   failed=1

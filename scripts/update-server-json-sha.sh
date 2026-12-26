@@ -46,7 +46,13 @@ for tool in jq unzip sha256sum; do command -v "$tool" >/dev/null || err "$tool i
 
 # platform_of maps a system to its mcpb platform name (a function, not an
 # associative array: macOS ships bash 3.2, which has none).
-platform_of() { case "$1" in windows) echo win32 ;; *) echo "$1" ;; esac; }
+platform_of() {
+  local system="$1"
+  case "$system" in
+    windows) echo win32 ;;
+    *) echo "$system" ;;
+  esac
+}
 hashes='{}'
 for os in darwin windows linux; do
   file="$MCPB_DIR/arcane-mcp-$os.mcpb"

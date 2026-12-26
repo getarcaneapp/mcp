@@ -20,25 +20,42 @@ import (
 const gibibyte = 1 << 20
 
 // The stand-ins for go and gremlins answer what the two scripts ask of them
-// and log the address space each call may use.
+// and log the address space each call may use. The STUB_ variables change an
+// answer: the package go list names, how go test ends (STUB_TEST, for every
+// package or for the transport module it names), what the binary's build and
+// the mutant's application give, and gremlins' exit status. The run by hand
+// tests a copy without a mutant first, in a directory named clean: STUB_CLEAN
+// is what STUB_TEST is for the others. STUB_INTERRUPT_AT is the call of go
+// test that interrupts the script and waits, with its process in STUB_PID.
 const (
 	stubGo = `#!/usr/bin/env bash
 printf 'go %s\t%s\n' "$1" "$(ulimit -Sv)" >>"$STUB_LOG"
+tests=${STUB_TEST:-} binary=${STUB_BINARY:-0}
+if [[ "$PWD" == */clean ]]; then tests=${STUB_CLEAN:-} binary=0; fi
 case "$1 $2" in
 "env GOROOT") echo /nowhere ;;
 "list -m") echo "$STUB_MODULE" ;;
-"list -e") printf 'pkg\n%s/pkg\n1 0\na.go\n\n' "$STUB_MODULE" ;;
-"build -o") printf '#!/bin/sh\nexit 0\n' >"$3" && chmod +x "$3" ;;
+"list -e") printf '%s\n%s/pkg\n%s\n%s\n%s\n' "${STUB_NAME:-pkg}" "$STUB_MODULE" "${STUB_TESTS:-1 0}" "${STUB_FILES:-a.go}" "${STUB_LIST_ERROR:-}" ;;
+"build -o") printf '#!/bin/sh\necho "apply said so" >&2\nexit %s\n' "${STUB_APPLY:-0}" >"$3" && chmod +x "$3" ;;
+"build -trimpath") if [[ "$binary" == hangs ]]; then exec sleep 60; fi; exit "$binary" ;;
 "test "*)
-	if [ "$(grep -c '^go test' "$STUB_LOG")" = "${STUB_INTERRUPT_AT:-}" ]; then
-		echo $$ >"$STUB_PID" && kill -INT "$PPID" && exec sleep 60
-	fi
-	sleep 0.05 && exit "${STUB_TEST_EXIT:-0}" ;;
+  if [ "$(grep -c '^go test' "$STUB_LOG")" = "${STUB_INTERRUPT_AT:-}" ]; then
+    echo $$ >"$STUB_PID" && kill -INT "$PPID" && exec sleep 60
+  fi
+  sleep 0.05
+  case "$tests:$*" in
+  fails:* | "stdio fails:"*stdioe2e* | "http fails:"*httpe2e*) exit 1 ;;
+  "does not build:"* | "stdio does not build:"*stdioe2e*) echo "FAIL pkg [build failed]"; exit 1 ;;
+  hangs:* | "http hangs:"*httpe2e*) exec sleep 60 ;;
+  esac
+  ;;
 esac
 `
 	stubGremlins = `#!/usr/bin/env bash
 printf 'gremlins\t%s\n' "$(ulimit -Sv)" >>"$STUB_LOG"
+echo "stand-in gremlins $*"
 echo "      KILLED CONDITIONALS_NEGATION at a.go:3:1"
+exit "${STUB_GREMLINS:-0}"
 `
 )
 
@@ -46,14 +63,16 @@ echo "      KILLED CONDITIONALS_NEGATION at a.go:3:1"
 type mutantRun struct {
 	output string
 	ok     bool
+	code   int                 // the exit status
 	calls  map[string][]string // the limits each command ran under, in order
 	n      int
 }
 
-// runMutants runs a mutation script in a small module, by command, with env
-// added and under the soft address-space limit inherited (in KiB, or
-// "unlimited"). kernel, if not empty, is what uname answers.
-func runMutants(t *testing.T, inherited, kernel string, env []string, command ...string) mutantRun {
+// mutantCommand prepares the run of a mutation script in a small module, by
+// command, with env added and under the soft address-space limit inherited
+// (in KiB, or "unlimited"), and returns the file the stand-ins log to too.
+// kernel, if not empty, is what uname answers.
+func mutantCommand(t *testing.T, inherited, kernel string, env []string, command ...string) (cmd *exec.Cmd, log string) {
 	t.Helper()
 	if runtime.GOOS != "linux" {
 		t.Skip("the scripts set the ceiling on Linux alone")
@@ -65,7 +84,7 @@ func runMutants(t *testing.T, inherited, kernel string, env []string, command ..
 	}
 	gitfixture.Isolate(t)
 	bin, module := t.TempDir(), t.TempDir()
-	log := filepath.Join(bin, "calls.log")
+	log = filepath.Join(bin, "calls.log")
 	files := map[string]string{
 		filepath.Join(bin, "go"):               stubGo,
 		filepath.Join(bin, "gremlins"):         stubGremlins,
@@ -86,7 +105,7 @@ func runMutants(t *testing.T, inherited, kernel string, env []string, command ..
 	}
 	gitIn(t, module, "init", "-q")
 	args := append([]string{"-c", `ulimit -Sv "$1" && shift && exec "$@"`, "limited", inherited}, command...)
-	cmd := exec.CommandContext(t.Context(), "bash", args...)
+	cmd = exec.CommandContext(t.Context(), "bash", args...)
 	cmd.Dir = module
 	cmd.Env = slices.DeleteFunc(os.Environ(), func(v string) bool {
 		name, _, _ := strings.Cut(v, "=")
@@ -95,8 +114,15 @@ func runMutants(t *testing.T, inherited, kernel string, env []string, command ..
 	cmd.Env = append(cmd.Env, "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
 		"STUB_LOG="+log, "STUB_MODULE="+module, "MUTANT_MIN_FREE_GB=0")
 	cmd.Env = append(cmd.Env, env...)
+	return cmd, log
+}
+
+// runMutants runs mutantCommand's command to its end.
+func runMutants(t *testing.T, inherited, kernel string, env []string, command ...string) mutantRun {
+	t.Helper()
+	cmd, log := mutantCommand(t, inherited, kernel, env, command...)
 	out, err := cmd.CombinedOutput()
-	run := mutantRun{output: string(out), ok: err == nil, calls: map[string][]string{}}
+	run := mutantRun{output: string(out), ok: err == nil, code: cmd.ProcessState.ExitCode(), calls: map[string][]string{}}
 	b, err := os.ReadFile(log)
 	if err != nil && !os.IsNotExist(err) {
 		t.Fatal(err)
@@ -136,12 +162,22 @@ func mutationScripts(t *testing.T) map[string]struct {
 // TestCoverageMutantsHand_FailingSuite_Refused: a package whose tests fail
 // without any mutant would show every mutant KILLED, so none is run.
 func TestCoverageMutantsHand_FailingSuite_Refused(t *testing.T) {
-	script := mutationScripts(t)["by hand"]
-	run := runMutants(t, "unlimited", "", []string{"STUB_TEST_EXIT=1"}, script.command...)
-	// Its last line is the one a part of conditions.yml reports.
-	const last = "\nwithout any mutant the tests of ./pkg fail, so every mutant would read KILLED; refusing to run them\n"
-	if run.ok || len(run.calls["go test"]) != 1 || !strings.HasSuffix(run.output, last) || strings.Contains(run.output, "KILLED CONDITIONALS_NEGATION") {
-		t.Errorf("passed %v after %d runs of the tests:\n%s", run.ok, len(run.calls["go test"]), run.output)
+	command := mutationScripts(t)["by hand"].command
+	for clean, tt := range map[string]struct {
+		args   []string
+		runs   int
+		reason string
+	}{
+		"fails":       {nil, 1, "the tests of ./pkg fail"},
+		"hangs":       {[]string{"--timeout", "1"}, 1, "the tests of ./pkg do not end in 1s"},
+		"stdio fails": {[]string{"--transport"}, 2, "the transport modules fail (by test/e2e/stdio)"},
+	} {
+		run := runMutants(t, "unlimited", "", []string{"STUB_CLEAN=" + clean}, append(slices.Clone(command), tt.args...)...)
+		// Its last line is the one a part of conditions.yml reports.
+		last := "\nwithout any mutant " + tt.reason + ", so every mutant would read KILLED; refusing to run them\n"
+		if run.code != 1 || len(run.calls["go test"]) != tt.runs || !strings.HasSuffix(run.output, last) || strings.Contains(run.output, "KILLED CONDITIONALS_NEGATION") {
+			t.Errorf("%s: exit status %d after %d runs of the tests:\n%s", clean, run.code, len(run.calls["go test"]), run.output)
+		}
 	}
 }
 

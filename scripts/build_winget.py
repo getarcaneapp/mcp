@@ -70,7 +70,7 @@ def main():
     sums = {}
     with open(args.checksums, encoding="utf-8") as fh:
         for line in fh:
-            m = re.match(r"^([0-9a-f]{64})\s+\*?(.+)$", line.strip())
+            m = re.match(r"^([0-9a-f]{64})\s+\*?(\S.*)$", line.strip())
             if m:
                 sums[m.group(2)] = m.group(1)
     with open(os.path.join(ROOT, "LICENSE"), encoding="utf-8") as fh:

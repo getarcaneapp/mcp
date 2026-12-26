@@ -62,16 +62,23 @@ import zipfile
 
 sys.dont_write_bytecode = True  # no __pycache__ beside the scripts
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import build_nuget  # noqa: E402  (names, platforms, the nuspec namespace)
-import build_pypi  # noqa: E402  (the wheel tag each binary is held to)
-import validate_pypi  # noqa: E402  (binary format checks, the MCP exchange)
+import build_nuget  # names, platforms, the nuspec namespace
+import build_pypi  # the wheel tag each binary is held to
+import validate_pypi  # binary format checks, the MCP exchange
 
 ID = build_nuget.ID
 COMMAND = build_nuget.COMMAND
 ROOT = build_nuget.ROOT
 NOTICES = build_nuget.NOTICES
 NS = "{" + build_nuget.NUSPEC_NS + "}"
+README = build_nuget.README
 PYPI_TAGS = dict(build_pypi.PLATFORMS)
+
+# The entries every package has, beside the nuspec and what each kind adds.
+CONTENT_TYPES = "[Content_Types].xml"
+RELS = "_rels/.rels"
+ICON = "icon.png"
+NUSPEC = ".nuspec"
 
 problems = []
 
@@ -108,18 +115,24 @@ def check_signable(label, data):
     for _ in range(n_total):
         if data[offset:offset + 4] != b"PK\x01\x02":
             return problem("{}: broken central directory at offset {}".format(label, offset))
-        flags = struct.unpack_from("<H", data, offset + 8)[0]
-        name_len, extra_len, comment_len = struct.unpack_from("<HHH", data, offset + 28)
-        local = struct.unpack_from("<I", data, offset + 42)[0]
-        name = data[offset + 46:offset + 46 + name_len].decode("utf-8", "replace")
-        offset += 46 + name_len + extra_len + comment_len
-        local_flags = struct.unpack_from("<H", data, local + 6)[0] if data[local:local + 4] == b"PK\x03\x04" else 0
-        if (flags | local_flags) & 0x0008:
-            problem("{}: {} is written with a data descriptor".format(label, name))
-        if extra_len:
-            problem("{}: {} carries an extra field (zip64 or timestamps)".format(label, name))
-        if name.lower() == ".signature.p7s":
-            problem("{}: already carries .signature.p7s".format(label))
+        offset += check_record(label, data, offset)
+
+
+def check_record(label, data, offset):
+    """Hold one record of the central directory to check_signable's rules and
+    return its size."""
+    flags = struct.unpack_from("<H", data, offset + 8)[0]
+    name_len, extra_len, comment_len = struct.unpack_from("<HHH", data, offset + 28)
+    local = struct.unpack_from("<I", data, offset + 42)[0]
+    name = data[offset + 46:offset + 46 + name_len].decode("utf-8", "replace")
+    local_flags = struct.unpack_from("<H", data, local + 6)[0] if data[local:local + 4] == b"PK\x03\x04" else 0
+    if (flags | local_flags) & 0x0008:
+        problem("{}: {} is written with a data descriptor".format(label, name))
+    if extra_len:
+        problem("{}: {} carries an extra field (zip64 or timestamps)".format(label, name))
+    if name.lower() == ".signature.p7s":
+        problem("{}: already carries .signature.p7s".format(label))
+    return 46 + name_len + extra_len + comment_len
 
 
 def check_entries(label, zf, expected, executable):
@@ -137,26 +150,34 @@ def check_entries(label, zf, expected, executable):
 
 
 def check_common(label, data, pkg_id, version, commit, package_types, notices):
-    if b"/" + pkg_id.encode() + b".nuspec" not in data.get("_rels/.rels", b""):
-        problem("{}: _rels/.rels does not name /{}.nuspec".format(label, pkg_id))
+    if b"/" + (pkg_id + NUSPEC).encode() not in data.get(RELS, b""):
+        problem("{}: {} does not name /{}{}".format(label, RELS, pkg_id, NUSPEC))
     try:
-        meta = ET.fromstring(data.get(pkg_id + ".nuspec", b"")).find(NS + "metadata")
+        meta = ET.fromstring(data.get(pkg_id + NUSPEC, b"")).find(NS + "metadata")
     except ET.ParseError as exc:
         return problem("{}: the nuspec does not parse: {}".format(label, exc))
     if meta is None:
         return problem("{}: the nuspec has no metadata".format(label))
+    check_nuspec(label, meta, pkg_id, version, commit, package_types)
+    if data.get("LICENSE") != read(os.path.join(ROOT, "LICENSE")):
+        problem("{}: LICENSE is not the repository's".format(label))
+    if data.get(NOTICES) != read(notices):
+        problem("{}: {} is not {}".format(label, NOTICES, notices))
+    if data.get(ICON) != read(os.path.join(ROOT, "site", "public", "logo-512.png")):
+        problem("{}: {} is not site/public/logo-512.png".format(label, ICON))
 
-    def text(tag):
-        node = meta.find(NS + tag)
-        return None if node is None else node.text
 
+def check_nuspec(label, meta, pkg_id, version, commit, package_types):
+    """Hold a nuspec's metadata element to what build_nuget.py writes."""
     want = {"id": pkg_id, "version": version, "licenseUrl": "https://licenses.nuget.org/MIT",
-            "projectUrl": build_nuget.DOCS, "readme": "README.md", "icon": "icon.png",
+            "projectUrl": build_nuget.DOCS, "readme": README, "icon": ICON,
             "authors": build_nuget.AUTHORS, "copyright": build_nuget.copyright_line(),
             "releaseNotes": build_nuget.release_notes(version)}
     for tag, value in want.items():
-        if text(tag) != value:
-            problem("{}: nuspec <{}> is {!r}, expected {!r}".format(label, tag, text(tag), value))
+        node = meta.find(NS + tag)
+        got = None if node is None else node.text
+        if got != value:
+            problem("{}: nuspec <{}> is {!r}, expected {!r}".format(label, tag, got, value))
     lic = meta.find(NS + "license")
     if lic is None or lic.get("type") != "expression" or lic.text != "MIT":
         problem("{}: nuspec license must be the MIT expression".format(label))
@@ -168,12 +189,6 @@ def check_common(label, data, pkg_id, version, commit, package_types, notices):
     types = sorted(t.get("name") for t in meta.iter(NS + "packageType"))
     if types != sorted(package_types):
         problem("{}: package types {}, expected {}".format(label, types, sorted(package_types)))
-    if data.get("LICENSE") != read(os.path.join(ROOT, "LICENSE")):
-        problem("{}: LICENSE is not the repository's".format(label))
-    if data.get(NOTICES) != read(notices):
-        problem("{}: {} is not {}".format(label, NOTICES, notices))
-    if data.get("icon.png") != read(os.path.join(ROOT, "site", "public", "logo-512.png")):
-        problem("{}: icon.png is not site/public/logo-512.png".format(label))
 
 
 def settings(label, raw):
@@ -193,9 +208,9 @@ def check_rid(path, version, commit, entry, binaries, notices):
     rid, pkg_id = entry["rid"], entry["id"]
     exe = COMMAND + (".exe" if rid.startswith("win") else "")
     binary_arc = "tools/any/{}/{}".format(rid, exe)
-    expected = ["[Content_Types].xml", "_rels/.rels", pkg_id + ".nuspec",
+    expected = [CONTENT_TYPES, RELS, pkg_id + NUSPEC,
                 "tools/any/{}/DotnetToolSettings.xml".format(rid), binary_arc,
-                "README.md", "icon.png", "LICENSE", NOTICES]
+                README, ICON, "LICENSE", NOTICES]
     raw = read(path)
     check_signable(label, raw)
     with zipfile.ZipFile(path) as zf:
@@ -221,8 +236,8 @@ def check_rid(path, version, commit, entry, binaries, notices):
 def check_pointer(path, version, commit, notices):
     label = os.path.basename(path)
     settings_arc = "tools/{}/any/DotnetToolSettings.xml".format(build_nuget.TOOL_FRAMEWORK)
-    expected = ["[Content_Types].xml", "_rels/.rels", ID + ".nuspec", settings_arc, ".mcp/server.json",
-                "README.md", "icon.png", "LICENSE", NOTICES]
+    expected = [CONTENT_TYPES, RELS, ID + NUSPEC, settings_arc, ".mcp/server.json",
+                README, ICON, "LICENSE", NOTICES]
     raw = read(path)
     check_signable(label, raw)
     with zipfile.ZipFile(path) as zf:
@@ -237,11 +252,16 @@ def check_pointer(path, version, commit, notices):
         want = [(rid, "{}.{}".format(ID, rid)) for _, rid in build_nuget.PLATFORMS]
         if rids != want:
             problem("{}: RuntimeIdentifierPackages {}, expected {}".format(label, rids, want))
-    readme = data.get("README.md", b"").decode("utf-8")
-    if readme != read(os.path.join(ROOT, "nuget", "README.md"), "r"):
+    readme = data.get(README, b"").decode("utf-8")
+    if readme != read(os.path.join(ROOT, "nuget", README), "r"):
         problem("{}: README.md is not nuget/README.md".format(label))
     if "\nmcp-name: {}\n".format(build_nuget.MCP_NAME) not in readme:
         problem("{}: README.md lacks the line 'mcp-name: {}'".format(label, build_nuget.MCP_NAME))
+    check_mcp_server_json(label, data, version)
+
+
+def check_mcp_server_json(label, data, version):
+    """Hold the pointer's .mcp/server.json to server.json's nuget entry."""
     try:
         doc = json.loads(data.get(".mcp/server.json", b"{}"))
     except ValueError as exc:
@@ -274,8 +294,7 @@ def check_reproducible(out, version, commit, binaries, files):
 # --- smoke test -----------------------------------------------------------
 
 def host_rid():
-    machine = platform.machine().lower()
-    arch = "arm64" if machine in ("arm64", "aarch64") else "x64" if machine in ("x86_64", "amd64") else None
+    arch = {"arm64": "arm64", "aarch64": "arm64", "x86_64": "x64", "amd64": "x64"}.get(platform.machine().lower())
     system = {"Linux": "linux", "Darwin": "osx", "Windows": "win"}.get(platform.system())
     return "{}-{}".format(system, arch) if arch and system else None
 
@@ -299,42 +318,91 @@ def smoke(out, version, entries, dotnet):
                    XDG_DATA_HOME=os.path.join(tmp, "data"),
                    DOTNET_NOLOGO="1", DOTNET_CLI_TELEMETRY_OPTOUT="1", DOTNET_SKIP_FIRST_TIME_EXPERIENCE="1",
                    DOTNET_GENERATE_ASPNET_CERTIFICATE="false")
-        tools = os.path.join(tmp, "tools")
-        result = subprocess.run([dotnet, "tool", "install", ID, "--version", version, "--tool-path", tools,
-                                 "--source", source], capture_output=True, text=True, env=env, check=False)
-        if result.returncode != 0:
-            return problem("dotnet tool install failed: {}{}".format(result.stdout, result.stderr))
-        command = os.path.join(tools, COMMAND + (".exe" if os.name == "nt" else ""))
-        if not os.path.isfile(command):
-            return problem("dotnet tool install left no {} command".format(COMMAND))
-        if os.name != "nt" and not os.stat(command).st_mode & stat.S_IXUSR:
-            problem("the installed {} is not executable".format(COMMAND))
-        if sha256(read(os.path.realpath(command))) != entry["sha256"]:
-            problem("the installed {} is not the release binary".format(COMMAND))
-        want = "{} {} (".format(COMMAND, version)
-        mcp_env = dict(env, ARCANE_URL="http://arcane.invalid:3552", ARCANE_API_KEY="nuget-smoke-test")
-        for label, argv in (("dotnet tool install", [command]),
-                            ("dnx", [dotnet, "dnx", "{}@{}".format(ID, version), "--source", source])):
-            extra = ["--"] if label == "dnx" else []
-            printed = subprocess.run(argv + extra + ["--version"], capture_output=True, text=True, env=env,
-                                     stdin=subprocess.DEVNULL, check=False).stdout.strip()
-            if not printed.startswith(want):
-                problem("{}: --version printed {!r}".format(label, printed))
-                continue
-            print("  {}: --version: {}".format(label, printed))
-            before = len(validate_pypi.problems)
-            answers = validate_pypi.exchange(argv, mcp_env)
-            problems.extend(validate_pypi.problems[before:])
-            info = answers.get(1, {}).get("result", {}).get("serverInfo", {})
-            names = sorted(t.get("name") for t in answers.get(2, {}).get("result", {}).get("tools", []))
-            if info.get("name") != COMMAND or info.get("version") != version:
-                problem("{}: initialize answered serverInfo {}".format(label, info))
-            elif names != ["arcane_execute_action", "arcane_find_action"]:
-                problem("{}: tools/list answered {}".format(label, names))
-            else:
-                print("  {}: initialize and tools/list: {} {}, {} tools".format(label, info["name"], info["version"], len(names)))
+        command = install_tool(dotnet, version, os.path.join(tmp, "tools"), source, env, entry["sha256"])
+        if command is None:
+            return
+        for label, argv, extra in (("dotnet tool install", [command], []),
+                                   ("dnx", [dotnet, "dnx", "{}@{}".format(ID, version), "--source", source], ["--"])):
+            check_command(label, argv, extra, version, env)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+
+
+def install_tool(dotnet, version, tools, source, env, digest):
+    """Install the tool from source into tools and return its command's path,
+    or None when there is no command to run."""
+    result = subprocess.run([dotnet, "tool", "install", ID, "--version", version, "--tool-path", tools,
+                             "--source", source], capture_output=True, text=True, env=env, check=False)
+    if result.returncode != 0:
+        return problem("dotnet tool install failed: {}{}".format(result.stdout, result.stderr))
+    command = os.path.join(tools, COMMAND + (".exe" if os.name == "nt" else ""))
+    if not os.path.isfile(command):
+        return problem("dotnet tool install left no {} command".format(COMMAND))
+    if os.name != "nt" and not os.stat(command).st_mode & stat.S_IXUSR:
+        problem("the installed {} is not executable".format(COMMAND))
+    if sha256(read(os.path.realpath(command))) != digest:
+        problem("the installed {} is not the release binary".format(COMMAND))
+    return command
+
+
+def check_command(label, argv, extra, version, env):
+    """Run argv for its --version (after extra) and for an MCP exchange."""
+    printed = subprocess.run(argv + extra + ["--version"], capture_output=True, text=True, env=env,
+                             stdin=subprocess.DEVNULL, check=False).stdout.strip()
+    if not printed.startswith("{} {} (".format(COMMAND, version)):
+        return problem("{}: --version printed {!r}".format(label, printed))
+    print("  {}: --version: {}".format(label, printed))
+    before = len(validate_pypi.problems)
+    answers = validate_pypi.exchange(argv, dict(env, ARCANE_URL=validate_pypi.DUMMY_URL, ARCANE_API_KEY="nuget-smoke-test"))
+    problems.extend(validate_pypi.problems[before:])
+    info = answers.get(1, {}).get("result", {}).get("serverInfo", {})
+    names = sorted(t.get("name") for t in answers.get(2, {}).get("result", {}).get("tools", []))
+    if info.get("name") != COMMAND or info.get("version") != version:
+        problem("{}: initialize answered serverInfo {}".format(label, info))
+    elif names != ["arcane_execute_action", "arcane_find_action"]:
+        problem("{}: tools/list answered {}".format(label, names))
+    else:
+        print("  {}: initialize and tools/list: {} {}, {} tools".format(label, info["name"], info["version"], len(names)))
+
+
+def check_manifest(out, manifest, version):
+    """Hold manifest.json to the version asked for and to the seven packages,
+    and packages/ to exactly them. Returns the packages it lists, none when
+    they are not the expected ones, and the expected file names."""
+    if version and version != manifest.get("version"):
+        problem("the packages are {}, expected {}".format(manifest.get("version"), version))
+    if manifest.get("verified") is not True:
+        problem("the packages were built from binaries not held to checksums.txt (--allow-unverified)")
+    entries = manifest.get("packages", [])
+    want_ids = ["{}.{}".format(ID, rid) for _, rid in build_nuget.PLATFORMS] + [ID]
+    expected = ["{}.{}.nupkg".format(i, manifest.get("version")) for i in want_ids]
+    if [e.get("id") for e in entries] != want_ids or [e.get("file") for e in entries] != expected:
+        problem("manifest lists {}, expected {} in this order (runtime packages first)".format(
+            [e.get("file") for e in entries], expected))
+        entries = []
+    present = sorted(os.listdir(os.path.join(out, "packages")))
+    if present != sorted(expected):
+        problem("packages/ holds {}, expected exactly {}".format(present, sorted(expected)))
+    return entries, expected
+
+
+def check_package(out, version, commit, entry, binaries, notices):
+    path = os.path.join(out, "packages", entry["file"])
+    if not os.path.isfile(path):
+        return  # check_manifest has reported it
+    if entry["rid"]:
+        check_rid(path, version, commit, entry, binaries, notices)
+    else:
+        check_pointer(path, version, commit, notices)
+    print("  {}  {} bytes".format(entry["file"], os.path.getsize(path)))
+
+
+def check_smoke(out, version, entries, dotnet):
+    found = shutil.which(dotnet)
+    if found is None:
+        problem("--smoke needs the .NET 10 SDK or later: {} is not on PATH (--dotnet)".format(dotnet))
+    else:
+        smoke(out, version, entries, found)
 
 
 def main():
@@ -348,41 +416,18 @@ def main():
 
     manifest = json.loads(read(os.path.join(args.out, "manifest.json"), "r"))
     version, commit = manifest.get("version"), manifest.get("commit")
-    if args.version and args.version != version:
-        problem("the packages are {}, expected {}".format(version, args.version))
-    if manifest.get("verified") is not True:
-        problem("the packages were built from binaries not held to checksums.txt (--allow-unverified)")
-    entries = manifest.get("packages", [])
-    want_ids = ["{}.{}".format(ID, rid) for _, rid in build_nuget.PLATFORMS] + [ID]
-    expected = ["{}.{}.nupkg".format(i, version) for i in want_ids]
-    if [e.get("id") for e in entries] != want_ids or [e.get("file") for e in entries] != expected:
-        problem("manifest lists {}, expected {} in this order (runtime packages first)".format(
-            [e.get("file") for e in entries], expected))
-        entries = []
-    present = sorted(os.listdir(os.path.join(args.out, "packages")))
-    if present != sorted(expected):
-        problem("packages/ holds {}, expected exactly {}".format(present, sorted(expected)))
+    entries, expected = check_manifest(args.out, manifest, args.version)
     notices = os.path.join(args.binaries, NOTICES) if args.binaries else os.path.join(ROOT, NOTICES)
 
     print("NuGet packages {}:".format(version))
     for entry in entries:
-        path = os.path.join(args.out, "packages", entry["file"])
-        if not os.path.isfile(path):
-            continue
-        if entry["rid"]:
-            check_rid(path, version, commit, entry, args.binaries, notices)
-        else:
-            check_pointer(path, version, commit, notices)
-        print("  {}  {} bytes".format(entry["file"], os.path.getsize(path)))
+        check_package(args.out, version, commit, entry, args.binaries, notices)
     if args.binaries and not problems:
         check_reproducible(args.out, version, commit, args.binaries, expected)
         if not problems:
             print("  a second build from the same binaries is byte-identical")
     if args.smoke and not problems:
-        if shutil.which(args.dotnet) is None:
-            problem("--smoke needs the .NET 10 SDK or later: {} is not on PATH (--dotnet)".format(args.dotnet))
-        else:
-            smoke(args.out, version, entries, shutil.which(args.dotnet))
+        check_smoke(args.out, version, entries, args.dotnet)
     if problems:
         for p in problems:
             sys.stderr.write("validate_nuget: {}\n".format(p))

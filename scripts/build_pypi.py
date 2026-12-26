@@ -82,6 +82,7 @@ PLATFORMS = [
     ("arcane-mcp-windows-arm64.exe", "win_arm64"),
 ]
 
+CHECKSUMS = "checksums.txt"
 NOTICES = "THIRD_PARTY_NOTICES"
 ZIP_DATE = (1980, 1, 1, 0, 0, 0)
 UNIX = 3  # ZipInfo.create_system: the mode bits in external_attr are Unix ones
@@ -163,13 +164,13 @@ def sha256_file(path):
 def read_checksums(directory):
     """Map each name in <directory>/checksums.txt to its SHA-256, or None
     when there is no such file."""
-    path = os.path.join(directory, "checksums.txt")
+    path = os.path.join(directory, CHECKSUMS)
     if not os.path.isfile(path):
         return None
     entries = {}
     with open(path, encoding="utf-8") as fh:
         for line in fh:
-            m = re.match(r"^([0-9a-f]{64})\s+\*?(.+)$", line.strip())
+            m = re.match(r"^([0-9a-f]{64})\s+\*?(\S.*)$", line.strip())
             if m:
                 entries[m.group(2)] = m.group(1)
     return entries
@@ -183,7 +184,7 @@ def verified(directory, name, checksums):
     if checksums is not None:
         want = checksums.get(name)
         if want is None:
-            fail("{} is not listed in {}".format(name, os.path.join(directory, "checksums.txt")))
+            fail("{} is not listed in {}".format(name, os.path.join(directory, CHECKSUMS)))
         got = sha256_file(path)
         if got != want:
             fail("{} is sha256 {}, checksums.txt says {}".format(name, got, want))
@@ -288,7 +289,7 @@ def main():
     checksums = read_checksums(args.binaries)
     if checksums is None and not args.allow_unverified:
         fail("{} not found: refusing unverified binaries (--allow-unverified)".format(
-            os.path.join(args.binaries, "checksums.txt")))
+            os.path.join(args.binaries, CHECKSUMS)))
     with open(os.path.join(ROOT, "LICENSE"), "rb") as fh:
         licenses = [("LICENSE", fh.read())]
     with open(verified(args.binaries, NOTICES, checksums), "rb") as fh:

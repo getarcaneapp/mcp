@@ -40,6 +40,8 @@ import threading
 import urllib.parse
 import zipfile
 
+NOT_FOUND = (404, b"not found")
+
 
 def sign(blob):
     """Append a stored .signature.p7s entry, last, as nuget.org does."""
@@ -65,37 +67,40 @@ class Registries:
 
     def route(self, base, path):
         """Return (status, body) for a request path."""
-        parts = [urllib.parse.unquote(p) for p in path.strip("/").split("/")]
-        if parts[0] == "release" and self.release and len(parts) == 2:
-            return self.file(self.release, parts[1])
-        if parts[0] == "npm" and len(parts) == 3:
-            entry = self.npm.get((parts[1], parts[2]))
-            if entry is None:
-                return 404, b"not found"
-            f, pkg = entry
-            with open(os.path.join(self.npm_dir, f), "rb") as fh:
-                integrity = "sha512-" + base64.b64encode(hashlib.sha512(fh.read()).digest()).decode()
-            doc = dict(pkg, dist={"tarball": f"{base}/npm-tarballs/{urllib.parse.quote(f)}", "integrity": integrity})
-            return 200, json.dumps(doc).encode()
-        if parts[0] == "npm-tarballs" and self.npm_dir and len(parts) == 2:
-            return self.file(self.npm_dir, parts[1])
-        if parts[0] == "pypi" and self.pypi and len(parts) == 4 and parts[3] == "json":
-            norm = parts[1].replace("-", "_")
-            urls = []
-            for f in sorted(os.listdir(self.pypi)):
-                if f.startswith(f"{norm}-{parts[2]}-") and f.endswith(".whl"):
-                    with open(os.path.join(self.pypi, f), "rb") as fh:
-                        digest = hashlib.sha256(fh.read()).hexdigest()
-                    urls.append({"filename": f, "packagetype": "bdist_wheel", "url": f"{base}/pypi-files/{f}",
-                                 "digests": {"sha256": digest}})
-            if not urls:
-                return 404, b"not found"
-            return 200, json.dumps({"urls": urls}).encode()
-        if parts[0] == "pypi-files" and self.pypi and len(parts) == 2:
-            return self.file(self.pypi, parts[1])
-        if parts[0] == "nuget" and self.nuget:
-            return self.nuget_route(parts[1:])
-        return 404, b"not found"
+        kind, *parts = [urllib.parse.unquote(p) for p in path.strip("/").split("/")]
+        files = {"release": self.release, "npm-tarballs": self.npm_dir, "pypi-files": self.pypi}.get(kind)
+        if files and len(parts) == 1:
+            return self.file(files, parts[0])
+        if kind == "npm" and len(parts) == 2:
+            return self.npm_route(base, *parts)
+        if kind == "pypi" and self.pypi and len(parts) == 3 and parts[2] == "json":
+            return self.pypi_route(base, *parts[:2])
+        if kind == "nuget" and self.nuget:
+            return self.nuget_route(parts)
+        return NOT_FOUND
+
+    def npm_route(self, base, name, version):
+        entry = self.npm.get((name, version))
+        if entry is None:
+            return NOT_FOUND
+        f, pkg = entry
+        with open(os.path.join(self.npm_dir, f), "rb") as fh:
+            integrity = "sha512-" + base64.b64encode(hashlib.sha512(fh.read()).digest()).decode()
+        doc = dict(pkg, dist={"tarball": f"{base}/npm-tarballs/{urllib.parse.quote(f)}", "integrity": integrity})
+        return 200, json.dumps(doc).encode()
+
+    def pypi_route(self, base, name, version):
+        norm = name.replace("-", "_")
+        urls = []
+        for f in sorted(os.listdir(self.pypi)):
+            if f.startswith(f"{norm}-{version}-") and f.endswith(".whl"):
+                with open(os.path.join(self.pypi, f), "rb") as fh:
+                    digest = hashlib.sha256(fh.read()).hexdigest()
+                urls.append({"filename": f, "packagetype": "bdist_wheel", "url": f"{base}/pypi-files/{f}",
+                             "digests": {"sha256": digest}})
+        if not urls:
+            return NOT_FOUND
+        return 200, json.dumps({"urls": urls}).encode()
 
     def nuget_route(self, parts):
         packages = {}
@@ -110,13 +115,13 @@ class Registries:
             if f and parts[2] == f"{parts[0]}.{parts[1]}.nupkg":
                 status, body = self.file(self.nuget, f)
                 return status, sign(body) if self.sign_nuget and status == 200 else body
-        return 404, b"not found"
+        return NOT_FOUND
 
     @staticmethod
     def file(directory, name):
         path = os.path.join(directory, name)
         if os.path.basename(name) != name or not os.path.isfile(path):
-            return 404, b"not found"
+            return NOT_FOUND
         with open(path, "rb") as fh:
             return 200, fh.read()
 
@@ -126,7 +131,7 @@ def serve(registries, port=0):
     holder = {}
 
     class Handler(http.server.BaseHTTPRequestHandler):
-        def do_GET(self):  # noqa: N802 - the handler's API
+        def do_GET(self):  # the name BaseHTTPRequestHandler calls
             status, body = registries.route(holder["base"], urllib.parse.urlsplit(self.path).path)
             self.send_response(status)
             self.send_header("Content-Length", str(len(body)))
@@ -134,7 +139,7 @@ def serve(registries, port=0):
             self.wfile.write(body)
 
         def log_message(self, *args):
-            pass
+            """Log no request: it would bury the output of the checks."""
 
     server = http.server.ThreadingHTTPServer(("127.0.0.1", port), Handler)
     holder["base"] = f"http://127.0.0.1:{server.server_address[1]}"

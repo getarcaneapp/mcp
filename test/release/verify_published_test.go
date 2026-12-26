@@ -21,6 +21,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // fakeRelease builds every package from stand-in assets with the real build
@@ -102,10 +103,17 @@ func buildFakeRelease(t *testing.T, python string) fakeRelease {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// When the test ends, the server gets an interrupt, so that Python exits
+	// normally (and can write its coverage data). It is killed after 10 s, or
+	// at once on Windows, which has no such signal.
+	if runtime.GOOS != "windows" {
+		server.Cancel = func() error { return server.Process.Signal(os.Interrupt) }
+		server.WaitDelay = 10 * time.Second
+	}
 	if startErr := server.Start(); startErr != nil {
 		t.Fatal(startErr)
 	}
-	t.Cleanup(func() { _ = server.Process.Kill(); _ = server.Wait() })
+	t.Cleanup(func() { _ = server.Wait() })
 	base, err := bufio.NewReader(stdout).ReadString('\n')
 	if err != nil {
 		t.Fatal(err)
@@ -341,26 +349,38 @@ func TestVerifyPublished_Tables_SameAsTheBuildScripts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	text := string(b)
-	for _, p := range pypiPlatforms(t) {
-		tag, _, _ := strings.Cut(p[1], ".")
-		if !strings.Contains(text, fmt.Sprintf("%q: %q", tag, p[0])) {
-			t.Errorf("verify_published.py's WHEEL_ASSETS lacks %s -> %s", tag, p[0])
-		}
+	// Each row of TARGETS: the asset, then its npm, PyPI and NuGet names.
+	var assets []string
+	var npm, wheels, runtimes [][2]string
+	for _, m := range regexp.MustCompile(`(?m)^ {4}\("([a-z0-9.-]+)", "([a-z0-9-]+)", "([a-z0-9_]+)", "([a-z0-9-]+)"\),$`).FindAllStringSubmatch(string(b), -1) {
+		assets = append(assets, m[1])
+		npm = append(npm, [2]string{m[1], m[2]})
+		wheels = append(wheels, [2]string{m[1], m[3]})
+		runtimes = append(runtimes, [2]string{m[1], m[4]})
 	}
-	for _, p := range nugetPlatforms(t) {
-		if !strings.Contains(text, fmt.Sprintf("%q: %q", p[1], p[0])) {
-			t.Errorf("verify_published.py's NUGET_ASSETS lacks %s -> %s", p[1], p[0])
-		}
+	if len(assets) != 6 {
+		t.Fatalf("verify_published.py's TARGETS lists %q, want six assets", assets)
+	}
+	pypi := pypiPlatforms(t)
+	for i := range pypi {
+		pypi[i][1], _, _ = strings.Cut(pypi[i][1], ".") // the first tag of the set names the wheel
+	}
+	if !slices.Equal(wheels, pypi) {
+		t.Errorf("verify_published.py looks for the wheels %v, build_pypi.py builds %v", wheels, pypi)
+	}
+	if want := nugetPlatforms(t); !slices.Equal(runtimes, want) {
+		t.Errorf("verify_published.py looks for the runtime packages %v, build_nuget.py builds %v", runtimes, want)
 	}
 	build, err := os.ReadFile(filepath.Join(root, "scripts", "build-npm.mjs"))
 	if err != nil {
 		t.Fatal(err)
 	}
+	var built [][2]string
 	for _, m := range regexp.MustCompile(`\{ key: "([a-z0-9-]+)", os: "[a-z0-9]+", cpu: "[a-z0-9]+", asset: "([a-z0-9.-]+)"`).FindAllStringSubmatch(string(build), -1) {
-		if !strings.Contains(text, fmt.Sprintf("%q: %q", m[1], m[2])) {
-			t.Errorf("verify_published.py's NPM_ASSETS lacks %s -> %s", m[1], m[2])
-		}
+		built = append(built, [2]string{m[2], m[1]})
+	}
+	if !slices.Equal(npm, built) {
+		t.Errorf("verify_published.py looks for the npm packages %v, build-npm.mjs builds %v", npm, built)
 	}
 }
 

@@ -143,7 +143,7 @@ npm:
 .PHONY: check-pypi pypi
 
 check-pypi:
-	go test ./test/release -count=1 -run 'TestPyPI|TestPublishPyPI|TestReleaseWorkflow_PyPI|TestReleaseWorkflow_UploadPyPI'
+	go test ./test/release -count=1 -run 'TestPyPI|TestPublishPyPI|TestValidatePyPI|TestUploadPyPI|TestBuildScripts|TestReleaseWorkflow_PyPI|TestReleaseWorkflow_UploadPyPI'
 
 pypi:
 	@test -f dist/artifacts.json || { echo "run make release-snapshot RELEASE_TAG=v$(IMAGE_VERSION) first"; exit 1; }
@@ -170,7 +170,7 @@ DOTNET             ?= dotnet
 .PHONY: check-nuget nuget
 
 check-nuget:
-	go test ./test/release -count=1 -run 'TestNuGet|TestPublishNuGet|TestReleaseWorkflow_NuGet|TestReleaseWorkflow_UploadNuGet|TestReleaseWorkflow_VerifyPublished'
+	go test ./test/release -count=1 -run 'TestNuGet|TestPublishNuGet|TestValidateNuGet|TestBuildScripts|TestReleaseWorkflow_NuGet|TestReleaseWorkflow_UploadNuGet|TestReleaseWorkflow_VerifyPublished'
 
 nuget:
 	@test -f dist/artifacts.json || { echo "run make release-snapshot RELEASE_TAG=v$(IMAGE_VERSION) first"; exit 1; }
@@ -206,7 +206,7 @@ check-homebrew:
 	go test ./test/release -count=1 -run 'TestHomebrew|TestPublishHomebrew|TestReleaseWorkflow_HomebrewAndWinget'
 
 check-winget:
-	go test ./test/release -count=1 -run 'TestWinget|TestPublishWinget|TestReleaseWorkflow_HomebrewAndWinget'
+	go test ./test/release -count=1 -run 'TestWinget|TestPublishWinget|TestBuildScripts|TestReleaseWorkflow_HomebrewAndWinget'
 
 homebrew:
 	@test -f dist/checksums.txt || { echo "run make release-snapshot RELEASE_TAG=v$(IMAGE_VERSION) first"; exit 1; }

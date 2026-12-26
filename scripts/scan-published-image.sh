@@ -37,7 +37,8 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
 say() {
-  printf '%s\n' "$1" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+  local line="$1"
+  printf '%s\n' "$line" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 }
 
 say "### Published image: $IMAGE"
@@ -84,7 +85,7 @@ judge() {
     return 1
   fi
   found="$(jq '[.Results[] | .Vulnerabilities[]?] | length' "$report")"
-  if [ "$found" != 0 ]; then
+  if [[ "$found" != 0 ]]; then
     say "| $platform | \`$digest\` | **Vulnerabilities with a fix: $found**, listed in the log |"
     "$TRIVY_BIN" convert --format table "$report" >&2
     return 1

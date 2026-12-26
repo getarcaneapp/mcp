@@ -25,7 +25,7 @@ PKG=${1:?usage: coverage-conditions.sh <package> [tags]}
 TAGS=${2:-}
 tag_args=()
 gobco_args=()
-if [ -n "$TAGS" ]; then
+if [[ -n "$TAGS" ]]; then
   tag_args=(-tags "$TAGS")
   gobco_args=("-test=-tags=$TAGS")
 fi
@@ -35,7 +35,7 @@ for flag in ${test_flags[@]+"${test_flags[@]}"}; do
 done
 
 GATE=${GOBCO_GATE:-}
-if [ -n "$GATE" ] && [ "$GATE" != all ]; then
+if [[ -n "$GATE" ]] && [[ "$GATE" != all ]]; then
   echo "gobco: GOBCO_GATE=$GATE is not 'all' (or empty); refusing to measure" >&2
   exit 2
 fi
@@ -57,11 +57,11 @@ listing=$(go list -e ${tag_args[@]+"${tag_args[@]}"} -f '{{.Dir}}
   read -r -a internal_tests || true
   listerr=$(cat)
 } <<<"$listing"
-if [ -n "$listerr" ]; then
+if [[ -n "$listerr" ]]; then
   echo "gobco: go cannot load $PKG under build tags ${TAGS:-(none)}: $listerr; refusing to measure (a package behind a tag is measured with TAGS=<tag>)" >&2
   exit 1
 fi
-if [ "$tests $xtests" = "0 0" ]; then
+if [[ "$tests $xtests" == "0 0" ]]; then
   echo "gobco: $PKG has no test files under build tags ${TAGS:-(none)}, so gobco would measure nothing; refusing to measure" >&2
   exit 1
 fi
@@ -70,7 +70,7 @@ listed() {
   local want=$1 name
   shift
   for name in "$@"; do
-    [ "$name" != "$want" ] || return 0
+    [[ "$name" != "$want" ]] || return 0
   done
   return 1
 }
@@ -81,7 +81,7 @@ listed() {
 # blanked in the copy, line for line, so reported positions stay the original's.
 platform_names=" unix $(go tool dist list | tr '/' '\n' | sort -u | tr '\n' ' ')"
 beyond_platform() {
-  local name
+  local file=$1 name
   while IFS= read -r name; do
     case "$platform_names" in
       *" $name "*) ;;
@@ -92,7 +92,7 @@ beyond_platform() {
       sub(/^\/\/go:build[ \t]+/, "")
       n = split($0, names, /[^A-Za-z0-9_.]+/)
       for (i = 1; i <= n; i++) if (names[i] != "") print names[i]
-    }' "$1")
+    }' "$file")
   return 1
 }
 
@@ -100,7 +100,7 @@ left_out=()
 shopt -s nullglob dotglob
 for path in "$pkgdir"/*.go; do
   name=${path##*/}
-  if [ -f "$path" ] && ! listed "$name" ${built[@]+"${built[@]}"}; then
+  if [[ -f "$path" ]] && ! listed "$name" ${built[@]+"${built[@]}"}; then
     left_out+=("$name")
   fi
 done
@@ -118,17 +118,17 @@ done
 # panics. The copy renames such files to non-test files; their own
 # conditions, if any, are then reported too.
 exported=()
-if [ "$xtests" != 0 ]; then
+if [[ "$xtests" != 0 ]]; then
   for name in ${internal_tests[@]+"${internal_tests[@]}"}; do
-    case "$name" in export*_test.go | *_export_test.go) exported+=("$name") ;; esac
+    if [[ "$name" == export*_test.go || "$name" == *_export_test.go ]]; then exported+=("$name"); fi
   done
 fi
 
 workdir=""
 report=""
 cleanup() {
-  if [ -n "$workdir" ] && [ -d "$workdir" ]; then rm -rf "$workdir"; fi
-  if [ -n "$report" ]; then rm -f "$report"; fi
+  if [[ -n "$workdir" ]] && [[ -d "$workdir" ]]; then rm -rf "$workdir"; fi
+  if [[ -n "$report" ]]; then rm -f "$report"; fi
 }
 trap cleanup EXIT
 trap 'exit 130' INT
@@ -138,7 +138,7 @@ report=$(mktemp)
 # The copy is of the whole module, outside the tree, so import paths, relative
 # testdata paths and directory names stay the original's.
 target=$pkgdir
-if [ "${#left_out[@]}" -gt 0 ] || [ "${#constrained[@]}" -gt 0 ] || [ "${#exported[@]}" -gt 0 ]; then
+if [[ "${#left_out[@]}" -gt 0 ]] || [[ "${#constrained[@]}" -gt 0 ]] || [[ "${#exported[@]}" -gt 0 ]]; then
   echo "gobco: measuring $PKG in a staged copy of the module${left_out[*]:+ without ${left_out[*]} (not built here, not measured)}${constrained[*]:+; constraint lines blanked in ${constrained[*]}}${exported[*]:+; ${exported[*]} built as non-test files}"
   workdir=$(mktemp -d)
   module="$workdir/$(basename "$moddir")"
@@ -146,7 +146,7 @@ if [ "${#left_out[@]}" -gt 0 ] || [ "${#constrained[@]}" -gt 0 ] || [ "${#export
   (cd "$moddir" && tar -cf - --exclude=./.git --exclude=node_modules --exclude=./dist --exclude=./site .) |
     (cd "$module" && tar -xf -)
   target=$module
-  [ "$pkgdir" = "$moddir" ] || target="$module/${pkgdir#"$moddir"/}"
+  [[ "$pkgdir" == "$moddir" ]] || target="$module/${pkgdir#"$moddir"/}"
   for name in ${left_out[@]+"${left_out[@]}"}; do
     rm -f "$target/$name"
   done
@@ -175,13 +175,13 @@ if ! grep -qE '^Condition coverage: [0-9]+/[1-9][0-9]*$' "$report"; then
   exit 1
 fi
 
-[ -n "$GATE" ] || exit 0
+[[ -n "$GATE" ]] || exit 0
 
 held=()
 while IFS= read -r line; do
   held+=("$line")
 done < <(grep -E '^[^:]+\.go:[0-9]+:[0-9]+: condition .*(but never (true|false)|was never evaluated)$' "$report" || true)
-if [ "${#held[@]}" -gt 0 ]; then
+if [[ "${#held[@]}" -gt 0 ]]; then
   echo "gobco: GOBCO_GATE=all: ${#held[@]} condition(s) of $PKG were not evaluated both ways:" >&2
   printf '  %s\n' "${held[@]}" >&2
   exit 3

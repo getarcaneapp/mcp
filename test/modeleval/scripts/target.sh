@@ -58,7 +58,10 @@ if [[ -n "$ca_bundle" ]]; then
     ca_args=(-v "$ca_bundle:/etc/ssl/certs/ca-certificates.crt:ro")
 fi
 
-exists() { docker inspect "$1" >/dev/null 2>&1; }
+exists() {
+    local container="$1"
+    docker inspect "$container" >/dev/null 2>&1
+}
 
 up() {
     if exists "$dind" || exists "$arcane"; then
@@ -79,7 +82,7 @@ up() {
         --label arcane-mcp.modeleval=target \
         -e DOCKER_TLS_CERTDIR= \
         -v "$dind_volume:/var/lib/docker" \
-        "${ca_args[@]}" \
+        ${ca_args[@]+"${ca_args[@]}"} \
         "$dind_image" --host=unix:///var/run/docker.sock --host=tcp://0.0.0.0:2375 >/dev/null
     for _ in $(seq 1 90); do
         docker exec "$dind" docker info >/dev/null 2>&1 && break
@@ -102,7 +105,7 @@ up() {
         -e DOCKER_HOST="tcp://$dind:2375" \
         -v "$data_volume:/app/data" \
         -v "$builds_volume:/builds" \
-        "${ca_args[@]}" \
+        ${ca_args[@]+"${ca_args[@]}"} \
         "$arcane_image" >/dev/null
 
     base="http://127.0.0.1:$port"

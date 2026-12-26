@@ -53,7 +53,7 @@ CEILING=${4:-3600}
 TAGS=${TAGS:-}
 WORKERS=${MUTANT_WORKERS:-2}
 # The report path is read from where the command ran, before the cd below.
-if [ -n "${MUTANT_REPORT:-}" ]; then
+if [[ -n "${MUTANT_REPORT:-}" ]]; then
   MUTANT_REPORT=$(realpath -m -- "$MUTANT_REPORT")
 fi
 
@@ -71,7 +71,7 @@ fi
 # A leading zero would make bash read the number as octal; more than 1 PiB
 # bounds nothing and in the end overflows the arithmetic.
 MEMORY_MAX=${MUTANT_MEMORY_MAX:-8}
-if ! [[ $MEMORY_MAX =~ ^(0|[1-9][0-9]{0,6})$ ]] || [ "$MEMORY_MAX" -gt 1048576 ]; then
+if ! [[ $MEMORY_MAX =~ ^(0|[1-9][0-9]{0,6})$ ]] || [[ "$MEMORY_MAX" -gt 1048576 ]]; then
   echo "gremlins: MUTANT_MEMORY_MAX=$MEMORY_MAX is not a whole number of GiB, without leading zeros, up to 1048576 (0 for no ceiling)" >&2
   exit 1
 fi
@@ -79,15 +79,20 @@ fi
 # disk a run that fills it breaks everyone's builds, so it is refused below
 # MUTANT_MIN_FREE_GB (default 6) of free space.
 min_free=${MUTANT_MIN_FREE_GB:-6}
-free_kb=$(df -Pk "${TMPDIR:-/tmp}" | awk 'NR==2 {print $4}')
-if [ "$free_kb" -lt $((min_free * 1024 * 1024)) ]; then
+# free_space prints the space free where a path is, in KiB (k) or readable (h).
+free_space() {
+  local unit=$1 path=$2
+  df "-P$unit" "$path" | awk 'NR==2 {print $4}'
+}
+free_kb=$(free_space k "${TMPDIR:-/tmp}")
+if [[ "$free_kb" -lt $((min_free * 1024 * 1024)) ]]; then
   echo "gremlins: less than ${min_free} GB free under ${TMPDIR:-/tmp}; refusing to start (MUTANT_MIN_FREE_GB sets the threshold)" >&2
   exit 1
 fi
 budget=$(awk -v w="$BUDGET" -v f="$FLOOR" 'BEGIN{print (w+0 < f+0) ? f : w}')
-[ "$budget" = "$BUDGET" ] || echo "gremlins: MUTANT_BUDGET=${BUDGET}s is under the ${FLOOR}s floor; using ${budget}s"
+[[ "$budget" == "$BUDGET" ]] || echo "gremlins: MUTANT_BUDGET=${BUDGET}s is under the ${FLOOR}s floor; using ${budget}s"
 ceiling=$(awk -v w="$CEILING" -v f="$FLOOR" 'BEGIN{print (w+0 < f+0) ? f : w}')
-[ "$ceiling" = "$CEILING" ] || echo "gremlins: MUTANT_DEADLINE_MAX=${CEILING}s is under the ${FLOOR}s floor; using ${ceiling}s"
+[[ "$ceiling" == "$CEILING" ]] || echo "gremlins: MUTANT_DEADLINE_MAX=${CEILING}s is under the ${FLOOR}s floor; using ${ceiling}s"
 
 # The baseline must time the command gremlins times, so the flags that change
 # that command are refused here and taken from TAGS instead.
@@ -98,11 +103,12 @@ for word in ${gremlins_flags[@]+"${gremlins_flags[@]}"}; do
       echo "gremlins: GREMLINS_FLAGS: $word changes what the baseline has to time; use TAGS=<tags> for tags, and leave the coefficient to the budget" >&2
       exit 1
       ;;
+    *) ;;
   esac
 done
 tag_args=()
 gremlins_tags=()
-if [ -n "$TAGS" ]; then
+if [[ -n "$TAGS" ]]; then
   tag_args=(-tags "$TAGS")
   gremlins_tags=(--tags "$TAGS")
 fi
@@ -131,11 +137,11 @@ listing=$(go list -e ${tag_args[@]+"${tag_args[@]}"} -f '{{.Name}}
   read -r -a gofiles || true
   listerr=$(cat)
 } <<<"$listing"
-if [ -n "$listerr" ]; then
+if [[ -n "$listerr" ]]; then
   echo "gremlins: go cannot load $PKG under build tags ${TAGS:-(none)}: $listerr; refusing to measure" >&2
   exit 1
 fi
-if [ "$tests $xtests" = "0 0" ]; then
+if [[ "$tests $xtests" == "0 0" ]]; then
   echo "gremlins: $PKG has no test files under build tags ${TAGS:-(none)}, so no mutant could be killed; refusing to measure" >&2
   exit 1
 fi
@@ -147,16 +153,17 @@ if ! [[ $BLOCK_FILES =~ ^[0-9]+$ ]]; then
   echo "gremlins: MUTANT_BLOCK_FILES=$BLOCK_FILES is not a whole number" >&2
   exit 1
 fi
+BLOCK_FILES=$((10#$BLOCK_FILES)) # 08 is eight, not a bad octal number
 in_package() {
   local want=$1 name
   for name in ${gofiles[@]+"${gofiles[@]}"}; do
-    [ "$name" != "$want" ] || return 0
+    [[ "$name" != "$want" ]] || return 0
   done
   return 1
 }
 selected=()
 blockmode=""
-if [ -n "${FILES:-}" ]; then
+if [[ -n "${FILES:-}" ]]; then
   blockmode=1
   read -r -a wanted <<<"$FILES"
   for f in "${wanted[@]}"; do
@@ -167,10 +174,10 @@ if [ -n "${FILES:-}" ]; then
     fi
     selected+=("$name")
   done
-elif [ -n "${CHANGED:-}" ]; then
+elif [[ -n "${CHANGED:-}" ]]; then
   blockmode=1
   ref=$CHANGED
-  if [ "$ref" = auto ]; then
+  if [[ "$ref" == auto ]]; then
     ref=main
     git -C "$pkgdir" rev-parse --verify --quiet origin/main >/dev/null && ref=origin/main
   fi
@@ -179,15 +186,15 @@ elif [ -n "${CHANGED:-}" ]; then
     exit 1
   fi
   while IFS= read -r name; do
-    case "$name" in */* | *_test.go | "") continue ;; esac
+    if [[ -z "$name" || "$name" == */* || "$name" == *_test.go ]]; then continue; fi
     if in_package "$name"; then selected+=("$name"); fi
   done < <({ git -C "$pkgdir" diff --name-only --relative "$ref" -- . ; git -C "$pkgdir" ls-files --others --exclude-standard -- . ; } | sort -u)
-  if [ "${#selected[@]}" -eq 0 ]; then
+  if [[ "${#selected[@]}" -eq 0 ]]; then
     echo "gremlins: no file of $PKG changed against $ref; nothing to measure"
     exit 0
   fi
   echo "gremlins: files of $PKG changed against $ref: ${selected[*]}"
-elif [ "$BLOCK_FILES" -gt 0 ]; then
+elif [[ "$BLOCK_FILES" -gt 0 ]]; then
   blockmode=1
   selected=(${gofiles[@]+"${gofiles[@]}"})
 fi
@@ -197,10 +204,10 @@ workdir=""
 out=""
 profile=""
 cleanup() {
-  if [ -n "$staged" ] && [ -d "$staged" ]; then rm -rf "$staged"; fi
-  if [ -n "$workdir" ] && [ -d "$workdir" ]; then rm -rf "$workdir"; fi
-  if [ -n "$out" ]; then rm -f "$out"; fi
-  if [ -n "$profile" ]; then rm -f "$profile"; fi
+  if [[ -n "$staged" ]] && [[ -d "$staged" ]]; then rm -rf "$staged"; fi
+  if [[ -n "$workdir" ]] && [[ -d "$workdir" ]]; then rm -rf "$workdir"; fi
+  if [[ -n "$out" ]]; then rm -f "$out"; fi
+  if [[ -n "$profile" ]]; then rm -f "$profile"; fi
 }
 trap cleanup EXIT
 trap 'exit 130' INT
@@ -219,10 +226,10 @@ realroot=$root
 workdir=$(mktemp -d)
 snap="$workdir/$(basename "$realroot")"
 mkdir "$snap"
-(cd "$realroot" && { tar -cf - --exclude=./.git --exclude=node_modules --exclude=./dist --warning=no-file-changed . || [ $? -eq 1 ]; }) |
+(cd "$realroot" && { tar -cf - --exclude=./.git --exclude=node_modules --exclude=./dist --warning=no-file-changed . || [[ $? -eq 1 ]]; }) |
   (cd "$snap" && tar -xf -)
 root=$snap
-if [ "$pkgdir" = "$realroot" ]; then
+if [[ "$pkgdir" == "$realroot" ]]; then
   pkgdir=$snap
 else
   pkgdir="$snap/${pkgdir#"$realroot"/}"
@@ -243,10 +250,10 @@ esac
 
 
 dir=$pkgdir
-if [ -n "$stage" ]; then
+if [[ -n "$stage" ]]; then
   name="$(basename "$pkgdir").mutants-${pkgname}"
   staged_at="$(dirname "$pkgdir")/$name"
-  if [ -e "$staged_at" ]; then
+  if [[ -e "$staged_at" ]]; then
     echo "gremlins: ${staged_at#"$root"/} is already there (a previous run did not clean up); remove it and try again" >&2
     exit 1
   fi
@@ -256,7 +263,7 @@ if [ -n "$stage" ]; then
   mkdir "$staged"
   shopt -s dotglob nullglob
   for entry in "$pkgdir"/*; do
-    if [ -n "$nested" ] && grep -qxF "$entry" <<<"$nested"; then
+    if [[ -n "$nested" ]] && grep -qxF "$entry" <<<"$nested"; then
       continue
     fi
     cp -R "$entry" "$staged/"
@@ -264,7 +271,7 @@ if [ -n "$stage" ]; then
   shopt -u dotglob nullglob
   dir=$staged
 fi
-if [ "$dir" = "$root" ]; then
+if [[ "$dir" == "$root" ]]; then
   scan=./...
   each=.
 else
@@ -302,7 +309,7 @@ fi
 TIMEFORMAT=%3R
 status=0
 base=$({ time baseline; } 2>&1) || status=$?
-if [ "$status" != 0 ]; then
+if [[ "$status" != 0 ]]; then
   cat "$out" >&2
   echo "gremlins: $PKG passed its tests and then failed the timed run (flaky); refusing to measure" >&2
   exit 1
@@ -316,11 +323,11 @@ read -r coeff cap <<<"$(awk -v b="$base" -v f="$budget" -v m="$ceiling" 'BEGIN{
   k = int(m / b); if (k > 6000) k = 6000
   print c, k
 }')"
-if [ "$cap" -lt 2 ]; then
+if [[ "$cap" -lt 2 ]]; then
   echo "gremlins: the ${ceiling}s ceiling does not hold two ${base}s baselines; raise MUTANT_DEADLINE_MAX" >&2
   exit 1
 fi
-[ "$coeff" -le "$cap" ] || coeff=$cap
+[[ "$coeff" -le "$cap" ]] || coeff=$cap
 deadline=$(awk -v b="$base" -v c="$coeff" 'BEGIN{printf "%.1f", b * c}')
 echo "gremlins: $PKG coverage run takes ${base}s, so -timeout-coefficient $coeff: about ${deadline}s per mutant (budget ${budget}s, ceiling ${ceiling}s, ${WORKERS} workers)"
 
@@ -329,9 +336,9 @@ echo "gremlins: $PKG coverage run takes ${base}s, so -timeout-coefficient $coeff
 # paths relative to the target, so "/" keeps exactly the package's own files.
 excluded=""
 for word in ${gremlins_flags[@]+"${gremlins_flags[@]}"}; do
-  case "$word" in -E* | --exclude-files* | --exclude_files*) excluded=1 ;; esac
+  if [[ "$word" == -E* || "$word" == --exclude-files* || "$word" == --exclude_files* ]]; then excluded=1; fi
 done
-[ -n "$excluded" ] || gremlins_flags+=(--exclude-files=/)
+[[ -n "$excluded" ]] || gremlins_flags+=(--exclude-files=/)
 
 # gremlins keeps its work directory (the coverage profile, the per-worker
 # overlay files and mutated sources, and the go command's GOTMPDIR) under
@@ -349,11 +356,11 @@ cd "$root"
 # run no mutant and keep the caller's limit), and a tighter limit the caller
 # set is kept.
 memory_kib=""
-if [ "$MEMORY_MAX" != 0 ]; then
+if [[ "$MEMORY_MAX" != 0 ]]; then
   held=$(ulimit -Sv)
-  if [ "$(uname -s)" != Linux ]; then
+  if [[ "$(uname -s)" != Linux ]]; then
     echo "gremlins: no memory ceiling on $(uname -s): MUTANT_MEMORY_MAX relies on Linux to enforce ulimit -v"
-  elif [ "$held" != unlimited ] && [ "$held" -le $((MEMORY_MAX * 1024 * 1024)) ]; then
+  elif [[ "$held" != unlimited ]] && [[ "$held" -le $((MEMORY_MAX * 1024 * 1024)) ]]; then
     echo "gremlins: keeping the inherited limit of $((held / 1024)) MiB of address space per process, no higher than MUTANT_MEMORY_MAX=$MEMORY_MAX GiB"
   else
     memory_kib=$((MEMORY_MAX * 1024 * 1024))
@@ -361,11 +368,11 @@ if [ "$MEMORY_MAX" != 0 ]; then
   fi
 fi
 under_ceiling() (
-  if [ -n "$memory_kib" ]; then ulimit -Sv "$memory_kib" || exit 1; fi
+  if [[ -n "$memory_kib" ]]; then ulimit -Sv "$memory_kib" || exit 1; fi
   exec "$@"
 )
 
-if [ -z "$blockmode" ]; then
+if [[ -z "$blockmode" ]]; then
   TMPDIR="$workdir/tmp" under_ceiling gremlins unleash --invert-logical --workers "$WORKERS" --timeout-coefficient "$coeff" \
     ${gremlins_tags[@]+"${gremlins_tags[@]}"} ${gremlins_flags[@]+"${gremlins_flags[@]}"} "$each"
   exit $?
@@ -382,17 +389,20 @@ fi
 # compiles nothing, and deleted as soon as the block ends. It is the one
 # exception to the shared cache: a cache that lives for one block and goes
 # at once. The free-space floor is checked again before each block.
-regex_escape() { sed 's/[][\.^$*+?(){}|]/\\&/g' <<<"$1"; }
+regex_escape() {
+  local text=$1
+  sed 's/[][\.^$*+?(){}|]/\\&/g' <<<"$text"
+}
 size=$BLOCK_FILES
-[ "$size" -gt 0 ] || size=${#selected[@]}
+[[ "$size" -gt 0 ]] || size=${#selected[@]}
 nblocks=$(( (${#selected[@]} + size - 1) / size ))
 combined="$workdir/combined.txt"
 : >"$combined"
 status=0
 for ((b = 0; b < nblocks; b++)); do
   block=("${selected[@]:b*size:size}")
-  free_kb=$(df -Pk "$workdir" | awk 'NR==2 {print $4}')
-  if [ "$free_kb" -lt $((min_free * 1024 * 1024)) ]; then
+  free_kb=$(free_space k "$workdir")
+  if [[ "$free_kb" -lt $((min_free * 1024 * 1024)) ]]; then
     echo "gremlins: less than ${min_free} GB free before block $((b + 1))/$nblocks; stopping (MUTANT_MIN_FREE_GB sets the threshold)" >&2
     status=1
     break
@@ -400,14 +410,14 @@ for ((b = 0; b < nblocks; b++)); do
   others=()
   for name in ${gofiles[@]+"${gofiles[@]}"}; do
     keep=""
-    for x in "${block[@]}"; do [ "$x" != "$name" ] || keep=1; done
-    [ -n "$keep" ] || others+=("$(regex_escape "$name")")
+    for x in "${block[@]}"; do [[ "$x" != "$name" ]] || keep=1; done
+    [[ -n "$keep" ]] || others+=("$(regex_escape "$name")")
   done
   flags=(--exclude-files=/)
-  if [ "${#others[@]}" -gt 0 ]; then
+  if [[ "${#others[@]}" -gt 0 ]]; then
     flags+=("--exclude-files=^($(IFS='|'; echo "${others[*]}"))\$")
   fi
-  echo "gremlins: block $((b + 1))/$nblocks: ${block[*]} ($(df -Ph "$workdir" | awk 'NR==2 {print $4}') free)"
+  echo "gremlins: block $((b + 1))/$nblocks: ${block[*]} ($(free_space h "$workdir") free)"
   cache=$(mktemp -d "$workdir/gocache.XXXXXX")
   log="$workdir/block-$b.txt"
   if ! GOCACHE="$cache" go test ${tag_args[@]+"${tag_args[@]}"} -failfast "$each" >/dev/null 2>&1; then
@@ -426,16 +436,16 @@ for ((b = 0; b < nblocks; b++)); do
   # judged none of its mutants: each one TIMED OUT, ERRORED or NOT VIABLE.
   # That is a result of the block, which its lines and the summary carry,
   # so the next block still runs; the run's status reports it at the end.
-  if [ "$run" -eq 19 ]; then
+  if [[ "$run" -eq 19 ]]; then
     echo "gremlins: block $((b + 1)): no mutant reached a verdict (exit 19)" >&2
     status=19
-  elif [ "$run" -ne 0 ]; then
+  elif [[ "$run" -ne 0 ]]; then
     echo "gremlins: block $((b + 1)) exited $run" >&2
     status=$run
     break
   fi
   grep -E '^ *(KILLED|LIVED|NOT COVERED|TIMED OUT|NOT VIABLE|ERRORED|SKIPPED) ' "$log" >>"$combined" || true
-  echo "gremlins: block $((b + 1)) done ($(df -Ph "$workdir" | awk 'NR==2 {print $4}') free after deleting its cache)"
+  echo "gremlins: block $((b + 1)) done ($(free_space h "$workdir") free after deleting its cache)"
 done
 
 # One report for every block: the mutant lines gremlins printed (the format
@@ -458,7 +468,7 @@ done
     }' "$combined"
 } >"$workdir/report.txt"
 sed -n '/^Block-mode summary/,$p' "$workdir/report.txt"
-if [ -n "${MUTANT_REPORT:-}" ]; then
+if [[ -n "${MUTANT_REPORT:-}" ]]; then
   cp "$workdir/report.txt" "$MUTANT_REPORT"
   echo "gremlins: combined report written to $MUTANT_REPORT"
 fi

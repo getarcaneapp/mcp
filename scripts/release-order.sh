@@ -58,12 +58,12 @@ if ! [[ "$TAG" =~ $STABLE_TAG ]]; then
   exit 1
 fi
 
-if [ ! -r "$VERSION_FILE" ]; then
+if [[ ! -r "$VERSION_FILE" ]]; then
   echo "::error::${VERSION_FILE} is missing: it holds the version this tree releases" >&2
   exit 1
 fi
 FILE_VERSION="$(tr -d '[:space:]' < "$VERSION_FILE")"
-if [ "$FILE_VERSION" != "${TAG#v}" ]; then
+if [[ "$FILE_VERSION" != "${TAG#v}" ]]; then
   echo "::error::${VERSION_FILE} says ${FILE_VERSION:-nothing} but the tag is ${TAG}: bump ${VERSION_FILE} in a commit on main and tag that commit" >&2
   exit 1
 fi
@@ -74,15 +74,16 @@ CHANGELOG_ES="${CHANGELOG_ES:-${repo_dir}/site/src/content/docs/es/changelog.md}
 section="^## ${TAG//./\\.}([[:space:]].*)?$"
 # changelog_problem reports what a release tag would be refused for.
 changelog_problem() {
-  if [ "${REHEARSAL:-}" = "true" ]; then
-    echo "::warning::$1 (a tag would be refused here; this rehearsal goes on)" >&2
+  local reason="$1"
+  if [[ "${REHEARSAL:-}" == "true" ]]; then
+    echo "::warning::$reason (a tag would be refused here; this rehearsal goes on)" >&2
   else
-    echo "::error::$1" >&2
+    echo "::error::$reason" >&2
     exit 1
   fi
 }
 for changelog in "$CHANGELOG_EN" "$CHANGELOG_ES"; do
-  if [ ! -r "$changelog" ]; then
+  if [[ ! -r "$changelog" ]]; then
     changelog_problem "${changelog} is missing: the changelog page needs a section for ${TAG}"
   elif ! grep -Eq "$section" <(tr -d '\r' < "$changelog"); then
     changelog_problem "${changelog} has no \"## ${TAG}\" section: rename its Unreleased section to \"## ${TAG} (YYYY-MM-DD)\" and start a new empty Unreleased above it, in English and Spanish, before tagging"
@@ -90,8 +91,8 @@ for changelog in "$CHANGELOG_EN" "$CHANGELOG_ES"; do
 done
 
 highest="$TAG"
-while read -r line || [ -n "$line" ]; do
-  [ -n "$line" ] || continue
+while read -r line || [[ -n "$line" ]]; do
+  [[ -n "$line" ]] || continue
   name="${line##*[[:space:]]}"
   name="${name#refs/tags/}"
   if [[ "$name" =~ $STABLE_TAG ]]; then
@@ -101,7 +102,7 @@ done
 
 echo "release_tag=${TAG}"
 echo "version=${TAG#v}"
-if [ "$highest" = "$TAG" ]; then
+if [[ "$highest" == "$TAG" ]]; then
   echo "newest=true"
 else
   echo "newest=false"

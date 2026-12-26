@@ -68,6 +68,7 @@ import threading
 TEXT = re.compile(r"(LIVED|NOT COVERED|KILLED|TIMED OUT|NOT VIABLE|ERRORED|SKIPPED) (\w+) at (\S+?):(\d+):(\d+)")
 LIST = re.compile(r"^\s*(\S+?):(\d+):(\d+):(\w+)\s*$")
 HELPER = os.path.join("scripts", "coverage-mutants-hand-apply.go")
+NOT_VIABLE = "NOT VIABLE"
 
 
 def hold_memory():
@@ -75,7 +76,7 @@ def hold_memory():
     GiB of address space, keeping a tighter limit it inherited. Returns what
     is wrong with the value, or an empty string."""
     value = os.environ.get("MUTANT_MEMORY_MAX") or "8"
-    if not re.fullmatch(r"0|[1-9][0-9]{0,6}", value) or int(value) > 1048576:
+    if not re.fullmatch(r"0|[1-9]\d{0,6}", value, re.ASCII) or int(value) > 1048576:
         return (f"MUTANT_MEMORY_MAX={value} is not a whole number of GiB, without leading zeros, "
                 "up to 1048576 (0 for no ceiling)")
     if value == "0":
@@ -95,27 +96,25 @@ def read_report(path, statuses):
     """Returns (file, line, col, mutator) of each wanted mutant."""
     with open(path, encoding="utf-8") as f:
         raw = f.read()
-    out = []
     try:
         doc = json.loads(raw)
     except ValueError:
         doc = None
     if isinstance(doc, dict):
-        for f in doc.get("files", []):
-            for m in f.get("mutations", []):
-                if m.get("status", "").upper().replace("_", " ") in statuses:
-                    out.append((f["file_name"], int(m["line"]), int(m["column"]), m["type"]))
-        return out
-    for line in raw.splitlines():
-        m = TEXT.search(line)
-        if m:
-            if m.group(1) in statuses:
-                out.append((m.group(3), int(m.group(4)), int(m.group(5)), m.group(2)))
-            continue
-        m = LIST.match(line)
-        if m:
-            out.append((m.group(1), int(m.group(2)), int(m.group(3)), m.group(4)))
-    return out
+        return [(f["file_name"], int(m["line"]), int(m["column"]), m["type"])
+                for f in doc.get("files", []) for m in f.get("mutations", [])
+                if m.get("status", "").upper().replace("_", " ") in statuses]
+    found = (read_line(line, statuses) for line in raw.splitlines())
+    return [m for m in found if m]
+
+
+def read_line(line, statuses):
+    """The mutant a line of a text report or of a list names, or None."""
+    m = TEXT.search(line)
+    if m:
+        return (m.group(3), int(m.group(4)), int(m.group(5)), m.group(2)) if m.group(1) in statuses else None
+    m = LIST.match(line)
+    return (m.group(1), int(m.group(2)), int(m.group(3)), m.group(4)) if m else None
 
 
 def safe_name(name):
@@ -200,7 +199,7 @@ def transport_run(copy, timeout):
     env = dict(os.environ, CGO_ENABLED="0")
     status, _ = run_group(["go", "build", "-trimpath", "-o", binary, "./cmd/arcane-mcp"], copy, timeout, env)
     if status != 0:
-        return "NOT VIABLE", "the binary does not build" if status is not None else f"the binary's build timed out after {timeout}s"
+        return NOT_VIABLE, "the binary does not build" if status is not None else f"the binary's build timed out after {timeout}s"
     env = dict(os.environ, E2E_SERVER_BINARY=binary)
     for tag, module in TRANSPORT_MODULES:
         status, out = go_test(copy, module, timeout, tag, env)
@@ -208,7 +207,7 @@ def transport_run(copy, timeout):
             return "KILLED", f"by {module}: timed out after {timeout}s"
         if status != 0:
             if "[build failed]" in out:
-                return "NOT VIABLE", f"{module} does not build"
+                return NOT_VIABLE, f"{module} does not build"
             return "KILLED", f"by {module}"
     return "LIVED", ""
 
@@ -230,7 +229,7 @@ def run_one(apply, copy, pkg, mutant, timeout, transport=False):
         if status == 0:
             return transport_run(copy, timeout) if transport else ("LIVED", "")
         if "[build failed]" in out:
-            return "NOT VIABLE", ""
+            return NOT_VIABLE, ""
         return "KILLED", ""
     finally:
         with open(path, "w", encoding="utf-8") as f:
@@ -262,6 +261,90 @@ def copy_module(root, files, dest):
         shutil.copy2(src, dst)
 
 
+class Run:
+    """The mutants of one call, run by args.jobs workers, each in a scratch
+    copy of the module of its own."""
+
+    def __init__(self, args, root, pkg, files, mutants):
+        self.args, self.root, self.pkg, self.files = args, root, pkg, files
+        self.jobs = max(1, min(args.jobs, len(mutants)))
+        self.work = tempfile.mkdtemp(prefix="mutants-hand-")
+        self.apply = os.path.join(self.work, "apply")
+        self.counts = {}
+        self.lock = threading.Lock()
+        self.stop = threading.Event()
+        self.threads = []
+        self.checker = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+        self.todo = queue.Queue()
+        for m in mutants:
+            self.todo.put(m)
+
+    def execute(self):
+        """Runs the tests without a mutant, then every mutant, and returns
+        the exit status."""
+        try:
+            subprocess.run(["go", "build", "-o", self.apply, HELPER], cwd=self.root, check=True)
+            if not self.passes_without_a_mutant():
+                return 1
+            self.threads = [threading.Thread(target=self.worker, args=(n,), daemon=True) for n in range(self.jobs)]
+            for t in self.threads:
+                t.start()
+            for t in self.threads:
+                while t.is_alive():
+                    t.join(0.5)
+        except KeyboardInterrupt:
+            self.interrupt()
+            return 130
+        finally:
+            shutil.rmtree(self.work, ignore_errors=True)
+        print("hand-run: " + ", ".join(f"{k.lower()} {v}" for k, v in sorted(self.counts.items())))
+        return 0
+
+    def passes_without_a_mutant(self):
+        """Runs what each mutant runs on a copy without one, and says what is
+        wrong when it fails."""
+        clean = os.path.join(self.work, "clean")
+        copy_module(self.root, self.files, clean)
+        # In a thread, as the mutants are: an interrupt is raised in this one,
+        # which must stay free to kill the tests in progress.
+        problem, out = self.checker.submit(baseline, clean, self.pkg, self.args.timeout, self.args.transport).result()
+        if problem:
+            # The reason last, on one line: conditions_matrix reports that one.
+            print(f"{out}\nwithout any mutant {problem}, so every mutant would read KILLED; refusing to run them", file=sys.stderr)
+            return False
+        shutil.rmtree(clean)
+        return True
+
+    def interrupt(self):
+        """Kills the tests in progress, with a mutant or without; each worker
+        then restores its file, reports nothing for that mutant and takes no
+        other, and the copies go once they have."""
+        self.stop.set()
+        print("interrupted: stopping the tests in progress (they are killed, no verdict)", file=sys.stderr, flush=True)
+        kill_running()
+        self.checker.shutdown()
+        for t in self.threads:
+            t.join()
+
+    def worker(self, n):
+        copy = os.path.join(self.work, str(n))
+        copy_module(self.root, self.files, copy)
+        while not self.stop.is_set():
+            try:
+                m = self.todo.get_nowait()
+            except queue.Empty:
+                return
+            try:
+                verdict, note = run_one(self.apply, copy, self.pkg, m, self.args.timeout, self.args.transport)
+            except (OSError, ValueError) as e:
+                verdict, note = "SKIPPED", str(e)
+            if self.stop.is_set():
+                return  # interrupted: its tests were killed, no verdict
+            with self.lock:
+                self.counts[verdict] = self.counts.get(verdict, 0) + 1
+                print(f"{verdict} {m[3]} {m[0]}:{m[1]}:{m[2]}" + (f"  {note}" if note else ""), flush=True)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--pkg", required=True, help="package directory, ./internal/config style")
@@ -289,70 +372,7 @@ def main():
         return 2
     files = subprocess.run(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
                            cwd=root, capture_output=True, text=True, check=True).stdout.split("\0")
-    files = [f for f in files if f]
-    jobs = max(1, min(args.jobs, len(mutants)))
-    work = tempfile.mkdtemp(prefix="mutants-hand-")
-    apply = os.path.join(work, "apply")
-    counts = {}
-    lock = threading.Lock()
-    stop = threading.Event()
-    todo = queue.Queue()
-    for m in mutants:
-        todo.put(m)
-
-    def worker(n):
-        copy = os.path.join(work, str(n))
-        copy_module(root, files, copy)
-        while not stop.is_set():
-            try:
-                m = todo.get_nowait()
-            except queue.Empty:
-                return
-            try:
-                verdict, note = run_one(apply, copy, pkg, m, args.timeout, args.transport)
-            except (OSError, ValueError, UnicodeError) as e:
-                verdict, note = "SKIPPED", str(e)
-            if stop.is_set():
-                return  # interrupted: its tests were killed, no verdict
-            with lock:
-                counts[verdict] = counts.get(verdict, 0) + 1
-                print(f"{verdict} {m[3]} {m[0]}:{m[1]}:{m[2]}" + (f"  {note}" if note else ""), flush=True)
-
-    threads = []
-    checker = concurrent.futures.ThreadPoolExecutor(max_workers=1)
-    try:
-        subprocess.run(["go", "build", "-o", apply, HELPER], cwd=root, check=True)
-        clean = os.path.join(work, "clean")
-        copy_module(root, files, clean)
-        # In a thread too: an interrupt is raised in this one, which must stay
-        # free to kill the tests in progress.
-        problem, out = checker.submit(baseline, clean, pkg, args.timeout, args.transport).result()
-        if problem:
-            # The reason last, on one line: conditions_matrix reports that one.
-            print(f"{out}\nwithout any mutant {problem}, so every mutant would read KILLED; refusing to run them", file=sys.stderr)
-            return 1
-        shutil.rmtree(clean)
-        threads = [threading.Thread(target=worker, args=(n,), daemon=True) for n in range(jobs)]
-        for t in threads:
-            t.start()
-        for t in threads:
-            while t.is_alive():
-                t.join(0.5)
-    except KeyboardInterrupt:
-        # The tests in progress are killed, with a mutant or without; each
-        # worker then restores its file, reports nothing for that mutant and
-        # takes no other, and the copies go once they have.
-        stop.set()
-        print("interrupted: stopping the tests in progress (they are killed, no verdict)", file=sys.stderr, flush=True)
-        kill_running()
-        checker.shutdown()
-        for t in threads:
-            t.join()
-        return 130
-    finally:
-        shutil.rmtree(work, ignore_errors=True)
-    print("hand-run: " + ", ".join(f"{k.lower()} {v}" for k, v in sorted(counts.items())))
-    return 0
+    return Run(args, root, pkg, [f for f in files if f], mutants).execute()
 
 
 if __name__ == "__main__":

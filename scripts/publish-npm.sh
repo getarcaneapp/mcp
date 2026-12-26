@@ -32,10 +32,10 @@ shift 2
 TAG=()
 PROVENANCE=()
 DRY_RUN=0
-while [ $# -gt 0 ]; do
+while [[ $# -gt 0 ]]; do
   case "$1" in
     --tag)
-      [ $# -ge 2 ] && [ -n "$2" ] && [[ "$2" != --* ]] || { echo "--tag needs a dist-tag" >&2; exit 2; }
+      [[ $# -ge 2 ]] && [[ -n "$2" ]] && [[ "$2" != --* ]] || { echo "--tag needs a dist-tag" >&2; exit 2; }
       TAG=(--tag "$2")
       shift
       ;;
@@ -47,25 +47,28 @@ while [ $# -gt 0 ]; do
 done
 
 MANIFEST="$OUT/manifest.json"
-[ -f "$MANIFEST" ] || { echo "ERROR: $MANIFEST not found: run scripts/build-npm.mjs first" >&2; exit 1; }
+[[ -f "$MANIFEST" ]] || { echo "ERROR: $MANIFEST not found: run scripts/build-npm.mjs first" >&2; exit 1; }
 built="$(node -p "require('$(cd "$OUT" && pwd)/manifest.json').version")"
-[ "$built" = "$VERSION" ] || { echo "ERROR: $OUT holds version $built, not $VERSION" >&2; exit 1; }
+[[ "$built" == "$VERSION" ]] || { echo "ERROR: $OUT holds version $built, not $VERSION" >&2; exit 1; }
 
-mapfile -t DIRS < <(node -e "for (const p of require('$(cd "$OUT" && pwd)/manifest.json').packages) console.log(p.dir)")
-[ "${#DIRS[@]}" -eq 7 ] || { echo "ERROR: $MANIFEST lists ${#DIRS[@]} packages, not 7" >&2; exit 1; }
+DIRS=() # no mapfile: the bash 3.2 of macOS has none
+while IFS= read -r rel; do
+  DIRS+=("$rel")
+done < <(node -e "for (const p of require('$(cd "$OUT" && pwd)/manifest.json').packages) console.log(p.dir)")
+[[ "${#DIRS[@]}" -eq 7 ]] || { echo "ERROR: $MANIFEST lists ${#DIRS[@]} packages, not 7" >&2; exit 1; }
 
 for rel in "${DIRS[@]}"; do
   dir="$OUT/$rel"
   name="$(node -p "require('$(cd "$dir" && pwd)/package.json').name")"
   version="$(node -p "require('$(cd "$dir" && pwd)/package.json').version")"
-  [ "$version" = "$VERSION" ] || { echo "ERROR: $name in $dir is $version, not $VERSION" >&2; exit 1; }
-  if [ "$DRY_RUN" -eq 1 ]; then
+  [[ "$version" == "$VERSION" ]] || { echo "ERROR: $name in $dir is $version, not $VERSION" >&2; exit 1; }
+  if [[ "$DRY_RUN" -eq 1 ]]; then
     echo "dry run: $name@$VERSION"
     npm pack --dry-run --ignore-scripts "$dir"
     continue
   fi
   # `npm view` prints the version when it exists and nothing when it does not.
-  if [ "$(npm view "$name@$VERSION" version 2>/dev/null || true)" = "$VERSION" ]; then
+  if [[ "$(npm view "$name@$VERSION" version 2>/dev/null || true)" == "$VERSION" ]]; then
     echo "$name@$VERSION is already published; skipped"
     continue
   fi

@@ -70,8 +70,8 @@ install_tools() {
 }
 
 USAGE="Usage: $0 <wheel-dir> <version> [--dry-run] | --install-only"
-if [ "${1:-}" = --install-only ]; then
-  if [ $# -ne 1 ]; then
+if [[ "${1:-}" == --install-only ]]; then
+  if [[ $# -ne 1 ]]; then
     echo "$USAGE" >&2
     exit 2
   fi
@@ -85,7 +85,7 @@ WHEELDIR="${1:?$USAGE}"
 VERSION="${2:?$USAGE}"
 shift 2
 DRY_RUN=0
-while [ $# -gt 0 ]; do
+while [[ $# -gt 0 ]]; do
   case "$1" in
     --dry-run) DRY_RUN=1 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
@@ -98,6 +98,7 @@ case "$VERSION" in
     echo "ERROR: version $VERSION is not X.Y.Z" >&2
     exit 2
     ;;
+  *) ;;
 esac
 
 UPLOAD_URL="https://upload.pypi.org/legacy/"
@@ -105,7 +106,7 @@ AUDIENCE_URL="https://pypi.org/_/oidc/audience"
 MINT_URL="https://pypi.org/_/oidc/mint-token"
 PREFIX="jmrplens_arcane_mcp-${VERSION}-py3-none-"
 
-if [ "$DRY_RUN" = 0 ] && { [ -z "$REQUEST_URL" ] || [ -z "$REQUEST_TOKEN" ]; }; then
+if [[ "$DRY_RUN" == 0 ]] && { [[ -z "$REQUEST_URL" ]] || [[ -z "$REQUEST_TOKEN" ]]; }; then
   echo "ERROR: trusted publishing needs the job's OIDC identity, and ACTIONS_ID_TOKEN_REQUEST_URL or" \
     "ACTIONS_ID_TOKEN_REQUEST_TOKEN is not set: the job has to hold id-token: write" >&2
   exit 1
@@ -114,7 +115,7 @@ fi
 # 1. Exactly the six wheels of $VERSION, as regular files, and nothing else
 # (a hidden file included): every file here is uploaded, and a published file
 # name is burned forever.
-if [ ! -d "$WHEELDIR" ]; then
+if [[ ! -d "$WHEELDIR" ]]; then
   echo "ERROR: $WHEELDIR is not a directory" >&2
   exit 1
 fi
@@ -129,14 +130,14 @@ for file in "$WHEELDIR"/*; do
       exit 1
       ;;
   esac
-  if [ -L "$file" ] || [ ! -f "$file" ]; then
+  if [[ -L "$file" ]] || [[ ! -f "$file" ]]; then
     echo "ERROR: $name is not a regular file" >&2
     exit 1
   fi
   WHEELS+=("$file")
 done
 shopt -u nullglob dotglob
-if [ "${#WHEELS[@]}" -ne 6 ]; then
+if [[ "${#WHEELS[@]}" -ne 6 ]]; then
   echo "ERROR: $WHEELDIR holds ${#WHEELS[@]} wheels of $VERSION, not 6" >&2
   exit 1
 fi
@@ -145,15 +146,16 @@ fi
 install_tools
 "$PY" -m twine check --strict "${WHEELS[@]}"
 
-if [ "$DRY_RUN" = 1 ]; then
+if [[ "$DRY_RUN" == 1 ]]; then
   echo "upload-pypi: dry run complete: ${#WHEELS[@]} wheels checked with the hash-pinned twine; nothing was signed, minted or uploaded"
   exit 0
 fi
 
-# json_member prints the string member $1 of the JSON object on standard
+# json_member prints the named string member of the JSON object on standard
 # input, or fails saying what PyPI answered instead. Values travel through
 # pipes and standard output only.
 json_member() {
+  local member="$1"
   python3 -c '
 import json
 import sys
@@ -173,7 +175,7 @@ if isinstance(errors, list) and errors:
     reasons = "; ".join("%s: %s" % (e.get("code"), e.get("description")) for e in errors if isinstance(e, dict))
     sys.exit("ERROR: %s: %s" % (document.get("message", "the request was refused"), reasons))
 sys.exit("ERROR: the answer carries no " + name)
-' "$1"
+' "$member"
 }
 
 # curl_https: one request to an https URL, no other protocol, no redirect;
@@ -184,8 +186,9 @@ curl_https() {
 
 # mask hides a token from the job's log (GitHub Actions only).
 mask() {
-  if [ "${GITHUB_ACTIONS:-}" = "true" ]; then
-    echo "::add-mask::$1"
+  local token="$1"
+  if [[ "${GITHUB_ACTIONS:-}" == "true" ]]; then
+    echo "::add-mask::$token"
   fi
 }
 
@@ -194,7 +197,7 @@ ACTIONS_ID_TOKEN_REQUEST_URL="$REQUEST_URL" ACTIONS_ID_TOKEN_REQUEST_TOKEN="$REQ
   "$PY" -m pypi_attestations sign "${WHEELS[@]}"
 ATTESTATIONS=()
 for wheel in "${WHEELS[@]}"; do
-  if [ ! -f "$wheel.publish.attestation" ]; then
+  if [[ ! -f "$wheel.publish.attestation" ]]; then
     echo "ERROR: pypi-attestations wrote no $wheel.publish.attestation" >&2
     exit 1
   fi
@@ -208,6 +211,7 @@ case "$AUDIENCE" in
     echo "ERROR: $AUDIENCE_URL answered $AUDIENCE, which is not an audience" >&2
     exit 1
     ;;
+  *) ;;
 esac
 case "$REQUEST_URL" in
   *\?*) SEPARATOR="&" ;;
@@ -221,6 +225,7 @@ case "$OIDC_TOKEN" in
     echo "ERROR: the job's OIDC token is not a JWT" >&2
     exit 1
     ;;
+  *) ;;
 esac
 UPLOAD_TOKEN="$(printf '{"token": "%s"}' "$OIDC_TOKEN" |
   curl_https --header "Content-Type: application/json" --data-binary @- "$MINT_URL" | json_member token)"
