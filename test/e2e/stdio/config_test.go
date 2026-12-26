@@ -20,13 +20,7 @@ import (
 // problem, and nothing on stdout (a client would read it as protocol).
 func TestConfig_RefusesToStart(t *testing.T) {
 	f := fake(t)
-	for _, tc := range []struct {
-		name string
-		cfg  harness.ServerConfig
-		args []string
-		code int
-		want []string
-	}{
+	for _, tc := range []refusedStart{
 		{"nothing set", harness.ServerConfig{}, nil, 2, []string{
 			"ARCANE_URL is required",
 			"ARCANE_API_KEY, or ARCANE_USERNAME and ARCANE_PASSWORD, are required in stdio mode",
@@ -56,24 +50,37 @@ func TestConfig_RefusesToStart(t *testing.T) {
 		{"URL without a scheme", harness.ServerConfig{ArcaneURL: "arcane.example:3552", APIKey: testKey}, nil, 2, []string{`ARCANE_URL: "arcane.example:3552" has no scheme: write it as http://arcane.example:3552 or https://arcane.example:3552`}},
 		{"URL with a query", harness.ServerConfig{ArcaneURL: "http://arcane.example/?k=v", APIKey: testKey}, nil, 1, []string{"a base URL has no query or fragment"}},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			stdout, stderr, code := runOnce(t, t.TempDir(), tc.cfg, tc.args...)
-			if code != tc.code {
-				t.Errorf("exit code %d, want %d; stderr:\n%s", code, tc.code, stderr)
-			}
-			for _, w := range tc.want {
-				if !strings.Contains(stderr, w) {
-					t.Errorf("stderr lacks %q:\n%s", w, stderr)
-				}
-			}
-			if stdout != "" {
-				t.Errorf("a refused start wrote to stdout: %q", stdout)
-			}
-			// A configuration error is found before the catalog is built.
-			if tc.code == 2 && strings.Contains(stderr, "catalog built") {
-				t.Errorf("the catalog was built before the configuration error:\n%s", stderr)
-			}
-		})
+		t.Run(tc.name, tc.check)
+	}
+}
+
+// refusedStart is a configuration the server refuses to start with: the exit
+// code and what stderr says.
+type refusedStart struct {
+	name string
+	cfg  harness.ServerConfig
+	args []string
+	code int
+	want []string
+}
+
+// check starts the server with the configuration and expects the refusal.
+func (tc refusedStart) check(t *testing.T) {
+	stdout, stderr, code := runOnce(t, t.TempDir(), tc.cfg, tc.args...)
+	if code != tc.code {
+		t.Errorf("exit code %d, want %d; stderr:\n%s", code, tc.code, stderr)
+	}
+	for _, w := range tc.want {
+		if !strings.Contains(stderr, w) {
+			t.Errorf("stderr lacks %q:\n%s", w, stderr)
+		}
+	}
+	if stdout != "" {
+		t.Errorf("a refused start wrote to stdout: %q", stdout)
+	}
+	// A configuration error is found before the catalog is built.
+	if tc.code == 2 && strings.Contains(stderr, "catalog built") {
+		t.Errorf("the catalog was built before the configuration error:\n%s", stderr)
 	}
 }
 
@@ -174,20 +181,7 @@ func TestConfig_FlagsWinOverEnvironment(t *testing.T) {
 			t.Errorf("--environment did not win: %s", last.Path)
 		}
 	})
-	t.Run("exclude-tools", func(t *testing.T) {
-		cfg := config(f)
-		cfg.Surface, cfg.Exclude = "meta", []string{"image"}
-		rc := connect(t, cfg, "--exclude-tools", "container,volume")
-		names := toolNames(listTools(t, rc.Session))
-		for _, n := range names {
-			if n == "arcane_container" || n == "arcane_volume" {
-				t.Errorf("%s listed despite --exclude-tools", n)
-			}
-		}
-		if !slices.Contains(names, "arcane_image") {
-			t.Error("the flag did not replace the variable: arcane_image is excluded")
-		}
-	})
+	t.Run("exclude-tools", func(t *testing.T) { checkExcludeFlagWins(t, f) })
 	t.Run("log-level", func(t *testing.T) {
 		cfg := config(f)
 		cfg.LogLevel = "debug"
@@ -199,6 +193,24 @@ func TestConfig_FlagsWinOverEnvironment(t *testing.T) {
 			t.Errorf("--log-level error still logged at info:\n%s", logs)
 		}
 	})
+}
+
+// checkExcludeFlagWins starts a server whose variable excludes one domain and
+// whose flag excludes two others: only the flag's are missing.
+func checkExcludeFlagWins(t *testing.T, f *harness.FakeArcane) {
+	t.Helper()
+	cfg := config(f)
+	cfg.Surface, cfg.Exclude = "meta", []string{"image"}
+	rc := connect(t, cfg, "--exclude-tools", "container,volume")
+	names := toolNames(listTools(t, rc.Session))
+	for _, n := range names {
+		if n == "arcane_container" || n == "arcane_volume" {
+			t.Errorf("%s listed despite --exclude-tools", n)
+		}
+	}
+	if !slices.Contains(names, "arcane_image") {
+		t.Error("the flag did not replace the variable: arcane_image is excluded")
+	}
 }
 
 // TestConfig_TimeoutBoundsArcaneCalls checks ARCANE_MCP_TIMEOUT: a call

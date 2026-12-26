@@ -196,6 +196,25 @@ func srvAppVersion(t *T) {
 	if Str(av, "isSemverVersion") != "true" || Str(av, "isStableVersion") != "true" {
 		t.Fatalf("server.app_version isSemverVersion %q isStableVersion %q, want both true for %s", Str(av, "isSemverVersion"), Str(av, "isStableVersion"), estate.ArcaneVersion)
 	}
+	srvBuildInfo(t, av)
+	feats, _ := av["enabledFeatures"].([]any)
+	if !slices.Contains(feats, any("mobile-push-v1")) {
+		t.Fatalf("server.app_version enabledFeatures = %v, want mobile-push-v1 among them", av["enabledFeatures"])
+	}
+	srvNoUpdate(t, "server.app_version", av)
+	// The published image is built without optional features, and no plugin
+	// signs visitors in on the estate.
+	for _, f := range []string{"releaseUrl", "currentTag", "currentDigest", "buildables", "signInProvider"} {
+		if _, ok := av[f]; ok {
+			t.Fatalf("server.app_version has %s on the estate: %v", f, av)
+		}
+	}
+}
+
+// srvBuildInfo checks what the answer av of server.app_version says of the
+// build: its revision, the tools it was built with and when.
+func srvBuildInfo(t *T, av map[string]any) {
+	t.Helper()
 	rev := Str(av, "revision")
 	if !srvSHA.MatchString(rev) || Str(av, "shortRevision") != rev[:min(8, len(rev))] {
 		t.Fatalf("server.app_version revision %q shortRevision %q", rev, Str(av, "shortRevision"))
@@ -210,17 +229,5 @@ func srvAppVersion(t *T) {
 	}
 	if _, err := time.Parse(time.RFC3339, Str(av, "buildTime")); err != nil {
 		t.Fatalf("server.app_version buildTime %q: %v", Str(av, "buildTime"), err)
-	}
-	feats, _ := av["enabledFeatures"].([]any)
-	if !slices.Contains(feats, any("mobile-push-v1")) {
-		t.Fatalf("server.app_version enabledFeatures = %v, want mobile-push-v1 among them", av["enabledFeatures"])
-	}
-	srvNoUpdate(t, "server.app_version", av)
-	// The published image is built without optional features, and no plugin
-	// signs visitors in on the estate.
-	for _, f := range []string{"releaseUrl", "currentTag", "currentDigest", "buildables", "signInProvider"} {
-		if _, ok := av[f]; ok {
-			t.Fatalf("server.app_version has %s on the estate: %v", f, av)
-		}
 	}
 }

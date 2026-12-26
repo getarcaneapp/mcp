@@ -468,40 +468,43 @@ func (r u5Registry) requests() int { return strings.Count(r.Read("requests.log")
 // rate limits it: a short retry-after is retried until the pull succeeds,
 // at most 5 times, and one too long, or none, fails at once.
 func TestProjectV341_PullRetries(t *testing.T) {
-	EachSurface(t, func(t *T) {
-		reg := u5StartRegistry(t)
-		repo := "127.0.0.1:" + reg.Port + "/x"
-		id := Str(projCreate(t, t.Name("u5-pull"), u5Compose(repo+":1", "never"), "", nil, nil), "id")
-		pull := map[string]any{"action": "pull", "projectId": id}
-		const short = "retry-after: 1ms, allowed: 1/minute"
+	EachSurface(t, u5PullRetries)
+}
 
-		for _, c := range []struct {
-			message string
-			tries   int
-		}{{"rate limit exceeded", 1}, {"retry-after: 60s, allowed: 1/minute", 1}, {short, 5}} {
-			reg.limit(100, c.message)
-			msg := t.MustFail("project.deploy", pull, false)
-			if !strings.Contains(strings.ToLower(msg), "toomanyrequests") {
-				t.Fatalf("a pull the registry answers %q = %s, want its rate limit", c.message, msg)
-			}
-			if n := reg.requests(); n != c.tries {
-				t.Fatalf("%d pulls for %q, want %d", n, c.message, c.tries)
-			}
-		}
-		if pv3ImageID(t, "", repo, "1") != "" {
-			t.Fatalf("the rate-limited pulls left an image %s:1", repo)
-		}
+// u5PullRetries is TestProjectV341_PullRetries on one surface.
+func u5PullRetries(t *T) {
+	reg := u5StartRegistry(t)
+	repo := "127.0.0.1:" + reg.Port + "/x"
+	id := Str(projCreate(t, t.Name("u5-pull"), u5Compose(repo+":1", "never"), "", nil, nil), "id")
+	pull := map[string]any{"action": "pull", "projectId": id}
+	const short = "retry-after: 1ms, allowed: 1/minute"
 
-		t.Cleanup("image.delete", map[string]any{"imageId": repo + ":1", "force": true})
-		reg.limit(3, short)
-		if res := t.Must("project.deploy", pull); Str(res, "status") != "completed" {
-			t.Fatalf("project.deploy pull = %v", res)
+	for _, c := range []struct {
+		message string
+		tries   int
+	}{{"rate limit exceeded", 1}, {"retry-after: 60s, allowed: 1/minute", 1}, {short, 5}} {
+		reg.limit(100, c.message)
+		msg := t.MustFail("project.deploy", pull, false)
+		if !strings.Contains(strings.ToLower(msg), "toomanyrequests") {
+			t.Fatalf("a pull the registry answers %q = %s, want its rate limit", c.message, msg)
 		}
-		if n := reg.requests(); n != 4 {
-			t.Fatalf("%d pulls, want the three refused and the one answered", n)
+		if n := reg.requests(); n != c.tries {
+			t.Fatalf("%d pulls for %q, want %d", n, c.message, c.tries)
 		}
-		if pv3ImageID(t, "", repo, "1") == "" {
-			t.Fatalf("image.list misses %s:1 after the retried pull", repo)
-		}
-	})
+	}
+	if pv3ImageID(t, "", repo, "1") != "" {
+		t.Fatalf("the rate-limited pulls left an image %s:1", repo)
+	}
+
+	t.Cleanup("image.delete", map[string]any{"imageId": repo + ":1", "force": true})
+	reg.limit(3, short)
+	if res := t.Must("project.deploy", pull); Str(res, "status") != "completed" {
+		t.Fatalf("project.deploy pull = %v", res)
+	}
+	if n := reg.requests(); n != 4 {
+		t.Fatalf("%d pulls, want the three refused and the one answered", n)
+	}
+	if pv3ImageID(t, "", repo, "1") == "" {
+		t.Fatalf("image.list misses %s:1 after the retried pull", repo)
+	}
 }

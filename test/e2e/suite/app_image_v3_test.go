@@ -177,26 +177,31 @@ func aiKeep(t *T) map[string]string {
 			t.Cleanup(s.del, s.delArgs)
 			continue
 		}
-		res := t.MustResult(s.get, s.getArgs, false)
-		var file map[string]any
-		if content := Str(res.Data, "content"); content != "" {
-			file = aiText("restore.svg", content)
-		} else {
-			var blob []byte
-			for _, c := range res.Raw.Content {
-				if b := coreEmbeddedBlob(c); b != nil {
-					blob = b
-				}
-			}
-			if blob == nil {
-				t.Fatalf("%s returned no image to keep: %s", s.get, res.Text)
-			}
-			file = aiFile("restore.bin", blob)
-		}
+		file := aiRead(t, s)
 		t.Logf("%s holds an upload (%s): it is uploaded back at the end", s.hashKey, hashes[s.hashKey])
 		t.Cleanup(s.upload, aiArgs(s.upArgs, map[string]any{"file": file}))
 	}
 	return hashes
+}
+
+// aiRead reads the image the slot s holds as the file that uploads it back: an
+// SVG comes as text, any other image as an embedded blob.
+func aiRead(t *T, s aiSlot) map[string]any {
+	t.Helper()
+	res := t.MustResult(s.get, s.getArgs, false)
+	if content := Str(res.Data, "content"); content != "" {
+		return aiText("restore.svg", content)
+	}
+	var blob []byte
+	for _, c := range res.Raw.Content {
+		if b := coreEmbeddedBlob(c); b != nil {
+			blob = b
+		}
+	}
+	if blob == nil {
+		t.Fatalf("%s returned no image to keep: %s", s.get, res.Text)
+	}
+	return aiFile("restore.bin", blob)
 }
 
 // aiMessage fails unless an upload or reset answered with want.

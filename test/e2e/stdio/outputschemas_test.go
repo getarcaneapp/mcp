@@ -8,6 +8,8 @@ package stdioe2e
 import (
 	"testing"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
 	"github.com/jmrplens/arcane-mcp/v3/internal/tools/actioncatalog"
 )
 
@@ -33,19 +35,27 @@ func TestOutputSchemas_DefaultAndOff(t *testing.T) {
 			cfg.Surface = "individual"
 			cfg.Extra = tc.extra
 			listed := listTools(t, connect(t, cfg).Session)
-			with := 0
-			for _, tool := range listed {
-				schema, _ := tool.OutputSchema.(map[string]any)
-				if schema != nil {
-					if schema["type"] != "object" {
-						t.Errorf("%s: output schema root %v", tool.Name, schema["type"])
-					}
-					with++
-				}
-			}
+			with := countOutputSchemas(t, listed)
 			if len(listed) != want || with != tc.with {
 				t.Fatalf("%d tools, %d with an output schema; want %d and %d", len(listed), with, want, tc.with)
 			}
 		})
 	}
+}
+
+// countOutputSchemas counts the tools that declare an output schema and checks
+// that the root of each one is an object.
+func countOutputSchemas(t *testing.T, listed []*mcp.Tool) int {
+	t.Helper()
+	with := 0
+	for _, tool := range listed {
+		schema, _ := tool.OutputSchema.(map[string]any)
+		if schema != nil {
+			if schema["type"] != "object" {
+				t.Errorf("%s: output schema root %v", tool.Name, schema["type"])
+			}
+			with++
+		}
+	}
+	return with
 }

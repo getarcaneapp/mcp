@@ -62,6 +62,29 @@ func updOverview(t *T) {
 			t.Fatalf("updater.overview totals.%s = %v: %s", k, totals[k], coreJSON(ov))
 		}
 	}
+	updTrend(t, ov, totals, days)
+	for _, f := range platformList(ov, "failures") {
+		if Str(f, "name") == "" || Str(f, "failedAt") == "" {
+			t.Fatalf("updater.overview failure without a name or a time: %s", coreJSON(f))
+		}
+	}
+	for _, k := range []string{"recent", "failures", "topContainers", "topProjects"} {
+		if n := len(platformList(ov, k)); n > 10 {
+			t.Fatalf("updater.overview %s has %d entries, want at most 10", k, n)
+		}
+	}
+	if n := len(platformList(ov, "topContainers")); float64(n) > platformNum(totals, "containers") {
+		t.Fatalf("updater.overview lists %d top containers of %v updated", n, platformNum(totals, "containers"))
+	}
+	if msg := t.MustFail("updater.overview", map[string]any{"environmentId": t.EnvID(), "days": 366}, false); !strings.Contains(msg, "days") {
+		t.Fatalf("updater.overview days=366: %s", msg)
+	}
+}
+
+// updTrend checks the trend of the overview ov: days in order, none older
+// than days, that add up to totals.
+func updTrend(t *T, ov, totals map[string]any, days int) {
+	t.Helper()
 	trend := platformList(ov, "trend")
 	var updated, failed, blocked float64
 	// A day of slack: the call and this clock may sit on either side of a
@@ -80,22 +103,6 @@ func updOverview(t *T) {
 	}
 	if updated != platformNum(totals, "updated") || failed != platformNum(totals, "failed") || blocked != platformNum(totals, "blocked") {
 		t.Fatalf("updater.overview totals %s do not match the trend (updated %v, failed %v, blocked %v)", coreJSON(totals), updated, failed, blocked)
-	}
-	for _, f := range platformList(ov, "failures") {
-		if Str(f, "name") == "" || Str(f, "failedAt") == "" {
-			t.Fatalf("updater.overview failure without a name or a time: %s", coreJSON(f))
-		}
-	}
-	for _, k := range []string{"recent", "failures", "topContainers", "topProjects"} {
-		if n := len(platformList(ov, k)); n > 10 {
-			t.Fatalf("updater.overview %s has %d entries, want at most 10", k, n)
-		}
-	}
-	if n := len(platformList(ov, "topContainers")); float64(n) > platformNum(totals, "containers") {
-		t.Fatalf("updater.overview lists %d top containers of %v updated", n, platformNum(totals, "containers"))
-	}
-	if msg := t.MustFail("updater.overview", map[string]any{"environmentId": t.EnvID(), "days": 366}, false); !strings.Contains(msg, "days") {
-		t.Fatalf("updater.overview days=366: %s", msg)
 	}
 }
 

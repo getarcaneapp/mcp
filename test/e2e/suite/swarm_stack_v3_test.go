@@ -316,34 +316,37 @@ func swsFailedDeploy(t *T, s swsLife, services []string) {
 // not listed and get, source_get and delete answer 404. The second one fails
 // after Docker made the stack's network, which stays.
 func TestSwarmStackV3_FailedNewDeploy(t *testing.T) {
-	EachSurfaceWith(t, Options{Env: Swarm}, func(t *T) {
-		parse, noFile := swsName(t, "parse"), swsName(t, "nofile")
-		network := noFile + "_default"
-		t.Cleanup("network.delete", map[string]any{"networkId": network})
-		for name, compose := range map[string]string{
-			parse: "services:\n  web:\n    image: [\n",
-			noFile: "services:\n  web:\n    image: " + swarmStackImage + "\n    configs: [absent]\n" +
-				"configs:\n  absent:\n    file: ./absent.conf\n",
-		} {
-			// A regression that keeps the source leaves it removable.
-			t.Cleanup("swarm_stack.delete", map[string]any{"name": name})
-			if msg := t.MustFail("swarm_stack.deploy", map[string]any{"name": name, "composeContent": compose}, true); statusOf(msg) != 400 {
-				t.Fatalf("swarm_stack.deploy of %s = %q, want 400", name, msg)
-			}
-			if l := t.Must("swarm_stack.list", map[string]any{"search": name}); len(Items(l)) != 0 {
-				t.Fatalf("the failed stack %s is listed: %v", name, l)
-			}
-			for _, id := range []string{"swarm_stack.get", "swarm_stack.source_get", "swarm_stack.delete"} {
-				if msg := t.MustFail(id, map[string]any{"name": name}, id == "swarm_stack.delete"); statusOf(msg) != 404 {
-					t.Fatalf("%s of the failed stack %s = %q, want 404", id, name, msg)
-				}
+	EachSurfaceWith(t, Options{Env: Swarm}, swsFailedNewDeploy)
+}
+
+// swsFailedNewDeploy is TestSwarmStackV3_FailedNewDeploy on one surface.
+func swsFailedNewDeploy(t *T) {
+	parse, noFile := swsName(t, "parse"), swsName(t, "nofile")
+	network := noFile + "_default"
+	t.Cleanup("network.delete", map[string]any{"networkId": network})
+	for name, compose := range map[string]string{
+		parse: "services:\n  web:\n    image: [\n",
+		noFile: "services:\n  web:\n    image: " + swarmStackImage + "\n    configs: [absent]\n" +
+			"configs:\n  absent:\n    file: ./absent.conf\n",
+	} {
+		// A regression that keeps the source leaves it removable.
+		t.Cleanup("swarm_stack.delete", map[string]any{"name": name})
+		if msg := t.MustFail("swarm_stack.deploy", map[string]any{"name": name, "composeContent": compose}, true); statusOf(msg) != 400 {
+			t.Fatalf("swarm_stack.deploy of %s = %q, want 400", name, msg)
+		}
+		if l := t.Must("swarm_stack.list", map[string]any{"search": name}); len(Items(l)) != 0 {
+			t.Fatalf("the failed stack %s is listed: %v", name, l)
+		}
+		for _, id := range []string{"swarm_stack.get", "swarm_stack.source_get", "swarm_stack.delete"} {
+			if msg := t.MustFail(id, map[string]any{"name": name}, id == "swarm_stack.delete"); statusOf(msg) != 404 {
+				t.Fatalf("%s of the failed stack %s = %q, want 404", id, name, msg)
 			}
 		}
-		if n := t.Must("network.list", map[string]any{"search": network}); FindItem(Items(n), "name", network) == nil {
-			t.Fatalf("the network of the failed stack is gone: %v", n)
-		}
-		t.MustConfirm("network.delete", map[string]any{"networkId": network})
-	})
+	}
+	if n := t.Must("network.list", map[string]any{"search": network}); FindItem(Items(n), "name", network) == nil {
+		t.Fatalf("the network of the failed stack is gone: %v", n)
+	}
+	t.MustConfirm("network.delete", map[string]any{"networkId": network})
 }
 
 // swsNames lists the items' names in order, without the prefix pre.

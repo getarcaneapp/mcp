@@ -161,20 +161,7 @@ func platformLegacyBackup(t *T, base string) string {
 	}
 	send := func(method, path string, body, out any) {
 		t.Helper()
-		req := arcane.Request{Method: method, Path: path, Session: true}
-		if method == http.MethodGet {
-			req.Query = url.Values{"limit": {"100"}}
-		}
-		if body != nil {
-			var marshalErr error
-			if req.Body, marshalErr = json.Marshal(body); marshalErr != nil {
-				t.Fatal(marshalErr)
-			}
-			req.ContentType = "application/json"
-		}
-		if callErr := client.JSON(t.Ctx(), req, out); callErr != nil {
-			t.Fatalf("Arcane %s %s %s: %v", platformLegacyArcaneVersion, method, path, callErr)
-		}
+		platformLegacySend(t, client, method, path, body, out)
 	}
 	send(http.MethodPut, "/backups/recovery/key", map[string]any{"recoveryKey": platformRecoveryKey}, nil)
 	var run map[string]any
@@ -199,6 +186,27 @@ func platformLegacyBackup(t *T, base string) string {
 		t.Fatalf("system backup on Arcane %s = %v", platformLegacyArcaneVersion, row)
 	}
 	return id
+}
+
+// platformLegacySend sends one request to the legacy Arcane behind client,
+// with body, when there is one, as JSON, and decodes the answer into out. A
+// GET asks for up to 100 items.
+func platformLegacySend(t *T, client *arcane.Client, method, path string, body, out any) {
+	t.Helper()
+	req := arcane.Request{Method: method, Path: path, Session: true}
+	if method == http.MethodGet {
+		req.Query = url.Values{"limit": {"100"}}
+	}
+	if body != nil {
+		var marshalErr error
+		if req.Body, marshalErr = json.Marshal(body); marshalErr != nil {
+			t.Fatal(marshalErr)
+		}
+		req.ContentType = "application/json"
+	}
+	if callErr := client.JSON(t.Ctx(), req, out); callErr != nil {
+		t.Fatalf("Arcane %s %s %s: %v", platformLegacyArcaneVersion, method, path, callErr)
+	}
 }
 
 // platformPrivateEdgeMTLS covers the agent mTLS assets of a manager with
@@ -480,15 +488,7 @@ func platformPrivateProjectRun(t *T, priv platformPrivate) {
 	if Str(second, "status") != "succeeded" {
 		t.Fatalf("second project backup of policy %s = %v", pid, second)
 	}
-	t.Eventually(60*time.Second, "retention 1 to drop the first backup", func() bool {
-		var kept []string
-		for _, b := range bkSeries(t, projID, series) {
-			if Str(b, "status") == "succeeded" {
-				kept = append(kept, Str(b, "id"))
-			}
-		}
-		return len(kept) == 1 && kept[0] == Str(second, "id")
-	})
+	platformPrivateRetention(t, projID, series, Str(second, "id"))
 	if got := platformList(t.Must("backup.project_config_get", nil), "policies"); len(got) != 1 || Str(got[0], "lastRun.id") != Str(second, "id") {
 		t.Fatalf("backup.project_config_get lastRun = %v, want %s", got, Str(second, "id"))
 	}
@@ -497,6 +497,21 @@ func platformPrivateProjectRun(t *T, priv platformPrivate) {
 		t.Fatalf("backup.project_discover local = %v, want count 0 and no errors (every backup is recorded)", disc)
 	}
 	t.Must("backup.project_config_update", map[string]any{"policies": []any{}})
+}
+
+// platformPrivateRetention waits for retention 1 to leave newest as the only
+// succeeded backup of the project's series.
+func platformPrivateRetention(t *T, projID, series, newest string) {
+	t.Helper()
+	t.Eventually(60*time.Second, "retention 1 to drop the first backup", func() bool {
+		var kept []string
+		for _, b := range bkSeries(t, projID, series) {
+			if Str(b, "status") == "succeeded" {
+				kept = append(kept, Str(b, "id"))
+			}
+		}
+		return len(kept) == 1 && kept[0] == newest
+	})
 }
 
 // platformPrivateBackup takes a local system backup with the stored key,

@@ -337,39 +337,49 @@ func regLocked(t *T, locked string) {
 // for: toolsImageVersion refuses a value that is no version, and the refused
 // call stores nothing.
 func TestRegistryV3_ToolsVersions(t *testing.T) {
-	EachSurface(t, func(t *T) {
-		agent := estate.Managers["a"].Environments["agent"]
-		for _, p := range []map[string]any{
-			nil,
-			{"environmentId": agent, "registry": "ghcr.io"},
-			{"registry": "docker.io"},
-		} {
-			got := t.Must("registry.tools_versions", p)
-			raw, _ := got["versions"].([]any)
-			latest := Str(got, "latest")
-			if len(raw) == 0 || latest == "" || !slices.Contains(raw, any(latest)) {
-				t.Fatalf("registry.tools_versions %v = %s, want versions and the one latest stands for", p, coreJSON(got))
-			}
-			for i, v := range raw {
-				if !regToolsVersion.MatchString(fmt.Sprint(v)) {
-					t.Fatalf("registry.tools_versions %v lists %v, which is no release version: %s", p, v, coreJSON(got))
-				}
-				if i > 0 && regVersionKey(raw[i-1]) <= regVersionKey(v) {
-					t.Fatalf("registry.tools_versions %v is not newest first: %s", p, coreJSON(got))
-				}
-			}
-		}
-		regWantFail(t, "registry.tools_versions", map[string]any{"registry": "quay.io"}, false, "ghcr.io", "docker.io")
+	EachSurface(t, regToolsVersions)
+}
 
-		before, _, ok := findSetting(t, "toolsImageVersion")
-		if !ok {
-			t.Fatalf("no setting toolsImageVersion")
+// regToolsVersions is TestRegistryV3_ToolsVersions on one surface.
+func regToolsVersions(t *T) {
+	agent := estate.Managers["a"].Environments["agent"]
+	for _, p := range []map[string]any{
+		nil,
+		{"environmentId": agent, "registry": "ghcr.io"},
+		{"registry": "docker.io"},
+	} {
+		got := t.Must("registry.tools_versions", p)
+		raw, _ := got["versions"].([]any)
+		latest := Str(got, "latest")
+		if len(raw) == 0 || latest == "" || !slices.Contains(raw, any(latest)) {
+			t.Fatalf("registry.tools_versions %v = %s, want versions and the one latest stands for", p, coreJSON(got))
 		}
-		regWantFail(t, "settings.environment_update", settingUpdate("toolsImageVersion", "newest"), false, "must be latest or a release version")
-		if after, _, _ := findSetting(t, "toolsImageVersion"); after != before {
-			t.Fatalf("a refused toolsImageVersion changed it from %q to %q", before, after)
+		regNewestFirst(t, p, got, raw)
+	}
+	regWantFail(t, "registry.tools_versions", map[string]any{"registry": "quay.io"}, false, "ghcr.io", "docker.io")
+
+	before, _, ok := findSetting(t, "toolsImageVersion")
+	if !ok {
+		t.Fatalf("no setting toolsImageVersion")
+	}
+	regWantFail(t, "settings.environment_update", settingUpdate("toolsImageVersion", "newest"), false, "must be latest or a release version")
+	if after, _, _ := findSetting(t, "toolsImageVersion"); after != before {
+		t.Fatalf("a refused toolsImageVersion changed it from %q to %q", before, after)
+	}
+}
+
+// regNewestFirst checks that the versions of got, the registry.tools_versions
+// answer to the arguments p, are release versions, the newest first.
+func regNewestFirst(t *T, p, got map[string]any, versions []any) {
+	t.Helper()
+	for i, v := range versions {
+		if !regToolsVersion.MatchString(fmt.Sprint(v)) {
+			t.Fatalf("registry.tools_versions %v lists %v, which is no release version: %s", p, v, coreJSON(got))
 		}
-	})
+		if i > 0 && regVersionKey(versions[i-1]) <= regVersionKey(v) {
+			t.Fatalf("registry.tools_versions %v is not newest first: %s", p, coreJSON(got))
+		}
+	}
 }
 
 // regToolsVersion matches the versions registry.tools_versions lists:
@@ -390,54 +400,57 @@ func regVersionKey(v any) string {
 // registries are deleted), so it refuses to run if b holds registries of
 // anyone else.
 func TestRegistryV3_Sync(t *testing.T) {
-	EachSurfaceWith(t, Options{Env: BLocal}, func(t *T) {
-		for _, it := range Items(t.Must("registry.list", map[string]any{"limit": -1})) {
-			if !strings.HasPrefix(Str(it, "description"), "mcpe2e-") {
-				t.Fatalf("manager b holds a registry this suite did not create (%v); registry.sync would delete it", it)
-			}
-		}
-		item := func(label, user, token string) map[string]any {
-			return map[string]any{
-				"id": platformUUID(regDesc(t, "sync-"+label[:1])), "url": "registry.mcpe2e.invalid/" + label,
-				"username": user, "token": token, "description": regDesc(t, "sync-"+label),
-				"insecure": false, "enabled": true, "registryType": "generic", "repositoryNames": []any{},
-				"createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-01T00:00:00Z",
-			}
-		}
-		// a has no credentials (only sync can store that), b has fake ones.
-		a, b := item("a", "", ""), item("b", "u", "fake-token")
-		idA, idB := Str(a, "id"), Str(b, "id")
-		platformCleanup(t, "registry.delete", map[string]any{"id": idA})
-		platformCleanup(t, "registry.delete", map[string]any{"id": idB})
+	EachSurfaceWith(t, Options{Env: BLocal}, regSync)
+}
 
-		regWantFail(t, "registry.sync", map[string]any{"registries": []any{a, b}}, false,
-			"Every registry of this instance missing from the list is deleted")
-		t.MustConfirm("registry.sync", map[string]any{"registries": []any{a, b}})
-		got := t.Must("registry.get", map[string]any{"id": idA})
-		regNoSecret(t, "registry.get", got)
-		if Str(got, "description") != Str(a, "description") || Str(got, "host") != "registry.mcpe2e.invalid" ||
-			Str(got, "namespace") != "a" || Str(got, "username") != "" {
-			t.Fatalf("registry a after sync = %v", got)
+// regSync is TestRegistryV3_Sync on one surface.
+func regSync(t *T) {
+	for _, it := range Items(t.Must("registry.list", map[string]any{"limit": -1})) {
+		if !strings.HasPrefix(Str(it, "description"), "mcpe2e-") {
+			t.Fatalf("manager b holds a registry this suite did not create (%v); registry.sync would delete it", it)
 		}
-		if gotB := t.Must("registry.get", map[string]any{"id": idB}); Str(gotB, "username") != "u" {
-			t.Fatalf("registry b after sync = %v", gotB)
+	}
+	item := func(label, user, token string) map[string]any {
+		return map[string]any{
+			"id": platformUUID(regDesc(t, "sync-"+label[:1])), "url": "registry.mcpe2e.invalid/" + label,
+			"username": user, "token": token, "description": regDesc(t, "sync-"+label),
+			"insecure": false, "enabled": true, "registryType": "generic", "repositoryNames": []any{},
+			"createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-01T00:00:00Z",
 		}
-		if ok := t.Must("registry.test", map[string]any{"id": idA}); Str(ok, "message") != "Registry saved (no credentials to test)" {
-			t.Fatalf("registry.test without credentials = %v", ok)
-		}
+	}
+	// a has no credentials (only sync can store that), b has fake ones.
+	a, b := item("a", "", ""), item("b", "u", "fake-token")
+	idA, idB := Str(a, "id"), Str(b, "id")
+	platformCleanup(t, "registry.delete", map[string]any{"id": idA})
+	platformCleanup(t, "registry.delete", map[string]any{"id": idB})
 
-		// A second set: a changed, b left out (deleted).
-		a2 := item("a2", "", "") // same id as a (from the label's first letter)
-		a2["updatedAt"] = "2026-01-02T00:00:00Z"
-		t.MustConfirm("registry.sync", map[string]any{"registries": []any{a2}})
-		if got = t.Must("registry.get", map[string]any{"id": idA}); Str(got, "description") != Str(a2, "description") || Str(got, "namespace") != "a2" {
-			t.Fatalf("registry a after the second sync = %v", got)
-		}
-		regWantFail(t, "registry.get", map[string]any{"id": idB}, false, "not found")
+	regWantFail(t, "registry.sync", map[string]any{"registries": []any{a, b}}, false,
+		"Every registry of this instance missing from the list is deleted")
+	t.MustConfirm("registry.sync", map[string]any{"registries": []any{a, b}})
+	got := t.Must("registry.get", map[string]any{"id": idA})
+	regNoSecret(t, "registry.get", got)
+	if Str(got, "description") != Str(a, "description") || Str(got, "host") != "registry.mcpe2e.invalid" ||
+		Str(got, "namespace") != "a" || Str(got, "username") != "" {
+		t.Fatalf("registry a after sync = %v", got)
+	}
+	if gotB := t.Must("registry.get", map[string]any{"id": idB}); Str(gotB, "username") != "u" {
+		t.Fatalf("registry b after sync = %v", gotB)
+	}
+	if ok := t.Must("registry.test", map[string]any{"id": idA}); Str(ok, "message") != "Registry saved (no credentials to test)" {
+		t.Fatalf("registry.test without credentials = %v", ok)
+	}
 
-		t.MustConfirm("registry.sync", map[string]any{"registries": []any{}})
-		if left := Items(t.Must("registry.list", map[string]any{"search": regDesc(t, "sync"), "limit": -1})); len(left) != 0 {
-			t.Fatalf("registries left after an empty sync: %v", left)
-		}
-	})
+	// A second set: a changed, b left out (deleted).
+	a2 := item("a2", "", "") // same id as a (from the label's first letter)
+	a2["updatedAt"] = "2026-01-02T00:00:00Z"
+	t.MustConfirm("registry.sync", map[string]any{"registries": []any{a2}})
+	if got = t.Must("registry.get", map[string]any{"id": idA}); Str(got, "description") != Str(a2, "description") || Str(got, "namespace") != "a2" {
+		t.Fatalf("registry a after the second sync = %v", got)
+	}
+	regWantFail(t, "registry.get", map[string]any{"id": idB}, false, "not found")
+
+	t.MustConfirm("registry.sync", map[string]any{"registries": []any{}})
+	if left := Items(t.Must("registry.list", map[string]any{"search": regDesc(t, "sync"), "limit": -1})); len(left) != 0 {
+		t.Fatalf("registries left after an empty sync: %v", left)
+	}
 }

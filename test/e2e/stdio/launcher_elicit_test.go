@@ -72,12 +72,20 @@ func connectWithElicitation(t *testing.T, l *harness.Launcher, protocol, surface
 	if got := s.Caller.Session.InitializeResult().ProtocolVersion; got != protocol {
 		t.Fatalf("negotiated %s, want %s", got, protocol)
 	}
+	checkElicitationAnswers(ctx, t, s, f, surface, &answer, &asked)
+}
+
+// checkElicitationAnswers deletes a container without confirm on the session s
+// twice, with its handler set through answer to decline and then to accept.
+// asked counts the handler's calls and f sees the DELETE requests.
+func checkElicitationAnswers(ctx context.Context, t *testing.T, s *harness.ClientSession, f *harness.FakeArcane, surface string, answer *string, asked *atomic.Int32) {
+	t.Helper()
 	audit := s.Audit()
 	for i, tt := range []struct{ answer, text, outcome, reason string }{
 		{"decline", "The user declined to run container.delete", "declined", "decline"},
 		{"accept", "c9", "ok", ""},
 	} {
-		answer = tt.answer
+		*answer = tt.answer
 		mark := audit.Mark()
 		res, callErr := s.Caller.Call(ctx, "container.delete", map[string]any{"containerId": "c9"}, false)
 		if callErr != nil || res.IsError || !strings.Contains(res.Text, tt.text) {

@@ -104,35 +104,40 @@ func TestSession_SDKClientOnEverySurface(t *testing.T) {
 	}
 	want := map[string]int{"dynamic": 2, "meta": len(cat.Domains()), "individual": cat.Len()}
 	for _, surface := range surfacecall.Surfaces {
-		t.Run(surface, func(t *testing.T) {
-			cfg := config(f)
-			cfg.Surface = surface
-			p := start(t, cfg)
-			rc := connect(t, p, surface, nil)
-			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-			defer cancel()
-			n := 0
-			for _, listErr := range rc.Session.Tools(ctx, nil) {
-				if listErr != nil {
-					t.Fatal(listErr)
-				}
-				n++
-			}
-			if n != want[surface] {
-				t.Errorf("%d tools, the catalog predicts %d", n, want[surface])
-			}
-			res, callErr := rc.Call(ctx, "container.list", nil, false)
-			if callErr != nil || res.IsError {
-				t.Fatalf("container.list: %v %+v", callErr, res)
-			}
-			if items, _ := res.Data["items"].([]any); len(items) != 2 {
-				t.Errorf("container.list: %s", res.Text)
-			}
-			rr, readErr := rc.Session.ReadResource(ctx, &mcp.ReadResourceParams{URI: "arcane://tools/container.list"})
-			if readErr != nil || len(rr.Contents) != 1 || !strings.Contains(rr.Contents[0].Text, `"container.list"`) {
-				t.Errorf("arcane://tools/container.list: %v %+v", readErr, rr)
-			}
-		})
+		t.Run(surface, func(t *testing.T) { checkSDKClient(t, f, surface, want[surface]) })
+	}
+}
+
+// checkSDKClient connects the SDK's client to a server on surface: it lists
+// wantTools tools, runs container.list and reads its manifest.
+func checkSDKClient(t *testing.T, f *harness.FakeArcane, surface string, wantTools int) {
+	t.Helper()
+	cfg := config(f)
+	cfg.Surface = surface
+	p := start(t, cfg)
+	rc := connect(t, p, surface, nil)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	n := 0
+	for _, listErr := range rc.Session.Tools(ctx, nil) {
+		if listErr != nil {
+			t.Fatal(listErr)
+		}
+		n++
+	}
+	if n != wantTools {
+		t.Errorf("%d tools, the catalog predicts %d", n, wantTools)
+	}
+	res, callErr := rc.Call(ctx, "container.list", nil, false)
+	if callErr != nil || res.IsError {
+		t.Fatalf("container.list: %v %+v", callErr, res)
+	}
+	if items, _ := res.Data["items"].([]any); len(items) != 2 {
+		t.Errorf("container.list: %s", res.Text)
+	}
+	rr, readErr := rc.Session.ReadResource(ctx, &mcp.ReadResourceParams{URI: "arcane://tools/container.list"})
+	if readErr != nil || len(rr.Contents) != 1 || !strings.Contains(rr.Contents[0].Text, `"container.list"`) {
+		t.Errorf("arcane://tools/container.list: %v %+v", readErr, rr)
 	}
 }
 

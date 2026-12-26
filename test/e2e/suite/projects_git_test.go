@@ -77,7 +77,19 @@ func projRepository(t *T, g *projGit) {
 		t.Fatalf("git_repository.browse_files dev/stack = %v", stack)
 	}
 
-	// A wrong token makes the connection test fail; the right one fixes it.
+	projRepositoryToken(t, id)
+
+	t.MustConfirm("git_repository.delete", map[string]any{"id": id})
+	// Arcane v2.17.2 answers an unknown repository 404 (500 before, #4596).
+	mustFailWithStatus(t, "git_repository.get", map[string]any{"id": id}, false, 404)
+	mustFailWithStatus(t, "git_repository.delete", map[string]any{"id": id}, true, 404)
+}
+
+// projRepositoryToken gives the repository a wrong token, which makes the
+// connection test, branches and browse_files fail, then the right one, which
+// fixes it.
+func projRepositoryToken(t *T, id string) {
+	t.Helper()
 	t.MustConfirm("git_repository.update", map[string]any{"id": id, "token": "wrong", "description": "updated"})
 	if got := t.Must("git_repository.get", map[string]any{"id": id}); Str(got, "description") != "updated" {
 		t.Fatalf("git_repository.get after update = %v", got)
@@ -95,11 +107,6 @@ func projRepository(t *T, g *projGit) {
 	}
 	t.MustConfirm("git_repository.update", map[string]any{"id": id, "token": projGitToken})
 	t.Must("git_repository.test", map[string]any{"id": id})
-
-	t.MustConfirm("git_repository.delete", map[string]any{"id": id})
-	// Arcane v2.17.2 answers an unknown repository 404 (500 before, #4596).
-	mustFailWithStatus(t, "git_repository.get", map[string]any{"id": id}, false, 404)
-	mustFailWithStatus(t, "git_repository.delete", map[string]any{"id": id}, true, 404)
 }
 
 func projUUID() string {

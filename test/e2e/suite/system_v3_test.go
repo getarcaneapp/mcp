@@ -143,23 +143,7 @@ func sysReadInstance(t *T, e Env) {
 		}
 	}
 
-	// An instance beside its daemon cannot upgrade itself: the check
-	// answers, with the reason, and is no HTTP error. Arcane's label
-	// fallback may find a private manager another scenario runs on
-	// the daemon, so a positive answer is only checked for its shape.
-	up := t.Must("system.upgrade_check", map[string]any{"environmentId": id})
-	switch up["canUpgrade"] {
-	case false:
-		if up["error"] != true || !strings.HasPrefix(Str(up, "message"), "Failed to check for updates: ") {
-			t.Fatalf("system.upgrade_check on %s = %s", e.Role, coreJSON(up))
-		}
-	case true:
-		if up["error"] == true {
-			t.Fatalf("system.upgrade_check on %s = %s", e.Role, coreJSON(up))
-		}
-	default:
-		t.Fatalf("system.upgrade_check on %s has no canUpgrade: %s", e.Role, coreJSON(up))
-	}
+	sysUpgradeCheck(t, e, id)
 
 	// No upgrade job ever runs on the estate's managers, and the
 	// route stays on the manager whatever the environment.
@@ -177,6 +161,28 @@ func sysReadInstance(t *T, e Env) {
 	last := sysEvent(events[len(events)-1])
 	if Str(last, "type") != "done" || coreNum(last, "percent") != 100 || Str(last, "replay") != "true" || Str(last, "toVersion") != estate.ArcaneVersion {
 		t.Fatalf("system.upgrade_progress on %s ends with %s, want a replayed done at %s", e.Role, coreJSON(last), estate.ArcaneVersion)
+	}
+}
+
+// sysUpgradeCheck reads system.upgrade_check of the environment id of e. An
+// instance beside its daemon cannot upgrade itself: the check answers, with
+// the reason, and is no HTTP error. Arcane's label fallback may find a private
+// manager another scenario runs on the daemon, so a positive answer is only
+// checked for its shape.
+func sysUpgradeCheck(t *T, e Env, id string) {
+	t.Helper()
+	up := t.Must("system.upgrade_check", map[string]any{"environmentId": id})
+	switch up["canUpgrade"] {
+	case false:
+		if up["error"] != true || !strings.HasPrefix(Str(up, "message"), "Failed to check for updates: ") {
+			t.Fatalf("system.upgrade_check on %s = %s", e.Role, coreJSON(up))
+		}
+	case true:
+		if up["error"] == true {
+			t.Fatalf("system.upgrade_check on %s = %s", e.Role, coreJSON(up))
+		}
+	default:
+		t.Fatalf("system.upgrade_check on %s has no canUpgrade: %s", e.Role, coreJSON(up))
 	}
 }
 
@@ -589,23 +595,8 @@ func sysPrivatePrune(t *T, env string, fx sysPrivateFixture, s1, s2 string) {
 // Mode all then removes both images.
 func sysPrivateImagePrune(t *T, env string) {
 	t.Helper()
-	for repo, tag := range map[string]string{sysAlpineRepo: sysAlpineTag, sysBusyboxRepo: sysBusyboxTag} {
-		pulled := mustPull(t, map[string]any{"environmentId": env, "imageName": repo, "tag": tag})
-		if Str(pulled, "status") != "completed" {
-			t.Fatalf("image.pull %s:%s on the private daemon = %s", repo, tag, coreJSON(pulled))
-		}
-	}
-	old, base := pv3ImageID(t, env, sysAlpineRepo, sysAlpineTag), pv3ImageID(t, env, sysBusyboxRepo, sysBusyboxTag)
-	user := sysRun(t, env, sysName(t, "img-user"), "true", nil)
-	source := sysRun(t, env, sysName(t, "img-source"), "echo young > /young", map[string]any{"image": sysBusybox})
-	sysWaitState(t, env, "exited", user, source)
-	young := Str(t.Must("container.commit", map[string]any{
-		"environmentId": env, "containerId": source, "repository": sysName(t, "young"), "tag": "1", "noPause": true,
-	}), "id")
-	if old == "" || base == "" || young == "" {
-		t.Fatalf("image.prune fixtures: alpine %q, busybox %q, committed %q", old, base, young)
-	}
-	t.MustConfirm("container.delete", map[string]any{"environmentId": env, "containerId": source, "force": true})
+	fx := sysNewPruneImages(t, env)
+	old, base, young := fx.old, fx.base, fx.young
 	gone := func(id string) bool {
 		return sysGone(t, "image.get", map[string]any{"environmentId": env, "imageId": id})
 	}
@@ -622,7 +613,7 @@ func sysPrivateImagePrune(t *T, env string) {
 		t.Fatalf("image.prune olderThan 24h = %s, removed an image that is in use, young or the base of another", coreJSON(res))
 	}
 
-	t.MustConfirm("container.delete", map[string]any{"environmentId": env, "containerId": user, "force": true})
+	t.MustConfirm("container.delete", map[string]any{"environmentId": env, "containerId": fx.user, "force": true})
 	res = prune(map[string]any{"mode": "olderThan", "until": "24h"})
 	if !gone(old) || !slices.Contains(globalStrings(res, "imagesDeleted"), old) || coreNum(res, "spaceReclaimed") <= 0 {
 		t.Fatalf("image.prune olderThan 24h = %s, want the unused %s (%s) deleted", coreJSON(res), sysAlpine, old)
@@ -648,4 +639,36 @@ func sysPrivateImagePrune(t *T, env string) {
 	if !gone(young) || !gone(base) {
 		t.Fatalf("image.prune all = %s, left %s or %s, which no container uses", coreJSON(res), young, base)
 	}
+}
+
+// sysPruneImages are the images sysPrivateImagePrune prunes, by ID: old, an
+// alpine the container user holds, base, a busybox, and young, which was just
+// committed on top of base.
+type sysPruneImages struct {
+	old, base, young string
+	user             string
+}
+
+// sysNewPruneImages makes the images and the container of sysPruneImages on
+// env's daemon.
+func sysNewPruneImages(t *T, env string) sysPruneImages {
+	t.Helper()
+	for repo, tag := range map[string]string{sysAlpineRepo: sysAlpineTag, sysBusyboxRepo: sysBusyboxTag} {
+		pulled := mustPull(t, map[string]any{"environmentId": env, "imageName": repo, "tag": tag})
+		if Str(pulled, "status") != "completed" {
+			t.Fatalf("image.pull %s:%s on the private daemon = %s", repo, tag, coreJSON(pulled))
+		}
+	}
+	old, base := pv3ImageID(t, env, sysAlpineRepo, sysAlpineTag), pv3ImageID(t, env, sysBusyboxRepo, sysBusyboxTag)
+	user := sysRun(t, env, sysName(t, "img-user"), "true", nil)
+	source := sysRun(t, env, sysName(t, "img-source"), "echo young > /young", map[string]any{"image": sysBusybox})
+	sysWaitState(t, env, "exited", user, source)
+	young := Str(t.Must("container.commit", map[string]any{
+		"environmentId": env, "containerId": source, "repository": sysName(t, "young"), "tag": "1", "noPause": true,
+	}), "id")
+	if old == "" || base == "" || young == "" {
+		t.Fatalf("image.prune fixtures: alpine %q, busybox %q, committed %q", old, base, young)
+	}
+	t.MustConfirm("container.delete", map[string]any{"environmentId": env, "containerId": source, "force": true})
+	return sysPruneImages{old: old, base: base, young: young, user: user}
 }

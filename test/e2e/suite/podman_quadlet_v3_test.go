@@ -587,64 +587,67 @@ func pqPlainStopRestart(t *T, name string) {
 // plain container of the Podman host asks for nothing (pqPlainStopRestart).
 // Names start with mcpe2e-podman_kubet- and mcpe2e_kubet_.
 func TestPodmanQuadletV3KubeTemplateStop(t *testing.T) {
-	EachSurfaceWith(t, Options{Env: Podman}, func(t *T) {
-		pfx := fmt.Sprintf("mcpe2e-podman_kubet-%s-%s", runID, t.Surface[:3])
-		pqPlainStopRestart(t, pfx+"-plain")
+	EachSurfaceWith(t, Options{Env: Podman}, pqKubeTemplateStop)
+}
 
-		yamlName := fmt.Sprintf("mcpe2e_kubet_%s_%s.yaml", runID, t.Surface[:3])
-		k, manifest := pqKubeManifest(pfx)
-		k.quadlet, k.unit = pfx+".container", "podman-kube@-etc-containers-systemd-"+yamlName+".service"
-		pqCreate(t, map[string]any{
-			"name": k.quadlet,
-			"content": "[Unit]\nDescription=arcane-mcp e2e podman-kube@ starter\nWants=" + k.unit + "\nAfter=" + k.unit +
-				"\n[Container]\nImage=" + podmanBusybox + "\nContainerName=" + pfx + "-starter\nExec=sleep 3600\nLabel=arcane-mcp-e2e=" + runID + "\n",
-			"extraFiles": []any{map[string]any{"name": yamlName, "content": manifest}},
-		})
-		// Should the scenario stop half-way, the unit's pod and secret go.
-		t.T.Cleanup(func() {
-			if res, err := t.caller.Call(context.Background(), "podman.kube_down", map[string]any{"yaml": manifest}, true); err != nil || res.IsError {
-				t.Logf("cleanup podman.kube_down of the podman-kube@ manifest: %v %v", err, res)
-			}
-		})
-		t.Must("podman_quadlet.lifecycle", map[string]any{"name": k.quadlet, "action": "start"})
-		t.Eventually(60*time.Second, "the podman-kube@ unit's pod to run with its secret", func() bool { return k.played(t) })
-		starter := pqRunning(t, k.quadlet)
-		got := t.Must("container.get", map[string]any{"containerId": k.main})
-		cid, sid := Str(got, "id"), Str(t.Must("container.get", map[string]any{"containerId": k.service}), "id")
-		if unit := Str(got, "labels.PODMAN_SYSTEMD_UNIT"); unit != k.unit || cid == "" || sid == "" {
-			t.Fatalf("container.get %s: id %q, unit label %q, want %q (service container %q)", k.main, cid, unit, k.unit, sid)
-		}
+// pqKubeTemplateStop is TestPodmanQuadletV3KubeTemplateStop on one surface.
+func pqKubeTemplateStop(t *T) {
+	pfx := fmt.Sprintf("mcpe2e-podman_kubet-%s-%s", runID, t.Surface[:3])
+	pqPlainStopRestart(t, pfx+"-plain")
 
-		for _, name := range []string{k.main, k.service} {
-			for _, action := range []string{"stop", "restart"} {
-				pqWantFail(t, "container.lifecycle", map[string]any{"containerId": name, "action": action}, false,
-					"is destructive in this call", fmt.Sprintf("the systemd unit %q, of Podman's podman-kube@ template", k.unit),
-					"podman kube down removes every pod of the manifest and deletes the Podman secrets")
-			}
-		}
-		if now := Str(t.Must("container.get", map[string]any{"containerId": k.main}), "id"); now != cid || !k.played(t) {
-			t.Fatalf("a refused stop or restart changed the podman-kube@ unit: container %s, was %s", now, cid)
-		}
-
-		t.MustConfirm("container.lifecycle", map[string]any{"containerId": k.main, "action": "restart"})
-		t.Eventually(60*time.Second, "the confirmed restart to play the manifest again", func() bool {
-			c := t.Attempt("container.get", map[string]any{"containerId": k.main}, false)
-			s := t.Attempt("container.get", map[string]any{"containerId": k.service}, false)
-			return !c.IsError && !s.IsError && Str(c.Data, "id") != cid && Str(s.Data, "id") != sid && k.played(t)
-		})
-
-		t.MustConfirm("container.lifecycle", map[string]any{"containerId": k.main, "action": "stop"})
-		t.Eventually(60*time.Second, "podman kube down to remove the pod, its containers and the secret", func() bool {
-			return !pmSecretListed(t, k.secret) && t.Attempt("podman_pod.get", map[string]any{"podId": k.pod}, false).IsError &&
-				t.Attempt("container.get", map[string]any{"containerId": k.main}, false).IsError &&
-				t.Attempt("container.get", map[string]any{"containerId": k.service}, false).IsError
-		})
-		ppGone(t, k.pod, "the confirmed stop of the podman-kube@ unit's container")
-		if now := pqRunning(t, k.quadlet); now != starter {
-			t.Fatalf("the stop of the podman-kube@ unit changed the starter quadlet's container: %s, was %s", now, starter)
-		}
-		pqRemoved(t, k.quadlet)
+	yamlName := fmt.Sprintf("mcpe2e_kubet_%s_%s.yaml", runID, t.Surface[:3])
+	k, manifest := pqKubeManifest(pfx)
+	k.quadlet, k.unit = pfx+".container", "podman-kube@-etc-containers-systemd-"+yamlName+".service"
+	pqCreate(t, map[string]any{
+		"name": k.quadlet,
+		"content": "[Unit]\nDescription=arcane-mcp e2e podman-kube@ starter\nWants=" + k.unit + "\nAfter=" + k.unit +
+			"\n[Container]\nImage=" + podmanBusybox + "\nContainerName=" + pfx + "-starter\nExec=sleep 3600\nLabel=arcane-mcp-e2e=" + runID + "\n",
+		"extraFiles": []any{map[string]any{"name": yamlName, "content": manifest}},
 	})
+	// Should the scenario stop half-way, the unit's pod and secret go.
+	t.T.Cleanup(func() {
+		if res, err := t.caller.Call(context.Background(), "podman.kube_down", map[string]any{"yaml": manifest}, true); err != nil || res.IsError {
+			t.Logf("cleanup podman.kube_down of the podman-kube@ manifest: %v %v", err, res)
+		}
+	})
+	t.Must("podman_quadlet.lifecycle", map[string]any{"name": k.quadlet, "action": "start"})
+	t.Eventually(60*time.Second, "the podman-kube@ unit's pod to run with its secret", func() bool { return k.played(t) })
+	starter := pqRunning(t, k.quadlet)
+	got := t.Must("container.get", map[string]any{"containerId": k.main})
+	cid, sid := Str(got, "id"), Str(t.Must("container.get", map[string]any{"containerId": k.service}), "id")
+	if unit := Str(got, "labels.PODMAN_SYSTEMD_UNIT"); unit != k.unit || cid == "" || sid == "" {
+		t.Fatalf("container.get %s: id %q, unit label %q, want %q (service container %q)", k.main, cid, unit, k.unit, sid)
+	}
+
+	for _, name := range []string{k.main, k.service} {
+		for _, action := range []string{"stop", "restart"} {
+			pqWantFail(t, "container.lifecycle", map[string]any{"containerId": name, "action": action}, false,
+				"is destructive in this call", fmt.Sprintf("the systemd unit %q, of Podman's podman-kube@ template", k.unit),
+				"podman kube down removes every pod of the manifest and deletes the Podman secrets")
+		}
+	}
+	if now := Str(t.Must("container.get", map[string]any{"containerId": k.main}), "id"); now != cid || !k.played(t) {
+		t.Fatalf("a refused stop or restart changed the podman-kube@ unit: container %s, was %s", now, cid)
+	}
+
+	t.MustConfirm("container.lifecycle", map[string]any{"containerId": k.main, "action": "restart"})
+	t.Eventually(60*time.Second, "the confirmed restart to play the manifest again", func() bool {
+		c := t.Attempt("container.get", map[string]any{"containerId": k.main}, false)
+		s := t.Attempt("container.get", map[string]any{"containerId": k.service}, false)
+		return !c.IsError && !s.IsError && Str(c.Data, "id") != cid && Str(s.Data, "id") != sid && k.played(t)
+	})
+
+	t.MustConfirm("container.lifecycle", map[string]any{"containerId": k.main, "action": "stop"})
+	t.Eventually(60*time.Second, "podman kube down to remove the pod, its containers and the secret", func() bool {
+		return !pmSecretListed(t, k.secret) && t.Attempt("podman_pod.get", map[string]any{"podId": k.pod}, false).IsError &&
+			t.Attempt("container.get", map[string]any{"containerId": k.main}, false).IsError &&
+			t.Attempt("container.get", map[string]any{"containerId": k.service}, false).IsError
+	})
+	ppGone(t, k.pod, "the confirmed stop of the podman-kube@ unit's container")
+	if now := pqRunning(t, k.quadlet); now != starter {
+		t.Fatalf("the stop of the podman-kube@ unit changed the starter quadlet's container: %s, was %s", now, starter)
+	}
+	pqRemoved(t, k.quadlet)
 }
 
 // TestPodmanQuadletV3KubePodStop records a gap the docs name (safety, the

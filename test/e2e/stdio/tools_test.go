@@ -85,24 +85,29 @@ func TestToolsList_MatchesTheCatalog(t *testing.T) {
 		{"exclude", actioncatalog.Options{Exclude: []string{"container", "image.delete", "arcane_volume_prune"}}},
 	} {
 		for _, surface := range surfacecall.Surfaces {
-			t.Run(variant.name+"/"+surface, func(t *testing.T) {
-				cfg := config(f)
-				cfg.Surface, cfg.ReadOnly, cfg.Exclude = surface, variant.opts.ReadOnly, variant.opts.Exclude
-				rc := connect(t, cfg)
-				list := listTools(t, rc.Session)
-				got, want := toolNames(list), wantTools(t, surface, variant.opts)
-				if !slices.Equal(got, want) {
-					t.Fatalf("%d tools, the catalog predicts %d; first difference: %s", len(got), len(want), firstDiff(got, want))
-				}
-				for _, tool := range list {
-					if tool.InputSchema == nil || tool.Description == "" {
-						t.Errorf("%s has no input schema or description", tool.Name)
-					}
-					if variant.opts.ReadOnly && tool.Name != dynamic.ExecuteToolName && (tool.Annotations == nil || !tool.Annotations.ReadOnlyHint) {
-						t.Errorf("%s is not annotated read-only in read-only mode", tool.Name)
-					}
-				}
-			})
+			t.Run(variant.name+"/"+surface, func(t *testing.T) { checkToolsList(t, f, surface, variant.opts) })
+		}
+	}
+}
+
+// checkToolsList lists the tools of a server on surface with the catalog
+// options opts: the ones the catalog predicts, each one described.
+func checkToolsList(t *testing.T, f *harness.FakeArcane, surface string, opts actioncatalog.Options) {
+	t.Helper()
+	cfg := config(f)
+	cfg.Surface, cfg.ReadOnly, cfg.Exclude = surface, opts.ReadOnly, opts.Exclude
+	rc := connect(t, cfg)
+	list := listTools(t, rc.Session)
+	got, want := toolNames(list), wantTools(t, surface, opts)
+	if !slices.Equal(got, want) {
+		t.Fatalf("%d tools, the catalog predicts %d; first difference: %s", len(got), len(want), firstDiff(got, want))
+	}
+	for _, tool := range list {
+		if tool.InputSchema == nil || tool.Description == "" {
+			t.Errorf("%s has no input schema or description", tool.Name)
+		}
+		if opts.ReadOnly && tool.Name != dynamic.ExecuteToolName && (tool.Annotations == nil || !tool.Annotations.ReadOnlyHint) {
+			t.Errorf("%s is not annotated read-only in read-only mode", tool.Name)
 		}
 	}
 }
@@ -128,32 +133,37 @@ func firstDiff(got, want []string) string {
 func TestToolsCall_RoundTrip(t *testing.T) {
 	f := fake(t)
 	for _, surface := range surfacecall.Surfaces {
-		t.Run(surface, func(t *testing.T) {
-			cfg := config(f)
-			cfg.Surface, cfg.EnvironmentID = surface, "env-"+surface
-			rc := connect(t, cfg)
-			before := len(f.Requests())
-			res := call(t, rc.Caller, "container.list", nil, false)
-			if res.IsError {
-				t.Fatalf("container.list failed: %s", res.Text)
-			}
-			items, _ := res.Data["items"].([]any)
-			if len(items) != 2 || !strings.Contains(res.Text, "web") {
-				t.Errorf("container.list answered %d items: %s", len(items), res.Text)
-			}
-			reqs := f.Requests()[before:]
-			if len(reqs) != 1 || reqs[0].Path != "/api/agents/env-"+surface+"/containers" || reqs[0].APIKey != testKey {
-				t.Errorf("Arcane saw %+v, want one GET of env-%s's containers with the configured key", reqs, surface)
-			}
-			// An explicit environmentId wins over the configured default.
-			res = call(t, rc.Caller, "container.get", map[string]any{"containerId": "c1", "environmentId": "other"}, false)
-			if res.IsError || res.Data["id"] != "c1" {
-				t.Errorf("container.get = %+v", res)
-			}
-			if last := f.Requests()[len(f.Requests())-1]; last.Path != "/api/agents/other/containers/c1" {
-				t.Errorf("environmentId was not used: %s", last.Path)
-			}
-		})
+		t.Run(surface, func(t *testing.T) { checkRoundTrip(t, f, surface) })
+	}
+}
+
+// checkRoundTrip calls container.list and container.get on surface and checks
+// both the answers and what Arcane saw of them.
+func checkRoundTrip(t *testing.T, f *harness.FakeArcane, surface string) {
+	t.Helper()
+	cfg := config(f)
+	cfg.Surface, cfg.EnvironmentID = surface, "env-"+surface
+	rc := connect(t, cfg)
+	before := len(f.Requests())
+	res := call(t, rc.Caller, "container.list", nil, false)
+	if res.IsError {
+		t.Fatalf("container.list failed: %s", res.Text)
+	}
+	items, _ := res.Data["items"].([]any)
+	if len(items) != 2 || !strings.Contains(res.Text, "web") {
+		t.Errorf("container.list answered %d items: %s", len(items), res.Text)
+	}
+	reqs := f.Requests()[before:]
+	if len(reqs) != 1 || reqs[0].Path != "/api/agents/env-"+surface+"/containers" || reqs[0].APIKey != testKey {
+		t.Errorf("Arcane saw %+v, want one GET of env-%s's containers with the configured key", reqs, surface)
+	}
+	// An explicit environmentId wins over the configured default.
+	res = call(t, rc.Caller, "container.get", map[string]any{"containerId": "c1", "environmentId": "other"}, false)
+	if res.IsError || res.Data["id"] != "c1" {
+		t.Errorf("container.get = %+v", res)
+	}
+	if last := f.Requests()[len(f.Requests())-1]; last.Path != "/api/agents/other/containers/c1" {
+		t.Errorf("environmentId was not used: %s", last.Path)
 	}
 }
 
@@ -219,28 +229,33 @@ func TestDestructive_NeedsConfirm(t *testing.T) {
 func TestSafeMode_PreviewsInsteadOfRunning(t *testing.T) {
 	f := fake(t)
 	for _, how := range []string{"env", "flag"} {
-		t.Run(how, func(t *testing.T) {
-			cfg := config(f)
-			var args []string
-			if how == "env" {
-				cfg.SafeMode = true
-			} else {
-				args = []string{"--safe-mode"}
-			}
-			rc := connect(t, cfg, args...)
-			before := len(arcaneCalls(f))
-			res := call(t, rc.Caller, "container.delete", map[string]any{"containerId": "c1"}, true)
-			if !res.IsError || res.Data != nil || !strings.Contains(res.Text, "**NOT EXECUTED.**") || !strings.Contains(res.Text, "- **Request**: `DELETE /api/agents/0/containers/c1`") {
-				t.Errorf("safe-mode delete answered %+v", res)
-			}
-			if read := call(t, rc.Caller, "container.list", nil, false); read.IsError {
-				t.Errorf("a read failed in safe mode: %s", read.Text)
-			}
-			calls := arcaneCalls(f)[before:]
-			if len(calls) != 1 || calls[0].Method != http.MethodGet {
-				t.Errorf("Arcane saw %+v, want only the read", calls)
-			}
-		})
+		t.Run(how, func(t *testing.T) { checkSafeMode(t, f, how) })
+	}
+}
+
+// checkSafeMode turns safe mode on by the variable (how "env") or by the flag:
+// a delete is previewed, a read runs, and Arcane sees the read alone.
+func checkSafeMode(t *testing.T, f *harness.FakeArcane, how string) {
+	t.Helper()
+	cfg := config(f)
+	var args []string
+	if how == "env" {
+		cfg.SafeMode = true
+	} else {
+		args = []string{"--safe-mode"}
+	}
+	rc := connect(t, cfg, args...)
+	before := len(arcaneCalls(f))
+	res := call(t, rc.Caller, "container.delete", map[string]any{"containerId": "c1"}, true)
+	if !res.IsError || res.Data != nil || !strings.Contains(res.Text, "**NOT EXECUTED.**") || !strings.Contains(res.Text, "- **Request**: `DELETE /api/agents/0/containers/c1`") {
+		t.Errorf("safe-mode delete answered %+v", res)
+	}
+	if read := call(t, rc.Caller, "container.list", nil, false); read.IsError {
+		t.Errorf("a read failed in safe mode: %s", read.Text)
+	}
+	calls := arcaneCalls(f)[before:]
+	if len(calls) != 1 || calls[0].Method != http.MethodGet {
+		t.Errorf("Arcane saw %+v, want only the read", calls)
 	}
 }
 
@@ -250,25 +265,7 @@ func TestSafeMode_PreviewsInsteadOfRunning(t *testing.T) {
 func TestReadOnly_WithholdsMutatingActions(t *testing.T) {
 	f := fake(t)
 	for _, how := range []string{"env", "flag"} {
-		t.Run(how, func(t *testing.T) {
-			cfg := config(f)
-			cfg.Surface = "individual"
-			var args []string
-			if how == "env" {
-				cfg.ReadOnly = true
-			} else {
-				args = []string{"--read-only"}
-			}
-			rc := connect(t, cfg, args...)
-			names := toolNames(listTools(t, rc.Session))
-			if slices.Contains(names, "arcane_container_delete") || !slices.Contains(names, "arcane_container_list") {
-				t.Errorf("read-only tool list: delete listed=%v, list listed=%v",
-					slices.Contains(names, "arcane_container_delete"), slices.Contains(names, "arcane_container_list"))
-			}
-			if res := call(t, rc.Caller, "container.list", nil, false); res.IsError {
-				t.Errorf("a read failed in read-only mode: %s", res.Text)
-			}
-		})
+		t.Run(how, func(t *testing.T) { checkReadOnlyTools(t, f, how) })
 	}
 	t.Run("dynamic-execute", func(t *testing.T) {
 		cfg := config(f)
@@ -283,6 +280,29 @@ func TestReadOnly_WithholdsMutatingActions(t *testing.T) {
 			t.Errorf("a withheld action reached Arcane (%d requests)", n)
 		}
 	})
+}
+
+// checkReadOnlyTools turns read-only mode on by the variable (how "env") or by
+// the flag: the individual surface lists no delete, and a read runs.
+func checkReadOnlyTools(t *testing.T, f *harness.FakeArcane, how string) {
+	t.Helper()
+	cfg := config(f)
+	cfg.Surface = "individual"
+	var args []string
+	if how == "env" {
+		cfg.ReadOnly = true
+	} else {
+		args = []string{"--read-only"}
+	}
+	rc := connect(t, cfg, args...)
+	names := toolNames(listTools(t, rc.Session))
+	if slices.Contains(names, "arcane_container_delete") || !slices.Contains(names, "arcane_container_list") {
+		t.Errorf("read-only tool list: delete listed=%v, list listed=%v",
+			slices.Contains(names, "arcane_container_delete"), slices.Contains(names, "arcane_container_list"))
+	}
+	if res := call(t, rc.Caller, "container.list", nil, false); res.IsError {
+		t.Errorf("a read failed in read-only mode: %s", res.Text)
+	}
 }
 
 // TestSession_RenewedAfter401 checks session authentication end to end:

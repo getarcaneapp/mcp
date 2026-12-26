@@ -456,6 +456,13 @@ func platformBackupSystemManaged(t *T, vol, bkID string) {
 // platformSystemBackups covers system backups as far as the estate allows.
 func platformSystemBackups(t *T, _ string) {
 	t.Helper()
+	platformManualBackup(t)
+	platformBackupPolicy(t)
+}
+
+// platformManualBackup makes a system backup by hand and deletes it.
+func platformManualBackup(t *T) {
+	t.Helper()
 	// A manual system backup is accepted, then fails: Arcane must inspect
 	// its own container to read /app/data, and it does not run in the daemon
 	// it manages.
@@ -482,9 +489,13 @@ func platformSystemBackups(t *T, _ string) {
 	if FindItem(Items(t.Must("backup.list", map[string]any{"limit": 100})), "id", sysID) != nil {
 		t.Fatalf("system backup %s still listed after backup.delete", sysID)
 	}
+}
 
-	// Policies: an enabled policy with a yearly schedule registers a job,
-	// whose run fails as above; retry requeues that same run.
+// platformBackupPolicy stores a system backup policy and runs it: an enabled
+// policy with a yearly schedule registers a job, whose run fails as in
+// platformManualBackup; retry requeues that same run.
+func platformBackupPolicy(t *T) {
+	t.Helper()
 	orig := platformList(t.Must("backup.policies_get", nil), "policies")
 	if len(orig) != 0 {
 		t.Fatalf("manager b already has system backup policies (%v); refusing to replace them", orig)

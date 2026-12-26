@@ -89,63 +89,66 @@ func TestContainerV3_StopReadsFirst(t *testing.T) {
 // backup policies of the named volume go with it, those of the anonymous one
 // stay.
 func TestContainerV3_ExecKillDelete(t *testing.T) {
-	EachSurface(t, func(t *T) {
-		pullTestImage(t)
-		name := ctrName(t, "exec")
-		vol := ctrName(t, "exec-vol")
-		t.Cleanup("volume.delete", map[string]any{"volumeName": vol, "force": true})
-		id := ctrStart(t, name, map[string]any{"volumes": []any{vol + ":/data"}, "hostConfig": map[string]any{
-			"mounts": []any{map[string]any{"type": "volume", "source": "", "target": "/anon"}},
-		}})
+	EachSurface(t, ctrExecKillDelete)
+}
 
-		// user: busybox's nobody is uid 65534.
-		if out := t.Must("container.exec", map[string]any{"containerId": id, "command": "id -u", "user": "nobody"}); Str(out, "output") != "65534" || Str(out, "exitCode") != "0" {
-			t.Fatalf("container.exec as nobody = %v", out)
-		}
-		if out := t.Must("container.exec", map[string]any{"containerId": id, "command": "id -u"}); Str(out, "output") != "0" {
-			t.Fatalf("container.exec as the container's user = %v", out)
-		}
-		// The shell's own command line: /bin/sh by default, and sh after
-		// auto, which runs /bin/sh -c '... exec bash || exec sh' (busybox
-		// has no bash). $$ is the shell's PID even in a subshell.
-		probe := "tr '\\0' ' ' < /proc/$$/cmdline"
-		if out := t.Must("container.exec", map[string]any{"containerId": id, "command": probe}); strings.TrimSpace(Str(out, "output")) != "/bin/sh" {
-			t.Fatalf("default shell command line = %q", Str(out, "output"))
-		}
-		if out := t.Must("container.exec", map[string]any{"containerId": id, "command": probe, "shell": "auto"}); strings.TrimSpace(Str(out, "output")) != "sh" {
-			t.Fatalf("auto shell command line = %q", Str(out, "output"))
-		}
+// ctrExecKillDelete is TestContainerV3_ExecKillDelete on one surface.
+func ctrExecKillDelete(t *T) {
+	pullTestImage(t)
+	name := ctrName(t, "exec")
+	vol := ctrName(t, "exec-vol")
+	t.Cleanup("volume.delete", map[string]any{"volumeName": vol, "force": true})
+	id := ctrStart(t, name, map[string]any{"volumes": []any{vol + ":/data"}, "hostConfig": map[string]any{
+		"mounts": []any{map[string]any{"type": "volume", "source": "", "target": "/anon"}},
+	}})
 
-		// kill is destructive, the other lifecycle actions are not on a
-		// container that no .kube unit runs.
-		msg := t.MustFail("container.lifecycle", map[string]any{"containerId": id, "action": "kill"}, false)
-		if !strings.Contains(msg, "destructive when") || !strings.Contains(msg, "kill") {
-			t.Fatalf("unconfirmed kill refusal = %q", msg)
-		}
-		if s := coreState(t, id); s != "running" {
-			t.Fatalf("the refused kill changed the container: state %q", s)
-		}
-		t.MustConfirm("container.lifecycle", map[string]any{"containerId": id, "action": "kill", "signal": "SIGKILL"})
-		coreWaitState(t, id, "exited")
-		t.Must("container.lifecycle", map[string]any{"containerId": id, "action": "start"})
-		coreWaitState(t, id, "running")
-		t.Must("container.lifecycle", map[string]any{"containerId": id, "action": "stop"})
-		coreWaitState(t, id, "exited")
+	// user: busybox's nobody is uid 65534.
+	if out := t.Must("container.exec", map[string]any{"containerId": id, "command": "id -u", "user": "nobody"}); Str(out, "output") != "65534" || Str(out, "exitCode") != "0" {
+		t.Fatalf("container.exec as nobody = %v", out)
+	}
+	if out := t.Must("container.exec", map[string]any{"containerId": id, "command": "id -u"}); Str(out, "output") != "0" {
+		t.Fatalf("container.exec as the container's user = %v", out)
+	}
+	// The shell's own command line: /bin/sh by default, and sh after
+	// auto, which runs /bin/sh -c '... exec bash || exec sh' (busybox
+	// has no bash). $$ is the shell's PID even in a subshell.
+	probe := "tr '\\0' ' ' < /proc/$$/cmdline"
+	if out := t.Must("container.exec", map[string]any{"containerId": id, "command": probe}); strings.TrimSpace(Str(out, "output")) != "/bin/sh" {
+		t.Fatalf("default shell command line = %q", Str(out, "output"))
+	}
+	if out := t.Must("container.exec", map[string]any{"containerId": id, "command": probe, "shell": "auto"}); strings.TrimSpace(Str(out, "output")) != "sh" {
+		t.Fatalf("auto shell command line = %q", Str(out, "output"))
+	}
 
-		// delete with volumes=true: the refusal carries the note on named
-		// volumes, and the confirmed call removes the volume too.
-		msg = t.MustFail("container.delete", map[string]any{"containerId": id, "volumes": true}, false)
-		if !strings.Contains(msg, "named volumes") {
-			t.Fatalf("unconfirmed delete with volumes has no note on named volumes: %q", msg)
-		}
-		if !strings.Contains(msg, "backup policies") {
-			t.Fatalf("unconfirmed delete with volumes does not name the backup policies: %q", msg)
-		}
-		if msg = t.MustFail("container.delete", map[string]any{"containerId": id}, false); strings.Contains(msg, "named volumes") {
-			t.Fatalf("unconfirmed plain delete names volumes: %q", msg)
-		}
-		ctrDeleteWithPolicies(t, id, vol)
-	})
+	// kill is destructive, the other lifecycle actions are not on a
+	// container that no .kube unit runs.
+	msg := t.MustFail("container.lifecycle", map[string]any{"containerId": id, "action": "kill"}, false)
+	if !strings.Contains(msg, "destructive when") || !strings.Contains(msg, "kill") {
+		t.Fatalf("unconfirmed kill refusal = %q", msg)
+	}
+	if s := coreState(t, id); s != "running" {
+		t.Fatalf("the refused kill changed the container: state %q", s)
+	}
+	t.MustConfirm("container.lifecycle", map[string]any{"containerId": id, "action": "kill", "signal": "SIGKILL"})
+	coreWaitState(t, id, "exited")
+	t.Must("container.lifecycle", map[string]any{"containerId": id, "action": "start"})
+	coreWaitState(t, id, "running")
+	t.Must("container.lifecycle", map[string]any{"containerId": id, "action": "stop"})
+	coreWaitState(t, id, "exited")
+
+	// delete with volumes=true: the refusal carries the note on named
+	// volumes, and the confirmed call removes the volume too.
+	msg = t.MustFail("container.delete", map[string]any{"containerId": id, "volumes": true}, false)
+	if !strings.Contains(msg, "named volumes") {
+		t.Fatalf("unconfirmed delete with volumes has no note on named volumes: %q", msg)
+	}
+	if !strings.Contains(msg, "backup policies") {
+		t.Fatalf("unconfirmed delete with volumes does not name the backup policies: %q", msg)
+	}
+	if msg = t.MustFail("container.delete", map[string]any{"containerId": id}, false); strings.Contains(msg, "named volumes") {
+		t.Fatalf("unconfirmed plain delete names volumes: %q", msg)
+	}
+	ctrDeleteWithPolicies(t, id, vol)
 }
 
 // ctrDeleteWithPolicies gives the named volume vol of container id and its

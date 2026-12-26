@@ -412,9 +412,17 @@ func jobAgent(t *T) {
 		t.Fatalf("job.run of a plugin's job on the agent: %q", msg)
 	}
 
-	// A run the agent's own scheduler started (every 5 minutes): the
-	// manager reads it from the agent, but ack needs the manager's delivery
-	// record and answers 404 (job/handler.go:212-253, seen on v3.2.1).
+	jobAgentScheduledRun(t, agentID, runs)
+	jobAgentManagerOnly(t, agentID, ajobs)
+	jobWorkerRestart(t, agentID)
+}
+
+// jobAgentScheduledRun reads the first of runs that the agent's own scheduler
+// started (every 5 minutes), if there is one: the manager reads it from the
+// agent, but ack needs the manager's delivery record and answers 404
+// (job/handler.go:212-253, seen on v3.2.1).
+func jobAgentScheduledRun(t *T, agentID string, runs []map[string]any) {
+	t.Helper()
 	for _, r := range runs {
 		if Str(r, "trigger") != "scheduled" {
 			continue
@@ -429,9 +437,13 @@ func jobAgent(t *T) {
 		}
 		break
 	}
+}
 
-	// An agent lists every job, the manager-only ones included, and only
-	// managerOnly says which of them it does not run.
+// jobAgentManagerOnly checks the manager-only jobs in the agent's job.list
+// ajobs: an agent lists every job, those included, and only managerOnly says
+// which of them it does not run.
+func jobAgentManagerOnly(t *T, agentID string, ajobs map[string]any) {
+	t.Helper()
 	for _, id := range []string{"expired-sessions-cleanup", jobProviders} {
 		if j := FindItem(platformList(ajobs, "jobs"), "id", id); j == nil || j["managerOnly"] != true {
 			t.Fatalf("job.list on the agent, %s = %v, want managerOnly true", id, j)
@@ -440,5 +452,4 @@ func jobAgent(t *T) {
 			t.Fatalf("manager-only %s on the agent: %q", id, msg)
 		}
 	}
-	jobWorkerRestart(t, agentID)
 }

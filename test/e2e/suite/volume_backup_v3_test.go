@@ -389,9 +389,23 @@ func vbPolicies(t *T, vol, other string) {
 	if len(upd) != 1 || Str(upd[0], "id") != pid || Str(upd[0], "schedule") != "0 4 * * *" {
 		t.Fatalf("volume_backup.policy_update in place = %v, want %s with schedule 0 4 * * *", upd, pid)
 	}
+	second := vbPolicyRetention(t, vol, other, pid)
 
-	// A disabled policy still drives a manual backup, and its retention
-	// (1) keeps only the newest of its backups.
+	// Clearing the policies keeps their backups.
+	if got := platformList(t.Must("volume_backup.policy_update", map[string]any{"volumeName": vol, "policies": []any{}}), "policies"); len(got) != 0 {
+		t.Fatalf("volume_backup.policy_update [] = %v", got)
+	}
+	if FindItem(Items(t.Must("volume_backup.list", map[string]any{"volumeName": vol, "limit": -1})), "id", Str(second, "id")) == nil {
+		t.Fatalf("backup %s of the deleted policy is gone", Str(second, "id"))
+	}
+}
+
+// vbPolicyRetention makes two backups of vol with its policy pid and returns
+// the second. A disabled policy still drives a manual backup, and its
+// retention (1) keeps only the newest of its backups. The policy is of vol
+// alone, not of other.
+func vbPolicyRetention(t *T, vol, other, pid string) map[string]any {
+	t.Helper()
 	first := vbCreate(t, map[string]any{"volumeName": vol, "policyId": pid})
 	second := vbCreate(t, map[string]any{"volumeName": vol, "policyId": pid})
 	if Str(first, "policyId") != pid || Str(second, "policyId") != pid {
@@ -410,14 +424,7 @@ func vbPolicies(t *T, vol, other string) {
 		t.Fatalf("volume_backup.policy_get after a backup with the policy = %v, want its lastRun", got)
 	}
 	vbFail(t, "volume_backup.create", map[string]any{"volumeName": other, "policyId": pid}, false, 404, "volume backup policy not found")
-
-	// Clearing the policies keeps their backups.
-	if got := platformList(t.Must("volume_backup.policy_update", map[string]any{"volumeName": vol, "policies": []any{}}), "policies"); len(got) != 0 {
-		t.Fatalf("volume_backup.policy_update [] = %v", got)
-	}
-	if FindItem(Items(t.Must("volume_backup.list", map[string]any{"volumeName": vol, "limit": -1})), "id", Str(second, "id")) == nil {
-		t.Fatalf("backup %s of the deleted policy is gone", Str(second, "id"))
-	}
+	return second
 }
 
 // vbPolicyRefusals checks that policy_update refuses invalid lists with
@@ -829,65 +836,69 @@ func TestVolumeBackupV3_Upload(t *testing.T) {
 	if envID == "" {
 		return
 	}
-	EachSurface(t, func(t *T) {
-		platformPull(t, "busybox", "1.37")
-		archive := vbArchive(t)
-		vol, other := vbName(t, "up"), vbName(t, "up-other")
-		for _, v := range []string{vol, other} {
-			t.Must("volume.create", vbOn(envID, map[string]any{"name": v, "labels": map[string]any{platformLabel: runID}}))
-			vbDropVolume(t, v, envID)
-		}
-		vbShell(t, "up-old", vol, "echo old > /data/old.txt")
+	EachSurface(t, func(t *T) { vbUpload(t, envID) })
+}
 
-		sess := vbSession(t, envID, other, archive)
-		vbFail(t, "volume_backup.upload", vbOn(envID, map[string]any{"volumeName": vol, "uploadId": sess}), true, 403, "targets volume "+other)
-		vbInvalidUploads(t, envID, vol)
-		sess = vbSession(t, envID, vol, archive)
-		t.MustConfirm("volume_backup.upload", vbOn(envID, map[string]any{"volumeName": vol, "uploadId": sess}))
-		if got := vbFiles(t, "up-read", vol); got["a.txt"] != "hello\n" || got["cfg/c.txt"] != "conf\n" || got["old.txt"] != "" {
-			t.Fatalf("%s after volume_backup.upload holds %v, want the archive's files only", vol, got)
-		}
-		if vbTriggers(t, envID, vol)["safety"] != 1 {
-			t.Fatalf("no safety backup of %s on the agent after volume_backup.upload", vol)
-		}
+// vbUpload is TestVolumeBackupV3_Upload on one surface: envID is the
+// environment of the scenario's agent.
+func vbUpload(t *T, envID string) {
+	platformPull(t, "busybox", "1.37")
+	archive := vbArchive(t)
+	vol, other := vbName(t, "up"), vbName(t, "up-other")
+	for _, v := range []string{vol, other} {
+		t.Must("volume.create", vbOn(envID, map[string]any{"name": v, "labels": map[string]any{platformLabel: runID}}))
+		vbDropVolume(t, v, envID)
+	}
+	vbShell(t, "up-old", vol, "echo old > /data/old.txt")
 
-		// A backup made on the agent is the agent's own.
-		bk := vbCreate(t, vbOn(envID, map[string]any{"volumeName": other}))
-		if FindItem(Items(t.Must("volume_backup.list", map[string]any{"volumeName": other})), "id", Str(bk, "id")) != nil {
-			t.Fatalf("manager a's local environment lists the agent's backup %s", Str(bk, "id"))
-		}
+	sess := vbSession(t, envID, other, archive)
+	vbFail(t, "volume_backup.upload", vbOn(envID, map[string]any{"volumeName": vol, "uploadId": sess}), true, 403, "targets volume "+other)
+	vbInvalidUploads(t, envID, vol)
+	sess = vbSession(t, envID, vol, archive)
+	t.MustConfirm("volume_backup.upload", vbOn(envID, map[string]any{"volumeName": vol, "uploadId": sess}))
+	if got := vbFiles(t, "up-read", vol); got["a.txt"] != "hello\n" || got["cfg/c.txt"] != "conf\n" || got["old.txt"] != "" {
+		t.Fatalf("%s after volume_backup.upload holds %v, want the archive's files only", vol, got)
+	}
+	if vbTriggers(t, envID, vol)["safety"] != 1 {
+		t.Fatalf("no safety backup of %s on the agent after volume_backup.upload", vol)
+	}
 
-		project := vbName(t, "proj")
-		composed := vbName(t, "composed")
-		vbDropVolume(t, composed, envID)
-		t.MustConfirm("volume_backup.upload", vbOn(envID, map[string]any{
-			"volumeName": composed, "uploadId": vbSession(t, envID, composed, archive),
-			"composeVolume": map[string]any{"project": project, "key": "data"},
-		}))
-		got := t.Must("volume.get", map[string]any{"volumeName": composed})
-		if labels := fmt.Sprint(got["labels"]); !platformContains(labels, "com.docker.compose.project:"+project, "com.docker.compose.volume:data") {
-			t.Fatalf("volume created by composeVolume = %v, want the Compose labels of project %s, key data", got, project)
-		}
-		if got := vbFiles(t, "composed-read", composed); got["sub/b.txt"] != "world\n" {
-			t.Fatalf("volume created by composeVolume holds %v, want the archive's content", got)
-		}
-		if n := vbTriggers(t, envID, composed)["safety"]; n != 0 {
-			t.Fatalf("%d safety backups of a volume composeVolume created, want none", n)
-		}
+	// A backup made on the agent is the agent's own.
+	bk := vbCreate(t, vbOn(envID, map[string]any{"volumeName": other}))
+	if FindItem(Items(t.Must("volume_backup.list", map[string]any{"volumeName": other})), "id", Str(bk, "id")) != nil {
+		t.Fatalf("manager a's local environment lists the agent's backup %s", Str(bk, "id"))
+	}
 
-		external := vbName(t, "external")
-		vbDropVolume(t, external, envID)
-		t.MustConfirm("volume_backup.upload", vbOn(envID, map[string]any{
-			"volumeName": external, "uploadId": vbSession(t, envID, external, archive),
-			"composeVolume": map[string]any{"project": project, "key": "ext", "external": true},
-		}))
-		if ext := t.Must("volume.get", map[string]any{"volumeName": external}); strings.Contains(fmt.Sprint(ext["labels"]), "com.docker.compose") {
-			t.Fatalf("external volume created by composeVolume has Compose labels: %v", ext)
-		}
+	project := vbName(t, "proj")
+	composed := vbName(t, "composed")
+	vbDropVolume(t, composed, envID)
+	t.MustConfirm("volume_backup.upload", vbOn(envID, map[string]any{
+		"volumeName": composed, "uploadId": vbSession(t, envID, composed, archive),
+		"composeVolume": map[string]any{"project": project, "key": "data"},
+	}))
+	got := t.Must("volume.get", map[string]any{"volumeName": composed})
+	if labels := fmt.Sprint(got["labels"]); !platformContains(labels, "com.docker.compose.project:"+project, "com.docker.compose.volume:data") {
+		t.Fatalf("volume created by composeVolume = %v, want the Compose labels of project %s, key data", got, project)
+	}
+	if got := vbFiles(t, "composed-read", composed); got["sub/b.txt"] != "world\n" {
+		t.Fatalf("volume created by composeVolume holds %v, want the archive's content", got)
+	}
+	if n := vbTriggers(t, envID, composed)["safety"]; n != 0 {
+		t.Fatalf("%d safety backups of a volume composeVolume created, want none", n)
+	}
 
-		vbFail(t, "volume_backup.upload", vbOn(envID, map[string]any{
-			"volumeName": other, "uploadId": vbSession(t, envID, other, archive),
-			"composeVolume": map[string]any{"project": project, "key": "again"},
-		}), true, 409, "already exists")
-	})
+	external := vbName(t, "external")
+	vbDropVolume(t, external, envID)
+	t.MustConfirm("volume_backup.upload", vbOn(envID, map[string]any{
+		"volumeName": external, "uploadId": vbSession(t, envID, external, archive),
+		"composeVolume": map[string]any{"project": project, "key": "ext", "external": true},
+	}))
+	if ext := t.Must("volume.get", map[string]any{"volumeName": external}); strings.Contains(fmt.Sprint(ext["labels"]), "com.docker.compose") {
+		t.Fatalf("external volume created by composeVolume has Compose labels: %v", ext)
+	}
+
+	vbFail(t, "volume_backup.upload", vbOn(envID, map[string]any{
+		"volumeName": other, "uploadId": vbSession(t, envID, other, archive),
+		"composeVolume": map[string]any{"project": project, "key": "again"},
+	}), true, 409, "already exists")
 }

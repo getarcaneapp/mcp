@@ -146,15 +146,22 @@ func TestContract_AuditRecordShape(t *testing.T) {
 	}
 	for _, surface := range surfacecall.Surfaces {
 		for _, safe := range []bool{false, true} {
-			got, want, log := contractCalls(t, cat, client, surface, safe)
-			if len(got) != len(want) {
-				t.Fatalf("%s (safe %v): records = %+v, want %+v\nlog:\n%s", surface, safe, got, want, log)
-			}
-			for i := range want {
-				if got[i] != want[i] {
-					t.Errorf("%s (safe %v): record %d = %+v, want %+v\nlog:\n%s", surface, safe, i, got[i], want[i], log)
-				}
-			}
+			checkContractRecords(t, cat, client, surface, safe)
+		}
+	}
+}
+
+// checkContractRecords makes the contract's calls on one surface, in safe mode
+// or not, and compares the audit records they leave with those expected.
+func checkContractRecords(t *testing.T, cat *actioncatalog.Catalog, client *arcane.Client, surface string, safe bool) {
+	t.Helper()
+	got, want, log := contractCalls(t, cat, client, surface, safe)
+	if len(got) != len(want) {
+		t.Fatalf("%s (safe %v): records = %+v, want %+v\nlog:\n%s", surface, safe, got, want, log)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("%s (safe %v): record %d = %+v, want %+v\nlog:\n%s", surface, safe, i, got[i], want[i], log)
 		}
 	}
 }

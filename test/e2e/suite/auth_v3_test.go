@@ -211,65 +211,68 @@ func authUserReads(t *T, estateEnvs []string) {
 // wrong password), auth.refresh (rotation, the cookie form) and auth.logout
 // (the plain call, and with a refresh token, destructive only then).
 func TestAuthV3_LoginRefreshLogout(t *testing.T) {
-	EachSurface(t, func(t *T) {
-		u := authNewUser(t, "login")
-		as := identitySession(t, u)
-		pub := identityAdmin(t)
+	EachSurface(t, authLoginRefreshLogout)
+}
 
-		// By email, and a wrong password.
-		l1 := authLogin(t, pub, u.Username+"@example.test", u.Password, u.ID)
-		authHas(t, "auth.login with a wrong password",
-			pub.MustFail("auth.login", map[string]any{"username": u.Username, "password": "Wrong-" + u.Password}, false),
-			"Invalid username or password")
+// authLoginRefreshLogout is TestAuthV3_LoginRefreshLogout on one surface.
+func authLoginRefreshLogout(t *T) {
+	u := authNewUser(t, "login")
+	as := identitySession(t, u)
+	pub := identityAdmin(t)
 
-		// The refresh token rotates: the old one stops working, the new one works.
-		r1 := Str(l1, "refreshToken")
-		ref := pub.Must("auth.refresh", map[string]any{"refreshToken": r1})
-		r2 := Str(ref, "refreshToken")
-		if r2 == "" || r2 == r1 || Str(ref, "token") == "" || Str(ref, "token") == Str(l1, "token") {
-			t.Fatalf("auth.refresh did not rotate: %v", ref)
-		}
-		pub.MustFail("auth.refresh", map[string]any{"refreshToken": r1}, false)
-		if r3 := Str(pub.Must("auth.refresh", map[string]any{"refreshToken": r2}), "refreshToken"); r3 == "" || r3 == r2 {
-			t.Fatalf("auth.refresh with the rotated token gave %q", r3)
-		}
+	// By email, and a wrong password.
+	l1 := authLogin(t, pub, u.Username+"@example.test", u.Password, u.ID)
+	authHas(t, "auth.login with a wrong password",
+		pub.MustFail("auth.login", map[string]any{"username": u.Username, "password": "Wrong-" + u.Password}, false),
+		"Invalid username or password")
 
-		// The browser's form: the refresh cookie of a login.
-		l2 := authLogin(t, pub, u.Username, u.Password, u.ID)
-		cookies, _ := l2["cookies"].(map[string]any)
-		param, cookie := "refresh", Str(cookies, "refresh")
-		if cookie == "" {
-			param, cookie = "secureRefresh", Str(cookies, "__Secure-refresh")
-		}
-		if cookie == "" {
-			t.Fatalf("auth.login sets no refresh cookie: %v", l2["cookies"])
-		}
-		if c := pub.Must("auth.refresh", map[string]any{param: cookie}); Str(c, "token") == "" {
-			t.Fatalf("auth.refresh with the %s cookie = %v", param, c)
-		}
+	// The refresh token rotates: the old one stops working, the new one works.
+	r1 := Str(l1, "refreshToken")
+	ref := pub.Must("auth.refresh", map[string]any{"refreshToken": r1})
+	r2 := Str(ref, "refreshToken")
+	if r2 == "" || r2 == r1 || Str(ref, "token") == "" || Str(ref, "token") == Str(l1, "token") {
+		t.Fatalf("auth.refresh did not rotate: %v", ref)
+	}
+	pub.MustFail("auth.refresh", map[string]any{"refreshToken": r1}, false)
+	if r3 := Str(pub.Must("auth.refresh", map[string]any{"refreshToken": r2}), "refreshToken"); r3 == "" || r3 == r2 {
+		t.Fatalf("auth.refresh with the rotated token gave %q", r3)
+	}
 
-		// With a refresh token, logout revokes that token's session: confirm first.
-		l3 := authLogin(t, pub, u.Username, u.Password, u.ID)
-		r := Str(l3, "refreshToken")
-		authHas(t, "auth.logout with a refresh token, unconfirmed",
-			as.MustFail("auth.logout", map[string]any{"refreshToken": r}, false),
-			"destructive when", "Revokes the session the refresh token belongs to")
-		if out := as.MustConfirm("auth.logout", map[string]any{"refreshToken": r}); !strings.Contains(strings.ToLower(Str(out, "message")), "logged out") {
-			t.Fatalf("auth.logout with a refresh token = %v", out)
-		}
-		pub.MustFail("auth.refresh", map[string]any{"refreshToken": r}, false)
-		// A token that does not verify is ignored.
-		as.MustConfirm("auth.logout", map[string]any{"refreshToken": "not-a-refresh-token"})
+	// The browser's form: the refresh cookie of a login.
+	l2 := authLogin(t, pub, u.Username, u.Password, u.ID)
+	cookies, _ := l2["cookies"].(map[string]any)
+	param, cookie := "refresh", Str(cookies, "refresh")
+	if cookie == "" {
+		param, cookie = "secureRefresh", Str(cookies, "__Secure-refresh")
+	}
+	if cookie == "" {
+		t.Fatalf("auth.login sets no refresh cookie: %v", l2["cookies"])
+	}
+	if c := pub.Must("auth.refresh", map[string]any{param: cookie}); Str(c, "token") == "" {
+		t.Fatalf("auth.refresh with the %s cookie = %v", param, c)
+	}
 
-		// Plain logout ends the caller's session, needs no confirmation, and the
-		// client logs in again on its next call.
-		if out := as.Must("auth.logout", nil); !strings.Contains(strings.ToLower(Str(out, "message")), "logged out") {
-			t.Fatalf("auth.logout = %v", out)
-		}
-		if Str(as.Must("auth.me", nil), "id") != u.ID {
-			t.Fatal("auth.me after logout")
-		}
-	})
+	// With a refresh token, logout revokes that token's session: confirm first.
+	l3 := authLogin(t, pub, u.Username, u.Password, u.ID)
+	r := Str(l3, "refreshToken")
+	authHas(t, "auth.logout with a refresh token, unconfirmed",
+		as.MustFail("auth.logout", map[string]any{"refreshToken": r}, false),
+		"destructive when", "Revokes the session the refresh token belongs to")
+	if out := as.MustConfirm("auth.logout", map[string]any{"refreshToken": r}); !strings.Contains(strings.ToLower(Str(out, "message")), "logged out") {
+		t.Fatalf("auth.logout with a refresh token = %v", out)
+	}
+	pub.MustFail("auth.refresh", map[string]any{"refreshToken": r}, false)
+	// A token that does not verify is ignored.
+	as.MustConfirm("auth.logout", map[string]any{"refreshToken": "not-a-refresh-token"})
+
+	// Plain logout ends the caller's session, needs no confirmation, and the
+	// client logs in again on its next call.
+	if out := as.Must("auth.logout", nil); !strings.Contains(strings.ToLower(Str(out, "message")), "logged out") {
+		t.Fatalf("auth.logout = %v", out)
+	}
+	if Str(as.Must("auth.me", nil), "id") != u.ID {
+		t.Fatal("auth.me after logout")
+	}
 }
 
 // TestAuthV3_PasswordAndSessions covers auth.logout_other_sessions (with a
@@ -465,47 +468,50 @@ func authAvatar(t, as *T, u identityUser) {
 // b: none at first, a PNG then a JPEG, a refused text file, another user who
 // does not see it, and the delete that leaves none, as the user started.
 func TestAuthV3_Backdrop(t *testing.T) {
-	EachSurfaceWith(t, Options{Env: BLocal}, func(t *T) {
-		u := authNewUser(t, "bd")
-		as := identitySession(t, u)
+	EachSurfaceWith(t, Options{Env: BLocal}, authBackdrop)
+}
 
-		authHas(t, "auth.backdrop_get before any upload", as.MustFail("auth.backdrop_get", nil, false), "no background image")
+// authBackdrop is TestAuthV3_Backdrop on one surface.
+func authBackdrop(t *T) {
+	u := authNewUser(t, "bd")
+	as := identitySession(t, u)
 
-		pngData := authImage(t, "png", color.RGBA{G: 180, A: 255})
-		up := as.Must("auth.backdrop_upload", authFile("backdrop.png", pngData))
-		url1 := Str(up, "backdropUrl")
-		if Str(up, "id") != u.ID || !strings.HasPrefix(url1, "/api/auth/me/backdrop?v=") {
-			t.Fatalf("auth.backdrop_upload = %v", up)
-		}
-		got := as.MustResult("auth.backdrop_get", nil, false)
-		if Str(got.Data, "contentType") != "image/png" || Str(got.Data, "bytes") != strconv.Itoa(len(pngData)) {
-			t.Fatalf("auth.backdrop_get after a PNG = %v (sent %d bytes)", got.Data, len(pngData))
-		}
+	authHas(t, "auth.backdrop_get before any upload", as.MustFail("auth.backdrop_get", nil, false), "no background image")
 
-		jpgData := authImage(t, "jpeg", color.RGBA{B: 180, A: 255})
-		up = as.Must("auth.backdrop_upload", authFile("backdrop.jpg", jpgData))
-		if url2 := Str(up, "backdropUrl"); url2 == "" || url2 == url1 {
-			t.Fatalf("auth.backdrop_upload of another image kept backdropUrl %q", url2)
-		}
-		if g := as.Must("auth.backdrop_get", nil); Str(g, "contentType") != "image/jpeg" || Str(g, "bytes") != strconv.Itoa(len(jpgData)) {
-			t.Fatalf("auth.backdrop_get after a JPEG = %v (sent %d bytes)", g, len(jpgData))
-		}
-		as.MustFail("auth.backdrop_upload", authFile("notes.txt", []byte("not an image at all\n")), false)
-		if g := as.Must("auth.backdrop_get", nil); Str(g, "contentType") != "image/jpeg" {
-			t.Fatalf("a refused upload replaced the image: %v", g)
-		}
+	pngData := authImage(t, "png", color.RGBA{G: 180, A: 255})
+	up := as.Must("auth.backdrop_upload", authFile("backdrop.png", pngData))
+	url1 := Str(up, "backdropUrl")
+	if Str(up, "id") != u.ID || !strings.HasPrefix(url1, "/api/auth/me/backdrop?v=") {
+		t.Fatalf("auth.backdrop_upload = %v", up)
+	}
+	got := as.MustResult("auth.backdrop_get", nil, false)
+	if Str(got.Data, "contentType") != "image/png" || Str(got.Data, "bytes") != strconv.Itoa(len(pngData)) {
+		t.Fatalf("auth.backdrop_get after a PNG = %v (sent %d bytes)", got.Data, len(pngData))
+	}
 
-		// Per user: another user has none.
-		other := identitySession(t, authNewUser(t, "bd2"))
-		other.MustFail("auth.backdrop_get", nil, false)
+	jpgData := authImage(t, "jpeg", color.RGBA{B: 180, A: 255})
+	up = as.Must("auth.backdrop_upload", authFile("backdrop.jpg", jpgData))
+	if url2 := Str(up, "backdropUrl"); url2 == "" || url2 == url1 {
+		t.Fatalf("auth.backdrop_upload of another image kept backdropUrl %q", url2)
+	}
+	if g := as.Must("auth.backdrop_get", nil); Str(g, "contentType") != "image/jpeg" || Str(g, "bytes") != strconv.Itoa(len(jpgData)) {
+		t.Fatalf("auth.backdrop_get after a JPEG = %v (sent %d bytes)", g, len(jpgData))
+	}
+	as.MustFail("auth.backdrop_upload", authFile("notes.txt", []byte("not an image at all\n")), false)
+	if g := as.Must("auth.backdrop_get", nil); Str(g, "contentType") != "image/jpeg" {
+		t.Fatalf("a refused upload replaced the image: %v", g)
+	}
 
-		as.MustFail("auth.backdrop_delete", nil, false)
-		if del := as.MustConfirm("auth.backdrop_delete", nil); Str(del, "id") != u.ID || Str(del, "backdropUrl") != "" {
-			t.Fatalf("auth.backdrop_delete = %v", del)
-		}
-		as.MustFail("auth.backdrop_get", nil, false)
-		if Str(as.Must("auth.me", nil), "backdropUrl") != "" {
-			t.Fatal("auth.me still has a backdropUrl after backdrop_delete")
-		}
-	})
+	// Per user: another user has none.
+	other := identitySession(t, authNewUser(t, "bd2"))
+	other.MustFail("auth.backdrop_get", nil, false)
+
+	as.MustFail("auth.backdrop_delete", nil, false)
+	if del := as.MustConfirm("auth.backdrop_delete", nil); Str(del, "id") != u.ID || Str(del, "backdropUrl") != "" {
+		t.Fatalf("auth.backdrop_delete = %v", del)
+	}
+	as.MustFail("auth.backdrop_get", nil, false)
+	if Str(as.Must("auth.me", nil), "backdropUrl") != "" {
+		t.Fatal("auth.me still has a backdropUrl after backdrop_delete")
+	}
 }

@@ -237,6 +237,15 @@ func startSwarmNode(t *T, label string) *swarmNode {
 		t.Fatalf("container.create (swarm node %s agent): %s", label, agent.Text)
 	}
 	t.Cleanup("container.delete", map[string]any{"containerId": agentID, "force": true, "volumes": true})
+	swarmWaitAgent(t, label, envID, agentID)
+	return &swarmNode{ContainerID: dindID, Hostname: dindID[:12], EnvID: envID}
+}
+
+// swarmWaitAgent waits for the environment of the swarm node label to be
+// online and connected, and shows the end of the log of its agent's container
+// agentID if it is not.
+func swarmWaitAgent(t *T, label, envID, agentID string) {
+	t.Helper()
 	deadline := time.Now().Add(90 * time.Second)
 	for {
 		got := t.Call("environment.get", map[string]any{"environmentId": envID}, false)
@@ -249,7 +258,6 @@ func startSwarmNode(t *T, label string) *swarmNode {
 		}
 		time.Sleep(time.Second)
 	}
-	return &swarmNode{ContainerID: dindID, Hostname: dindID[:12], EnvID: envID}
 }
 
 // swarmWaitDind waits until the dind container's daemon answers.

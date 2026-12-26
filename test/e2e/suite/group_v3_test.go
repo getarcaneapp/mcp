@@ -402,16 +402,7 @@ func grAccess(t *T, fx *grFixture) {
 func grMappings(t *T, fx *grFixture) {
 	t.Helper()
 	c1, c2 := grName(t, "claim-a"), grName(t, "claim-b")
-	mk := func(claim, group string) string {
-		m := t.Must("group.idp_mapping_create", map[string]any{"claimValue": claim, "groupId": group})
-		id := Str(m, "id")
-		if id == "" || Str(m, "claimValue") != claim || Str(m, "groupId") != group || Str(m, "source") != "manual" {
-			t.Fatalf("group.idp_mapping_create(%s, %s) = %s", claim, group, coreJSON(m))
-		}
-		// No cleanup of its own: the group's delete takes its mappings.
-		return id
-	}
-	m1, m2, m3 := mk(c1, fx.a), mk(c1, fx.b), mk(c2, fx.a)
+	m1, m2, m3 := grMap(t, c1, fx.a), grMap(t, c1, fx.b), grMap(t, c2, fx.a)
 
 	// The same pair twice, the claim value compared trimmed, is a conflict
 	// (group/service.go:505-508). v3.4.1 answered 500 with the database's
@@ -462,6 +453,18 @@ func grMappings(t *T, fx *grFixture) {
 		t.Fatalf("group.idp_mapping_list of A after the delete = %v", got)
 	}
 	grFail(t, "group.idp_mapping_delete", map[string]any{"id": m3}, true, "not found")
+}
+
+// grMap maps the claim value to the group and returns the mapping's ID. It has
+// no cleanup of its own: the group's delete takes its mappings.
+func grMap(t *T, claim, group string) string {
+	t.Helper()
+	m := t.Must("group.idp_mapping_create", map[string]any{"claimValue": claim, "groupId": group})
+	id := Str(m, "id")
+	if id == "" || Str(m, "claimValue") != claim || Str(m, "groupId") != group || Str(m, "source") != "manual" {
+		t.Fatalf("group.idp_mapping_create(%s, %s) = %s", claim, group, coreJSON(m))
+	}
+	return id
 }
 
 // grDelete: the delete takes the group's members, assignments and mappings

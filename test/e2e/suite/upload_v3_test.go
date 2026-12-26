@@ -328,52 +328,55 @@ func TestUploadV3_Copy(t *testing.T) {
 		return
 	}
 	dst := upAgent(t, "dst")
-	EachSurface(t, func(t *T) {
-		const kind = "project-archive"
-		name := upName(t, "copy")
-		const env = "MARK=copied\n"
-		compose := "services:\n  app:\n    image: " + whImage + "\n    command: [\"echo\", \"${MARK}\"]\n"
-		project := pv3Create(t, src, name, compose, env)
-		exported := t.Must("project.export", upArgs(src, map[string]any{"projectId": project}))
-		from := Str(exported, "id")
-		if from == "" || Str(exported, "kind") != kind || Str(exported, "complete") != "true" {
-			t.Fatalf("project.export = %v", exported)
-		}
-		platformCleanup(t, "upload.session_delete", upArgs(src, map[string]any{"kind": kind, "uploadId": from}))
+	EachSurface(t, func(t *T) { upCopy(t, src, dst) })
+}
 
-		to := Str(upCreate(t, dst, kind, map[string]any{
-			"filename": Str(exported, "filename"), "size": exported["size"], "chunkSize": exported["chunkSize"],
-		}), "id")
-		total := int(coreNum(exported, "totalChunks"))
-		for i := range total {
-			res := t.MustResult("upload.chunk_get", upArgs(src, map[string]any{"kind": kind, "uploadId": from, "index": i}), false)
-			data := upBlob(res)
-			if data == nil {
-				data = []byte(Str(res.Data, "content"))
-			}
-			upPut(t, dst, kind, to, i, data)
-		}
-		if got := t.Must("upload.session_get", upArgs(dst, map[string]any{"kind": kind, "uploadId": to})); total == 0 || got["complete"] != true {
-			t.Fatalf("the copied session of %d chunks = %v", total, got)
-		}
+// upCopy copies a project of the environment src to dst, on one surface.
+func upCopy(t *T, src, dst string) {
+	const kind = "project-archive"
+	name := upName(t, "copy")
+	const env = "MARK=copied\n"
+	compose := "services:\n  app:\n    image: " + whImage + "\n    command: [\"echo\", \"${MARK}\"]\n"
+	project := pv3Create(t, src, name, compose, env)
+	exported := t.Must("project.export", upArgs(src, map[string]any{"projectId": project}))
+	from := Str(exported, "id")
+	if from == "" || Str(exported, "kind") != kind || Str(exported, "complete") != "true" {
+		t.Fatalf("project.export = %v", exported)
+	}
+	platformCleanup(t, "upload.session_delete", upArgs(src, map[string]any{"kind": kind, "uploadId": from}))
 
-		imported := t.Must("project.import", upArgs(dst, map[string]any{"uploadId": to, "name": name}))
-		copyID := Str(imported, "id")
-		if copyID == "" || Str(imported, "name") != name {
-			t.Fatalf("project.import of the copy = %v", imported)
+	to := Str(upCreate(t, dst, kind, map[string]any{
+		"filename": Str(exported, "filename"), "size": exported["size"], "chunkSize": exported["chunkSize"],
+	}), "id")
+	total := int(coreNum(exported, "totalChunks"))
+	for i := range total {
+		res := t.MustResult("upload.chunk_get", upArgs(src, map[string]any{"kind": kind, "uploadId": from, "index": i}), false)
+		data := upBlob(res)
+		if data == nil {
+			data = []byte(Str(res.Data, "content"))
 		}
-		t.Cleanup("project.destroy", upArgs(dst, map[string]any{"projectId": copyID, "removeFiles": true, "removeVolumes": true}))
-		if c := t.Must("project.compose", upArgs(dst, map[string]any{"projectId": copyID})); Str(c, "composeContent") != compose || Str(c, "envContent") != env {
-			t.Fatalf("project.compose of the copy = %v", c)
-		}
-		// The import used the copy up, the source is still there.
-		upGone(t, dst, to)
-		if kept := t.Must("upload.session_get", upArgs(src, map[string]any{"kind": kind, "uploadId": from})); kept["complete"] != true {
-			t.Fatalf("the source session after the copy = %v", kept)
-		}
-		t.MustConfirm("upload.session_delete", upArgs(src, map[string]any{"kind": kind, "uploadId": from}))
-		upGone(t, src, from)
-	})
+		upPut(t, dst, kind, to, i, data)
+	}
+	if got := t.Must("upload.session_get", upArgs(dst, map[string]any{"kind": kind, "uploadId": to})); total == 0 || got["complete"] != true {
+		t.Fatalf("the copied session of %d chunks = %v", total, got)
+	}
+
+	imported := t.Must("project.import", upArgs(dst, map[string]any{"uploadId": to, "name": name}))
+	copyID := Str(imported, "id")
+	if copyID == "" || Str(imported, "name") != name {
+		t.Fatalf("project.import of the copy = %v", imported)
+	}
+	t.Cleanup("project.destroy", upArgs(dst, map[string]any{"projectId": copyID, "removeFiles": true, "removeVolumes": true}))
+	if c := t.Must("project.compose", upArgs(dst, map[string]any{"projectId": copyID})); Str(c, "composeContent") != compose || Str(c, "envContent") != env {
+		t.Fatalf("project.compose of the copy = %v", c)
+	}
+	// The import used the copy up, the source is still there.
+	upGone(t, dst, to)
+	if kept := t.Must("upload.session_get", upArgs(src, map[string]any{"kind": kind, "uploadId": from})); kept["complete"] != true {
+		t.Fatalf("the source session after the copy = %v", kept)
+	}
+	t.MustConfirm("upload.session_delete", upArgs(src, map[string]any{"kind": kind, "uploadId": from}))
+	upGone(t, src, from)
 }
 
 // TestUploadV3_Download runs the project-archive sessions on an agent of

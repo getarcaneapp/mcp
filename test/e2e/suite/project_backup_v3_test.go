@@ -106,32 +106,10 @@ func pbAgent(t *testing.T) string {
 	platformPull(h, "busybox", "1.37")
 	name := pbAgentName()
 	projects := pbProjectsRoot + "/" + name
-	root := map[string]any{"binds": []any{pbProjectsRoot + ":/e"}}
-	if code, out := pbRunOnce(h, name+"-mkdir", root, "mkdir -p /e/"+name+" && chown 65532:65532 /e/"+name); code != "0" {
-		t.Fatalf("making the agent's projects directory %s: exit %s: %s", projects, code, out)
-	}
-	// Registered first, so it runs last, once the agent is gone.
-	t.Cleanup(func() {
-		if code, out := pbRunOnce(h, name+"-rmdir", root, "rm -rf /e/"+name); code != "0" {
-			t.Logf("cleanup: removing %s: exit %s: %s", projects, code, out)
-		}
-	})
-	// The trailing dot makes the name fully qualified. Busybox's nslookup
-	// asks only <name>.<domain> for each search domain of resolv.conf when
-	// the name has no dot, never the bare name, and a GitHub runner's
-	// search domain reaches the daemon and its host-network containers:
-	// there "nslookup arcane-a" fails with NXDOMAIN for
-	// arcane-a.<runner domain> although arcane-a resolves (measured).
-	code, out := pbRunOnce(h, name+"-lookup", map[string]any{"networkMode": "host"}, "nslookup arcane-a.")
-	var manager string
-	for _, m := range pbAddrRe.FindAllStringSubmatch(out, -1) {
-		if !strings.HasPrefix(m[1], "127.") {
-			manager = m[1]
-		}
-	}
-	if code != "0" || manager == "" {
-		t.Fatalf("nslookup arcane-a. in the estate daemon: exit %s: %s", code, out)
-	}
+	// Its cleanup is registered first, so it runs last, once the agent is
+	// gone.
+	pbAgentProjects(t, h, name, projects)
+	manager := pbManagerAddress(t, h, name)
 	env := h.Call("environment.create", map[string]any{"name": name}, false)
 	envID := Str(env.Data, "id")
 	if env.IsError || envID == "" {
@@ -167,11 +145,57 @@ func pbAgent(t *testing.T) string {
 	}
 	// volumes=true removes the /backups volume with the container.
 	h.Cleanup("container.delete", map[string]any{"containerId": ctrID, "force": true, "volumes": true})
+	pbAgentOnline(t, h, envID, ctrID)
+	return envID
+}
+
+// pbAgentProjects makes the agent's projects directory on the estate daemon's
+// host, for the user Arcane runs as, and removes it when t ends.
+func pbAgentProjects(t *testing.T, h *T, name, projects string) {
+	t.Helper()
+	root := map[string]any{"binds": []any{pbProjectsRoot + ":/e"}}
+	if code, out := pbRunOnce(h, name+"-mkdir", root, "mkdir -p /e/"+name+" && chown 65532:65532 /e/"+name); code != "0" {
+		t.Fatalf("making the agent's projects directory %s: exit %s: %s", projects, code, out)
+	}
+	t.Cleanup(func() {
+		if code, out := pbRunOnce(h, name+"-rmdir", root, "rm -rf /e/"+name); code != "0" {
+			t.Logf("cleanup: removing %s: exit %s: %s", projects, code, out)
+		}
+	})
+}
+
+// pbManagerAddress looks up manager a's address from a host-network container
+// of the estate daemon.
+//
+// The trailing dot makes the name fully qualified. Busybox's nslookup asks
+// only <name>.<domain> for each search domain of resolv.conf when the name has
+// no dot, never the bare name, and a GitHub runner's search domain reaches the
+// daemon and its host-network containers: there "nslookup arcane-a" fails with
+// NXDOMAIN for arcane-a.<runner domain> although arcane-a resolves (measured).
+func pbManagerAddress(t *testing.T, h *T, name string) string {
+	t.Helper()
+	code, out := pbRunOnce(h, name+"-lookup", map[string]any{"networkMode": "host"}, "nslookup arcane-a.")
+	var manager string
+	for _, m := range pbAddrRe.FindAllStringSubmatch(out, -1) {
+		if !strings.HasPrefix(m[1], "127.") {
+			manager = m[1]
+		}
+	}
+	if code != "0" || manager == "" {
+		t.Fatalf("nslookup arcane-a. in the estate daemon: exit %s: %s", code, out)
+	}
+	return manager
+}
+
+// pbAgentOnline waits for the agent's environment to be online and connected,
+// and shows the end of the log of the agent's container ctrID if it is not.
+func pbAgentOnline(t *testing.T, h *T, envID, ctrID string) {
+	t.Helper()
 	deadline := time.Now().Add(90 * time.Second)
 	for {
 		got := h.Call("environment.get", map[string]any{"environmentId": envID}, false)
 		if !got.IsError && Str(got.Data, "status") == "online" && Str(got.Data, "connected") == "true" {
-			return envID
+			return
 		}
 		if time.Now().After(deadline) {
 			logs := h.Call("container.logs", map[string]any{"containerId": ctrID, "tail": "30"}, false)
@@ -312,21 +336,27 @@ func pbDropBackups(t *T, env, project string) {
 			return
 		}
 		for _, b := range Items(res.Data) {
-			args := vbOn(env, map[string]any{"projectId": project, "backupId": Str(b, "id")})
-			for attempt := 1; attempt <= 3; attempt++ {
-				del, delErr := t.caller.Call(t.ctx, "project_backup.delete", args, true)
-				if delErr == nil && !del.IsError {
-					ledger.cleanup(t, "project_backup.delete", t.Surface)
-					break
-				}
-				if delErr != nil || attempt == 3 || !strings.Contains(del.Text, pbBusy) {
-					t.Logf("cleanup project_backup.delete(%v): %v %v", args, delErr, del)
-					break
-				}
-				time.Sleep(3 * time.Second)
-			}
+			pbCleanupBackup(t, vbOn(env, map[string]any{"projectId": project, "backupId": Str(b, "id")}))
 		}
 	})
+}
+
+// pbCleanupBackup deletes the backup args names, as a cleanup: it tries again
+// while Arcane says the backup is busy, up to three times, and logs a failure.
+func pbCleanupBackup(t *T, args map[string]any) {
+	t.Helper()
+	for attempt := 1; attempt <= 3; attempt++ {
+		del, delErr := t.caller.Call(t.ctx, "project_backup.delete", args, true)
+		if delErr == nil && !del.IsError {
+			ledger.cleanup(t, "project_backup.delete", t.Surface)
+			break
+		}
+		if delErr != nil || attempt == 3 || !strings.Contains(del.Text, pbBusy) {
+			t.Logf("cleanup project_backup.delete(%v): %v %v", args, delErr, del)
+			break
+		}
+		time.Sleep(3 * time.Second)
+	}
 }
 
 // pbProject creates the scenario's project on env: pbCompose with the
@@ -534,7 +564,15 @@ func pbCreateAndRead(t *T, env, id string) (files, full map[string]any) {
 	if got := pbStartedAt(t, compose); got == started {
 		t.Fatalf("the default backup did not stop and start the container again (started %s)", got)
 	}
+	pbReadBoth(t, env, id, files, full)
+	return files, full
+}
 
+// pbReadBoth reads the project's two backups, full made after files, with
+// project_backup.list and get, and the answers for what does not exist.
+func pbReadBoth(t *T, env, id string, files, full map[string]any) {
+	t.Helper()
+	on := func(args map[string]any) map[string]any { return vbOn(env, args) }
 	list := Items(t.Must("project_backup.list", on(map[string]any{"projectId": id})))
 	if len(list) != 2 || Str(list[0], "id") != Str(full, "id") || Str(list[1], "id") != Str(files, "id") {
 		t.Fatalf("project_backup.list = %v, want %s then %s (newest first)", list, Str(full, "id"), Str(files, "id"))
@@ -552,7 +590,6 @@ func pbCreateAndRead(t *T, env, id string) (files, full map[string]any) {
 	}
 	pbFail(t, "project_backup.get", on(map[string]any{"projectId": pbGhost, "backupId": Str(full, "id")}), false, 404, "project backup not found")
 	pbFail(t, "project_backup.get", on(map[string]any{"projectId": id, "backupId": "7c1d3e5f-2a4b-4c6d-8e0f-1a2b3c4d5e6f"}), false, 404, "project backup not found")
-	return files, full
 }
 
 // pbRestoreAndWait restores a backup with confirm, checks the 202 answer and

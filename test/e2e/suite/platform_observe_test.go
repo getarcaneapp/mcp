@@ -13,35 +13,38 @@ import (
 // TestPlatform_EventsAndStream covers the event log, the live feed and the
 // per-environment event views.
 func TestPlatform_EventsAndStream(t *testing.T) {
-	EachSurface(t, func(t *T) {
-		stats := t.Must("event.stats", nil)
-		if platformNum(stats, "total") <= 0 {
-			t.Fatalf("event.stats reports no events on a live estate: %v", stats)
-		}
-		list := t.Must("event.list", map[string]any{"limit": 5, "sort": "timestamp", "order": "desc"})
-		items := Items(list)
-		if len(items) == 0 || Str(items[0], "id") == "" || Str(items[0], "type") == "" {
-			t.Fatalf("event.list returned no usable events: %v", list)
-		}
-		if got := Str(list, "pagination.itemsPerPage"); got != "5" {
-			t.Fatalf("event.list pagination.itemsPerPage = %s, want 5", got)
-		}
-		// Severity filter: every item is of the requested severity.
-		for _, it := range Items(t.Must("event.list", map[string]any{"severity": "info", "limit": 10})) {
-			if Str(it, "severity") != "info" {
-				t.Fatalf("event.list severity=info returned %v", it)
-			}
-		}
-		agentID := estate.Managers["a"].Environments["agent"]
-		byEnv := t.Must("event.list_by_environment", map[string]any{"environmentId": agentID, "limit": 10})
-		for _, it := range Items(byEnv) {
-			if Str(it, "environmentId") != agentID {
-				t.Fatalf("event.list_by_environment(%s) returned an event of %s", agentID, Str(it, "environmentId"))
-			}
-		}
+	EachSurface(t, platformEventsAndStream)
+}
 
-		platformStreamSnapshot(t)
-	})
+// platformEventsAndStream is TestPlatform_EventsAndStream on one surface.
+func platformEventsAndStream(t *T) {
+	stats := t.Must("event.stats", nil)
+	if platformNum(stats, "total") <= 0 {
+		t.Fatalf("event.stats reports no events on a live estate: %v", stats)
+	}
+	list := t.Must("event.list", map[string]any{"limit": 5, "sort": "timestamp", "order": "desc"})
+	items := Items(list)
+	if len(items) == 0 || Str(items[0], "id") == "" || Str(items[0], "type") == "" {
+		t.Fatalf("event.list returned no usable events: %v", list)
+	}
+	if got := Str(list, "pagination.itemsPerPage"); got != "5" {
+		t.Fatalf("event.list pagination.itemsPerPage = %s, want 5", got)
+	}
+	// Severity filter: every item is of the requested severity.
+	for _, it := range Items(t.Must("event.list", map[string]any{"severity": "info", "limit": 10})) {
+		if Str(it, "severity") != "info" {
+			t.Fatalf("event.list severity=info returned %v", it)
+		}
+	}
+	agentID := estate.Managers["a"].Environments["agent"]
+	byEnv := t.Must("event.list_by_environment", map[string]any{"environmentId": agentID, "limit": 10})
+	for _, it := range Items(byEnv) {
+		if Str(it, "environmentId") != agentID {
+			t.Fatalf("event.list_by_environment(%s) returned an event of %s", agentID, Str(it, "environmentId"))
+		}
+	}
+
+	platformStreamSnapshot(t)
 }
 
 // platformStreamSnapshot reads the live feed for a few seconds and checks

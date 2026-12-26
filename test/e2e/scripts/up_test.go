@@ -203,26 +203,32 @@ func TestUp_StopsAtAPullThatKeepsFailing(t *testing.T) {
 		{"retry-after too long", []string{"toomanyrequests: retry-after: 181"}, 1},
 		{"retry-after unreadable", []string{"toomanyrequests: retry-after: 1h"}, 1},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			r := runUp(t, nil, map[string][]string{agent: tc.texts})
-			if r.err == nil {
-				t.Fatalf("up.sh succeeded\n%s", r.output)
-			}
-			tries := 0
-			for _, image := range r.calls("docker pull -q ") {
-				if image == agent {
-					tries++
-				}
-			}
-			if tries != tc.tries || len(r.calls("sleep ")) != tc.tries-1 {
-				t.Errorf("%d tries and waits %q, want %d tries", tries, r.calls("sleep "), tc.tries)
-			}
-			if last := tc.texts[tc.tries-1]; !strings.HasSuffix(strings.TrimSpace(r.output), last) {
-				t.Errorf("the output does not end with Docker's message %q:\n%s", last, r.output)
-			}
-			if r.firstUp() >= 0 {
-				t.Error("compose up ran after a failed pull")
-			}
-		})
+		t.Run(tc.name, func(t *testing.T) { checkUpStops(t, tc.texts, tc.tries) })
+	}
+}
+
+// checkUpStops runs up.sh with a pull of the agent image that fails with each
+// of texts in turn: it gives up after wantTries, with Docker's last message,
+// and starts nothing.
+func checkUpStops(t *testing.T, texts []string, wantTries int) {
+	t.Helper()
+	r := runUp(t, nil, map[string][]string{agent: texts})
+	if r.err == nil {
+		t.Fatalf("up.sh succeeded\n%s", r.output)
+	}
+	tries := 0
+	for _, image := range r.calls("docker pull -q ") {
+		if image == agent {
+			tries++
+		}
+	}
+	if tries != wantTries || len(r.calls("sleep ")) != wantTries-1 {
+		t.Errorf("%d tries and waits %q, want %d tries", tries, r.calls("sleep "), wantTries)
+	}
+	if last := texts[wantTries-1]; !strings.HasSuffix(strings.TrimSpace(r.output), last) {
+		t.Errorf("the output does not end with Docker's message %q:\n%s", last, r.output)
+	}
+	if r.firstUp() >= 0 {
+		t.Error("compose up ran after a failed pull")
 	}
 }

@@ -21,6 +21,7 @@ import (
 
 	"github.com/jmrplens/arcane-mcp/v3/internal/surfacecall"
 	"github.com/jmrplens/arcane-mcp/v3/internal/tools/actioncatalog"
+	"github.com/jmrplens/arcane-mcp/v3/test/e2e/harness"
 )
 
 // decodeIcon checks that ic is a base64 data: URI holding a valid PNG of
@@ -105,28 +106,33 @@ func listedIcons(t *testing.T, cs *mcp.ClientSession) map[string][]mcp.Icon {
 func TestIcons_EverySurface(t *testing.T) {
 	f := fake(t)
 	for _, surface := range surfacecall.Surfaces {
-		t.Run(surface, func(t *testing.T) {
-			cfg := config(f)
-			cfg.Surface = surface
-			cs := connect(t, cfg).Session
+		t.Run(surface, func(t *testing.T) { checkSurfaceIcons(t, f, surface) })
+	}
+}
 
-			listed := listedIcons(t, cs)
-			tools := 0
-			for what, icons := range listed {
-				checkIcons(t, what, icons)
-				if strings.HasPrefix(what, "tool ") {
-					tools++
-				}
-			}
-			if want := len(wantTools(t, surface, actioncatalog.Options{})); tools != want {
-				t.Fatalf("listed %d tools, want %d", tools, want)
-			}
-			for _, kind := range []string{"prompt ", "resource ", "template "} {
-				if !slices.ContainsFunc(slices.Collect(maps.Keys(listed)), func(k string) bool { return strings.HasPrefix(k, kind) }) {
-					t.Errorf("no %sis listed", kind)
-				}
-			}
-		})
+// checkSurfaceIcons checks the icons of everything a server on surface lists:
+// all its tools, and at least one prompt, resource and template.
+func checkSurfaceIcons(t *testing.T, f *harness.FakeArcane, surface string) {
+	t.Helper()
+	cfg := config(f)
+	cfg.Surface = surface
+	cs := connect(t, cfg).Session
+
+	listed := listedIcons(t, cs)
+	tools := 0
+	for what, icons := range listed {
+		checkIcons(t, what, icons)
+		if strings.HasPrefix(what, "tool ") {
+			tools++
+		}
+	}
+	if want := len(wantTools(t, surface, actioncatalog.Options{})); tools != want {
+		t.Fatalf("listed %d tools, want %d", tools, want)
+	}
+	for _, kind := range []string{"prompt ", "resource ", "template "} {
+		if !slices.ContainsFunc(slices.Collect(maps.Keys(listed)), func(k string) bool { return strings.HasPrefix(k, kind) }) {
+			t.Errorf("no %sis listed", kind)
+		}
 	}
 }
 

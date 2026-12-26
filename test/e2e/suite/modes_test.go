@@ -109,29 +109,7 @@ func TestModes_SafeMode(t *testing.T) {
 			tt.Cleanup(func() { ledger.testDone(tt) })
 			c := sweep.caller(tt, surface, true, false)
 			checkDeclaredOutputSchemas(tt, c)
-			previewed := 0
-			for _, spec := range sweep.mutating {
-				res, err := c.Call(sweep.ctx, spec.ID, exampleOf(spec), spec.Destructive)
-				if err != nil {
-					tt.Errorf("%s: protocol error: %v", spec.ID, err)
-					continue
-				}
-				isPreview := res.IsError && res.Data == nil && strings.Contains(res.Text, "**NOT EXECUTED.**") && strings.Contains(res.Text, "("+spec.ID+")")
-				_, excused := unpreviewable[spec.ID]
-				switch {
-				case isPreview && !excused:
-					previewed++
-				case isPreview:
-					tt.Errorf("%s previews now: drop it from unpreviewable", spec.ID)
-				case excused && res.IsError && strings.Contains(res.Text, "invalid params for "+spec.ID):
-				default:
-					tt.Errorf("%s: answered %+v, want the safe-mode preview", spec.ID, res)
-				}
-			}
-			if want := len(sweep.mutating) - len(unpreviewable); previewed != want {
-				tt.Errorf("%d previews, want %d", previewed, want)
-			}
-			tt.Logf("%d of %d mutating actions previewed", previewed, len(sweep.mutating))
+			sweep.previewsEveryMutation(tt, c)
 			if res, err := c.Call(sweep.ctx, "container.list", map[string]any{"limit": 1}, false); err != nil || res.IsError {
 				tt.Errorf("a read failed in safe mode: %v %+v", err, res)
 			}
@@ -223,6 +201,35 @@ func newModeSweep(t *testing.T) *modeSweep {
 		s.before[e.ID] = true
 	}
 	return s
+}
+
+// previewsEveryMutation calls every mutating action through c, a caller in
+// safe mode: each one answers the preview, but for those of unpreviewable.
+func (s *modeSweep) previewsEveryMutation(t *testing.T, c *surfacecall.Caller) {
+	t.Helper()
+	previewed := 0
+	for _, spec := range s.mutating {
+		res, err := c.Call(s.ctx, spec.ID, exampleOf(spec), spec.Destructive)
+		if err != nil {
+			t.Errorf("%s: protocol error: %v", spec.ID, err)
+			continue
+		}
+		isPreview := res.IsError && res.Data == nil && strings.Contains(res.Text, "**NOT EXECUTED.**") && strings.Contains(res.Text, "("+spec.ID+")")
+		_, excused := unpreviewable[spec.ID]
+		switch {
+		case isPreview && !excused:
+			previewed++
+		case isPreview:
+			t.Errorf("%s previews now: drop it from unpreviewable", spec.ID)
+		case excused && res.IsError && strings.Contains(res.Text, "invalid params for "+spec.ID):
+		default:
+			t.Errorf("%s: answered %+v, want the safe-mode preview", spec.ID, res)
+		}
+	}
+	if want := len(s.mutating) - len(unpreviewable); previewed != want {
+		t.Errorf("%d previews, want %d", previewed, want)
+	}
+	t.Logf("%d of %d mutating actions previewed", previewed, len(s.mutating))
 }
 
 // caller connects to a server on surface in safe or read-only mode that

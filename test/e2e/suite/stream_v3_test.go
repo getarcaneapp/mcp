@@ -327,30 +327,37 @@ func streamEvents(t *T) {
 func streamActivities(t *T) {
 	t.Helper()
 	for _, c := range []struct{ limit, most int }{{1, 1}, {500, 100}} {
-		f := streamRead(t, map[string]any{"channels": "activities", "limit": c.limit, "seconds": 3, "maxEvents": 50})
-		if got := f.channels(); !slices.Equal(got, []string{"activities"}) {
-			t.Fatalf("channels activities delivered %v", got)
+		streamActivityLimit(t, c.limit, c.most)
+	}
+}
+
+// streamActivityLimit reads the activities channel with limit: a snapshot of
+// every environment, none with more than most activities.
+func streamActivityLimit(t *T, limit, most int) {
+	t.Helper()
+	f := streamRead(t, map[string]any{"channels": "activities", "limit": limit, "seconds": 3, "maxEvents": 50})
+	if got := f.channels(); !slices.Equal(got, []string{"activities"}) {
+		t.Fatalf("channels activities delivered %v", got)
+	}
+	seen := map[string]bool{}
+	for _, e := range f.on("activities") {
+		ap := streamObj(e, "activity")
+		if Str(ap, "type") != "snapshot" {
+			continue
 		}
-		seen := map[string]bool{}
-		for _, e := range f.on("activities") {
-			ap := streamObj(e, "activity")
-			if Str(ap, "type") != "snapshot" {
-				continue
-			}
-			seen[Str(ap, "environmentId")] = true
-			if n := len(platformList(ap, "activities")); n > c.most {
-				t.Fatalf("activities snapshot of %s with limit %d holds %d activities", Str(ap, "environmentId"), c.limit, n)
-			}
+		seen[Str(ap, "environmentId")] = true
+		if n := len(platformList(ap, "activities")); n > most {
+			t.Fatalf("activities snapshot of %s with limit %d holds %d activities", Str(ap, "environmentId"), limit, n)
 		}
-		for _, id := range streamEstateEnvs() {
-			if !seen[id] {
-				t.Fatalf("activities with limit %d sent no snapshot for %s (got %v)", c.limit, id, seen)
-			}
+	}
+	for _, id := range streamEstateEnvs() {
+		if !seen[id] {
+			t.Fatalf("activities with limit %d sent no snapshot for %s (got %v)", limit, id, seen)
 		}
-		if c.limit == 1 {
-			if n := len(platformList(streamLocalActivities(f), "activities")); n != 1 {
-				t.Fatalf("environment 0's activities snapshot with limit 1 holds %d activities, want 1", n)
-			}
+	}
+	if limit == 1 {
+		if n := len(platformList(streamLocalActivities(f), "activities")); n != 1 {
+			t.Fatalf("environment 0's activities snapshot with limit 1 holds %d activities, want 1", n)
 		}
 	}
 }

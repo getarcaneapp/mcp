@@ -21,61 +21,64 @@ const swarmStackImage = "mirror.gcr.io/library/busybox:1.37"
 // TestSwarm_Stacks renders, deploys, inspects, edits and removes a Swarm
 // stack that uses an .env file and an extra source file (a stack config).
 func TestSwarm_Stacks(t *testing.T) {
-	EachSurfaceWith(t, Options{Env: Swarm}, func(t *T) {
-		swarmPull(t, "mirror.gcr.io/library/busybox", "1.37")
-		name := swsName(t, "stk")
-		compose := swarmStackCompose(false)
-		env := "GREETING=hello-" + runID + "\n"
-		conf := "conf-" + runID
-		files := []any{map[string]any{"relativePath": "app.conf", "content": base64.StdEncoding.EncodeToString([]byte(conf))}}
+	EachSurfaceWith(t, Options{Env: Swarm}, swarmStacks)
+}
 
-		// ---- deploy ----
-		dep := t.MustConfirm("swarm_stack.deploy", map[string]any{
-			"name": name, "composeContent": compose, "envContent": env, "files": files,
-		})
-		if Str(dep, "name") != name {
-			t.Fatalf("swarm_stack.deploy = %v", dep)
-		}
-		t.Cleanup("swarm_stack.delete", map[string]any{"name": name})
+// swarmStacks is TestSwarm_Stacks on one surface.
+func swarmStacks(t *T) {
+	swarmPull(t, "mirror.gcr.io/library/busybox", "1.37")
+	name := swsName(t, "stk")
+	compose := swarmStackCompose(false)
+	env := "GREETING=hello-" + runID + "\n"
+	conf := "conf-" + runID
+	files := []any{map[string]any{"relativePath": "app.conf", "content": base64.StdEncoding.EncodeToString([]byte(conf))}}
 
-		item := swarmItem(t, t.Must("swarm_stack.list", map[string]any{"search": name}), "name", name)
-		if swarmNum(item, "services") != 1 {
-			t.Fatalf("swarm_stack.list item = %v", item)
-		}
-		got := t.Must("swarm_stack.get", map[string]any{"name": name})
-		if Str(got, "namespace") != name || swarmNum(got, "services") != 1 {
-			t.Fatalf("swarm_stack.get = %v", got)
-		}
-		svcs := t.Must("swarm_stack.services", map[string]any{"name": name})
-		web := swarmItem(t, svcs, "name", name+"_web")
-		if Str(web, "stackName") != name {
-			t.Fatalf("stack service = %v", web)
-		}
-		swarmWaitService(t, Str(web, "id"), 1)
-		t.Eventually(60*time.Second, "the stack service's log line", func() bool {
-			logs := t.Must("swarm_service.logs", map[string]any{"serviceId": name + "_web", "tail": "10", "seconds": 2})
-			s := Str(logs, "lines")
-			return strings.Contains(s, "greeting=hello-"+runID) && strings.Contains(s, "conf="+conf)
-		})
-		tasks := t.Must("swarm_stack.tasks", map[string]any{"name": name})
-		if len(Items(tasks)) == 0 || Str(Items(tasks)[0], "serviceName") != name+"_web" {
-			t.Fatalf("swarm_stack.tasks = %v", tasks)
-		}
-
-		swarmStackRenderAndSource(t, name, compose, env)
-		swarmStackEditSource(t, name, files)
-
-		// ---- delete ----
-		swarmStackDelete(t, name)
-		t.MustFail("swarm_stack.get", map[string]any{"name": name}, false)
-		t.MustFail("swarm_stack.source_get", map[string]any{"name": name}, false)
-		if l := t.Must("swarm_stack.list", map[string]any{"search": name}); FindItem(Items(l), "name", name) != nil {
-			t.Fatalf("deleted stack still listed: %v", l)
-		}
-		if s := t.Must("swarm_service.list", map[string]any{"search": name}); len(Items(s)) != 0 {
-			t.Fatalf("deleted stack's services still listed: %v", s)
-		}
+	// ---- deploy ----
+	dep := t.MustConfirm("swarm_stack.deploy", map[string]any{
+		"name": name, "composeContent": compose, "envContent": env, "files": files,
 	})
+	if Str(dep, "name") != name {
+		t.Fatalf("swarm_stack.deploy = %v", dep)
+	}
+	t.Cleanup("swarm_stack.delete", map[string]any{"name": name})
+
+	item := swarmItem(t, t.Must("swarm_stack.list", map[string]any{"search": name}), "name", name)
+	if swarmNum(item, "services") != 1 {
+		t.Fatalf("swarm_stack.list item = %v", item)
+	}
+	got := t.Must("swarm_stack.get", map[string]any{"name": name})
+	if Str(got, "namespace") != name || swarmNum(got, "services") != 1 {
+		t.Fatalf("swarm_stack.get = %v", got)
+	}
+	svcs := t.Must("swarm_stack.services", map[string]any{"name": name})
+	web := swarmItem(t, svcs, "name", name+"_web")
+	if Str(web, "stackName") != name {
+		t.Fatalf("stack service = %v", web)
+	}
+	swarmWaitService(t, Str(web, "id"), 1)
+	t.Eventually(60*time.Second, "the stack service's log line", func() bool {
+		logs := t.Must("swarm_service.logs", map[string]any{"serviceId": name + "_web", "tail": "10", "seconds": 2})
+		s := Str(logs, "lines")
+		return strings.Contains(s, "greeting=hello-"+runID) && strings.Contains(s, "conf="+conf)
+	})
+	tasks := t.Must("swarm_stack.tasks", map[string]any{"name": name})
+	if len(Items(tasks)) == 0 || Str(Items(tasks)[0], "serviceName") != name+"_web" {
+		t.Fatalf("swarm_stack.tasks = %v", tasks)
+	}
+
+	swarmStackRenderAndSource(t, name, compose, env)
+	swarmStackEditSource(t, name, files)
+
+	// ---- delete ----
+	swarmStackDelete(t, name)
+	t.MustFail("swarm_stack.get", map[string]any{"name": name}, false)
+	t.MustFail("swarm_stack.source_get", map[string]any{"name": name}, false)
+	if l := t.Must("swarm_stack.list", map[string]any{"search": name}); FindItem(Items(l), "name", name) != nil {
+		t.Fatalf("deleted stack still listed: %v", l)
+	}
+	if s := t.Must("swarm_service.list", map[string]any{"search": name}); len(Items(s)) != 0 {
+		t.Fatalf("deleted stack's services still listed: %v", s)
+	}
 }
 
 // swarmStackRenderAndSource renders the stack's configuration and reads

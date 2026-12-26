@@ -135,18 +135,8 @@ func dgGoroutines(t *T, env string) {
 			t.Fatalf("diagnostics.goroutines(%q): group %d counts %v after %v, want largest first", env, i, n, prev)
 		}
 		prev, sum = n, sum+n
-		// A goroutine record without symbolized frames (pprof prints only
-		// "N @ 0x..." for it) gives a group with no frames and no label.
-		frames := platformList(gr, "frames")
-		if len(frames) == 0 {
-			if Str(gr, "label") != "" {
-				t.Fatalf("diagnostics.goroutines(%q): group %d has label %q but no frames", env, i, Str(gr, "label"))
-			}
-			continue
-		}
-		framed++
-		if Str(gr, "label") == "" || Str(frames[0], "function") == "" || Str(frames[0], "file") == "" {
-			t.Fatalf("diagnostics.goroutines(%q): group %d: label %q, first frame %v", env, i, Str(gr, "label"), frames[0])
+		if dgFramed(t, env, i, gr) {
+			framed++
 		}
 	}
 	if framed == 0 {
@@ -155,6 +145,25 @@ func dgGoroutines(t *T, env string) {
 	if sum != total {
 		t.Fatalf("diagnostics.goroutines(%q): groups add up to %v, total says %v", env, sum, total)
 	}
+}
+
+// dgFramed reports whether the goroutine group gr, the i-th of env, has
+// frames, and checks that its label goes with them. A goroutine record without
+// symbolized frames (pprof prints only "N @ 0x..." for it) gives a group with
+// no frames and no label.
+func dgFramed(t *T, env string, i int, gr map[string]any) bool {
+	t.Helper()
+	frames := platformList(gr, "frames")
+	if len(frames) == 0 {
+		if Str(gr, "label") != "" {
+			t.Fatalf("diagnostics.goroutines(%q): group %d has label %q but no frames", env, i, Str(gr, "label"))
+		}
+		return false
+	}
+	if Str(gr, "label") == "" || Str(frames[0], "function") == "" || Str(frames[0], "file") == "" {
+		t.Fatalf("diagnostics.goroutines(%q): group %d: label %q, first frame %v", env, i, Str(gr, "label"), frames[0])
+	}
+	return true
 }
 
 // dgActorsStream checks one sample of diagnostics.actors_stream: the local
@@ -187,6 +196,14 @@ func dgActorsStream(t *T) {
 	if !slices.IsSorted(ids) {
 		t.Fatalf("diagnostics.actors_stream remote entries are not sorted by ID: %v", ids)
 	}
+	dgRemoteActors(t, byID, ids)
+}
+
+// dgRemoteActors checks that the actors_stream entries byID hold a ready one
+// with its actor types for every remote environment. ids are the remote
+// entries' environments.
+func dgRemoteActors(t *T, byID map[string]map[string]any, ids []string) {
+	t.Helper()
 	for _, role := range dgRemotes {
 		e := byID[dgEnv(role)]
 		if e == nil {
@@ -227,6 +244,12 @@ func dgSnapshot(t *T) {
 		t.Fatalf("diagnostics.snapshot lists %d WebSocket connections, none the call's own diagnostics stream", len(platformList(ws, "connections")))
 	}
 
+	dgSnapshotPair(t)
+}
+
+// dgSnapshotPair reads two snapshots in one call, about two seconds apart.
+func dgSnapshotPair(t *T) {
+	t.Helper()
 	two := t.Must("diagnostics.snapshot", map[string]any{"samples": 2, "seconds": 10})
 	samples := platformList(two, "samples")
 	if platformNum(two, "count") != 2 || len(samples) != 2 {

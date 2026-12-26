@@ -303,9 +303,14 @@ func corePatchViews(t *T, envID string) {
 			}
 		}
 	}
-	// A target needs a stored scan report, and this scenario scans nothing
-	// (TestUpdater_Node does): only the shape is checked, and that a patch
-	// output is never a target.
+	corePatchTargets(t, envID)
+}
+
+// corePatchTargets reads image.patch_targets of the patch node. A target needs
+// a stored scan report, and this scenario scans nothing (TestUpdater_Node
+// does): only the shape is checked, and that a patch output is never a target.
+func corePatchTargets(t *T, envID string) {
+	t.Helper()
 	targets := t.Must("image.patch_targets", map[string]any{"environmentId": envID, "limit": 100})
 	if _, ok := targets["pagination"]; !ok {
 		t.Fatalf("image.patch_targets on the patch node = %s", coreJSON(targets))

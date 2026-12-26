@@ -455,18 +455,7 @@ func updNodeApproveRollback(t *T, n *updNode, workload, prefix string, count int
 	id := Str(n.row(t, workload), "id")
 	ids := func(want string) map[string]bool {
 		t.Helper()
-		list := n.containers(t, prefix)
-		out := map[string]bool{}
-		for _, c := range list {
-			out[Str(c, "id")] = true
-			if Str(c, "imageId") != want || Str(c, "state") != "running" {
-				t.Fatalf("%s runs %s (%s), want image %s: %s", workload, Str(c, "imageId"), Str(c, "state"), want, coreJSON(list))
-			}
-		}
-		if len(out) != count {
-			t.Fatalf("%s has %d containers, want %d: %s", workload, len(out), count, coreJSON(list))
-		}
-		return out
+		return updNodeRunning(t, n, workload, prefix, want, count)
 	}
 	before := ids(n.source)
 	t.MustConfirm("updater.patch_decide", n.params(map[string]any{"deploymentId": id, "action": "approve"}))
@@ -497,6 +486,24 @@ func updNodeApproveRollback(t *T, n *updNode, workload, prefix string, count int
 			t.Fatalf("updater.history records the patch deployment of %s: %s", workload, coreJSON(r))
 		}
 	}
+}
+
+// updNodeRunning returns the IDs of workload's containers, whose names start
+// with prefix: count of them, all running the image want.
+func updNodeRunning(t *T, n *updNode, workload, prefix, want string, count int) map[string]bool {
+	t.Helper()
+	list := n.containers(t, prefix)
+	out := map[string]bool{}
+	for _, c := range list {
+		out[Str(c, "id")] = true
+		if Str(c, "imageId") != want || Str(c, "state") != "running" {
+			t.Fatalf("%s runs %s (%s), want image %s: %s", workload, Str(c, "imageId"), Str(c, "state"), want, coreJSON(list))
+		}
+	}
+	if len(out) != count {
+		t.Fatalf("%s has %d containers, want %d: %s", workload, len(out), count, coreJSON(list))
+	}
+	return out
 }
 
 // updNodeToolsVersion stores a version of Arcane's tools image that nobody

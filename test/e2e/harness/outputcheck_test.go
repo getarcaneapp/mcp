@@ -310,20 +310,7 @@ func TestOutputRecorder_WatchIgnoresTheHeadingInArcanesText(t *testing.T) {
 // watch mode to the note toolutil writes, and what makes a misfit fail the
 // live run.
 func TestOutputRecorder_ServerNotes(t *testing.T) {
-	arcaneSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		if r.URL.Path != "/api/agents/0/containers" {
-			w.WriteHeader(http.StatusNotFound)
-			_, _ = io.WriteString(w, `{"success":false,"error":"not found"}`)
-			return
-		}
-		_, _ = io.WriteString(w, `{"success":true,"data":[{"id":5,"names":"web","created":"x"}]}`)
-	}))
-	t.Cleanup(arcaneSrv.Close)
-	client, err := arcane.New(arcane.Options{BaseURL: arcaneSrv.URL, APIKey: "k"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	client := misfitArcane(t)
 	cat, err := tools.BuildCatalog(actioncatalog.Options{})
 	if err != nil {
 		t.Fatal(err)
@@ -331,18 +318,7 @@ func TestOutputRecorder_ServerNotes(t *testing.T) {
 	want := []string{"/items/0/created", "/items/0/id", "/items/0/names"}
 	for _, validate := range []bool{true, false} {
 		r := NewOutputRecorder(cat, filepath.Join(t.TempDir(), "report.json"), validate)
-		for _, surface := range surfacecall.Surfaces {
-			c, connectErr := surfacecall.Connect(t.Context(), surface, cat, &toolutil.Deps{Client: client, EnvironmentID: "0"}, toolutil.Policy{NoOutputSchemas: validate})
-			if connectErr != nil {
-				t.Fatal(connectErr)
-			}
-			res, callErr := c.Call(t.Context(), "container.list", nil, false)
-			_ = c.Close()
-			if callErr != nil || res.IsError {
-				t.Fatalf("%s: %v %+v", surface, callErr, res)
-			}
-			r.Check("container.list", surface, res.IsError, res.Data, res.Text)
-		}
+		recordContainerLists(t, r, cat, client, validate)
 		rep := r.Report()
 		list := rep.Actions["container.list"]
 		if !r.Failed() || list == nil || list.Checked != 3 || list.Violating != 3 {
@@ -358,6 +334,46 @@ func TestOutputRecorder_ServerNotes(t *testing.T) {
 		if strings.Join(got, " ") != strings.Join(want, " ") {
 			t.Errorf("validate=%v: pointers %v, want %v", validate, got, want)
 		}
+	}
+}
+
+// misfitArcane is a client of a fake Arcane whose only answer, the container
+// list, has three fields of a type the output schema does not describe.
+func misfitArcane(t *testing.T) *arcane.Client {
+	t.Helper()
+	arcaneSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path != "/api/agents/0/containers" {
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = io.WriteString(w, `{"success":false,"error":"not found"}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"success":true,"data":[{"id":5,"names":"web","created":"x"}]}`)
+	}))
+	t.Cleanup(arcaneSrv.Close)
+	client, err := arcane.New(arcane.Options{BaseURL: arcaneSrv.URL, APIKey: "k"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return client
+}
+
+// recordContainerLists calls container.list once per surface against client
+// and hands r each result. The servers declare their output schemas unless r
+// is the one that validates.
+func recordContainerLists(t *testing.T, r *OutputRecorder, cat *actioncatalog.Catalog, client *arcane.Client, validate bool) {
+	t.Helper()
+	for _, surface := range surfacecall.Surfaces {
+		c, connectErr := surfacecall.Connect(t.Context(), surface, cat, &toolutil.Deps{Client: client, EnvironmentID: "0"}, toolutil.Policy{NoOutputSchemas: validate})
+		if connectErr != nil {
+			t.Fatal(connectErr)
+		}
+		res, callErr := c.Call(t.Context(), "container.list", nil, false)
+		_ = c.Close()
+		if callErr != nil || res.IsError {
+			t.Fatalf("%s: %v %+v", surface, callErr, res)
+		}
+		r.Check("container.list", surface, res.IsError, res.Data, res.Text)
 	}
 }
 

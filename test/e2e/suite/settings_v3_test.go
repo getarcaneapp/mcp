@@ -213,63 +213,66 @@ func TestSettingsV3_Manager(t *testing.T) {
 // carry every toggle they depend on in the same call, so they are refused
 // whatever is stored: no call here can switch local login off.
 func TestSettingsV3_Authentication(t *testing.T) {
-	EachSurfaceWith(t, Options{Env: BLocal}, func(t *T) {
-		got := t.Must("settings.authentication_get", nil)
-		setScope(t, "settings.authentication_get", got, "authentication", "avatarMaxUploadSizeMb", "enableGravatar")
-		if v := setValue(t, got, "authLocalEnabled"); v != "true" {
-			t.Fatalf("authLocalEnabled = %q on manager b", v)
-		}
-		for _, k := range []string{"oidcClientSecret", "ldapBindPassword"} {
-			it := setItem(t, got, k)
-			if Str(it, "sensitive") != "true" || (Str(it, "value") != "" && Str(it, "value") != "XXXXXXXXXX") {
-				t.Fatalf("settings.authentication_get %s is not masked: %v", k, it)
-			}
-		}
-		oidcOn, ldapOn := setValue(t, got, "oidcEnabled"), setValue(t, got, "ldapEnabled")
+	EachSurfaceWith(t, Options{Env: BLocal}, setAuthentication)
+}
 
-		scopes := setItem(t, got, "oidcScopes")
-		old, def := Str(scopes, "value"), Str(scopes, "default")
-		want := "openid email profile groups"
-		if old == want {
-			want = "openid email"
+// setAuthentication is TestSettingsV3_Authentication on one surface.
+func setAuthentication(t *T) {
+	got := t.Must("settings.authentication_get", nil)
+	setScope(t, "settings.authentication_get", got, "authentication", "avatarMaxUploadSizeMb", "enableGravatar")
+	if v := setValue(t, got, "authLocalEnabled"); v != "true" {
+		t.Fatalf("authLocalEnabled = %q on manager b", v)
+	}
+	for _, k := range []string{"oidcClientSecret", "ldapBindPassword"} {
+		it := setItem(t, got, k)
+		if Str(it, "sensitive") != "true" || (Str(it, "value") != "" && Str(it, "value") != "XXXXXXXXXX") {
+			t.Fatalf("settings.authentication_get %s is not masked: %v", k, it)
 		}
-		identityCleanup(t, "settings.authentication_update", settingUpdate("oidcScopes", old))
-		up := t.Must("settings.authentication_update", settingUpdate("oidcScopes", want))
-		setScope(t, "settings.authentication_update", up, "authentication", "avatarMaxUploadSizeMb")
-		if v := setValue(t, up, "oidcScopes"); v != want {
-			t.Fatalf("settings.authentication_update answers oidcScopes = %q, want %q", v, want)
-		}
-		// An empty text value resets the key to its default.
-		if v := setValue(t, t.Must("settings.authentication_update", settingUpdate("oidcScopes", "")), "oidcScopes"); v != def {
-			t.Fatalf("oidcScopes = %q after an empty value, want the default %q", v, def)
-		}
+	}
+	oidcOn, ldapOn := setValue(t, got, "oidcEnabled"), setValue(t, got, "ldapEnabled")
 
-		setCronReset(t, "settings.authentication_update", "ldapSyncInterval", got)
+	scopes := setItem(t, got, "oidcScopes")
+	old, def := Str(scopes, "value"), Str(scopes, "default")
+	want := "openid email profile groups"
+	if old == want {
+		want = "openid email"
+	}
+	identityCleanup(t, "settings.authentication_update", settingUpdate("oidcScopes", old))
+	up := t.Must("settings.authentication_update", settingUpdate("oidcScopes", want))
+	setScope(t, "settings.authentication_update", up, "authentication", "avatarMaxUploadSizeMb")
+	if v := setValue(t, up, "oidcScopes"); v != want {
+		t.Fatalf("settings.authentication_update answers oidcScopes = %q, want %q", v, want)
+	}
+	// An empty text value resets the key to its default.
+	if v := setValue(t, t.Must("settings.authentication_update", settingUpdate("oidcScopes", "")), "oidcScopes"); v != def {
+		t.Fatalf("oidcScopes = %q after an empty value, want the default %q", v, def)
+	}
 
-		setRefuse(t, "settings.authentication_update", settingUpdate("avatarMaxUploadSizeMb", "5"),
-			"avatarMaxUploadSizeMb is a manager setting and cannot be updated through authentication settings")
-		setRefuse(t, "settings.authentication_update", map[string]any{"body": map[string]any{"oidcEnabled": "true", "oidcClientId": ""}},
-			"oidcClientId is required when oidcEnabled is on")
-		// An empty secret clears it only while its provider is off: with
-		// OIDC on, Arcane refuses it like a missing one (the note says so).
-		// The body carries the secret, so the call is confirmed.
-		setWant(t, "an empty oidcClientSecret with OIDC on", t.MustFail("settings.authentication_update", map[string]any{"body": map[string]any{
-			"oidcEnabled": "true", "oidcClientId": "mcpe2e-client", "oidcClientSecret": "",
-		}}, true), "oidcClientSecret is required when oidcEnabled is on")
-		setRefuse(t, "settings.authentication_update", map[string]any{"body": map[string]any{
-			"authLocalEnabled": "false", "oidcEnabled": "false", "ldapEnabled": "false",
-		}}, "local authentication, OIDC, and LDAP cannot all be disabled")
-		after := t.Must("settings.authentication_get", nil)
-		if setValue(t, after, "authLocalEnabled") != "true" || setValue(t, after, "oidcEnabled") != oidcOn || setValue(t, after, "ldapEnabled") != ldapOn {
-			t.Fatalf("a refused authentication update changed the toggles: %v %v %v",
-				setItem(t, after, "authLocalEnabled"), setItem(t, after, "oidcEnabled"), setItem(t, after, "ldapEnabled"))
-		}
+	setCronReset(t, "settings.authentication_update", "ldapSyncInterval", got)
 
-		back := t.Must("settings.authentication_update", settingUpdate("oidcScopes", old))
-		if v := setValue(t, back, "oidcScopes"); v != old {
-			t.Fatalf("oidcScopes = %q after restoring %q", v, old)
-		}
-	})
+	setRefuse(t, "settings.authentication_update", settingUpdate("avatarMaxUploadSizeMb", "5"),
+		"avatarMaxUploadSizeMb is a manager setting and cannot be updated through authentication settings")
+	setRefuse(t, "settings.authentication_update", map[string]any{"body": map[string]any{"oidcEnabled": "true", "oidcClientId": ""}},
+		"oidcClientId is required when oidcEnabled is on")
+	// An empty secret clears it only while its provider is off: with
+	// OIDC on, Arcane refuses it like a missing one (the note says so).
+	// The body carries the secret, so the call is confirmed.
+	setWant(t, "an empty oidcClientSecret with OIDC on", t.MustFail("settings.authentication_update", map[string]any{"body": map[string]any{
+		"oidcEnabled": "true", "oidcClientId": "mcpe2e-client", "oidcClientSecret": "",
+	}}, true), "oidcClientSecret is required when oidcEnabled is on")
+	setRefuse(t, "settings.authentication_update", map[string]any{"body": map[string]any{
+		"authLocalEnabled": "false", "oidcEnabled": "false", "ldapEnabled": "false",
+	}}, "local authentication, OIDC, and LDAP cannot all be disabled")
+	after := t.Must("settings.authentication_get", nil)
+	if setValue(t, after, "authLocalEnabled") != "true" || setValue(t, after, "oidcEnabled") != oidcOn || setValue(t, after, "ldapEnabled") != ldapOn {
+		t.Fatalf("a refused authentication update changed the toggles: %v %v %v",
+			setItem(t, after, "authLocalEnabled"), setItem(t, after, "oidcEnabled"), setItem(t, after, "ldapEnabled"))
+	}
+
+	back := t.Must("settings.authentication_update", settingUpdate("oidcScopes", old))
+	if v := setValue(t, back, "oidcScopes"); v != old {
+		t.Fatalf("oidcScopes = %q after restoring %q", v, old)
+	}
 }
 
 // setEnvRead reads the default environment's settings and checks their
@@ -510,66 +513,69 @@ func setEnvCron(t *T, got map[string]any) {
 // the estate agent's own copy and restores it, and reads the public
 // settings of the manager and of the agent.
 func TestSettingsV3_Remote(t *testing.T) {
-	EachSurface(t, func(t *T) {
-		agent := sysEnvID(t, Agent)
-		for _, e := range []Env{Agent, Edge, Swarm, Podman} {
-			id := sysEnvID(t, e)
-			got := t.Must("settings.environment_get", map[string]any{"environmentId": id})
-			setScope(t, "settings.environment_get("+e.Role+")", got, "environment", "avatarMaxUploadSizeMb", "authLocalEnabled")
-			if pd := setItem(t, got, "projectsDirectory"); Str(pd, "envName") != "ARCANE_PROJECTS_DIRECTORY" {
-				t.Fatalf("settings.environment_get(%s) projectsDirectory = %v", e.Role, pd)
-			}
-		}
-		setRefuse(t, "settings.environment_get", map[string]any{"environmentId": "00000000-0000-4000-8000-00000005e771"}, "404", "environment not found")
-		setRefuse(t, "settings.environment_get", map[string]any{"environmentId": "0," + agent},
-			"environmentId names one environment, and a comma lists several")
+	EachSurface(t, setRemote)
+}
 
-		got := t.Must("settings.environment_get", map[string]any{"environmentId": agent})
-		oldDays := setValue(t, got, "upgradeLogRetentionDays")
-		days := setOther(oldDays, 6, 5)
-		identityCleanup(t, "settings.environment_update", map[string]any{"environmentId": agent, "body": map[string]any{"upgradeLogRetentionDays": oldDays}})
-		up := t.Must("settings.environment_update", map[string]any{"environmentId": agent, "body": map[string]any{"upgradeLogRetentionDays": days}})
-		setScope(t, "settings.environment_update(agent)", up, "environment", "avatarMaxUploadSizeMb")
-		if v := setValue(t, up, "upgradeLogRetentionDays"); v != days {
-			t.Fatalf("settings.environment_update(agent) answers upgradeLogRetentionDays = %q, want %q", v, days)
+// setRemote is TestSettingsV3_Remote on one surface.
+func setRemote(t *T) {
+	agent := sysEnvID(t, Agent)
+	for _, e := range []Env{Agent, Edge, Swarm, Podman} {
+		id := sysEnvID(t, e)
+		got := t.Must("settings.environment_get", map[string]any{"environmentId": id})
+		setScope(t, "settings.environment_get("+e.Role+")", got, "environment", "avatarMaxUploadSizeMb", "authLocalEnabled")
+		if pd := setItem(t, got, "projectsDirectory"); Str(pd, "envName") != "ARCANE_PROJECTS_DIRECTORY" {
+			t.Fatalf("settings.environment_get(%s) projectsDirectory = %v", e.Role, pd)
 		}
-		// The manager refuses another scope before the proxy; the agent
-		// refuses its locked key and its job schedules, and the manager
-		// answers with the agent's status and detail as they are.
-		setRefuse(t, "settings.environment_update", map[string]any{"environmentId": agent, "body": map[string]any{"avatarMaxUploadSizeMb": "5"}},
-			"avatarMaxUploadSizeMb is a manager setting and cannot be updated through environment settings")
-		locked := t.MustFail("settings.environment_update", map[string]any{"environmentId": agent, "body": map[string]any{"projectsDirectory": "/tmp"}}, false)
-		setWant(t, "the agent's refusal of its locked key", locked, "400 Bad Request: ", "ARCANE_PROJECTS_DIRECTORY")
-		if strings.Contains(locked, "environment returned error") {
-			t.Fatalf("the agent's refusal arrives nested in the manager's: %s", locked)
-		}
-		setRefuse(t, "settings.environment_update", map[string]any{"environmentId": agent, "body": map[string]any{"autoUpdateInterval": "0 4 * * *"}},
-			"400 Bad Request: "+setJobSchedule("autoUpdateInterval"))
-		if v := setValue(t, t.Must("settings.environment_get", map[string]any{"environmentId": agent}), "projectsDirectory"); v != setValue(t, got, "projectsDirectory") {
-			t.Fatalf("the agent's projectsDirectory = %q after the refusal", v)
-		}
-		back := t.Must("settings.environment_update", map[string]any{"environmentId": agent, "body": map[string]any{"upgradeLogRetentionDays": oldDays}})
-		if v := setValue(t, back, "upgradeLogRetentionDays"); v != oldDays {
-			t.Fatalf("the agent's upgradeLogRetentionDays = %q after restoring %q", v, oldDays)
-		}
+	}
+	setRefuse(t, "settings.environment_get", map[string]any{"environmentId": "00000000-0000-4000-8000-00000005e771"}, "404", "environment not found")
+	setRefuse(t, "settings.environment_get", map[string]any{"environmentId": "0," + agent},
+		"environmentId names one environment, and a comma lists several")
 
-		// Public settings: an API key is not a session there, so manager a
-		// answers the public keys only; the agent answers its sudo user's
-		// (non-admin) ones. No secret either way.
-		pub := t.Must("settings.public", map[string]any{"environmentId": "0"})
-		if FindItem(SettingsItems(pub), "key", "authLocalEnabled") == nil || FindItem(SettingsItems(pub), "key", "enableGravatar") != nil {
-			t.Fatalf("settings.public(0) is not the public set: %v", pub)
-		}
-		if rt, _ := pub["runtime"].(map[string]any); rt["backupVolumeName"] != nil {
-			t.Fatalf("settings.public runtime exposes backupVolumeName: %v", pub["runtime"])
-		}
-		setNoSecret(t, "settings.public(0)", pub)
-		remote := t.Must("settings.public", map[string]any{"environmentId": agent})
-		if FindItem(SettingsItems(remote), "key", "enableGravatar") == nil {
-			t.Fatalf("settings.public(agent) has no enableGravatar: %v", remote)
-		}
-		setNoSecret(t, "settings.public(agent)", remote)
-	})
+	got := t.Must("settings.environment_get", map[string]any{"environmentId": agent})
+	oldDays := setValue(t, got, "upgradeLogRetentionDays")
+	days := setOther(oldDays, 6, 5)
+	identityCleanup(t, "settings.environment_update", map[string]any{"environmentId": agent, "body": map[string]any{"upgradeLogRetentionDays": oldDays}})
+	up := t.Must("settings.environment_update", map[string]any{"environmentId": agent, "body": map[string]any{"upgradeLogRetentionDays": days}})
+	setScope(t, "settings.environment_update(agent)", up, "environment", "avatarMaxUploadSizeMb")
+	if v := setValue(t, up, "upgradeLogRetentionDays"); v != days {
+		t.Fatalf("settings.environment_update(agent) answers upgradeLogRetentionDays = %q, want %q", v, days)
+	}
+	// The manager refuses another scope before the proxy; the agent
+	// refuses its locked key and its job schedules, and the manager
+	// answers with the agent's status and detail as they are.
+	setRefuse(t, "settings.environment_update", map[string]any{"environmentId": agent, "body": map[string]any{"avatarMaxUploadSizeMb": "5"}},
+		"avatarMaxUploadSizeMb is a manager setting and cannot be updated through environment settings")
+	locked := t.MustFail("settings.environment_update", map[string]any{"environmentId": agent, "body": map[string]any{"projectsDirectory": "/tmp"}}, false)
+	setWant(t, "the agent's refusal of its locked key", locked, "400 Bad Request: ", "ARCANE_PROJECTS_DIRECTORY")
+	if strings.Contains(locked, "environment returned error") {
+		t.Fatalf("the agent's refusal arrives nested in the manager's: %s", locked)
+	}
+	setRefuse(t, "settings.environment_update", map[string]any{"environmentId": agent, "body": map[string]any{"autoUpdateInterval": "0 4 * * *"}},
+		"400 Bad Request: "+setJobSchedule("autoUpdateInterval"))
+	if v := setValue(t, t.Must("settings.environment_get", map[string]any{"environmentId": agent}), "projectsDirectory"); v != setValue(t, got, "projectsDirectory") {
+		t.Fatalf("the agent's projectsDirectory = %q after the refusal", v)
+	}
+	back := t.Must("settings.environment_update", map[string]any{"environmentId": agent, "body": map[string]any{"upgradeLogRetentionDays": oldDays}})
+	if v := setValue(t, back, "upgradeLogRetentionDays"); v != oldDays {
+		t.Fatalf("the agent's upgradeLogRetentionDays = %q after restoring %q", v, oldDays)
+	}
+
+	// Public settings: an API key is not a session there, so manager a
+	// answers the public keys only; the agent answers its sudo user's
+	// (non-admin) ones. No secret either way.
+	pub := t.Must("settings.public", map[string]any{"environmentId": "0"})
+	if FindItem(SettingsItems(pub), "key", "authLocalEnabled") == nil || FindItem(SettingsItems(pub), "key", "enableGravatar") != nil {
+		t.Fatalf("settings.public(0) is not the public set: %v", pub)
+	}
+	if rt, _ := pub["runtime"].(map[string]any); rt["backupVolumeName"] != nil {
+		t.Fatalf("settings.public runtime exposes backupVolumeName: %v", pub["runtime"])
+	}
+	setNoSecret(t, "settings.public(0)", pub)
+	remote := t.Must("settings.public", map[string]any{"environmentId": agent})
+	if FindItem(SettingsItems(remote), "key", "enableGravatar") == nil {
+		t.Fatalf("settings.public(agent) has no enableGravatar: %v", remote)
+	}
+	setNoSecret(t, "settings.public(agent)", remote)
 }
 
 // setCategoryIDs are the categories an administrator sees, in Arcane's
@@ -612,6 +618,13 @@ func setDiscoveryAdmin(t *T) {
 		t.Fatalf("category users has no enableGravatar: %v", users)
 	}
 
+	setSearchAdmin(t)
+}
+
+// setSearchAdmin searches the settings as the admin: a key, a word several
+// categories match, by relevance, what is never found and what is refused.
+func setSearchAdmin(t *T) {
+	t.Helper()
 	found := t.Must("settings.search", map[string]any{"query": "  GraVatar "})
 	res := setResults(found)
 	if Str(found, "query") != "gravatar" || Str(found, "count") != "1" || len(res) != 1 || Str(res[0], "id") != "users" {

@@ -395,66 +395,69 @@ type oidcLogin struct {
 // provider error), merges a second subject into a local
 // account by verified email, and restores the settings.
 func TestOIDCV3_Login(t *testing.T) {
-	EachSurface(t, func(t *T) {
-		restore := oidcGuard(t)
-		o := &oidcLogin{pub: identityAdmin(t), secret: "mcpe2e-oidc-secret-" + runID}
+	EachSurface(t, oidcSignIn)
+}
 
-		// OIDC off.
-		st := t.Must("oidc.status", nil)
-		if _, ok := st["envConfigured"]; ok || Str(st, "mergeAccounts") != "false" || Str(st, "providerName") != "" {
-			t.Fatalf("oidc.status with OIDC off = %s, want mergeAccounts false and no providerName or envConfigured", coreJSON(st))
+// oidcSignIn is TestOIDCV3_Login on one surface.
+func oidcSignIn(t *T) {
+	restore := oidcGuard(t)
+	o := &oidcLogin{pub: identityAdmin(t), secret: "mcpe2e-oidc-secret-" + runID}
+
+	// OIDC off.
+	st := t.Must("oidc.status", nil)
+	if _, ok := st["envConfigured"]; ok || Str(st, "mergeAccounts") != "false" || Str(st, "providerName") != "" {
+		t.Fatalf("oidc.status with OIDC off = %s, want mergeAccounts false and no providerName or envConfigured", coreJSON(st))
+	}
+	oidcFail(t, "oidc.config", nil, false, "OIDC authentication is disabled")
+	oidcFail(t, "oidc.auth_url", map[string]any{"redirectUri": ""}, false, "OIDC authentication is disabled")
+	oidcFail(o.pub, "oidc.device_auth_start", nil, false, "OIDC authentication is disabled")
+	oidcFail(o.pub, "oidc.device_token_exchange", map[string]any{"deviceCode": "dc-off"}, false, "OIDC callback failed", "disabled")
+
+	group := oidcName(t, "group")
+	o.roleID = oidcRole(t, "login-role")
+	m := t.Must("oidc.role_mapping_create", map[string]any{"claimValue": group, "roleId": o.roleID})
+	t.Cleanup("oidc.role_mapping_delete", map[string]any{"id": Str(m, "id")})
+
+	o.idp = oidcStartProvider(t)
+	o.user = oidcUser{sub: oidcName(t, "sub"), username: oidcName(t, "user"), email: oidcName(t, "user") + "@example.test", verified: true, groups: []any{group}}
+	provider := oidcName(t, "provider")
+	t.Cleanup("settings.authentication_update", map[string]any{"body": restore})
+	// oidcClientSecret replaces the stored secret: the update asks for
+	// confirmation.
+	t.MustConfirm("settings.authentication_update", map[string]any{"body": map[string]any{
+		"oidcEnabled": "true", "oidcClientId": oidcClientID, "oidcClientSecret": o.secret, "oidcIssuerUrl": o.idp.issuer,
+		"oidcScopes": "openid email profile", "oidcGroupsClaim": "groups", "oidcProviderName": provider, "oidcMergeAccounts": "false",
+	}})
+
+	st = t.Must("oidc.status", nil)
+	if Str(st, "providerName") != provider || Str(st, "mergeAccounts") != "false" {
+		t.Fatalf("oidc.status with OIDC on = %s, want providerName %s", coreJSON(st), provider)
+	}
+	cfg := t.Must("oidc.config", nil)
+	redirect := Str(cfg, "redirectUri")
+	_, hasSecret := cfg["clientSecret"]
+	if Str(cfg, "clientId") != oidcClientID || Str(cfg, "issuerUrl") != o.idp.issuer || hasSecret ||
+		!strings.HasPrefix(redirect, "http") || !strings.HasSuffix(redirect, "/auth/oidc/callback") || Str(cfg, "authorizationEndpoint") != "" {
+		t.Fatalf("oidc.config = %s", coreJSON(cfg))
+	}
+
+	uid := o.codeFlow(t, redirect)
+	o.deviceFlow(t, uid)
+	o.merge(t)
+
+	// Restore in one call (its blank oidcClientSecret clears the secret,
+	// so it asks for confirmation), then OIDC is off again.
+	t.MustConfirm("settings.authentication_update", map[string]any{"body": restore})
+	after := usrAuthSettings(t)
+	for _, k := range oidcKeys {
+		if after[k] != restore[k] {
+			t.Fatalf("setting %s = %q after the restore, want %q", k, after[k], restore[k])
 		}
-		oidcFail(t, "oidc.config", nil, false, "OIDC authentication is disabled")
-		oidcFail(t, "oidc.auth_url", map[string]any{"redirectUri": ""}, false, "OIDC authentication is disabled")
-		oidcFail(o.pub, "oidc.device_auth_start", nil, false, "OIDC authentication is disabled")
-		oidcFail(o.pub, "oidc.device_token_exchange", map[string]any{"deviceCode": "dc-off"}, false, "OIDC callback failed", "disabled")
-
-		group := oidcName(t, "group")
-		o.roleID = oidcRole(t, "login-role")
-		m := t.Must("oidc.role_mapping_create", map[string]any{"claimValue": group, "roleId": o.roleID})
-		t.Cleanup("oidc.role_mapping_delete", map[string]any{"id": Str(m, "id")})
-
-		o.idp = oidcStartProvider(t)
-		o.user = oidcUser{sub: oidcName(t, "sub"), username: oidcName(t, "user"), email: oidcName(t, "user") + "@example.test", verified: true, groups: []any{group}}
-		provider := oidcName(t, "provider")
-		t.Cleanup("settings.authentication_update", map[string]any{"body": restore})
-		// oidcClientSecret replaces the stored secret: the update asks for
-		// confirmation.
-		t.MustConfirm("settings.authentication_update", map[string]any{"body": map[string]any{
-			"oidcEnabled": "true", "oidcClientId": oidcClientID, "oidcClientSecret": o.secret, "oidcIssuerUrl": o.idp.issuer,
-			"oidcScopes": "openid email profile", "oidcGroupsClaim": "groups", "oidcProviderName": provider, "oidcMergeAccounts": "false",
-		}})
-
-		st = t.Must("oidc.status", nil)
-		if Str(st, "providerName") != provider || Str(st, "mergeAccounts") != "false" {
-			t.Fatalf("oidc.status with OIDC on = %s, want providerName %s", coreJSON(st), provider)
-		}
-		cfg := t.Must("oidc.config", nil)
-		redirect := Str(cfg, "redirectUri")
-		_, hasSecret := cfg["clientSecret"]
-		if Str(cfg, "clientId") != oidcClientID || Str(cfg, "issuerUrl") != o.idp.issuer || hasSecret ||
-			!strings.HasPrefix(redirect, "http") || !strings.HasSuffix(redirect, "/auth/oidc/callback") || Str(cfg, "authorizationEndpoint") != "" {
-			t.Fatalf("oidc.config = %s", coreJSON(cfg))
-		}
-
-		uid := o.codeFlow(t, redirect)
-		o.deviceFlow(t, uid)
-		o.merge(t)
-
-		// Restore in one call (its blank oidcClientSecret clears the secret,
-		// so it asks for confirmation), then OIDC is off again.
-		t.MustConfirm("settings.authentication_update", map[string]any{"body": restore})
-		after := usrAuthSettings(t)
-		for _, k := range oidcKeys {
-			if after[k] != restore[k] {
-				t.Fatalf("setting %s = %q after the restore, want %q", k, after[k], restore[k])
-			}
-		}
-		if st = t.Must("oidc.status", nil); Str(st, "providerName") != "" {
-			t.Fatalf("oidc.status after the restore = %s", coreJSON(st))
-		}
-		oidcFail(t, "oidc.config", nil, false, "OIDC authentication is disabled")
-	})
+	}
+	if st = t.Must("oidc.status", nil); Str(st, "providerName") != "" {
+		t.Fatalf("oidc.status after the restore = %s", coreJSON(st))
+	}
+	oidcFail(t, "oidc.config", nil, false, "OIDC authentication is disabled")
 }
 
 // codeFlow checks oidc.auth_url (browser and mobile redirect), the

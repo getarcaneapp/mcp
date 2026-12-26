@@ -34,85 +34,88 @@ func coreGenerateCompose(t *T, id, name string) {
 // commit, generate_compose, logs_download, stats_all, set_auto_update, and
 // the published-port listing (port.list).
 func TestCore_ContainerOperations(t *testing.T) {
-	EachSurface(t, func(t *T) {
-		pullTestImage(t)
-		id, name := coreHelper(t, "ops", map[string]any{"ports": map[string]any{"8080": ""}})
-		t.Must("container.lifecycle", map[string]any{"action": "start", "containerId": id})
-		coreWaitState(t, id, "running")
+	EachSurface(t, coreContainerOperations)
+}
 
-		counts := t.Must("container.counts", nil)
-		if coreNum(counts, "runningContainers") < 1 || coreNum(counts, "totalContainers") < coreNum(counts, "runningContainers") {
-			t.Fatalf("container.counts = %v", counts)
-		}
-		for _, k := range []string{"stoppedContainers", "unhealthyContainers", "updatesAvailable"} {
-			if _, ok := counts[k]; !ok {
-				t.Fatalf("container.counts has no %s: %v", k, counts)
-			}
-		}
-		labeled := t.Must("container.list", map[string]any{"label": "arcane-mcp-e2e=" + runID, "limit": 100})
-		if FindItem(Items(labeled), "names", name) == nil {
-			t.Fatalf("container.list label filter misses %s: %s", name, coreJSON(labeled))
-		}
+// coreContainerOperations is TestCore_ContainerOperations on one surface.
+func coreContainerOperations(t *T) {
+	pullTestImage(t)
+	id, name := coreHelper(t, "ops", map[string]any{"ports": map[string]any{"8080": ""}})
+	t.Must("container.lifecycle", map[string]any{"action": "start", "containerId": id})
+	coreWaitState(t, id, "running")
 
-		// Published ports.
-		t.Eventually(30*time.Second, "port.list to show "+name, func() bool {
-			ports := Items(t.Must("port.list", map[string]any{"search": name, "limit": 100}))
-			return strings.Contains(coreRaw(ports), "8080")
-		})
-
-		// Pause / unpause.
-		t.Must("container.lifecycle", map[string]any{"action": "pause", "containerId": id})
-		coreWaitState(t, id, "paused")
-		// The status filter (Arcane v3.2.0): paused matches, running does not.
-		if FindItem(Items(t.Must("container.list", map[string]any{"label": "arcane-mcp-e2e=" + runID, "status": "paused", "limit": 100})), "names", name) == nil {
-			t.Fatalf("container.list status=paused misses %s", name)
+	counts := t.Must("container.counts", nil)
+	if coreNum(counts, "runningContainers") < 1 || coreNum(counts, "totalContainers") < coreNum(counts, "runningContainers") {
+		t.Fatalf("container.counts = %v", counts)
+	}
+	for _, k := range []string{"stoppedContainers", "unhealthyContainers", "updatesAvailable"} {
+		if _, ok := counts[k]; !ok {
+			t.Fatalf("container.counts has no %s: %v", k, counts)
 		}
-		if FindItem(Items(t.Must("container.list", map[string]any{"label": "arcane-mcp-e2e=" + runID, "status": "running", "limit": 100})), "names", name) != nil {
-			t.Fatalf("container.list status=running shows the paused %s", name)
-		}
-		t.Must("container.lifecycle", map[string]any{"action": "unpause", "containerId": id})
-		coreWaitState(t, id, "running")
+	}
+	labeled := t.Must("container.list", map[string]any{"label": "arcane-mcp-e2e=" + runID, "limit": 100})
+	if FindItem(Items(labeled), "names", name) == nil {
+		t.Fatalf("container.list label filter misses %s: %s", name, coreJSON(labeled))
+	}
 
-		// Logs as a download (text inline).
-		t.Eventually(30*time.Second, "the log download to contain the first line", func() bool {
-			dl := t.Must("container.logs_download", map[string]any{"containerId": id})
-			return strings.Contains(Str(dl, "content"), "ready-"+name)
-		})
-
-		// Live stats of every container: ours is among them.
-		all := t.Must("container.stats_all", map[string]any{"seconds": 20})
-		if _, ok := swarmMap(all, "sample.samples")[id]; !ok {
-			t.Fatalf("container.stats_all has no sample for %s: %s", id, coreJSON(all))
-		}
-
-		// Compose generation from the running container.
-		coreGenerateCompose(t, id, name)
-
-		// Commit to a new image.
-		repo := t.Name("commit")
-		t.Cleanup("image.delete", map[string]any{"imageId": repo + ":v1", "force": true})
-		committed := t.Must("container.commit", map[string]any{
-			"containerId": id, "repository": repo, "tag": "v1",
-			"comment": "arcane-mcp e2e", "author": "arcane-mcp", "changes": []any{"ENV COMMITTED=" + runID},
-		})
-		img := t.Must("image.get", map[string]any{"imageId": repo + ":v1"})
-		if !strings.Contains(coreRaw(img), "COMMITTED="+runID) {
-			t.Fatalf("committed image lacks the ENV change (commit returned %s): %s", coreJSON(committed), coreJSON(img))
-		}
-
-		// Auto-update exclusion lives in the autoUpdateExcludedContainers setting.
-		t.Must("container.set_auto_update", map[string]any{"containerId": id, "enabled": false})
-		t.T.Cleanup(func() { coreDropAutoUpdateExclusion(t, name) })
-		if v, _ := coreSetting(t, "autoUpdateExcludedContainers"); !strings.Contains(v, name) {
-			t.Fatalf("autoUpdateExcludedContainers = %q after disabling auto-update of %s", v, name)
-		}
-		t.Must("container.set_auto_update", map[string]any{"containerId": id, "enabled": true})
-		if v, _ := coreSetting(t, "autoUpdateExcludedContainers"); strings.Contains(v, name) {
-			t.Fatalf("autoUpdateExcludedContainers = %q after re-enabling auto-update of %s", v, name)
-		}
-
-		coreContainerEditRedeployKill(t, id, name)
+	// Published ports.
+	t.Eventually(30*time.Second, "port.list to show "+name, func() bool {
+		ports := Items(t.Must("port.list", map[string]any{"search": name, "limit": 100}))
+		return strings.Contains(coreRaw(ports), "8080")
 	})
+
+	// Pause / unpause.
+	t.Must("container.lifecycle", map[string]any{"action": "pause", "containerId": id})
+	coreWaitState(t, id, "paused")
+	// The status filter (Arcane v3.2.0): paused matches, running does not.
+	if FindItem(Items(t.Must("container.list", map[string]any{"label": "arcane-mcp-e2e=" + runID, "status": "paused", "limit": 100})), "names", name) == nil {
+		t.Fatalf("container.list status=paused misses %s", name)
+	}
+	if FindItem(Items(t.Must("container.list", map[string]any{"label": "arcane-mcp-e2e=" + runID, "status": "running", "limit": 100})), "names", name) != nil {
+		t.Fatalf("container.list status=running shows the paused %s", name)
+	}
+	t.Must("container.lifecycle", map[string]any{"action": "unpause", "containerId": id})
+	coreWaitState(t, id, "running")
+
+	// Logs as a download (text inline).
+	t.Eventually(30*time.Second, "the log download to contain the first line", func() bool {
+		dl := t.Must("container.logs_download", map[string]any{"containerId": id})
+		return strings.Contains(Str(dl, "content"), "ready-"+name)
+	})
+
+	// Live stats of every container: ours is among them.
+	all := t.Must("container.stats_all", map[string]any{"seconds": 20})
+	if _, ok := swarmMap(all, "sample.samples")[id]; !ok {
+		t.Fatalf("container.stats_all has no sample for %s: %s", id, coreJSON(all))
+	}
+
+	// Compose generation from the running container.
+	coreGenerateCompose(t, id, name)
+
+	// Commit to a new image.
+	repo := t.Name("commit")
+	t.Cleanup("image.delete", map[string]any{"imageId": repo + ":v1", "force": true})
+	committed := t.Must("container.commit", map[string]any{
+		"containerId": id, "repository": repo, "tag": "v1",
+		"comment": "arcane-mcp e2e", "author": "arcane-mcp", "changes": []any{"ENV COMMITTED=" + runID},
+	})
+	img := t.Must("image.get", map[string]any{"imageId": repo + ":v1"})
+	if !strings.Contains(coreRaw(img), "COMMITTED="+runID) {
+		t.Fatalf("committed image lacks the ENV change (commit returned %s): %s", coreJSON(committed), coreJSON(img))
+	}
+
+	// Auto-update exclusion lives in the autoUpdateExcludedContainers setting.
+	t.Must("container.set_auto_update", map[string]any{"containerId": id, "enabled": false})
+	t.T.Cleanup(func() { coreDropAutoUpdateExclusion(t, name) })
+	if v, _ := coreSetting(t, "autoUpdateExcludedContainers"); !strings.Contains(v, name) {
+		t.Fatalf("autoUpdateExcludedContainers = %q after disabling auto-update of %s", v, name)
+	}
+	t.Must("container.set_auto_update", map[string]any{"containerId": id, "enabled": true})
+	if v, _ := coreSetting(t, "autoUpdateExcludedContainers"); strings.Contains(v, name) {
+		t.Fatalf("autoUpdateExcludedContainers = %q after re-enabling auto-update of %s", v, name)
+	}
+
+	coreContainerEditRedeployKill(t, id, name)
 }
 
 // coreContainerEditRedeployKill edits the helper container (it is

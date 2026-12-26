@@ -227,6 +227,13 @@ func platformUpgradeGuard(t *T, mgr platformUpgradeManager) {
 			t.Fatalf("a/b guard: the upgrade target has remote environments, so it is not the upgrade manager: %v", envs)
 		}
 	}
+	platformUpgradeAlone(t, mgr)
+}
+
+// platformUpgradeAlone fails the scenario unless mgr is the only running
+// Arcane container on its daemon, upgraders aside.
+func platformUpgradeAlone(t *T, mgr platformUpgradeManager) {
+	t.Helper()
 	running := Items(t.Must("container.list", map[string]any{
 		"label": platformArcaneLabel + "=true", "includeInternal": true, "includeHidden": true, "limit": 100,
 	}))
@@ -368,8 +375,17 @@ func platformUpgradeJob(t *T, mgr platformUpgradeManager, seen map[string]bool) 
 	if msg := t.MustFail("system.upgrade_job_start", map[string]any{"environmentIds": []any{"0"}}, true); statusOf(msg) != 409 || !strings.Contains(msg, "an upgrade job is already in progress") {
 		t.Fatalf("system.upgrade_job_start while a job runs = %s", msg)
 	}
-	// The manager step starts an upgrader too; Arcane waits for its exit
-	// and settles the job 15 s later when the container stays in place.
+	platformUpgradeJobDone(t, jobID)
+	platformAwaitUpgrader(t, mgr, seen)
+	platformUpgradeSame(t, mgr)
+}
+
+// platformUpgradeJobDone waits for the upgrade job of the manager alone to
+// complete with nothing to upgrade. The manager step starts an upgrader too;
+// Arcane waits for its exit and settles the job 15 s later when the container
+// stays in place.
+func platformUpgradeJobDone(t *T, jobID string) {
+	t.Helper()
 	var status map[string]any
 	t.Eventually(5*time.Minute, "the upgrade job to finish", func() bool {
 		status = t.Must("system.upgrade_job_get", nil)
@@ -390,8 +406,6 @@ func platformUpgradeJob(t *T, mgr platformUpgradeManager, seen map[string]bool) 
 	if Str(status, "status") != "completed" || Str(row, "environmentId") != "0" || Str(row, "status") != "up_to_date" || Str(status, "completedAt") == "" {
 		t.Fatalf("upgrade job %s = %v", jobID, status)
 	}
-	platformAwaitUpgrader(t, mgr, seen)
-	platformUpgradeSame(t, mgr)
 }
 
 // platformUpgradeProgress follows the running self-upgrade of the upgrade

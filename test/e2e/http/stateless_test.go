@@ -83,6 +83,13 @@ func TestStateless_Handshake_CallsAndKeysPerRequest(t *testing.T) {
 		})
 	}
 
+	checkOnlyPost(t, p)
+}
+
+// checkOnlyPost sends the stateless endpoint a GET and a DELETE, which it
+// refuses, naming the variable that made it stateless.
+func checkOnlyPost(t *testing.T, p *harness.Process) {
+	t.Helper()
 	for _, method := range []string{http.MethodGet, http.MethodDelete} {
 		refused := do(t, method, p.URL, "", stateless(map[string]string{"Accept": "text/event-stream", "Mcp-Session-Id": "any"}))
 		if refused.Status != http.StatusMethodNotAllowed || refused.errorCode() != -40500 || refused.Header.Get("Allow") != http.MethodPost ||
@@ -126,52 +133,61 @@ func TestStateless_SDKClient_CurrentRevision(t *testing.T) {
 // would need a server-to-client request, which a stateless POST cannot
 // carry, so the call is refused for confirm without asking.
 func TestStateless_DestructiveConfirmation(t *testing.T) {
-	for _, tc := range []struct {
-		name    string
-		version string
-		asked   bool
-		deleted bool
-	}{
+	for _, tc := range []statelessConfirmation{
 		{"2026-07-28 asks", "", true, true},
 		{"2025-11-25 falls back to confirm", protocolVersion, false, false},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			f := fake(t)
-			p := startStateless(t, config(f))
-			var asked atomic.Int32
-			client := mcp.NewClient(&mcp.Implementation{Name: "httpe2e", Version: "1"}, &mcp.ClientOptions{
-				ElicitationHandler: func(context.Context, *mcp.ElicitRequest) (*mcp.ElicitResult, error) {
-					asked.Add(1)
-					return &mcp.ElicitResult{Action: "accept"}, nil
-				},
-			})
-			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-			defer cancel()
-			cs, err := client.Connect(ctx, &mcp.StreamableClientTransport{Endpoint: p.URL, MaxRetries: -1}, &mcp.ClientSessionOptions{ProtocolVersion: tc.version})
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer func() { _ = cs.Close() }()
-			res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "arcane_execute_action", Arguments: map[string]any{
-				"action": "container.delete", "params": map[string]any{"containerId": "c1"},
-			}})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if res.IsError == tc.deleted {
-				t.Errorf("isError = %v: %+v", res.IsError, res.Content)
-			}
-			if got := asked.Load() > 0; got != tc.asked {
-				t.Errorf("asked = %v, want %v", got, tc.asked)
-			}
-			deleted := false
-			for _, r := range f.Requests() {
-				deleted = deleted || r.Method == http.MethodDelete
-			}
-			if deleted != tc.deleted {
-				t.Errorf("deleted = %v, want %v", deleted, tc.deleted)
-			}
-		})
+		t.Run(tc.name, tc.check)
+	}
+}
+
+// statelessConfirmation is a protocol version of the client (empty: the
+// latest), and whether the server asks it to confirm and deletes.
+type statelessConfirmation struct {
+	name    string
+	version string
+	asked   bool
+	deleted bool
+}
+
+// check deletes a container without confirm through a client that accepts what
+// it is asked, and checks whether it was asked and whether Arcane saw the
+// DELETE.
+func (tc statelessConfirmation) check(t *testing.T) {
+	f := fake(t)
+	p := startStateless(t, config(f))
+	var asked atomic.Int32
+	client := mcp.NewClient(&mcp.Implementation{Name: "httpe2e", Version: "1"}, &mcp.ClientOptions{
+		ElicitationHandler: func(context.Context, *mcp.ElicitRequest) (*mcp.ElicitResult, error) {
+			asked.Add(1)
+			return &mcp.ElicitResult{Action: "accept"}, nil
+		},
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	cs, err := client.Connect(ctx, &mcp.StreamableClientTransport{Endpoint: p.URL, MaxRetries: -1}, &mcp.ClientSessionOptions{ProtocolVersion: tc.version})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = cs.Close() }()
+	res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "arcane_execute_action", Arguments: map[string]any{
+		"action": "container.delete", "params": map[string]any{"containerId": "c1"},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.IsError == tc.deleted {
+		t.Errorf("isError = %v: %+v", res.IsError, res.Content)
+	}
+	if got := asked.Load() > 0; got != tc.asked {
+		t.Errorf("asked = %v, want %v", got, tc.asked)
+	}
+	deleted := false
+	for _, r := range f.Requests() {
+		deleted = deleted || r.Method == http.MethodDelete
+	}
+	if deleted != tc.deleted {
+		t.Errorf("deleted = %v, want %v", deleted, tc.deleted)
 	}
 }
 

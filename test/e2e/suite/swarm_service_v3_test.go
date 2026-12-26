@@ -554,8 +554,14 @@ func svcForceUpdate(t *T, id string) {
 		}
 		return true
 	})
-	// A replaced task is shut down, not removed: its container stays
-	// stopped as task history unless the slot's history is already full.
+	svcReplacedStopped(t, tasks)
+}
+
+// svcReplacedStopped checks the containers of the tasks a force-update
+// replaced. A replaced task is shut down, not removed: its container stays
+// stopped as task history unless the slot's history is already full.
+func svcReplacedStopped(t *T, tasks []svcTask) {
+	t.Helper()
 	for _, task := range tasks {
 		res := t.Call("container.get", map[string]any{"containerId": task.ContainerID}, false)
 		if svcMissing(res) {
@@ -602,77 +608,88 @@ func svcDelete(t *T, id, name, vol string) {
 // sorting and paging over both, and the refusals that need no service:
 // a non-swarm environment, a create Arcane cannot decode, unknown IDs.
 func TestSwarmServiceV3_ModesAndRefusals(t *testing.T) {
-	EachSurfaceWith(t, Options{Env: Swarm}, func(t *T) {
-		swarmPull(t, "busybox", "1.37")
-		place := svcPlacement(t)
-		image := map[string]any{"Image": swarmBusybox, "Labels": map[string]any{"arcane-mcp-e2e": runID}}
+	EachSurfaceWith(t, Options{Env: Swarm}, svcModesAndRefusals)
+}
 
-		globalName := svcName(t, "global")
-		gspec := map[string]any{
-			"Name": globalName, "Labels": map[string]any{"arcane-mcp-e2e": runID},
-			"TaskTemplate": map[string]any{
-				"ContainerSpec": svcWith(image, "Command", []any{"sh", "-c", "trap 'exit 0' TERM; while true; do sleep 1; done"}),
-				"Placement":     place,
-			},
-			"Mode": map[string]any{"Global": map[string]any{}},
-		}
-		gid := Str(t.Must("swarm_service.create", map[string]any{"spec": gspec}), "id")
-		if gid == "" {
-			t.Fatal("swarm_service.create (global) returned no id")
-		}
-		t.Cleanup("swarm_service.delete", map[string]any{"serviceId": gid})
+// svcModesAndRefusals is TestSwarmServiceV3_ModesAndRefusals on one surface.
+func svcModesAndRefusals(t *T) {
+	swarmPull(t, "busybox", "1.37")
+	place := svcPlacement(t)
+	image := map[string]any{"Image": swarmBusybox, "Labels": map[string]any{"arcane-mcp-e2e": runID}}
 
-		jobName := svcName(t, "job")
-		jspec := map[string]any{
-			"Name": jobName, "Labels": map[string]any{"arcane-mcp-e2e": runID},
-			"TaskTemplate": map[string]any{
-				"ContainerSpec": svcWith(image, "Command", []any{"true"}),
-				"RestartPolicy": map[string]any{"Condition": "none"},
-				"Placement":     place,
-			},
-			"Mode": map[string]any{"ReplicatedJob": map[string]any{"MaxConcurrent": 1, "TotalCompletions": 1}},
-		}
-		jid := Str(t.Must("swarm_service.create", map[string]any{"spec": jspec}), "id")
-		if jid == "" {
-			t.Fatal("swarm_service.create (job) returned no id")
-		}
-		t.Cleanup("swarm_service.delete", map[string]any{"serviceId": jid})
+	globalName := svcName(t, "global")
+	gspec := map[string]any{
+		"Name": globalName, "Labels": map[string]any{"arcane-mcp-e2e": runID},
+		"TaskTemplate": map[string]any{
+			"ContainerSpec": svcWith(image, "Command", []any{"sh", "-c", "trap 'exit 0' TERM; while true; do sleep 1; done"}),
+			"Placement":     place,
+		},
+		"Mode": map[string]any{"Global": map[string]any{}},
+	}
+	gid := Str(t.Must("swarm_service.create", map[string]any{"spec": gspec}), "id")
+	if gid == "" {
+		t.Fatal("swarm_service.create (global) returned no id")
+	}
+	t.Cleanup("swarm_service.delete", map[string]any{"serviceId": gid})
 
-		swarmWaitService(t, gid, 1)
-		if msg := t.MustFail("swarm_service.scale", map[string]any{"serviceId": gid, "replicas": 2}, true); !strings.Contains(msg, "replicated or replicated-job") {
-			t.Fatalf("scale of a global service: %s", msg)
-		}
-		t.MustConfirm("swarm_service.scale", map[string]any{"serviceId": jid, "replicas": 3})
-		if _, spec := svcGet(t, jid); swarmNum(spec, "Mode.ReplicatedJob.TotalCompletions") != 3 {
-			t.Fatalf("scale of a replicated job: spec.Mode = %v", spec["Mode"])
-		}
+	jobName := svcName(t, "job")
+	jspec := map[string]any{
+		"Name": jobName, "Labels": map[string]any{"arcane-mcp-e2e": runID},
+		"TaskTemplate": map[string]any{
+			"ContainerSpec": svcWith(image, "Command", []any{"true"}),
+			"RestartPolicy": map[string]any{"Condition": "none"},
+			"Placement":     place,
+		},
+		"Mode": map[string]any{"ReplicatedJob": map[string]any{"MaxConcurrent": 1, "TotalCompletions": 1}},
+	}
+	jid := Str(t.Must("swarm_service.create", map[string]any{"spec": jspec}), "id")
+	if jid == "" {
+		t.Fatal("swarm_service.create (job) returned no id")
+	}
+	t.Cleanup("swarm_service.delete", map[string]any{"serviceId": jid})
 
-		prefix := svcPrefix(t)
-		all := t.Must("swarm_service.list", map[string]any{"search": prefix, "limit": 100})
-		if len(Items(all)) != 2 {
-			t.Fatalf("swarm_service.list search %s = %s", prefix, coreJSON(all))
-		}
-		if g := swarmItem(t, all, "id", gid); Str(g, "mode") != "global" || swarmNum(g, "replicas") != 1 {
-			t.Fatalf("global service item = %s", coreJSON(g))
-		}
-		if j := swarmItem(t, all, "id", jid); Str(j, "mode") != "replicated-job" || swarmNum(j, "replicas") != 3 {
-			t.Fatalf("replicated job item = %s", coreJSON(j))
-		}
-		for order, want := range map[string]string{"desc": jid, "asc": gid} {
-			page := t.Must("swarm_service.list", map[string]any{"search": prefix, "sort": "replicas", "order": order, "limit": 1})
-			if items := Items(page); len(items) != 1 || Str(items[0], "id") != want || coreNum(page, "pagination.totalItems") != 2 {
-				t.Fatalf("swarm_service.list sort=replicas order=%s limit=1 = %s", order, coreJSON(page))
-			}
-		}
-		svcGlobalRoundTrip(t, gid)
-		t.MustConfirm("swarm_service.delete", map[string]any{"serviceId": jid})
-		t.MustConfirm("swarm_service.delete", map[string]any{"serviceId": gid})
-		if left := t.Must("swarm_service.list", map[string]any{"search": prefix}); len(Items(left)) != 0 {
-			t.Fatalf("services left after delete: %s", coreJSON(left))
-		}
+	swarmWaitService(t, gid, 1)
+	if msg := t.MustFail("swarm_service.scale", map[string]any{"serviceId": gid, "replicas": 2}, true); !strings.Contains(msg, "replicated or replicated-job") {
+		t.Fatalf("scale of a global service: %s", msg)
+	}
+	t.MustConfirm("swarm_service.scale", map[string]any{"serviceId": jid, "replicas": 3})
+	if _, spec := svcGet(t, jid); swarmNum(spec, "Mode.ReplicatedJob.TotalCompletions") != 3 {
+		t.Fatalf("scale of a replicated job: spec.Mode = %v", spec["Mode"])
+	}
 
-		svcRefusals(t)
-	})
+	prefix := svcPrefix(t)
+	svcListedModes(t, prefix, gid, jid)
+	svcGlobalRoundTrip(t, gid)
+	t.MustConfirm("swarm_service.delete", map[string]any{"serviceId": jid})
+	t.MustConfirm("swarm_service.delete", map[string]any{"serviceId": gid})
+	if left := t.Must("swarm_service.list", map[string]any{"search": prefix}); len(Items(left)) != 0 {
+		t.Fatalf("services left after delete: %s", coreJSON(left))
+	}
+
+	svcRefusals(t)
+}
+
+// svcListedModes lists the two services whose names start with prefix, the
+// global gid and the replicated job jid: their modes and replicas, sorted by
+// replicas one a page.
+func svcListedModes(t *T, prefix, gid, jid string) {
+	t.Helper()
+	all := t.Must("swarm_service.list", map[string]any{"search": prefix, "limit": 100})
+	if len(Items(all)) != 2 {
+		t.Fatalf("swarm_service.list search %s = %s", prefix, coreJSON(all))
+	}
+	if g := swarmItem(t, all, "id", gid); Str(g, "mode") != "global" || swarmNum(g, "replicas") != 1 {
+		t.Fatalf("global service item = %s", coreJSON(g))
+	}
+	if j := swarmItem(t, all, "id", jid); Str(j, "mode") != "replicated-job" || swarmNum(j, "replicas") != 3 {
+		t.Fatalf("replicated job item = %s", coreJSON(j))
+	}
+	for order, want := range map[string]string{"desc": jid, "asc": gid} {
+		page := t.Must("swarm_service.list", map[string]any{"search": prefix, "sort": "replicas", "order": order, "limit": 1})
+		if items := Items(page); len(items) != 1 || Str(items[0], "id") != want || coreNum(page, "pagination.totalItems") != 2 {
+			t.Fatalf("swarm_service.list sort=replicas order=%s limit=1 = %s", order, coreJSON(page))
+		}
+	}
 }
 
 // svcGlobalRoundTrip reads the spec of a global service, whose Mode.Global

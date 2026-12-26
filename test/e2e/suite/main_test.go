@@ -96,26 +96,11 @@ func TestMain(m *testing.M) {
 		fmt.Fprintln(os.Stderr, "e2e:", err)
 		os.Exit(1)
 	}
-	if transport != harness.TransportInProc {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
-		launcher, err = harness.NewLauncher(ctx, transport)
-		cancel()
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "e2e:", err)
-			os.Exit(1)
-		}
-		fmt.Fprintf(os.Stderr, "e2e: scenarios run through the arcane-mcp binary over %s\n", transport)
+	if err = startLauncher(); err != nil {
+		fmt.Fprintln(os.Stderr, "e2e:", err)
+		os.Exit(1)
 	}
-	hostCtx, hostCancel := context.WithTimeout(context.Background(), 30*time.Second)
-	host, err = harness.DockerHost(hostCtx)
-	hostCancel()
-	if err != nil {
-		// The record then says nothing about the host, and -check-record
-		// flags it; host-dependent declarations do not apply.
-		fmt.Fprintln(os.Stderr, "e2e: host unknown:", err)
-	} else {
-		fmt.Fprintf(os.Stderr, "e2e: estate host: %s, Docker %s, cgroup v%s\n", host.OS, host.Docker, host.CgroupVersion)
-	}
+	readHost()
 	if outputs, err = harness.OutputRecorderFromEnv(); err != nil {
 		fmt.Fprintln(os.Stderr, "e2e:", err)
 		os.Exit(1)
@@ -131,6 +116,51 @@ func TestMain(m *testing.M) {
 	stopWatch := saver.watch(prov)
 	code := m.Run()
 	stopWatch()
+	code = closeRun(code)
+	prov.Finished, prov.ExitCode = time.Now().UTC().Format(time.RFC3339), code
+	saver.final(prov)
+	if err = outputs.Save(); err != nil {
+		fmt.Fprintln(os.Stderr, "e2e:", err)
+	} else {
+		rep := outputs.Report()
+		fmt.Fprintf(os.Stderr, "e2e: output schemas (%s mode): %d result(s) checked, %d misfit(s); report: %s\n", rep.Mode, rep.Checked, rep.Violating, outputs.Path())
+	}
+	os.Exit(code)
+}
+
+// startLauncher sets launcher, unless the scenarios run in process.
+func startLauncher() error {
+	if transport == harness.TransportInProc {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	var err error
+	if launcher, err = harness.NewLauncher(ctx, transport); err != nil {
+		return err
+	}
+	fmt.Fprintf(os.Stderr, "e2e: scenarios run through the arcane-mcp binary over %s\n", transport)
+	return nil
+}
+
+// readHost sets host, the machine whose Docker runs the estate.
+func readHost() {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	var err error
+	if host, err = harness.DockerHost(ctx); err != nil {
+		// The record then says nothing about the host, and -check-record
+		// flags it; host-dependent declarations do not apply.
+		fmt.Fprintln(os.Stderr, "e2e: host unknown:", err)
+		return
+	}
+	fmt.Fprintf(os.Stderr, "e2e: estate host: %s, Docker %s, cgroup v%s\n", host.OS, host.Docker, host.CgroupVersion)
+}
+
+// closeRun judges the results' output schemas and stops the servers and their
+// proxies once the scenarios ended with code. It returns the run's exit code:
+// at least 1 if any of that failed.
+func closeRun(code int) int {
 	if outputs.Failed() {
 		// A misfit fails the run: Arcane sent what an output schema
 		// does not describe, which the server had to conform.
@@ -154,15 +184,7 @@ func TestMain(m *testing.M) {
 	if proxyErr := closeXFFProxies(); proxyErr != nil {
 		fmt.Fprintln(os.Stderr, "e2e: stop X-Forwarded-For proxies:", proxyErr)
 	}
-	prov.Finished, prov.ExitCode = time.Now().UTC().Format(time.RFC3339), code
-	saver.final(prov)
-	if err = outputs.Save(); err != nil {
-		fmt.Fprintln(os.Stderr, "e2e:", err)
-	} else {
-		rep := outputs.Report()
-		fmt.Fprintf(os.Stderr, "e2e: output schemas (%s mode): %d result(s) checked, %d misfit(s); report: %s\n", rep.Mode, rep.Checked, rep.Violating, outputs.Path())
-	}
-	os.Exit(code)
+	return code
 }
 
 // runProvenance describes this go test invocation for the ledger, as it

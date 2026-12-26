@@ -46,16 +46,7 @@ func fakeCall(t *testing.T, f *FakeArcane, method, path string, header map[strin
 // the credential gate, with what each answers and whether it is recorded.
 func TestFakeArcane_Routes(t *testing.T) {
 	key := map[string]string{"X-API-Key": "key-1"}
-	tests := []struct {
-		name         string
-		method, path string
-		header       map[string]string
-		body         string
-		wantStatus   int
-		wantRecorded bool
-		// check, when set, looks at the decoded answer.
-		check func(map[string]any) bool
-	}{
+	tests := []fakeRouteCase{
 		{name: "public version", method: http.MethodGet, path: "/api/version", wantStatus: 200, check: func(m map[string]any) bool {
 			return m["currentVersion"] == strings.TrimSpace(api.ArcaneVersion)
 		}},
@@ -96,24 +87,40 @@ func TestFakeArcane_Routes(t *testing.T) {
 		{name: "another collection", method: http.MethodGet, path: "/api/agents/7/images", header: key, wantStatus: 404, wantRecorded: true},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			f := NewFakeArcane("key-1")
-			defer f.Close()
-			status, answer := fakeCall(t, f, tt.method, tt.path, tt.header, tt.body)
-			if status != tt.wantStatus {
-				t.Fatalf("status %d, want %d: %v", status, tt.wantStatus, answer)
-			}
-			if tt.check != nil && !tt.check(answer) {
-				t.Fatalf("answer %v", answer)
-			}
-			reqs := f.Requests()
-			if recorded := len(reqs) == 1; recorded != tt.wantRecorded {
-				t.Fatalf("recorded %v, want %v: %+v", recorded, tt.wantRecorded, reqs)
-			}
-			if tt.wantRecorded && (reqs[0].Status != tt.wantStatus || reqs[0].Method != tt.method || reqs[0].Path != tt.path) {
-				t.Fatalf("recorded %+v", reqs[0])
-			}
-		})
+		t.Run(tt.name, tt.run)
+	}
+}
+
+// fakeRouteCase is one request to a fake Arcane of its own.
+type fakeRouteCase struct {
+	name         string
+	method, path string
+	header       map[string]string
+	body         string
+	wantStatus   int
+	wantRecorded bool
+	// check, when set, looks at the decoded answer.
+	check func(map[string]any) bool
+}
+
+// run sends the request and checks its answer and whether the fake recorded
+// it.
+func (tt fakeRouteCase) run(t *testing.T) {
+	f := NewFakeArcane("key-1")
+	defer f.Close()
+	status, answer := fakeCall(t, f, tt.method, tt.path, tt.header, tt.body)
+	if status != tt.wantStatus {
+		t.Fatalf("status %d, want %d: %v", status, tt.wantStatus, answer)
+	}
+	if tt.check != nil && !tt.check(answer) {
+		t.Fatalf("answer %v", answer)
+	}
+	reqs := f.Requests()
+	if recorded := len(reqs) == 1; recorded != tt.wantRecorded {
+		t.Fatalf("recorded %v, want %v: %+v", recorded, tt.wantRecorded, reqs)
+	}
+	if tt.wantRecorded && (reqs[0].Status != tt.wantStatus || reqs[0].Method != tt.method || reqs[0].Path != tt.path) {
+		t.Fatalf("recorded %+v", reqs[0])
 	}
 }
 

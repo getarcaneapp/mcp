@@ -398,6 +398,13 @@ func whListQueries(t *T, prefix, idA, idB, nameA, nameB, tokA string) {
 	if l := t.Must("webhook.list", map[string]any{"search": prefix, "limit": 0}); len(Items(l)) != 2 {
 		t.Fatalf("webhook.list limit 0 = %v", l)
 	}
+	whListText(t, prefix, nameA, nameB)
+}
+
+// whListText reads the text of webhook.list: the two webhooks' table with its
+// columns, and the line for no match.
+func whListText(t *T, prefix, nameA, nameB string) {
+	t.Helper()
 	res := t.MustResult("webhook.list", map[string]any{"search": prefix}, false)
 	for _, col := range []string{nameA, nameB, "targetName", "tokenPrefix", "lastTriggeredAt"} {
 		if !strings.Contains(res.Text, col) {

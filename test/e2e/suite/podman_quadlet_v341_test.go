@@ -346,68 +346,71 @@ func pqTwoFiles(t *T, pfx, name, outside, content string) {
 // with the systemd reload Arcane does by itself, not refused by create,
 // which writes a second file, and deleted one file at a time.
 func TestPodmanQuadletV3Outside(t *testing.T) {
-	EachSurfaceWith(t, Options{Env: Podman}, func(t *T) {
-		pfx := fmt.Sprintf("mcpe2e-podman_pqo-%s-%s", runID, t.Surface[:3])
-		name := pfx + "-a.container"
-		outside := "/etc/containers/systemd/" + pfx + "/" + name
-		content := pqShell(pfx+"-a", "arcane-mcp e2e outside", "echo outside")
-		helper := pqHostHelper(t, pfx+"-host")
-		pqHostLater(t, helper, "rm -rf "+pqHostDir+"/"+pfx)
-		// Twice: the second file create writes below, and this one.
-		pqDeleteLater(t, name)
-		pqDeleteLater(t, name)
-		quoted := "'" + strings.ReplaceAll(content, "'", "'\\''") + "'"
-		pqHost(t, helper, "mkdir "+pqHostDir+"/"+pfx+" && printf '%s' "+quoted+" > "+pqHostDir+"/"+pfx+"/"+name)
+	EachSurfaceWith(t, Options{Env: Podman}, pqOutside)
+}
 
-		it := FindItem(Items(t.Must("podman_quadlet.list", map[string]any{"search": pfx, "limit": 50})), "name", name)
-		if it == nil || Str(it, "path") != outside || Str(it, "status") != "Not loaded" {
-			t.Fatalf("podman_quadlet.list item of a file put on the host = %v", it)
-		}
-		read := func() string {
-			return Str(t.Must("podman_quadlet.file_get", map[string]any{"name": name}), "content")
-		}
-		if got := read(); got != content {
-			t.Fatalf("podman_quadlet.file_get outside the install directory = %q", got)
-		}
-		pqWantFail(t, "podman_quadlet.update", map[string]any{"name": name, "content": content + "# edited\n"}, true,
-			"409", outside, "outside the Podman quadlet install directory", "systemctl daemon-reload")
-		if got := read(); got != content {
-			t.Fatalf("a refused update changed the file: %q", got)
-		}
-		files := func() []string {
-			return strings.Fields(pqHost(t, helper, "cd "+pqHostDir+" && find . -name "+name))
-		}
-		if got := files(); !slices.Equal(got, []string{"./" + pfx + "/" + name}) {
-			t.Fatalf("quadlet files after a refused update = %v", got)
-		}
+// pqOutside is TestPodmanQuadletV3Outside on one surface.
+func pqOutside(t *T) {
+	pfx := fmt.Sprintf("mcpe2e-podman_pqo-%s-%s", runID, t.Surface[:3])
+	name := pfx + "-a.container"
+	outside := "/etc/containers/systemd/" + pfx + "/" + name
+	content := pqShell(pfx+"-a", "arcane-mcp e2e outside", "echo outside")
+	helper := pqHostHelper(t, pfx+"-host")
+	pqHostLater(t, helper, "rm -rf "+pqHostDir+"/"+pfx)
+	// Twice: the second file create writes below, and this one.
+	pqDeleteLater(t, name)
+	pqDeleteLater(t, name)
+	quoted := "'" + strings.ReplaceAll(content, "'", "'\\''") + "'"
+	pqHost(t, helper, "mkdir "+pqHostDir+"/"+pfx+" && printf '%s' "+quoted+" > "+pqHostDir+"/"+pfx+"/"+name)
 
-		// systemd has no unit for the file: the start reloads it.
-		us := t.Must("podman_quadlet.lifecycle", map[string]any{"name": name, "action": "start"})
-		if Str(us, "activeState") != "active" || Str(us, "description") != "arcane-mcp e2e outside" {
-			t.Fatalf("podman_quadlet.lifecycle start of a file systemd had not read = %v", us)
-		}
-		pqRunning(t, name)
+	it := FindItem(Items(t.Must("podman_quadlet.list", map[string]any{"search": pfx, "limit": 50})), "name", name)
+	if it == nil || Str(it, "path") != outside || Str(it, "status") != "Not loaded" {
+		t.Fatalf("podman_quadlet.list item of a file put on the host = %v", it)
+	}
+	read := func() string {
+		return Str(t.Must("podman_quadlet.file_get", map[string]any{"name": name}), "content")
+	}
+	if got := read(); got != content {
+		t.Fatalf("podman_quadlet.file_get outside the install directory = %q", got)
+	}
+	pqWantFail(t, "podman_quadlet.update", map[string]any{"name": name, "content": content + "# edited\n"}, true,
+		"409", outside, "outside the Podman quadlet install directory", "systemctl daemon-reload")
+	if got := read(); got != content {
+		t.Fatalf("a refused update changed the file: %q", got)
+	}
+	files := func() []string {
+		return strings.Fields(pqHost(t, helper, "cd "+pqHostDir+" && find . -name "+name))
+	}
+	if got := files(); !slices.Equal(got, []string{"./" + pfx + "/" + name}) {
+		t.Fatalf("quadlet files after a refused update = %v", got)
+	}
 
-		// create looks at the install directory only: a second file.
-		t.Must("podman_quadlet.create", map[string]any{"name": name, "content": content})
-		if got := files(); len(got) != 2 {
-			t.Fatalf("quadlet files after a create of the same name = %v, want two", got)
-		}
-		pqTwoFiles(t, pfx, name, outside, content)
+	// systemd has no unit for the file: the start reloads it.
+	us := t.Must("podman_quadlet.lifecycle", map[string]any{"name": name, "action": "start"})
+	if Str(us, "activeState") != "active" || Str(us, "description") != "arcane-mcp e2e outside" {
+		t.Fatalf("podman_quadlet.lifecycle start of a file systemd had not read = %v", us)
+	}
+	pqRunning(t, name)
 
-		// Each delete removes one file, the install directory's first.
-		pqRemoved(t, name)
-		if got := files(); !slices.Equal(got, []string{"./" + pfx + "/" + name}) {
-			t.Fatalf("quadlet files after the first delete = %v", got)
-		}
-		it = FindItem(Items(t.Must("podman_quadlet.list", map[string]any{"search": pfx, "limit": 50})), "name", name)
-		if it == nil || Str(it, "path") != outside {
-			t.Fatalf("podman_quadlet.list item after the first delete = %v", it)
-		}
-		pqRemoved(t, name)
-		if got := files(); len(got) != 0 {
-			t.Fatalf("quadlet files after two deletes = %v", got)
-		}
-		pqWantFail(t, "podman_quadlet.get", map[string]any{"name": name}, false, "404", "not found")
-	})
+	// create looks at the install directory only: a second file.
+	t.Must("podman_quadlet.create", map[string]any{"name": name, "content": content})
+	if got := files(); len(got) != 2 {
+		t.Fatalf("quadlet files after a create of the same name = %v, want two", got)
+	}
+	pqTwoFiles(t, pfx, name, outside, content)
+
+	// Each delete removes one file, the install directory's first.
+	pqRemoved(t, name)
+	if got := files(); !slices.Equal(got, []string{"./" + pfx + "/" + name}) {
+		t.Fatalf("quadlet files after the first delete = %v", got)
+	}
+	it = FindItem(Items(t.Must("podman_quadlet.list", map[string]any{"search": pfx, "limit": 50})), "name", name)
+	if it == nil || Str(it, "path") != outside {
+		t.Fatalf("podman_quadlet.list item after the first delete = %v", it)
+	}
+	pqRemoved(t, name)
+	if got := files(); len(got) != 0 {
+		t.Fatalf("quadlet files after two deletes = %v", got)
+	}
+	pqWantFail(t, "podman_quadlet.get", map[string]any{"name": name}, false, "404", "not found")
 }

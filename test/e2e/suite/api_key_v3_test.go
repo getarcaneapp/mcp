@@ -267,6 +267,13 @@ func akList(t *T, prefix, id, expiredID, descTag string) {
 	if Str(page, "pagination.totalItems") != strconv.Itoa(len(all)) || FindItem(all, "id", id) == nil {
 		t.Fatalf("api_key.list limit=-1: %d items, pagination %s", len(all), Str(page, "pagination"))
 	}
+	akPairingKeysListed(t, all)
+}
+
+// akPairingKeysListed checks that all, every key of manager a, holds the
+// pairing keys of its agent environments, which are no user's.
+func akPairingKeysListed(t *T, all []map[string]any) {
+	t.Helper()
 	pairing := 0
 	for _, it := range all {
 		if Str(it, "isBootstrap") == "true" {
@@ -351,85 +358,88 @@ func akUpdateGrants(t, withKey *T, id string) {
 // my_delete with confirm and its 404 on another user's key, and delete of
 // the user's key by the admin.
 func TestAPIKeyV3_Personal(t *testing.T) {
-	EachSurface(t, func(t *T) {
-		role := t.Must("role.create", map[string]any{"name": akName(t, "role"), "permissions": []any{"apikeys:create", "users:list"}})
-		roleID := Str(role, "id")
-		if roleID == "" {
-			t.Fatalf("role.create = %v", role)
-		}
-		t.Cleanup("role.delete", map[string]any{"id": roleID})
-		username := akName(t, "user")
-		user := t.Must("user.create", map[string]any{"username": username, "password": identityPassword, "displayName": "E2E api_key", "email": username + "@example.test"})
-		userID := Str(user, "id")
-		if userID == "" {
-			t.Fatalf("user.create = %v", user)
-		}
-		t.Cleanup("user.delete", map[string]any{"userId": userID})
-		t.MustConfirm("role.user_assignments_set", map[string]any{"userId": userID, "assignments": []any{map[string]any{"roleId": roleID}}})
-		as := identitySession(t, identityUser{ID: userID, Username: username, Password: identityPassword})
+	EachSurface(t, akPersonal)
+}
 
-		if n := len(Items(as.Must("api_key.my_list", nil))); n != 0 {
-			t.Fatalf("a new user's api_key.my_list has %d keys", n)
-		}
+// akPersonal is TestAPIKeyV3_Personal on one surface.
+func akPersonal(t *T) {
+	role := t.Must("role.create", map[string]any{"name": akName(t, "role"), "permissions": []any{"apikeys:create", "users:list"}})
+	roleID := Str(role, "id")
+	if roleID == "" {
+		t.Fatalf("role.create = %v", role)
+	}
+	t.Cleanup("role.delete", map[string]any{"id": roleID})
+	username := akName(t, "user")
+	user := t.Must("user.create", map[string]any{"username": username, "password": identityPassword, "displayName": "E2E api_key", "email": username + "@example.test"})
+	userID := Str(user, "id")
+	if userID == "" {
+		t.Fatalf("user.create = %v", user)
+	}
+	t.Cleanup("user.delete", map[string]any{"userId": userID})
+	t.MustConfirm("role.user_assignments_set", map[string]any{"userId": userID, "assignments": []any{map[string]any{"roleId": roleID}}})
+	as := identitySession(t, identityUser{ID: userID, Username: username, Password: identityPassword})
 
-		// A scoped key of the user, within its roles only.
-		scoped := as.Must("api_key.create", map[string]any{"name": akName(t, "user-scoped"), "permissions": []any{akGrant("users:list")}})
-		scopedID := Str(scoped, "id")
-		platformCleanup(t, "api_key.delete", map[string]any{"id": scopedID})
-		if Str(scoped, "userId") != userID || Str(scoped, "kind") != "scoped" {
-			t.Fatalf("api_key.create by the user: userId %q kind %q", Str(scoped, "userId"), Str(scoped, "kind"))
-		}
-		akWantFail(as, "api_key.create", map[string]any{"name": akName(t, "user-escalate"), "permissions": []any{akGrant("users:delete")}}, false, "403", "cannot grant a permission you do not have")
-		// The admin holds users:delete, the owner does not.
-		akWantFail(t, "api_key.update", map[string]any{"id": scopedID, "permissions": []any{akGrant("users:delete")}}, true, "403", "owner's roles do not allow this grant")
+	if n := len(Items(as.Must("api_key.my_list", nil))); n != 0 {
+		t.Fatalf("a new user's api_key.my_list has %d keys", n)
+	}
 
-		akWantFail(as, "api_key.my_create", map[string]any{"description": "no name"}, false, "400", "name: must contain at least 1 characters")
-		mine := as.Must("api_key.my_create", map[string]any{"name": akName(t, "mine"), "description": "  personal  ", "permissions": []any{akGrant("users:delete")}})
-		mineID, mineSecret := Str(mine, "id"), Str(mine, "key")
-		if mineID == "" || Str(mine, "userId") != userID || Str(mine, "kind") != "personal" || Str(mine, "description") != "personal" || !strings.HasPrefix(mineSecret, "arc_") {
-			t.Fatalf("api_key.my_create: id %q userId %q kind %q description %q", mineID, Str(mine, "userId"), Str(mine, "kind"), Str(mine, "description"))
-		}
-		akWantGrants(t, "api_key.my_create (a grant list is ignored)", mine)
-		akWantFail(t, "api_key.update", map[string]any{"id": mineID, "permissions": []any{akGrant("users:list")}}, true, "400", "personal API keys inherit")
+	// A scoped key of the user, within its roles only.
+	scoped := as.Must("api_key.create", map[string]any{"name": akName(t, "user-scoped"), "permissions": []any{akGrant("users:list")}})
+	scopedID := Str(scoped, "id")
+	platformCleanup(t, "api_key.delete", map[string]any{"id": scopedID})
+	if Str(scoped, "userId") != userID || Str(scoped, "kind") != "scoped" {
+		t.Fatalf("api_key.create by the user: userId %q kind %q", Str(scoped, "userId"), Str(scoped, "kind"))
+	}
+	akWantFail(as, "api_key.create", map[string]any{"name": akName(t, "user-escalate"), "permissions": []any{akGrant("users:delete")}}, false, "403", "cannot grant a permission you do not have")
+	// The admin holds users:delete, the owner does not.
+	akWantFail(t, "api_key.update", map[string]any{"id": scopedID, "permissions": []any{akGrant("users:delete")}}, true, "403", "owner's roles do not allow this grant")
 
-		mineList := Items(as.Must("api_key.my_list", nil))
-		akNoSecret(t, "api_key.my_list", mineList...)
-		if got := akNames(mineList); !slices.Equal(got, []string{akName(t, "mine"), akName(t, "user-scoped")}) {
-			t.Fatalf("api_key.my_list = %v, want the personal then the scoped key", got)
-		}
+	akWantFail(as, "api_key.my_create", map[string]any{"description": "no name"}, false, "400", "name: must contain at least 1 characters")
+	mine := as.Must("api_key.my_create", map[string]any{"name": akName(t, "mine"), "description": "  personal  ", "permissions": []any{akGrant("users:delete")}})
+	mineID, mineSecret := Str(mine, "id"), Str(mine, "key")
+	if mineID == "" || Str(mine, "userId") != userID || Str(mine, "kind") != "personal" || Str(mine, "description") != "personal" || !strings.HasPrefix(mineSecret, "arc_") {
+		t.Fatalf("api_key.my_create: id %q userId %q kind %q description %q", mineID, Str(mine, "userId"), Str(mine, "kind"), Str(mine, "description"))
+	}
+	akWantGrants(t, "api_key.my_create (a grant list is ignored)", mine)
+	akWantFail(t, "api_key.update", map[string]any{"id": mineID, "permissions": []any{akGrant("users:list")}}, true, "400", "personal API keys inherit")
 
-		// The personal key acts as the user, with the user's roles.
-		withMine := identityAs(t, arcane.Options{APIKey: mineSecret})
-		if me := withMine.Must("auth.me", nil); Str(me, "id") != userID {
-			t.Fatalf("auth.me with the personal key = %q, want %q", Str(me, "id"), userID)
-		}
-		withMine.Must("user.list", map[string]any{"limit": 1})
-		akWantFail(withMine, "role.list", nil, false, "403")
-		// my_list takes any signed-in caller, the session-only actions do not.
-		if FindItem(Items(withMine.Must("api_key.my_list", nil)), "id", mineID) == nil {
-			t.Fatal("api_key.my_list through the personal key misses it")
-		}
-		akWantFail(withMine, "api_key.my_create", map[string]any{"name": akName(t, "via-key")}, false, "logged-in session")
-		akWantFail(withMine, "api_key.my_delete", map[string]any{"id": mineID}, true, "logged-in session")
+	mineList := Items(as.Must("api_key.my_list", nil))
+	akNoSecret(t, "api_key.my_list", mineList...)
+	if got := akNames(mineList); !slices.Equal(got, []string{akName(t, "mine"), akName(t, "user-scoped")}) {
+		t.Fatalf("api_key.my_list = %v, want the personal then the scoped key", got)
+	}
 
-		// Another user's key answers 404 and stays.
-		other := akCreate(t, map[string]any{"name": akName(t, "admin-own"), "permissions": []any{akGrant("users:list")}})
-		akWantFail(as, "api_key.my_delete", map[string]any{"id": Str(other, "id")}, true, "404", "API key not found")
-		t.Must("api_key.get", map[string]any{"id": Str(other, "id")})
-		t.MustConfirm("api_key.delete", map[string]any{"id": Str(other, "id")})
+	// The personal key acts as the user, with the user's roles.
+	withMine := identityAs(t, arcane.Options{APIKey: mineSecret})
+	if me := withMine.Must("auth.me", nil); Str(me, "id") != userID {
+		t.Fatalf("auth.me with the personal key = %q, want %q", Str(me, "id"), userID)
+	}
+	withMine.Must("user.list", map[string]any{"limit": 1})
+	akWantFail(withMine, "role.list", nil, false, "403")
+	// my_list takes any signed-in caller, the session-only actions do not.
+	if FindItem(Items(withMine.Must("api_key.my_list", nil)), "id", mineID) == nil {
+		t.Fatal("api_key.my_list through the personal key misses it")
+	}
+	akWantFail(withMine, "api_key.my_create", map[string]any{"name": akName(t, "via-key")}, false, "logged-in session")
+	akWantFail(withMine, "api_key.my_delete", map[string]any{"id": mineID}, true, "logged-in session")
 
-		akWantFail(as, "api_key.my_delete", map[string]any{"id": mineID}, false, "destructive", "stops working at once")
-		if res := as.MustConfirm("api_key.my_delete", map[string]any{"id": mineID}); Str(res, "message") != "API key deleted successfully" {
-			t.Fatalf("api_key.my_delete = %v", res)
-		}
-		akWantFail(withMine, "user.list", map[string]any{"limit": 1}, false, "401")
+	// Another user's key answers 404 and stays.
+	other := akCreate(t, map[string]any{"name": akName(t, "admin-own"), "permissions": []any{akGrant("users:list")}})
+	akWantFail(as, "api_key.my_delete", map[string]any{"id": Str(other, "id")}, true, "404", "API key not found")
+	t.Must("api_key.get", map[string]any{"id": Str(other, "id")})
+	t.MustConfirm("api_key.delete", map[string]any{"id": Str(other, "id")})
 
-		// The admin revokes any user's key.
-		t.MustConfirm("api_key.delete", map[string]any{"id": scopedID})
-		if left := Items(as.Must("api_key.my_list", nil)); len(left) != 0 {
-			t.Fatalf("api_key.my_list after both deletes = %v", akNames(left))
-		}
-	})
+	akWantFail(as, "api_key.my_delete", map[string]any{"id": mineID}, false, "destructive", "stops working at once")
+	if res := as.MustConfirm("api_key.my_delete", map[string]any{"id": mineID}); Str(res, "message") != "API key deleted successfully" {
+		t.Fatalf("api_key.my_delete = %v", res)
+	}
+	akWantFail(withMine, "user.list", map[string]any{"limit": 1}, false, "401")
+
+	// The admin revokes any user's key.
+	t.MustConfirm("api_key.delete", map[string]any{"id": scopedID})
+	if left := Items(as.Must("api_key.my_list", nil)); len(left) != 0 {
+		t.Fatalf("api_key.my_list after both deletes = %v", akNames(left))
+	}
 }
 
 // TestAPIKeyV3_PairingKey shows that api_key.update and api_key.delete
@@ -468,33 +478,37 @@ func TestAPIKeyV3_PairingKey(t *testing.T) {
 		t.Fatalf("api_key.list shows no pairing key %q after the enrollment", keyName)
 	}
 
-	EachSurface(t, func(t *T) {
-		got := t.Must("api_key.get", map[string]any{"id": keyID})
-		if Str(got, "isBootstrap") != "true" || !strings.Contains(Str(got, "permissions"), envID) {
-			t.Fatalf("api_key.get of the pairing key: isBootstrap %q", Str(got, "isBootstrap"))
-		}
-		akWantFail(t, "api_key.update", map[string]any{"id": keyID, "name": akName(t, "pairing")}, false, "403", "cannot be updated")
-		akWantFail(t, "api_key.update", map[string]any{"id": keyID, "permissions": []any{}}, true, "403", "cannot be updated")
-		akWantFail(t, "api_key.delete", map[string]any{"id": keyID}, true, "403", "cannot be deleted")
-		if Str(t.Must("api_key.get", map[string]any{"id": keyID}), "name") != keyName {
-			t.Fatal("the pairing key changed after the refusals")
-		}
-
-		asAgent := identityAs(t, arcane.Options{APIKey: secret})
-		// The manager serves an environment's activities itself, so a pending
-		// environment has them. Its record belongs to the manager.
-		asAgent.Must("activity.list", map[string]any{"environmentId": envID})
-		akWantFail(asAgent, "activity.list", map[string]any{"environmentId": "0"}, false, "403")
-		akWantFail(asAgent, "environment.get", map[string]any{"environmentId": envID}, false, "403", "environments:read")
-		akWantFail(asAgent, "container.list", map[string]any{"environmentId": "0"}, false, "403")
-		akWantFail(asAgent, "user.list", map[string]any{"limit": 1}, false, "403")
-		akWantFail(asAgent, "api_key.list", nil, false, "403")
-		// A manager route that asks for no permission takes the token.
-		if devices := mpDevices(asAgent); len(devices) != 0 {
-			t.Fatalf("mobile_push.status with the pairing key lists %v, want no devices", devices)
-		}
-	})
+	EachSurface(t, func(t *T) { akPairingRefusals(t, keyID, keyName, envID, secret) })
 
 	h.MustConfirm("environment.delete", map[string]any{"environmentId": envID})
 	akWantFail(h, "api_key.get", map[string]any{"id": keyID}, false, "404")
+}
+
+// akPairingRefusals checks on one surface what the pairing key keyID of the
+// environment envID refuses, and what its secret may read.
+func akPairingRefusals(t *T, keyID, keyName, envID, secret string) {
+	got := t.Must("api_key.get", map[string]any{"id": keyID})
+	if Str(got, "isBootstrap") != "true" || !strings.Contains(Str(got, "permissions"), envID) {
+		t.Fatalf("api_key.get of the pairing key: isBootstrap %q", Str(got, "isBootstrap"))
+	}
+	akWantFail(t, "api_key.update", map[string]any{"id": keyID, "name": akName(t, "pairing")}, false, "403", "cannot be updated")
+	akWantFail(t, "api_key.update", map[string]any{"id": keyID, "permissions": []any{}}, true, "403", "cannot be updated")
+	akWantFail(t, "api_key.delete", map[string]any{"id": keyID}, true, "403", "cannot be deleted")
+	if Str(t.Must("api_key.get", map[string]any{"id": keyID}), "name") != keyName {
+		t.Fatal("the pairing key changed after the refusals")
+	}
+
+	asAgent := identityAs(t, arcane.Options{APIKey: secret})
+	// The manager serves an environment's activities itself, so a pending
+	// environment has them. Its record belongs to the manager.
+	asAgent.Must("activity.list", map[string]any{"environmentId": envID})
+	akWantFail(asAgent, "activity.list", map[string]any{"environmentId": "0"}, false, "403")
+	akWantFail(asAgent, "environment.get", map[string]any{"environmentId": envID}, false, "403", "environments:read")
+	akWantFail(asAgent, "container.list", map[string]any{"environmentId": "0"}, false, "403")
+	akWantFail(asAgent, "user.list", map[string]any{"limit": 1}, false, "403")
+	akWantFail(asAgent, "api_key.list", nil, false, "403")
+	// A manager route that asks for no permission takes the token.
+	if devices := mpDevices(asAgent); len(devices) != 0 {
+		t.Fatalf("mobile_push.status with the pairing key lists %v, want no devices", devices)
+	}
 }

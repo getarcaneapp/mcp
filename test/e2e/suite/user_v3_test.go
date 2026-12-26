@@ -477,18 +477,26 @@ func usrCreateStarted(t *T, name string, params map[string]any) string {
 		t.Logf("container.create %s: the start timed out or the name is taken (attempt %d), checking the container: %s", name, attempt, res.Text)
 		id, gone := usrFindByName(t, name)
 		if gone {
-			if attempt == 3 {
-				t.Fatalf("container.create %s timed out %d times and left no container", name, attempt)
-			}
-			if dl, ok := t.Ctx().Deadline(); ok && time.Until(dl) < usrRecoveryReserve {
-				t.Fatalf("container.create %s timed out (attempt %d), left no container, and the surface has %s, too little to create it again: %s",
-					name, attempt, time.Until(dl).Round(time.Second), res.Text)
-			}
+			usrCanCreateAgain(t, name, attempt, res.Text)
 			continue
 		}
 		t.Cleanup("container.delete", map[string]any{"containerId": id, "force": true})
 		usrStartSlow(t, name, id)
 		return id
+	}
+}
+
+// usrCanCreateAgain fails the scenario when a create that timed out with text
+// and left no container is not to be tried again: after three attempts, or
+// with too little of the surface's time left.
+func usrCanCreateAgain(t *T, name string, attempt int, text string) {
+	t.Helper()
+	if attempt == 3 {
+		t.Fatalf("container.create %s timed out %d times and left no container", name, attempt)
+	}
+	if dl, ok := t.Ctx().Deadline(); ok && time.Until(dl) < usrRecoveryReserve {
+		t.Fatalf("container.create %s timed out (attempt %d), left no container, and the surface has %s, too little to create it again: %s",
+			name, attempt, time.Until(dl).Round(time.Second), text)
 	}
 }
 

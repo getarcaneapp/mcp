@@ -86,22 +86,7 @@ func resourcesData(t *T) {
 		t.Fatalf("arcane://version = %v", coreJSON(got))
 	}
 
-	containers := t.mustRead(env + "/containers")
-	if FindItem(Items(containers), "id", ctrID) == nil {
-		t.Fatalf("%s/containers does not list %s", env, ctrID)
-	}
-	// limit=-1: the resource holds every container the action counts.
-	if total := coreNum(containers, "pagination.totalItems"); total != float64(len(Items(containers))) {
-		t.Fatalf("%s/containers has %d items of %v", env, len(Items(containers)), total)
-	}
-	viaAction := t.Must("container.get", map[string]any{"containerId": ctrID})
-	for _, ref := range []string{ctrID, ctrName} {
-		got := t.mustRead(env + "/container/" + ref)
-		if Str(got, "id") != Str(viaAction, "id") || Str(got, "name") != Str(viaAction, "name") {
-			t.Fatalf("%s/container/%s = %v, container.get = %v", env, ref, coreJSON(got), coreJSON(viaAction))
-		}
-		checkContainerRedacted(t, got, viaAction)
-	}
+	resourcesDataContainers(t, env, ctrID, ctrName)
 
 	if FindItem(Items(t.mustRead(env+"/projects")), "id", projID) == nil {
 		t.Fatalf("%s/projects does not list %s", env, projID)
@@ -119,16 +104,45 @@ func resourcesData(t *T) {
 		t.Fatalf("%s/images does not list %s", env, testImage)
 	}
 
+	resourcesDataUnknown(t, env)
+
+	_, guide, err := t.readResource(resources.Guides[0].URI())
+	if err != nil || guide.Contents[0].MIMEType != resources.MarkdownType || !strings.HasPrefix(guide.Contents[0].Text, "# ") {
+		t.Fatalf("guide = %+v, %v", guide, err)
+	}
+}
+
+// resourcesDataContainers reads the containers of the environment resource
+// env, all of them and one by its ID and by its name.
+func resourcesDataContainers(t *T, env, ctrID, ctrName string) {
+	t.Helper()
+	containers := t.mustRead(env + "/containers")
+	if FindItem(Items(containers), "id", ctrID) == nil {
+		t.Fatalf("%s/containers does not list %s", env, ctrID)
+	}
+	// limit=-1: the resource holds every container the action counts.
+	if total := coreNum(containers, "pagination.totalItems"); total != float64(len(Items(containers))) {
+		t.Fatalf("%s/containers has %d items of %v", env, len(Items(containers)), total)
+	}
+	viaAction := t.Must("container.get", map[string]any{"containerId": ctrID})
+	for _, ref := range []string{ctrID, ctrName} {
+		got := t.mustRead(env + "/container/" + ref)
+		if Str(got, "id") != Str(viaAction, "id") || Str(got, "name") != Str(viaAction, "name") {
+			t.Fatalf("%s/container/%s = %v, container.get = %v", env, ref, coreJSON(got), coreJSON(viaAction))
+		}
+		checkContainerRedacted(t, got, viaAction)
+	}
+}
+
+// resourcesDataUnknown reads a container, a project and an environment that do
+// not exist: each one is a resource not found.
+func resourcesDataUnknown(t *T, env string) {
+	t.Helper()
 	for _, uri := range []string{env + "/container/mcpe2e-no-such-container", env + "/project/mcpe2e-no-such-project", "arcane://environment/mcpe2e-no-such-env"} {
 		_, _, err := t.readResource(uri)
 		if werr, ok := errors.AsType[*jsonrpc.Error](err); !ok || werr.Code != resourceNotFound {
 			t.Fatalf("%s: err = %v, want code %d", uri, err, resourceNotFound)
 		}
-	}
-
-	_, guide, err := t.readResource(resources.Guides[0].URI())
-	if err != nil || guide.Contents[0].MIMEType != resources.MarkdownType || !strings.HasPrefix(guide.Contents[0].Text, "# ") {
-		t.Fatalf("guide = %+v, %v", guide, err)
 	}
 }
 

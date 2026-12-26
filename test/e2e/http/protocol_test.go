@@ -74,23 +74,33 @@ func (tc protocolCase) check(t *testing.T) {
 	if tc.bodyHas != "" && !strings.Contains(r.Body, tc.bodyHas) {
 		t.Errorf("body %q lacks %q", r.Body, tc.bodyHas)
 	}
-	if tc.rpcCode != 0 && r.errorCode() != tc.rpcCode {
-		t.Errorf("JSON-RPC error %d, want %d: %q", r.errorCode(), tc.rpcCode, r.Body)
-	}
-	if tc.rpcCode != 0 && tc.rpcCode != -32602 {
-		var want any
-		if tc.id != 0 {
-			want = float64(tc.id)
-		}
-		if len(r.Messages) != 1 || r.Messages[0]["id"] != want {
-			t.Errorf("JSON-RPC id %v, want %v: %q", r.Messages, want, r.Body)
-		}
+	if tc.rpcCode != 0 {
+		tc.checkRPCError(t, r)
 	}
 	if r.Status == http.StatusMethodNotAllowed && r.Header.Get("Allow") != "GET, POST, DELETE" {
 		t.Errorf("405 without the Allow header: %v", r.Header)
 	}
 	if tc.header["Mcp-Session-Id"] == "" && r.Header.Get("Mcp-Session-Id") != "" {
 		t.Errorf("a refused request opened session %s", r.Header.Get("Mcp-Session-Id"))
+	}
+}
+
+// checkRPCError checks the JSON-RPC error of the answer r: its code and, unless
+// it is that of invalid params (-32602), the id it carries.
+func (tc protocolCase) checkRPCError(t *testing.T, r reply) {
+	t.Helper()
+	if r.errorCode() != tc.rpcCode {
+		t.Errorf("JSON-RPC error %d, want %d: %q", r.errorCode(), tc.rpcCode, r.Body)
+	}
+	if tc.rpcCode == -32602 {
+		return
+	}
+	var want any
+	if tc.id != 0 {
+		want = float64(tc.id)
+	}
+	if len(r.Messages) != 1 || r.Messages[0]["id"] != want {
+		t.Errorf("JSON-RPC id %v, want %v: %q", r.Messages, want, r.Body)
 	}
 }
 

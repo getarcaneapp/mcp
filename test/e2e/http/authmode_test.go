@@ -221,26 +221,7 @@ func TestAuthBudget_TokenModeAndTrustedProxy(t *testing.T) {
 func TestRateLimit_PerKeyOnBothTransports(t *testing.T) {
 	for _, mode := range []string{"stateful", "stateless"} {
 		t.Run(mode, func(t *testing.T) {
-			f := fake(t)
-			cfg := config(f)
-			cfg.Extra = map[string]string{"ARCANE_MCP_HTTP_RATE_LIMIT_RPS": "0.001", "ARCANE_MCP_HTTP_RATE_LIMIT_BURST": "2"}
-			var p *harness.Process
-			alice := map[string]string{APIKeyHeader(): clientKeyA}
-			var headers map[string]string
-			if mode == "stateless" {
-				p = startStateless(t, cfg)
-				headers = stateless(alice)
-				// The burst: two calls.
-				for i := range 2 {
-					expectStatus(t, do(t, http.MethodPost, p.URL, listCall(i+1, ""), headers), http.StatusOK, "a call within the burst")
-				}
-			} else {
-				p = start(t, cfg)
-				// initialize and one call; notifications/initialized is not counted.
-				id := session(t, p, alice)
-				headers = withSession(alice, id)
-				expectStatus(t, do(t, http.MethodPost, p.URL, listCall(2, ""), headers), http.StatusOK, "a call within the burst")
-			}
+			p, headers := spendBurst(t, mode)
 			r := do(t, http.MethodPost, p.URL, listCall(9, ""), headers)
 			if r.Status != http.StatusTooManyRequests || r.errorCode() != -42900 || r.Messages[0]["id"] != float64(9) || r.Header.Get("Retry-After") == "" {
 				t.Fatalf("over the limit: %d %v %s", r.Status, r.Header, r.Body)
@@ -254,6 +235,32 @@ func TestRateLimit_PerKeyOnBothTransports(t *testing.T) {
 			}
 		})
 	}
+}
+
+// spendBurst starts a server, stateful or stateless as mode says, that allows
+// each key a burst of two requests, and spends the burst of the key alice. It
+// returns the server and the headers of alice's next request.
+func spendBurst(t *testing.T, mode string) (p *harness.Process, headers map[string]string) {
+	t.Helper()
+	f := fake(t)
+	cfg := config(f)
+	cfg.Extra = map[string]string{"ARCANE_MCP_HTTP_RATE_LIMIT_RPS": "0.001", "ARCANE_MCP_HTTP_RATE_LIMIT_BURST": "2"}
+	alice := map[string]string{APIKeyHeader(): clientKeyA}
+	if mode == "stateless" {
+		p = startStateless(t, cfg)
+		headers = stateless(alice)
+		// The burst: two calls.
+		for i := range 2 {
+			expectStatus(t, do(t, http.MethodPost, p.URL, listCall(i+1, ""), headers), http.StatusOK, "a call within the burst")
+		}
+		return p, headers
+	}
+	p = start(t, cfg)
+	// initialize and one call; notifications/initialized is not counted.
+	id := session(t, p, alice)
+	headers = withSession(alice, id)
+	expectStatus(t, do(t, http.MethodPost, p.URL, listCall(2, ""), headers), http.StatusOK, "a call within the burst")
+	return p, headers
 }
 
 // APIKeyHeader is the per-client Arcane key header.

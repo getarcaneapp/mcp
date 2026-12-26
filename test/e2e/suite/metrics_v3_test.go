@@ -69,30 +69,41 @@ func TestContainerMetrics_V3(t *testing.T) {
 			return len(metricsPoints(h.Must("container.metrics", map[string]any{"environmentId": envID, "containerId": id}))) >= 2
 		})
 	}
-	EachSurface(t, func(t *T) {
-		for _, e := range envs {
-			envID := sysEnvID(t, e)
-			points := metricsShape(t, "container.metrics on "+e.Role,
-				t.Must("container.metrics", map[string]any{"environmentId": envID, "containerId": id, "range": "1h"}))
-			if len(points) < 2 {
-				t.Fatalf("container.metrics on %s has %d points", e.Role, len(points))
-			}
-			// No rate can be measured for the first sample.
-			if first := points[0]; first["networkRxBytesPerSecond"] != nil || coreNum(first, "memoryUsedBytes") <= 0 || coreNum(first, "memoryLimitBytes") <= 0 {
-				t.Fatalf("first point on %s = %s", e.Role, coreJSON(first))
-			}
-			if last := points[len(points)-1]; last["networkRxBytesPerSecond"] == nil || coreNum(last, "containers") != 1 {
-				t.Fatalf("last point on %s = %s", e.Role, coreJSON(last))
-			}
-			// Only the full ID matches, and nothing else is an error.
-			for _, other := range []string{name, id[:12]} {
-				if got := metricsPoints(t.Must("container.metrics", map[string]any{"environmentId": envID, "containerId": other})); len(got) != 0 {
-					t.Fatalf("container.metrics of %s on %s has %d points", other, e.Role, len(got))
-				}
-			}
+	EachSurface(t, func(t *T) { metricsContainer(t, envs, name, id) })
+}
+
+// metricsContainer reads the history of the container name, whose ID is id, in
+// each of envs, on one surface.
+func metricsContainer(t *T, envs []Env, name, id string) {
+	for _, e := range envs {
+		envID := sysEnvID(t, e)
+		points := metricsShape(t, "container.metrics on "+e.Role,
+			t.Must("container.metrics", map[string]any{"environmentId": envID, "containerId": id, "range": "1h"}))
+		if len(points) < 2 {
+			t.Fatalf("container.metrics on %s has %d points", e.Role, len(points))
 		}
-		t.MustFail("container.metrics", map[string]any{"containerId": id, "range": "2h"}, false)
-	})
+		// No rate can be measured for the first sample.
+		if first := points[0]; first["networkRxBytesPerSecond"] != nil || coreNum(first, "memoryUsedBytes") <= 0 || coreNum(first, "memoryLimitBytes") <= 0 {
+			t.Fatalf("first point on %s = %s", e.Role, coreJSON(first))
+		}
+		if last := points[len(points)-1]; last["networkRxBytesPerSecond"] == nil || coreNum(last, "containers") != 1 {
+			t.Fatalf("last point on %s = %s", e.Role, coreJSON(last))
+		}
+		metricsNone(t, e, envID, name, id[:12])
+	}
+	t.MustFail("container.metrics", map[string]any{"containerId": id, "range": "2h"}, false)
+}
+
+// metricsNone reads the history of the container by each of refs, none of
+// them its full ID, in the environment envID of e: only the full ID matches,
+// and nothing else is an error.
+func metricsNone(t *T, e Env, envID string, refs ...string) {
+	t.Helper()
+	for _, other := range refs {
+		if got := metricsPoints(t.Must("container.metrics", map[string]any{"environmentId": envID, "containerId": other})); len(got) != 0 {
+			t.Fatalf("container.metrics of %s on %s has %d points", other, e.Role, len(got))
+		}
+	}
 }
 
 // TestSystemMetrics_V3 reads the recorded history and the sensors of every
@@ -102,40 +113,43 @@ func TestContainerMetrics_V3(t *testing.T) {
 // diskUsagePath, so a pass does not tell the two meanings apart: the log
 // says how many disks there were.
 func TestSystemMetrics_V3(t *testing.T) {
-	EachSurface(t, func(t *T) {
-		for _, e := range []Env{Local, Agent, Edge, Swarm, Podman} {
-			envID := sysEnvID(t, e)
-			data := t.Must("system.metrics", map[string]any{"environmentId": envID})
-			points := metricsShape(t, "system.metrics on "+e.Role, data)
-			if len(points) == 0 {
-				t.Fatalf("system.metrics on %s has no points: %s", e.Role, coreJSON(data))
-			}
-			p := points[len(points)-1]
-			if coreNum(p, "memoryPercent") <= 0 || coreNum(p, "memoryTotalBytes") <= 0 || coreNum(p, "diskTotalBytes") <= 0 || coreNum(p, "diskPercent") > 100 {
-				t.Fatalf("last point of system.metrics on %s = %s", e.Role, coreJSON(p))
-			}
-			metricsDisks(t, "system.metrics on "+e.Role, data)
+	EachSurface(t, metricsSystem)
+}
 
-			sample, _ := t.Must("system.stats", map[string]any{"environmentId": envID})["sample"].(map[string]any)
-			used, total := metricsDisks(t, "system.stats on "+e.Role, sample)
-			if coreNum(sample, "diskUsage") != used || coreNum(sample, "diskTotal") != total {
-				t.Fatalf("system.stats on %s: diskUsage and diskTotal are not the sums %v and %v of disks: %s", e.Role, used, total, coreJSON(sample))
-			}
-			disks, _ := sample["disks"].([]any)
-			t.Logf("%s reports %d disk(s), the sum is told apart only from 2 on", e.Role, len(disks))
-			// Arcane's own container always has some traffic by now: the
-			// call that asks is part of it.
-			if coreNum(sample, "networkRxBytes") <= 0 || coreNum(sample, "networkTxBytes") <= 0 {
-				t.Fatalf("system.stats on %s has no network totals: %s", e.Role, coreJSON(sample))
-			}
-			metricsSensors(t, e.Role, t.Must("system.temperatures", map[string]any{"environmentId": envID}))
+// metricsSystem is TestSystemMetrics_V3 on one surface.
+func metricsSystem(t *T) {
+	for _, e := range []Env{Local, Agent, Edge, Swarm, Podman} {
+		envID := sysEnvID(t, e)
+		data := t.Must("system.metrics", map[string]any{"environmentId": envID})
+		points := metricsShape(t, "system.metrics on "+e.Role, data)
+		if len(points) == 0 {
+			t.Fatalf("system.metrics on %s has no points: %s", e.Role, coreJSON(data))
 		}
-		week := t.Must("system.metrics", map[string]any{"range": "7d"})
-		if coreNum(week, "bucketSeconds") < 1800 {
-			t.Fatalf("system.metrics over 7d has buckets of %v seconds", coreNum(week, "bucketSeconds"))
+		p := points[len(points)-1]
+		if coreNum(p, "memoryPercent") <= 0 || coreNum(p, "memoryTotalBytes") <= 0 || coreNum(p, "diskTotalBytes") <= 0 || coreNum(p, "diskPercent") > 100 {
+			t.Fatalf("last point of system.metrics on %s = %s", e.Role, coreJSON(p))
 		}
-		t.MustFail("system.metrics", map[string]any{"range": "2h"}, false)
-	})
+		metricsDisks(t, "system.metrics on "+e.Role, data)
+
+		sample, _ := t.Must("system.stats", map[string]any{"environmentId": envID})["sample"].(map[string]any)
+		used, total := metricsDisks(t, "system.stats on "+e.Role, sample)
+		if coreNum(sample, "diskUsage") != used || coreNum(sample, "diskTotal") != total {
+			t.Fatalf("system.stats on %s: diskUsage and diskTotal are not the sums %v and %v of disks: %s", e.Role, used, total, coreJSON(sample))
+		}
+		disks, _ := sample["disks"].([]any)
+		t.Logf("%s reports %d disk(s), the sum is told apart only from 2 on", e.Role, len(disks))
+		// Arcane's own container always has some traffic by now: the
+		// call that asks is part of it.
+		if coreNum(sample, "networkRxBytes") <= 0 || coreNum(sample, "networkTxBytes") <= 0 {
+			t.Fatalf("system.stats on %s has no network totals: %s", e.Role, coreJSON(sample))
+		}
+		metricsSensors(t, e.Role, t.Must("system.temperatures", map[string]any{"environmentId": envID}))
+	}
+	week := t.Must("system.metrics", map[string]any{"range": "7d"})
+	if coreNum(week, "bucketSeconds") < 1800 {
+		t.Fatalf("system.metrics over 7d has buckets of %v seconds", coreNum(week, "bucketSeconds"))
+	}
+	t.MustFail("system.metrics", map[string]any{"range": "2h"}, false)
 }
 
 // metricsDisks checks the disks of data and returns their sums.

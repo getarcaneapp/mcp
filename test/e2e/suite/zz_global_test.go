@@ -67,47 +67,50 @@ func TestZZGlobal_StartStopAll(t *testing.T) {
 // removed a stopped container, an unused network and an untagged image and
 // kept a named volume (volumes mode none).
 func TestZZGlobal_Prune(t *testing.T) {
-	EachSurface(t, func(t *T) {
-		pullTestImage(t)
-		named := t.Name("prune-vol")
-		t.Must("volume.create", map[string]any{"name": named, "labels": map[string]any{"arcane-mcp-e2e": runID}})
-		t.Cleanup("volume.delete", map[string]any{"volumeName": named})
-		anon := globalAnonymousVolume(t, "prune-anon")
-		pruned := t.MustConfirm("volume.prune", nil)
-		if !slices.Contains(globalStrings(pruned, "volumesDeleted"), anon) {
-			t.Fatalf("volume.prune volumesDeleted = %v, want the unused anonymous volume %s", pruned["volumesDeleted"], anon)
-		}
-		if !sysGone(t, "volume.get", map[string]any{"volumeName": anon}) {
-			t.Fatalf("the anonymous volume %s outlived volume.prune", anon)
-		}
-		if got := t.Must("volume.get", map[string]any{"volumeName": named}); Str(got, "name") != named {
-			t.Fatalf("volume.prune removed the named volume %s: %v", named, got)
-		}
+	EachSurface(t, globalPrune)
+}
 
-		net := t.Name("prune-net")
-		netID := Str(t.Must("network.create", map[string]any{"name": net, "options": map[string]any{"driver": "bridge"}}), "id")
-		if netID == "" {
-			t.Fatalf("network.create %s returned no id", net)
-		}
-		netPruned := t.MustConfirm("network.prune", nil)
-		if !slices.Contains(globalStrings(netPruned, "networksDeleted"), net) {
-			t.Fatalf("network.prune networksDeleted = %v, want %s", netPruned["networksDeleted"], net)
-		}
-		if !sysGone(t, "network.get", map[string]any{"networkId": netID}) {
-			t.Fatalf("the unused network %s outlived network.prune", net)
-		}
+// globalPrune is TestZZGlobal_Prune on one surface.
+func globalPrune(t *T) {
+	pullTestImage(t)
+	named := t.Name("prune-vol")
+	t.Must("volume.create", map[string]any{"name": named, "labels": map[string]any{"arcane-mcp-e2e": runID}})
+	t.Cleanup("volume.delete", map[string]any{"volumeName": named})
+	anon := globalAnonymousVolume(t, "prune-anon")
+	pruned := t.MustConfirm("volume.prune", nil)
+	if !slices.Contains(globalStrings(pruned, "volumesDeleted"), anon) {
+		t.Fatalf("volume.prune volumesDeleted = %v, want the unused anonymous volume %s", pruned["volumesDeleted"], anon)
+	}
+	if !sysGone(t, "volume.get", map[string]any{"volumeName": anon}) {
+		t.Fatalf("the anonymous volume %s outlived volume.prune", anon)
+	}
+	if got := t.Must("volume.get", map[string]any{"volumeName": named}); Str(got, "name") != named {
+		t.Fatalf("volume.prune removed the named volume %s: %v", named, got)
+	}
 
-		dangling := globalDanglingImage(t, "prune-img")
-		imgPruned := t.MustConfirm("image.prune", map[string]any{"dangling": true})
-		if len(globalStrings(imgPruned, "imagesDeleted")) == 0 || !strings.Contains(coreJSON(imgPruned), strings.TrimPrefix(dangling, "sha256:")) {
-			t.Fatalf("image.prune dangling = %s, want the untagged image %s deleted", coreJSON(imgPruned), dangling)
-		}
-		if !sysGone(t, "image.get", map[string]any{"imageId": dangling}) {
-			t.Fatalf("the untagged image %s outlived image.prune dangling=true", dangling)
-		}
+	net := t.Name("prune-net")
+	netID := Str(t.Must("network.create", map[string]any{"name": net, "options": map[string]any{"driver": "bridge"}}), "id")
+	if netID == "" {
+		t.Fatalf("network.create %s returned no id", net)
+	}
+	netPruned := t.MustConfirm("network.prune", nil)
+	if !slices.Contains(globalStrings(netPruned, "networksDeleted"), net) {
+		t.Fatalf("network.prune networksDeleted = %v, want %s", netPruned["networksDeleted"], net)
+	}
+	if !sysGone(t, "network.get", map[string]any{"networkId": netID}) {
+		t.Fatalf("the unused network %s outlived network.prune", net)
+	}
 
-		globalPruneAll(t, named)
-	})
+	dangling := globalDanglingImage(t, "prune-img")
+	imgPruned := t.MustConfirm("image.prune", map[string]any{"dangling": true})
+	if len(globalStrings(imgPruned, "imagesDeleted")) == 0 || !strings.Contains(coreJSON(imgPruned), strings.TrimPrefix(dangling, "sha256:")) {
+		t.Fatalf("image.prune dangling = %s, want the untagged image %s deleted", coreJSON(imgPruned), dangling)
+	}
+	if !sysGone(t, "image.get", map[string]any{"imageId": dangling}) {
+		t.Fatalf("the untagged image %s outlived image.prune dangling=true", dangling)
+	}
+
+	globalPruneAll(t, named)
 }
 
 // globalPruneAll runs system.prune_all over a stopped container, an unused

@@ -446,40 +446,43 @@ func TestActivityV3_Cancel(t *testing.T) {
 // and read with that environment's id and are absent from the manager's own
 // local environment, though both manage the same daemon.
 func TestActivityV3_Remote(t *testing.T) {
-	EachSurfaceWith(t, Options{Env: Agent}, func(t *T) {
-		if !volImage(t) {
-			return
+	EachSurfaceWith(t, Options{Env: Agent}, actRemote)
+}
+
+// actRemote is TestActivityV3_Remote on one surface.
+func actRemote(t *T) {
+	if !volImage(t) {
+		return
+	}
+	name := actName(t, "remote")
+	id := actContainer(t, "", name, actQuickCmd)
+	actLifecycle(t, "", id, "stop")
+	actLifecycle(t, "", id, "start")
+	acts := actFinished(t, "", name, "container_stop", "container_start")
+	for typ, a := range acts {
+		if Str(a, "status") != "success" || Str(a, "environmentId") != t.EnvID() || Str(a, "sourceEnvironmentId") != t.EnvID() ||
+			Str(a, "resourceId") != id {
+			t.Fatalf("remote %s activity = %s", typ, coreJSON(a))
 		}
-		name := actName(t, "remote")
-		id := actContainer(t, "", name, actQuickCmd)
-		actLifecycle(t, "", id, "stop")
-		actLifecycle(t, "", id, "start")
-		acts := actFinished(t, "", name, "container_stop", "container_start")
-		for typ, a := range acts {
-			if Str(a, "status") != "success" || Str(a, "environmentId") != t.EnvID() || Str(a, "sourceEnvironmentId") != t.EnvID() ||
-				Str(a, "resourceId") != id {
-				t.Fatalf("remote %s activity = %s", typ, coreJSON(a))
-			}
-		}
-		stopID := Str(acts["container_stop"], "id")
-		got := t.Must("activity.get", map[string]any{"activityId": stopID})
-		if Str(got, "activity.id") != stopID || Str(got, "activity.environmentId") != t.EnvID() || len(actMessages(got)) == 0 {
-			t.Fatalf("remote activity.get = %s", coreJSON(got))
-		}
-		// Since Arcane v3.4.0 (#5408) the agent records the manager user
-		// behind the forwarded request, the API key's owner here, not its
-		// synthetic user agent.
-		if me := Str(t.Must("auth.me", nil), "username"); me == "" || Str(got, "activity.startedBy.username") != me {
-			t.Fatalf("remote activity started by %q, want the caller %q: %s", Str(got, "activity.startedBy.username"), me, coreJSON(got["activity"]))
-		}
-		// The manager keeps no copy: its local environment neither lists nor finds it.
-		if rows, _ := actList(t, "0", name, nil); len(rows) != 0 {
-			t.Fatalf("environment 0 lists the agent's activities: %v", actTypes(rows))
-		}
-		if msg := t.MustFail("activity.get", map[string]any{"activityId": stopID, "environmentId": "0"}, false); !strings.Contains(msg, "not found") {
-			t.Fatalf("activity.get of the agent's activity on environment 0 = %q", msg)
-		}
-	})
+	}
+	stopID := Str(acts["container_stop"], "id")
+	got := t.Must("activity.get", map[string]any{"activityId": stopID})
+	if Str(got, "activity.id") != stopID || Str(got, "activity.environmentId") != t.EnvID() || len(actMessages(got)) == 0 {
+		t.Fatalf("remote activity.get = %s", coreJSON(got))
+	}
+	// Since Arcane v3.4.0 (#5408) the agent records the manager user
+	// behind the forwarded request, the API key's owner here, not its
+	// synthetic user agent.
+	if me := Str(t.Must("auth.me", nil), "username"); me == "" || Str(got, "activity.startedBy.username") != me {
+		t.Fatalf("remote activity started by %q, want the caller %q: %s", Str(got, "activity.startedBy.username"), me, coreJSON(got["activity"]))
+	}
+	// The manager keeps no copy: its local environment neither lists nor finds it.
+	if rows, _ := actList(t, "0", name, nil); len(rows) != 0 {
+		t.Fatalf("environment 0 lists the agent's activities: %v", actTypes(rows))
+	}
+	if msg := t.MustFail("activity.get", map[string]any{"activityId": stopID, "environmentId": "0"}, false); !strings.Contains(msg, "not found") {
+		t.Fatalf("activity.get of the agent's activity on environment 0 = %q", msg)
+	}
 }
 
 // actAgent enrolls an Arcane agent of the test's own on the estate's daemon
@@ -561,53 +564,57 @@ func TestActivityV3_ClearHistory(t *testing.T) {
 	if own == "" {
 		return
 	}
-	EachSurface(t, func(t *T) {
-		if !volImage(t) {
-			return
-		}
-		refusal := t.MustFail("activity.clear_history", map[string]any{"environmentId": own}, false)
-		if !strings.Contains(refusal, "is destructive") || !strings.Contains(refusal, "not only the ones this conversation started") {
-			t.Fatalf("activity.clear_history without confirm = %q, want the refusal with its ConfirmNote", refusal)
-		}
+	EachSurface(t, func(t *T) { actClearHistory(t, own) })
+}
 
-		name := actName(t, "hist")
-		id := actContainer(t, own, name, actQuickCmd)
-		actLifecycle(t, own, id, "stop")
-		actLifecycle(t, own, id, "start")
-		// The same container through manager a's local environment: that
-		// record must survive the clear of the agent's environment.
-		actLifecycle(t, "0", id, "restart")
+// actClearHistory is TestActivityV3_ClearHistory on one surface: own is the
+// environment of the scenario's agent.
+func actClearHistory(t *T, own string) {
+	if !volImage(t) {
+		return
+	}
+	refusal := t.MustFail("activity.clear_history", map[string]any{"environmentId": own}, false)
+	if !strings.Contains(refusal, "is destructive") || !strings.Contains(refusal, "not only the ones this conversation started") {
+		t.Fatalf("activity.clear_history without confirm = %q, want the refusal with its ConfirmNote", refusal)
+	}
 
-		stubborn := actName(t, "hist-stubborn")
-		sid := actContainer(t, own, stubborn, actStubbornCmd)
-		act, done := actRunning(t, own, sid, stubborn)
-		// Since Arcane v3.4.2 (#5553) the agent names the manager user
-		// behind the forwarded cancel, as the local environment names the
-		// caller, where v3.4.1 named its synthetic user agent.
-		owner := Str(act, "startedBy.displayName")
-		if owner == "" {
-			owner = Str(act, "startedBy.username")
-		}
-		if by := actCancel(t, own, act, done); owner == "" || owner == "agent" || by != owner {
-			t.Fatalf("remote cancellation requested by %q, want the caller %q (the manager's forwarded request)", by, owner)
-		}
+	name := actName(t, "hist")
+	id := actContainer(t, own, name, actQuickCmd)
+	actLifecycle(t, own, id, "stop")
+	actLifecycle(t, own, id, "start")
+	// The same container through manager a's local environment: that
+	// record must survive the clear of the agent's environment.
+	actLifecycle(t, "0", id, "restart")
 
-		actFinished(t, own, name, "container_stop", "container_start")
-		actFinished(t, "0", name, "container_restart")
-		cleared := t.MustConfirm("activity.clear_history", map[string]any{"environmentId": own})
-		if n := coreNum(cleared, "deleted"); n < 3 {
-			t.Fatalf("activity.clear_history deleted %v, want at least the 3 finished activities: %s", n, coreJSON(cleared))
+	stubborn := actName(t, "hist-stubborn")
+	sid := actContainer(t, own, stubborn, actStubbornCmd)
+	act, done := actRunning(t, own, sid, stubborn)
+	// Since Arcane v3.4.2 (#5553) the agent names the manager user
+	// behind the forwarded cancel, as the local environment names the
+	// caller, where v3.4.1 named its synthetic user agent.
+	owner := Str(act, "startedBy.displayName")
+	if owner == "" {
+		owner = Str(act, "startedBy.username")
+	}
+	if by := actCancel(t, own, act, done); owner == "" || owner == "agent" || by != owner {
+		t.Fatalf("remote cancellation requested by %q, want the caller %q (the manager's forwarded request)", by, owner)
+	}
+
+	actFinished(t, own, name, "container_stop", "container_start")
+	actFinished(t, "0", name, "container_restart")
+	cleared := t.MustConfirm("activity.clear_history", map[string]any{"environmentId": own})
+	if n := coreNum(cleared, "deleted"); n < 3 {
+		t.Fatalf("activity.clear_history deleted %v, want at least the 3 finished activities: %s", n, coreJSON(cleared))
+	}
+	for _, s := range []string{name, stubborn} {
+		if rows, _ := actList(t, own, s, nil); len(rows) != 0 {
+			t.Fatalf("after clear_history the agent still lists %s: %s", s, coreJSON(rows))
 		}
-		for _, s := range []string{name, stubborn} {
-			if rows, _ := actList(t, own, s, nil); len(rows) != 0 {
-				t.Fatalf("after clear_history the agent still lists %s: %s", s, coreJSON(rows))
-			}
-		}
-		if rows, _ := actList(t, "0", name, nil); len(rows) != 1 || Str(rows[0], "type") != "container_restart" {
-			t.Fatalf("clear_history of the agent's environment touched environment 0: %v", actTypes(rows))
-		}
-		if again := t.MustConfirm("activity.clear_history", map[string]any{"environmentId": own}); coreNum(again, "deleted") != 0 {
-			t.Fatalf("second activity.clear_history = %s, want deleted 0", coreJSON(again))
-		}
-	})
+	}
+	if rows, _ := actList(t, "0", name, nil); len(rows) != 1 || Str(rows[0], "type") != "container_restart" {
+		t.Fatalf("clear_history of the agent's environment touched environment 0: %v", actTypes(rows))
+	}
+	if again := t.MustConfirm("activity.clear_history", map[string]any{"environmentId": own}); coreNum(again, "deleted") != 0 {
+		t.Fatalf("second activity.clear_history = %s, want deleted 0", coreJSON(again))
+	}
 }

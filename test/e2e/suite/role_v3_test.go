@@ -75,6 +75,24 @@ type roleManifest struct {
 	requires map[string][]string
 }
 
+// roleAddActions checks the actions of res, a resource of role.permissions,
+// and adds their permissions to m.
+func roleAddActions(t *T, m *roleManifest, res map[string]any) {
+	t.Helper()
+	actions, _ := res["actions"].([]any)
+	for _, a := range actions {
+		act, _ := a.(map[string]any)
+		perm := Str(act, "permission")
+		// The permission is the resource's key and a verb, which is not
+		// always the action's key (projects:jobs:run has key jobs-run).
+		if !strings.HasPrefix(perm, Str(res, "key")+":") || Str(act, "key") == "" {
+			t.Fatalf("role.permissions: action %v of resource %s", act, Str(res, "key"))
+		}
+		m.order = append(m.order, perm)
+		m.requires[perm] = roleStrings(act, "requires")
+	}
+}
+
 // roleReadManifest reads role.permissions through t and checks its shape.
 func roleReadManifest(t *T) roleManifest {
 	t.Helper()
@@ -86,18 +104,7 @@ func roleReadManifest(t *T) roleManifest {
 		if scope := Str(res, "scope"); scope != "global" && scope != "env" {
 			t.Fatalf("role.permissions: resource %s has scope %q", Str(res, "key"), scope)
 		}
-		actions, _ := res["actions"].([]any)
-		for _, a := range actions {
-			act, _ := a.(map[string]any)
-			perm := Str(act, "permission")
-			// The permission is the resource's key and a verb, which is not
-			// always the action's key (projects:jobs:run has key jobs-run).
-			if !strings.HasPrefix(perm, Str(res, "key")+":") || Str(act, "key") == "" {
-				t.Fatalf("role.permissions: action %v of resource %s", act, Str(res, "key"))
-			}
-			m.order = append(m.order, perm)
-			m.requires[perm] = roleStrings(act, "requires")
-		}
+		roleAddActions(t, &m, res)
 	}
 	if len(resources) < 30 || len(m.order) < 200 {
 		t.Fatalf("role.permissions: only %d resources and %d permissions", len(resources), len(m.order))

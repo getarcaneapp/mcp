@@ -13,6 +13,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/jmrplens/arcane-mcp/v3/test/e2e/harness"
 )
 
 // TestHandshake_ServerInfoAndCapabilities checks what a client learns from
@@ -26,36 +28,42 @@ func TestHandshake_ServerInfoAndCapabilities(t *testing.T) {
 		{"meta", "arcane://tools/{id}"},
 		{"individual", "arcane://tools/{id}"},
 	} {
-		t.Run(tc.surface, func(t *testing.T) {
-			cfg := config(f)
-			cfg.Surface = tc.surface
-			s := startRaw(t, t.TempDir(), cfg)
-			resp := s.initialize(t, "2025-11-25")
-			result, _ := resp["result"].(map[string]any)
-			if result == nil {
-				t.Fatalf("initialize failed: %v", resp)
-			}
-			if got := result["protocolVersion"]; got != "2025-11-25" {
-				t.Errorf("protocolVersion = %v, want the client's 2025-11-25", got)
-			}
-			info, _ := result["serverInfo"].(map[string]any)
-			if info["name"] != "arcane-mcp" || info["title"] != "Arcane MCP Server" || info["version"] == "" || info["version"] == nil {
-				t.Errorf("serverInfo = %v", info)
-			}
-			caps, _ := result["capabilities"].(map[string]any)
-			for _, c := range []string{"tools", "resources", "prompts", "completions"} {
-				if _, ok := caps[c]; !ok {
-					t.Errorf("capabilities lack %q: %v", c, caps)
-				}
-			}
-			if instr, _ := result["instructions"].(string); !strings.Contains(instr, tc.instructions) {
-				t.Errorf("instructions do not mention %q: %q", tc.instructions, instr)
-			}
-			s.closeStdin(t)
-			if code := s.wait(t); code != 0 {
-				t.Errorf("exit code %d after stdin EOF; stderr:\n%s", code, s.stderr.String())
-			}
-		})
+		t.Run(tc.surface, func(t *testing.T) { checkHandshake(t, f, tc.surface, tc.instructions) })
+	}
+}
+
+// checkHandshake initializes a server on surface: its version, name and
+// capabilities, instructions that mention wantInstructions, and a clean exit
+// when stdin closes.
+func checkHandshake(t *testing.T, f *harness.FakeArcane, surface, wantInstructions string) {
+	t.Helper()
+	cfg := config(f)
+	cfg.Surface = surface
+	s := startRaw(t, t.TempDir(), cfg)
+	resp := s.initialize(t, "2025-11-25")
+	result, _ := resp["result"].(map[string]any)
+	if result == nil {
+		t.Fatalf("initialize failed: %v", resp)
+	}
+	if got := result["protocolVersion"]; got != "2025-11-25" {
+		t.Errorf("protocolVersion = %v, want the client's 2025-11-25", got)
+	}
+	info, _ := result["serverInfo"].(map[string]any)
+	if info["name"] != "arcane-mcp" || info["title"] != "Arcane MCP Server" || info["version"] == "" || info["version"] == nil {
+		t.Errorf("serverInfo = %v", info)
+	}
+	caps, _ := result["capabilities"].(map[string]any)
+	for _, c := range []string{"tools", "resources", "prompts", "completions"} {
+		if _, ok := caps[c]; !ok {
+			t.Errorf("capabilities lack %q: %v", c, caps)
+		}
+	}
+	if instr, _ := result["instructions"].(string); !strings.Contains(instr, wantInstructions) {
+		t.Errorf("instructions do not mention %q: %q", wantInstructions, instr)
+	}
+	s.closeStdin(t)
+	if code := s.wait(t); code != 0 {
+		t.Errorf("exit code %d after stdin EOF; stderr:\n%s", code, s.stderr.String())
 	}
 }
 

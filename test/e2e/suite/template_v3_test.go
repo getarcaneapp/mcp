@@ -179,6 +179,14 @@ func tplListChecks(t *T, pre, idA, idB, idC string) {
 	if ids := tplIDs(t.Must("template.list", map[string]any{"search": "zulu " + pre})); len(ids) != 1 || ids[0] != idA {
 		t.Fatalf("template.list search by description = %v, want only %s", ids, idA)
 	}
+	tplListPages(t, pre, idB)
+	tplListAllLocal(t, idA, idB, idC)
+}
+
+// tplListPages lists the three templates of pre one a page, idB on the second,
+// and without a limit.
+func tplListPages(t *T, pre, idB string) {
+	t.Helper()
 	page := t.Must("template.list", map[string]any{"search": pre, "limit": 1, "start": 1})
 	if ids := tplIDs(page); len(ids) != 1 || ids[0] != idB || Str(page, "pagination.hasNextPage") != "true" ||
 		swarmNum(page, "pagination.totalPages") != 3 || swarmNum(page, "pagination.totalItems") != 3 {
@@ -187,8 +195,14 @@ func tplListChecks(t *T, pre, idA, idB, idC string) {
 	if ids := tplIDs(t.Must("template.list", map[string]any{"search": pre, "limit": -1})); len(ids) != 3 {
 		t.Fatalf("template.list limit -1 = %v, want the three", ids)
 	}
+}
+
+// tplListAllLocal finds each of the local templates ids in template.list_all,
+// without its content.
+func tplListAllLocal(t *T, ids ...string) {
+	t.Helper()
 	listAll := Items(t.Must("template.list_all", nil))
-	for _, id := range []string{idA, idB, idC} {
+	for _, id := range ids {
 		it := FindItem(listAll, "id", id)
 		if it == nil || Str(it, "content") != "" || Str(it, "isRemote") != "false" {
 			t.Fatalf("template.list_all item %s = %v", id, it)

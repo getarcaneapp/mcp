@@ -305,6 +305,17 @@ func netTopology(t *T, fx *netFixture) {
 	if FindItem(nodes, "id", fx.stopped) != nil {
 		t.Fatalf("network.topology shows the stopped container %s", fx.stopped)
 	}
+	netTopologyEdges(t, fx, edges)
+	// network.get lists the paused container too.
+	if FindItem(netEndpoints(t.Must("network.get", map[string]any{"networkId": fx.idA})), "id", fx.run2) == nil {
+		t.Fatalf("network.get %s does not list the paused run2", fx.nameA)
+	}
+}
+
+// netTopologyEdges checks that netA has an edge to each running container, the
+// paused run2 included, with run1's address on its own.
+func netTopologyEdges(t *T, fx *netFixture, edges []map[string]any) {
+	t.Helper()
 	found := 0
 	for _, e := range edges {
 		if Str(e, "source") != fx.idA {
@@ -322,10 +333,6 @@ func netTopology(t *T, fx *netFixture) {
 	}
 	if found != 2 {
 		t.Fatalf("network.topology has %d of the 2 edges from %s: %s", found, fx.nameA, coreJSON(edges))
-	}
-	// network.get lists the paused container too.
-	if FindItem(netEndpoints(t.Must("network.get", map[string]any{"networkId": fx.idA})), "id", fx.run2) == nil {
-		t.Fatalf("network.get %s does not list the paused run2", fx.nameA)
 	}
 }
 
@@ -467,41 +474,53 @@ func TestNetwork_V3Prune(t *testing.T) {
 	if env == "" {
 		return
 	}
-	EachSurface(t, func(t *T) {
-		var made []string
-		for _, l := range []string{"p1", "p2"} {
-			name := netName(t, l)
-			created := t.Must("network.create", map[string]any{"environmentId": env, "name": name, "options": map[string]any{"driver": "bridge"}})
-			if Str(created, "id") == "" {
-				t.Fatalf("network.create %s on the prune daemon = %s", name, coreJSON(created))
-			}
-			made = append(made, name)
-		}
-		before := t.Must("network.counts", map[string]any{"environmentId": env})
-		if coreNum(before, "unused") != 2 || coreNum(before, "total") != 5 || coreNum(before, "inuse") != 3 {
-			t.Fatalf("network.counts on the prune daemon = %v, want 2 unused of 5", before)
-		}
-		netWantFail(t, "network.prune", map[string]any{"environmentId": env}, false, "only stopped containers use")
+	EachSurface(t, func(t *T) { netPruneUnused(t, env) })
+}
 
-		pruned := t.MustConfirm("network.prune", map[string]any{"environmentId": env})
-		deleted := coreRaw(pruned["networksDeleted"])
-		for _, name := range made {
-			if !strings.Contains(deleted, name) {
-				t.Fatalf("network.prune networksDeleted lacks %s: %s", name, coreJSON(pruned))
-			}
-			t.MustFail("network.get", map[string]any{"environmentId": env, "networkId": name}, false)
+// netCreateUnused creates two networks on env's daemon, which no container
+// joins, and returns their names.
+func netCreateUnused(t *T, env string) []string {
+	t.Helper()
+	var made []string
+	for _, l := range []string{"p1", "p2"} {
+		name := netName(t, l)
+		created := t.Must("network.create", map[string]any{"environmentId": env, "name": name, "options": map[string]any{"driver": "bridge"}})
+		if Str(created, "id") == "" {
+			t.Fatalf("network.create %s on the prune daemon = %s", name, coreJSON(created))
 		}
-		if Str(pruned, "activityId") == "" {
-			t.Fatalf("network.prune answered no activityId: %s", coreJSON(pruned))
+		made = append(made, name)
+	}
+	return made
+}
+
+// netPruneUnused makes two networks no container uses on env's daemon and
+// prunes them, on one surface.
+func netPruneUnused(t *T, env string) {
+	made := netCreateUnused(t, env)
+	before := t.Must("network.counts", map[string]any{"environmentId": env})
+	if coreNum(before, "unused") != 2 || coreNum(before, "total") != 5 || coreNum(before, "inuse") != 3 {
+		t.Fatalf("network.counts on the prune daemon = %v, want 2 unused of 5", before)
+	}
+	netWantFail(t, "network.prune", map[string]any{"environmentId": env}, false, "only stopped containers use")
+
+	pruned := t.MustConfirm("network.prune", map[string]any{"environmentId": env})
+	deleted := coreRaw(pruned["networksDeleted"])
+	for _, name := range made {
+		if !strings.Contains(deleted, name) {
+			t.Fatalf("network.prune networksDeleted lacks %s: %s", name, coreJSON(pruned))
 		}
-		after := t.Must("network.counts", map[string]any{"environmentId": env})
-		if coreNum(after, "unused") != 0 || coreNum(after, "total") != 3 {
-			t.Fatalf("network.counts after the prune = %v, want bridge, host and none only", after)
+		t.MustFail("network.get", map[string]any{"environmentId": env, "networkId": name}, false)
+	}
+	if Str(pruned, "activityId") == "" {
+		t.Fatalf("network.prune answered no activityId: %s", coreJSON(pruned))
+	}
+	after := t.Must("network.counts", map[string]any{"environmentId": env})
+	if coreNum(after, "unused") != 0 || coreNum(after, "total") != 3 {
+		t.Fatalf("network.counts after the prune = %v, want bridge, host and none only", after)
+	}
+	for _, it := range Items(t.Must("network.list", map[string]any{"environmentId": env})) {
+		if Str(it, "isDefault") != "true" {
+			t.Fatalf("network.list after the prune still shows %v", it)
 		}
-		for _, it := range Items(t.Must("network.list", map[string]any{"environmentId": env})) {
-			if Str(it, "isDefault") != "true" {
-				t.Fatalf("network.list after the prune still shows %v", it)
-			}
-		}
-	})
+	}
 }

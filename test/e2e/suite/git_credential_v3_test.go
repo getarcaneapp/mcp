@@ -508,15 +508,7 @@ func gitcredSync(t *T, g *gitcredSSHServer) {
 	}
 	credential := map[string]any{"name": t.Name("u3-pushed"), "host": g.Host, "authType": "ssh", "sshKey": private}
 	call := func(item, credential map[string]any) map[string]any {
-		repos := append([]any{}, keep...)
-		if item != nil {
-			repos = append(repos, item)
-		}
-		args := map[string]any{"repositories": repos}
-		if credential != nil {
-			args["credentials"] = map[string]any{credID: credential}
-		}
-		return args
+		return gitcredSyncArgs(keep, item, credID, credential)
 	}
 	with := func(m map[string]any, key string, value any) map[string]any {
 		out := maps.Clone(m)
@@ -545,18 +537,7 @@ func gitcredSync(t *T, g *gitcredSSHServer) {
 	}
 
 	t.MustConfirm("git_repository.sync", call(item, credential))
-	if got := gitrepoGet(t, repoID); Str(got, "credentialId") != credID || Str(got, "sshHostKeyVerification") != "accept_new" || Str(got, "hasSshKey") != "false" {
-		t.Fatalf("git_repository.get of the pushed repository = %v", got)
-	}
-	if c := gitcredGet(t, credID); Str(c, "host") != g.Host || Str(c, "repositoryCount") != "1" {
-		t.Fatalf("git_repository.credential_list item of the pushed credential = %v", c)
-	}
-	gitcredPublicKey(t, credID, authorized)
-	if res := t.Must("git_repository.test", map[string]any{"id": repoID}); Str(res, "message") != "Connection successful" {
-		t.Fatalf("git_repository.test with the pushed credential = %v", res)
-	}
-	mustFailWithStatus(t, "git_repository.credential_update", map[string]any{"id": credID, "name": t.Name("u3-taken")}, false, 404)
-	mustFailWithStatus(t, "git_repository.credential_delete", map[string]any{"id": credID}, true, 409)
+	gitcredPushed(t, g, repoID, credID, authorized)
 
 	// A kept repository pushed again without the field keeps accept_new.
 	strict := with(item, "sshHostKeyVerification", "strict")
@@ -571,4 +552,38 @@ func gitcredSync(t *T, g *gitcredSSHServer) {
 	if gitcredGet(t, credID) != nil {
 		t.Fatalf("a sync that leaves the credential out kept it")
 	}
+}
+
+// gitcredSyncArgs are the arguments of a git_repository.sync of the
+// repositories keep, of item and of credential as credID, each left out when
+// nil.
+func gitcredSyncArgs(keep []any, item map[string]any, credID string, credential map[string]any) map[string]any {
+	repos := append([]any{}, keep...)
+	if item != nil {
+		repos = append(repos, item)
+	}
+	args := map[string]any{"repositories": repos}
+	if credential != nil {
+		args["credentials"] = map[string]any{credID: credential}
+	}
+	return args
+}
+
+// gitcredPushed checks the repository and the credential a sync stored: the
+// repository uses the credential and reaches g with it, and the credential,
+// managed from elsewhere and in use, is neither updated nor deleted.
+func gitcredPushed(t *T, g *gitcredSSHServer, repoID, credID, authorized string) {
+	t.Helper()
+	if got := gitrepoGet(t, repoID); Str(got, "credentialId") != credID || Str(got, "sshHostKeyVerification") != "accept_new" || Str(got, "hasSshKey") != "false" {
+		t.Fatalf("git_repository.get of the pushed repository = %v", got)
+	}
+	if c := gitcredGet(t, credID); Str(c, "host") != g.Host || Str(c, "repositoryCount") != "1" {
+		t.Fatalf("git_repository.credential_list item of the pushed credential = %v", c)
+	}
+	gitcredPublicKey(t, credID, authorized)
+	if res := t.Must("git_repository.test", map[string]any{"id": repoID}); Str(res, "message") != "Connection successful" {
+		t.Fatalf("git_repository.test with the pushed credential = %v", res)
+	}
+	mustFailWithStatus(t, "git_repository.credential_update", map[string]any{"id": credID, "name": t.Name("u3-taken")}, false, 404)
+	mustFailWithStatus(t, "git_repository.credential_delete", map[string]any{"id": credID}, true, 409)
 }

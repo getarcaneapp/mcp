@@ -337,6 +337,25 @@ func TestPull_RetryClasses(t *testing.T) {
 			t.Errorf("pullWait(%q) = %s, want the first backoff with jitter", tc.text, wait)
 		}
 	}
+	checkPullRetryAfter(t)
+	if _, ok := pullWait(eof, len(pullBackoff)); ok {
+		t.Errorf("pullWait retries past its last backoff")
+	}
+	// swarmPull alone also retries a cut stream, twice.
+	for n, want := range []bool{true, true, false} {
+		if _, ok := swarmPullWait(streamCut, n); ok != want {
+			t.Errorf("swarmPullWait(cut stream, %d) retries = %v, want %v", n, ok, want)
+		}
+	}
+	if _, ok := swarmPullWait(rateLimit, 0); !ok {
+		t.Errorf("swarmPullWait does not retry a rate limit")
+	}
+}
+
+// checkPullRetryAfter checks what pullWait makes of the retry-after of a rate
+// limit: it is waited for when it is readable and short enough.
+func checkPullRetryAfter(t *testing.T) {
+	t.Helper()
 	for _, tc := range []struct {
 		after string
 		want  time.Duration // 0: not retried, -1: the first backoff with jitter
@@ -366,18 +385,6 @@ func TestPull_RetryClasses(t *testing.T) {
 		case tc.want > 0 && wait != tc.want:
 			t.Errorf("pullWait with retry-after %q = %s, want %s", tc.after, wait, tc.want)
 		}
-	}
-	if _, ok := pullWait(eof, len(pullBackoff)); ok {
-		t.Errorf("pullWait retries past its last backoff")
-	}
-	// swarmPull alone also retries a cut stream, twice.
-	for n, want := range []bool{true, true, false} {
-		if _, ok := swarmPullWait(streamCut, n); ok != want {
-			t.Errorf("swarmPullWait(cut stream, %d) retries = %v, want %v", n, ok, want)
-		}
-	}
-	if _, ok := swarmPullWait(rateLimit, 0); !ok {
-		t.Errorf("swarmPullWait does not retry a rate limit")
 	}
 }
 
@@ -417,19 +424,6 @@ func TestPull_RetryLoop(t *testing.T) {
 	const transient = "Error response from daemon: Get \"https://ghcr.io/v2/\": EOF"
 	fast := []time.Duration{time.Millisecond, time.Millisecond, time.Millisecond}
 	wait := func(text string, n int) (time.Duration, bool) { return pullWaitOn(fast, text, n) }
-	done := &surfacecall.Result{Data: map[string]any{"status": "completed"}}
-	// script is a pull that fails with texts[i] on try i+1 and then
-	// completes, and the count of its calls.
-	script := func(texts ...string) (func() *surfacecall.Result, *int) {
-		calls := 0
-		return func() *surfacecall.Result {
-			calls++
-			if calls <= len(texts) {
-				return &surfacecall.Result{IsError: true, Text: fmt.Sprintf("%s (try %d)", texts[calls-1], calls)}
-			}
-			return done
-		}, &calls
-	}
 	for _, tc := range []struct {
 		name     string
 		texts    []string
@@ -440,7 +434,7 @@ func TestPull_RetryLoop(t *testing.T) {
 		{"always transient", []string{transient, transient, transient, transient, transient}, len(fast) + 1, false},
 		{"not transient", []string{"Error response from daemon: manifest unknown", transient}, 1, false},
 	} {
-		pull, calls := script(tc.texts...)
+		pull, calls := scriptedPull(tc.texts...)
 		retries := 0
 		res, tries := pullLoop(context.Background(), wait, pull, func(try int, _ time.Duration, text string) {
 			retries++
@@ -459,12 +453,32 @@ func TestPull_RetryLoop(t *testing.T) {
 		}
 	}
 
+	checkPullLoopCancelled(t, transient)
+}
+
+// checkPullLoopCancelled runs pullLoop on a context that is already cancelled,
+// for a pull that fails with transient: one try, and no wait for the next.
+func checkPullLoopCancelled(t *testing.T, transient string) {
+	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	pull, calls := script(transient, transient)
+	pull, calls := scriptedPull(transient, transient)
 	start := time.Now()
 	res, tries := pullLoop(ctx, func(string, int) (time.Duration, bool) { return time.Hour, true }, pull, func(int, time.Duration, string) {})
 	if took := time.Since(start); tries != 1 || *calls != 1 || !res.IsError || took > 10*time.Second {
 		t.Errorf("cancelled ctx: %d tries, %d calls, error %v after %s, want 1 failed try at once", tries, *calls, res.IsError, took)
 	}
+}
+
+// scriptedPull is a pull that fails with texts[i] on try i+1 and then
+// completes, and the count of its calls.
+func scriptedPull(texts ...string) (pull func() *surfacecall.Result, calls *int) {
+	calls = new(int)
+	return func() *surfacecall.Result {
+		*calls++
+		if *calls <= len(texts) {
+			return &surfacecall.Result{IsError: true, Text: fmt.Sprintf("%s (try %d)", texts[*calls-1], *calls)}
+		}
+		return &surfacecall.Result{Data: map[string]any{"status": "completed"}}
+	}, calls
 }

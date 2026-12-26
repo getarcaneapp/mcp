@@ -164,28 +164,7 @@ func projLifecycle(t *T, env Env) {
 		t.Fatalf("project.create tags = %v, want %s", names, tag)
 	}
 
-	got := t.Must("project.get", map[string]any{"projectId": id})
-	if Str(got, "name") != name || Str(got, "serviceCount") != "1" || Str(got, "status") != "stopped" {
-		t.Fatalf("project.get = %v", got)
-	}
-	list := t.Must("project.list", map[string]any{"search": name})
-	if FindItem(Items(list), "id", id) == nil {
-		t.Fatalf("project.list does not show %s: %v", name, list)
-	}
-	counts := t.Must("project.counts", nil)
-	if n, _ := counts["totalProjects"].(float64); n < 1 {
-		t.Fatalf("project.counts = %v", counts)
-	}
-	if tags := t.Must("project.tags", nil); FindItem(Items(tags), "name", tag) == nil {
-		t.Fatalf("project.tags misses %s: %v", tag, tags)
-	}
-	if refs := t.Must("project.references", nil); FindItem(Items(refs), "id", id) == nil {
-		t.Fatalf("project.references misses %s: %v", id, refs)
-	}
-	compose := t.Must("project.compose", map[string]any{"projectId": id})
-	if !strings.Contains(Str(compose, "composeContent"), "hello-"+name) || Str(compose, "envContent") != "GREETING=world\n" {
-		t.Fatalf("project.compose = %v", compose)
-	}
+	projLifecycleReads(t, id, name, tag)
 
 	projLifecycleWorkspace(t, id, name)
 
@@ -217,20 +196,53 @@ func projLifecycle(t *T, env Env) {
 	if Str(rt, "runningCount") != "0" {
 		t.Fatalf("project.runtime after down = %v", rt)
 	}
-	t.Must("project.lifecycle", map[string]any{"action": "archive", "projectId": id})
-	if list = t.Must("project.list", map[string]any{"search": name}); FindItem(Items(list), "id", id) != nil {
-		t.Fatalf("archived project still in the default list: %v", list)
-	}
-	if list = t.Must("project.list", map[string]any{"search": name, "archived": "true"}); FindItem(Items(list), "id", id) == nil {
-		t.Fatalf("archived project missing from archived=true: %v", list)
-	}
-	t.Must("project.lifecycle", map[string]any{"action": "unarchive", "projectId": id})
-	if got = t.Must("project.get", map[string]any{"projectId": id}); Str(got, "isArchived") != "false" {
-		t.Fatalf("project.get after unarchive = %v", got)
-	}
+	projLifecycleArchive(t, id, name)
 
 	t.MustConfirm("project.destroy", map[string]any{"projectId": id, "removeFiles": true, "removeVolumes": true})
 	t.MustFail("project.get", map[string]any{"projectId": id}, false)
+}
+
+// projLifecycleReads reads the new, stopped project through every read that
+// shows it: get, list, counts, tags, references and compose.
+func projLifecycleReads(t *T, id, name, tag string) {
+	got := t.Must("project.get", map[string]any{"projectId": id})
+	if Str(got, "name") != name || Str(got, "serviceCount") != "1" || Str(got, "status") != "stopped" {
+		t.Fatalf("project.get = %v", got)
+	}
+	list := t.Must("project.list", map[string]any{"search": name})
+	if FindItem(Items(list), "id", id) == nil {
+		t.Fatalf("project.list does not show %s: %v", name, list)
+	}
+	counts := t.Must("project.counts", nil)
+	if n, _ := counts["totalProjects"].(float64); n < 1 {
+		t.Fatalf("project.counts = %v", counts)
+	}
+	if tags := t.Must("project.tags", nil); FindItem(Items(tags), "name", tag) == nil {
+		t.Fatalf("project.tags misses %s: %v", tag, tags)
+	}
+	if refs := t.Must("project.references", nil); FindItem(Items(refs), "id", id) == nil {
+		t.Fatalf("project.references misses %s: %v", id, refs)
+	}
+	compose := t.Must("project.compose", map[string]any{"projectId": id})
+	if !strings.Contains(Str(compose, "composeContent"), "hello-"+name) || Str(compose, "envContent") != "GREETING=world\n" {
+		t.Fatalf("project.compose = %v", compose)
+	}
+}
+
+// projLifecycleArchive archives the project, which takes it out of the default
+// list, and unarchives it.
+func projLifecycleArchive(t *T, id, name string) {
+	t.Must("project.lifecycle", map[string]any{"action": "archive", "projectId": id})
+	if list := t.Must("project.list", map[string]any{"search": name}); FindItem(Items(list), "id", id) != nil {
+		t.Fatalf("archived project still in the default list: %v", list)
+	}
+	if list := t.Must("project.list", map[string]any{"search": name, "archived": "true"}); FindItem(Items(list), "id", id) == nil {
+		t.Fatalf("archived project missing from archived=true: %v", list)
+	}
+	t.Must("project.lifecycle", map[string]any{"action": "unarchive", "projectId": id})
+	if got := t.Must("project.get", map[string]any{"projectId": id}); Str(got, "isArchived") != "false" {
+		t.Fatalf("project.get after unarchive = %v", got)
+	}
 }
 
 // projLifecycleWorkspace browses the workspace one folder at a time (Arcane

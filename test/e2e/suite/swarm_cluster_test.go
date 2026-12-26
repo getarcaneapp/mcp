@@ -20,52 +20,55 @@ import (
 // swarm: every cluster mutation (init, join, leave, spec update, token
 // rotation, unlock) runs on the private swarm of TestSwarmV3_PrivateSwarm.
 func TestSwarm_Cluster(t *testing.T) {
-	EachSurfaceWith(t, Options{Env: Swarm}, func(t *T) {
-		st := t.Must("swarm.status", nil)
-		info := t.Must("swarm.info", nil)
-		// clusterId is filled on a manager only, and is swarm.info's id.
-		if st["enabled"] != true || Str(st, "clusterId") == "" || Str(st, "clusterId") != Str(info, "id") {
-			t.Fatalf("swarm.status on the Swarm environment = %s, swarm.info id %q", coreJSON(st), Str(info, "id"))
-		}
-		// managerNodeId is the engine's own node, for swarm_node.get.
-		if node := t.Must("swarm_node.get", map[string]any{"nodeId": Str(st, "managerNodeId")}); Str(node, "role") != "manager" {
-			t.Fatalf("swarm_node.get of swarm.status's managerNodeId = %s", coreJSON(node))
-		}
-		if Str(info, "spec.Name") != "default" || Str(info, "createdAt") == "" {
-			t.Fatalf("swarm.info = %s", coreJSON(info))
-		}
-		// No version index and no join tokens in the answer (types.NewSwarmInfo).
-		for _, key := range []string{"version", "joinTokens", "JoinTokens"} {
-			if _, ok := info[key]; ok {
-				t.Fatalf("swarm.info has %s: %s", key, coreJSON(info))
-			}
-		}
+	EachSurfaceWith(t, Options{Env: Swarm}, swarmCluster)
+}
 
-		// Only the Swarm environment's daemon is in a swarm.
-		if loc := t.Must("swarm.status", map[string]any{"environmentId": "0"}); loc["enabled"] != false || Str(loc, "clusterId") != "" || Str(loc, "managerNodeId") != "" {
-			t.Fatalf("swarm.status on the local environment = %s", coreJSON(loc))
+// swarmCluster is TestSwarm_Cluster on one surface.
+func swarmCluster(t *T) {
+	st := t.Must("swarm.status", nil)
+	info := t.Must("swarm.info", nil)
+	// clusterId is filled on a manager only, and is swarm.info's id.
+	if st["enabled"] != true || Str(st, "clusterId") == "" || Str(st, "clusterId") != Str(info, "id") {
+		t.Fatalf("swarm.status on the Swarm environment = %s, swarm.info id %q", coreJSON(st), Str(info, "id"))
+	}
+	// managerNodeId is the engine's own node, for swarm_node.get.
+	if node := t.Must("swarm_node.get", map[string]any{"nodeId": Str(st, "managerNodeId")}); Str(node, "role") != "manager" {
+		t.Fatalf("swarm_node.get of swarm.status's managerNodeId = %s", coreJSON(node))
+	}
+	if Str(info, "spec.Name") != "default" || Str(info, "createdAt") == "" {
+		t.Fatalf("swarm.info = %s", coreJSON(info))
+	}
+	// No version index and no join tokens in the answer (types.NewSwarmInfo).
+	for _, key := range []string{"version", "joinTokens", "JoinTokens"} {
+		if _, ok := info[key]; ok {
+			t.Fatalf("swarm.info has %s: %s", key, coreJSON(info))
 		}
-		swv3Want(t, "swarm.info on the local environment", t.MustFail("swarm.info", map[string]any{"environmentId": "0"}, false),
-			"409", "Swarm mode is not enabled")
-		// Arcane would aggregate a comma-separated list: this server refuses
-		// it before any request.
-		swv3Want(t, "swarm.status on two environments",
-			t.MustFail("swarm.status", map[string]any{"environmentId": "0," + t.EnvID()}, false),
-			"environmentId names one environment, and a comma lists several")
+	}
 
-		// node_identity is not environment-scoped: it describes the engine
-		// of the manager serving the request (manager a's local daemon,
-		// which is not a swarm member).
-		ident := t.Must("swarm.node_identity", nil)
-		if ident["swarmActive"] != false || Str(ident, "role") != "" || Str(ident, "swarmNodeId") != "" ||
-			Str(ident, "engineVersion") == "" || Str(ident, "hostname") == "" {
-			t.Fatalf("swarm.node_identity = %s", coreJSON(ident))
-		}
+	// Only the Swarm environment's daemon is in a swarm.
+	if loc := t.Must("swarm.status", map[string]any{"environmentId": "0"}); loc["enabled"] != false || Str(loc, "clusterId") != "" || Str(loc, "managerNodeId") != "" {
+		t.Fatalf("swarm.status on the local environment = %s", coreJSON(loc))
+	}
+	swv3Want(t, "swarm.info on the local environment", t.MustFail("swarm.info", map[string]any{"environmentId": "0"}, false),
+		"409", "Swarm mode is not enabled")
+	// Arcane would aggregate a comma-separated list: this server refuses
+	// it before any request.
+	swv3Want(t, "swarm.status on two environments",
+		t.MustFail("swarm.status", map[string]any{"environmentId": "0," + t.EnvID()}, false),
+		"environmentId names one environment, and a comma lists several")
 
-		swarmClusterSecrets(t)
-		swarmClusterCandidates(t)
-		swarmClusterReads(t)
-	})
+	// node_identity is not environment-scoped: it describes the engine
+	// of the manager serving the request (manager a's local daemon,
+	// which is not a swarm member).
+	ident := t.Must("swarm.node_identity", nil)
+	if ident["swarmActive"] != false || Str(ident, "role") != "" || Str(ident, "swarmNodeId") != "" ||
+		Str(ident, "engineVersion") == "" || Str(ident, "hostname") == "" {
+		t.Fatalf("swarm.node_identity = %s", coreJSON(ident))
+	}
+
+	swarmClusterSecrets(t)
+	swarmClusterCandidates(t)
+	swarmClusterReads(t)
 }
 
 // swarmClusterSecrets reads the join tokens and the (empty) unlock key.

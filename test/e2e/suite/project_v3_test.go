@@ -450,11 +450,31 @@ func pv3Pull(t *testing.T, h *T, envID, repo, tag string, own bool) bool {
 	if envID != "" {
 		args["environmentId"] = envID
 	}
+	if !pv3PullReached(t, h, repo, tag, args) {
+		return false
+	}
+	if own && !had {
+		if id := pv3ImageID(h, envID, repo, tag); id != "" {
+			del := map[string]any{"imageId": id}
+			if envID != "" {
+				del["environmentId"] = envID
+			}
+			h.Cleanup("image.delete", del)
+		}
+	}
+	return true
+}
+
+// pv3PullReached pulls repo:tag with the image.pull arguments args and reports
+// whether the registry was reached. On CI it tries twice, and a registry out
+// of reach fails t; elsewhere it is excused. Any other failure fails t.
+func pv3PullReached(t *testing.T, h *T, repo, tag string, args map[string]any) bool {
+	t.Helper()
 	onCI := os.Getenv("GITHUB_ACTIONS") == "true"
 	for attempt := 1; ; attempt++ {
 		res := pullImage(h, args)
 		if !res.IsError && Str(res.Data, "status") == "completed" {
-			break
+			return true
 		}
 		switch {
 		case !corePatchNetErr.MatchString(res.Text):
@@ -469,16 +489,6 @@ func pv3Pull(t *testing.T, h *T, envID, repo, tag string, own bool) bool {
 			return false
 		}
 	}
-	if own && !had {
-		if id := pv3ImageID(h, envID, repo, tag); id != "" {
-			del := map[string]any{"imageId": id}
-			if envID != "" {
-				del["environmentId"] = envID
-			}
-			h.Cleanup("image.delete", del)
-		}
-	}
-	return true
 }
 
 // pv3JobsDaemon is the image of pv3JobsAgent's daemon: Docker 29.10 serves

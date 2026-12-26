@@ -57,32 +57,37 @@ func onlyKey(t *testing.T, f *harness.FakeArcane, key string) {
 // the other's Arcane is refused; the startup line says what clients send.
 func TestEndpoint_TwoClientsTwoArcanes(t *testing.T) {
 	for _, stateless := range []string{"false", "true"} {
-		t.Run("stateless="+stateless, func(t *testing.T) {
-			a, b := harness.NewFakeArcane(clientKeyA), harness.NewFakeArcane(clientKeyB)
-			t.Cleanup(a.Close)
-			t.Cleanup(b.Close)
-			p := start(t, endpointConfig("ARCANE_MCP_HTTP_STATELESS", stateless))
-			listOn(t, connect(t, p, "dynamic", http.Header{"X-Arcane-URL": {a.URL}, "X-Arcane-API-Key": {clientKeyA}}))
-			listOn(t, connect(t, p, "dynamic", http.Header{"X-Arcane-URL": {b.URL + "/"}, "Authorization": {"Bearer " + clientKeyB}}))
-			onlyKey(t, a, clientKeyA)
-			onlyKey(t, b, clientKeyB)
-			crossed := do(t, http.MethodPost, p.URL, initBody(), map[string]string{"X-Arcane-URL": b.URL, "X-Arcane-API-Key": clientKeyA})
-			if crossed.Status != http.StatusUnauthorized {
-				t.Fatalf("A's key on B's Arcane: %d %s", crossed.Status, crossed.Body)
-			}
-			for _, r := range containerCalls(b) {
-				if r.APIKey == clientKeyA {
-					t.Fatalf("B served A's key: %+v", r)
-				}
-			}
-			logs := p.Stderr()
-			if !strings.Contains(logs, "endpoint mode") || !strings.Contains(logs, "arcaneNetworks=loopback") {
-				t.Errorf("no endpoint mode startup line:\n%s", logs)
-			}
-			if strings.Contains(logs, clientKeyA) || strings.Contains(logs, clientKeyB) {
-				t.Errorf("a key reached the log:\n%s", logs)
-			}
-		})
+		t.Run("stateless="+stateless, func(t *testing.T) { checkTwoArcanes(t, stateless) })
+	}
+}
+
+// checkTwoArcanes serves two clients with an Arcane each from one server, whose
+// ARCANE_MCP_HTTP_STATELESS is stateless.
+func checkTwoArcanes(t *testing.T, stateless string) {
+	t.Helper()
+	a, b := harness.NewFakeArcane(clientKeyA), harness.NewFakeArcane(clientKeyB)
+	t.Cleanup(a.Close)
+	t.Cleanup(b.Close)
+	p := start(t, endpointConfig("ARCANE_MCP_HTTP_STATELESS", stateless))
+	listOn(t, connect(t, p, "dynamic", http.Header{"X-Arcane-URL": {a.URL}, "X-Arcane-API-Key": {clientKeyA}}))
+	listOn(t, connect(t, p, "dynamic", http.Header{"X-Arcane-URL": {b.URL + "/"}, "Authorization": {"Bearer " + clientKeyB}}))
+	onlyKey(t, a, clientKeyA)
+	onlyKey(t, b, clientKeyB)
+	crossed := do(t, http.MethodPost, p.URL, initBody(), map[string]string{"X-Arcane-URL": b.URL, "X-Arcane-API-Key": clientKeyA})
+	if crossed.Status != http.StatusUnauthorized {
+		t.Fatalf("A's key on B's Arcane: %d %s", crossed.Status, crossed.Body)
+	}
+	for _, r := range containerCalls(b) {
+		if r.APIKey == clientKeyA {
+			t.Fatalf("B served A's key: %+v", r)
+		}
+	}
+	logs := p.Stderr()
+	if !strings.Contains(logs, "endpoint mode") || !strings.Contains(logs, "arcaneNetworks=loopback") {
+		t.Errorf("no endpoint mode startup line:\n%s", logs)
+	}
+	if strings.Contains(logs, clientKeyA) || strings.Contains(logs, clientKeyB) {
+		t.Errorf("a key reached the log:\n%s", logs)
 	}
 }
 

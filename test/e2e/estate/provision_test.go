@@ -255,18 +255,7 @@ func TestRegisterAndAwaitAgainstFake(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Register: %v", err)
 	}
-	a := estate.Managers[ManagerA]
-	if a.BaseURL != srv.URL || a.APIKey != "arc_test" || estate.ArcaneVersion != "v3.0.1" {
-		t.Errorf("manager a = %+v (version %q)", a, estate.ArcaneVersion)
-	}
-	for _, role := range []string{RoleLocal, RoleAgent, RoleEdge, RoleSwarm, RolePodman} {
-		if a.Environments[role] == "" {
-			t.Errorf("role %s not registered: %v", role, a.Environments)
-		}
-	}
-	if len(tokens) != 4 || tokens["AGENT_TOKEN_EDGE"] != "arc_enr_"+a.Environments[RoleEdge] {
-		t.Errorf("tokens = %v", tokens)
-	}
+	checkRegistered(t, estate, tokens, srv.URL)
 	if len(logs) == 0 {
 		t.Error("no progress logged")
 	}
@@ -295,6 +284,24 @@ func TestRegisterAndAwaitAgainstFake(t *testing.T) {
 	})
 	if err == nil || !strings.Contains(err.Error(), "down.sh") {
 		t.Errorf("second Register error = %v, want a pointer to down.sh", err)
+	}
+}
+
+// checkRegistered checks what Register gave for the fake manager at baseURL:
+// its key and version, an environment for every role and the agents' tokens.
+func checkRegistered(t *testing.T, estate *Estate, tokens map[string]string, baseURL string) {
+	t.Helper()
+	a := estate.Managers[ManagerA]
+	if a.BaseURL != baseURL || a.APIKey != "arc_test" || estate.ArcaneVersion != "v3.0.1" {
+		t.Errorf("manager a = %+v (version %q)", a, estate.ArcaneVersion)
+	}
+	for _, role := range []string{RoleLocal, RoleAgent, RoleEdge, RoleSwarm, RolePodman} {
+		if a.Environments[role] == "" {
+			t.Errorf("role %s not registered: %v", role, a.Environments)
+		}
+	}
+	if len(tokens) != 4 || tokens["AGENT_TOKEN_EDGE"] != "arc_enr_"+a.Environments[RoleEdge] {
+		t.Errorf("tokens = %v", tokens)
 	}
 }
 

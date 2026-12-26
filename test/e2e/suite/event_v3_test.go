@@ -262,44 +262,47 @@ func evEnvironmentFilter(t *T, vol, agentID string) {
 // the call, and a delete of the local environment's events, which leaves
 // none of them while the events tied to no environment stay counted.
 func TestEventV3_DeleteAll(t *testing.T) {
-	EachSurfaceWith(t, Options{Env: BLocal}, func(t *T) {
-		vol := evName(t, "all")
-		t.Must("volume.create", map[string]any{"name": vol, "labels": map[string]any{"arcane-mcp-e2e": runID}})
-		t.Cleanup("volume.delete", map[string]any{"volumeName": vol, "force": true})
-		t.Eventually(30*time.Second, "the volume.create event of "+vol+" on manager b", func() bool {
-			return evCreated(Items(t.Must("event.list", map[string]any{"search": vol, "environmentId": "0", "limit": 50})), "0") != nil
-		})
+	EachSurfaceWith(t, Options{Env: BLocal}, evDeleteAll)
+}
 
-		if msg := t.MustFail("event.delete_all", nil, false); !strings.Contains(msg, "every event of every environment") {
-			t.Fatalf("event.delete_all without environmentId or confirm = %q, want the confirmation note", msg)
-		}
-		if msg := t.MustFail("event.delete_all", map[string]any{"environmentId": "0"}, false); !strings.Contains(msg, "event.delete_all is destructive") || strings.Contains(msg, "every event of every environment") {
-			t.Fatalf("event.delete_all environmentId 0 without confirm = %q, want the refusal without the note", msg)
-		}
-		if msg := t.MustFail("event.delete_all", map[string]any{"environmentId": "0,0"}, true); !strings.Contains(msg, "environmentId") {
-			t.Fatalf("event.delete_all with a comma-separated environmentId = %q, want the refusal", msg)
-		}
-		if FindItem(Items(t.Must("event.list", map[string]any{"search": vol, "limit": 50})), "type", "volume.create") == nil {
-			t.Fatalf("a refused event.delete_all removed the events of %s", vol)
-		}
-
-		before := t.Must("event.stats", nil)
-		res := t.MustConfirm("event.delete_all", map[string]any{"environmentId": "0"})
-		if !strings.Contains(coreRaw(res), "Events deleted successfully") {
-			t.Fatalf("event.delete_all = %v", res)
-		}
-		if left := Items(t.Must("event.list", map[string]any{"search": vol, "environmentId": "0", "limit": 50})); len(left) != 0 {
-			t.Fatalf("event.list environmentId 0 after event.delete_all: %s", coreJSON(left))
-		}
-		local := t.Must("event.stats", map[string]any{"environmentId": "0"})
-		after := t.Must("event.stats", nil)
-		// The volume's own cleanup and other calls may add events between
-		// the reads: the local count restarts near zero, the global one
-		// keeps what is tied to no environment.
-		if platformNum(local, "total") > 5 || platformNum(after, "total") > platformNum(before, "total") {
-			t.Fatalf("event.stats after event.delete_all: local %s, global %s, before %s", coreJSON(local), coreJSON(after), coreJSON(before))
-		}
+// evDeleteAll is TestEventV3_DeleteAll on one surface.
+func evDeleteAll(t *T) {
+	vol := evName(t, "all")
+	t.Must("volume.create", map[string]any{"name": vol, "labels": map[string]any{"arcane-mcp-e2e": runID}})
+	t.Cleanup("volume.delete", map[string]any{"volumeName": vol, "force": true})
+	t.Eventually(30*time.Second, "the volume.create event of "+vol+" on manager b", func() bool {
+		return evCreated(Items(t.Must("event.list", map[string]any{"search": vol, "environmentId": "0", "limit": 50})), "0") != nil
 	})
+
+	if msg := t.MustFail("event.delete_all", nil, false); !strings.Contains(msg, "every event of every environment") {
+		t.Fatalf("event.delete_all without environmentId or confirm = %q, want the confirmation note", msg)
+	}
+	if msg := t.MustFail("event.delete_all", map[string]any{"environmentId": "0"}, false); !strings.Contains(msg, "event.delete_all is destructive") || strings.Contains(msg, "every event of every environment") {
+		t.Fatalf("event.delete_all environmentId 0 without confirm = %q, want the refusal without the note", msg)
+	}
+	if msg := t.MustFail("event.delete_all", map[string]any{"environmentId": "0,0"}, true); !strings.Contains(msg, "environmentId") {
+		t.Fatalf("event.delete_all with a comma-separated environmentId = %q, want the refusal", msg)
+	}
+	if FindItem(Items(t.Must("event.list", map[string]any{"search": vol, "limit": 50})), "type", "volume.create") == nil {
+		t.Fatalf("a refused event.delete_all removed the events of %s", vol)
+	}
+
+	before := t.Must("event.stats", nil)
+	res := t.MustConfirm("event.delete_all", map[string]any{"environmentId": "0"})
+	if !strings.Contains(coreRaw(res), "Events deleted successfully") {
+		t.Fatalf("event.delete_all = %v", res)
+	}
+	if left := Items(t.Must("event.list", map[string]any{"search": vol, "environmentId": "0", "limit": 50})); len(left) != 0 {
+		t.Fatalf("event.list environmentId 0 after event.delete_all: %s", coreJSON(left))
+	}
+	local := t.Must("event.stats", map[string]any{"environmentId": "0"})
+	after := t.Must("event.stats", nil)
+	// The volume's own cleanup and other calls may add events between
+	// the reads: the local count restarts near zero, the global one
+	// keeps what is tied to no environment.
+	if platformNum(local, "total") > 5 || platformNum(after, "total") > platformNum(before, "total") {
+		t.Fatalf("event.stats after event.delete_all: local %s, global %s, before %s", coreJSON(local), coreJSON(after), coreJSON(before))
+	}
 }
 
 // evRecent checks event.list_recent: one query per type filter, a filter
@@ -315,6 +318,23 @@ func evRecent(t *T, vol, agentID string) {
 			t.Fatalf("event.list_recent on the local environment returned an event of %q", Str(it, "environmentId"))
 		}
 	}
+	evRecentBothTypes(t)
+	latest := Items(t.Must("event.list_recent", map[string]any{"limit": 3}))
+	if len(latest) == 0 || len(latest) > 3 {
+		t.Fatalf("event.list_recent limit 3 = %d events", len(latest))
+	}
+	evTimes(t, "event.list_recent without type", latest)
+
+	evRecentOfAgent(t, vol, agentID)
+	if got := Items(t.Must("event.list_recent", map[string]any{"environmentId": evName(t, "nope"), "limit": 5})); len(got) != 0 {
+		t.Fatalf("event.list_recent of an unknown environment = %s, want an empty list", coreJSON(got))
+	}
+}
+
+// evRecentBothTypes reads event.list_recent with one filter that names two
+// types: the limit counts for both together.
+func evRecentBothTypes(t *T) {
+	t.Helper()
 	both := Items(t.Must("event.list_recent", map[string]any{"type": []any{"volume.create,volume.delete"}, "limit": 5}))
 	if len(both) == 0 || len(both) > 5 {
 		t.Fatalf("event.list_recent type [volume.create,volume.delete] limit 5 = %d events", len(both))
@@ -325,13 +345,12 @@ func evRecent(t *T, vol, agentID string) {
 		}
 	}
 	evTimes(t, "event.list_recent with one filter", both)
-	latest := Items(t.Must("event.list_recent", map[string]any{"limit": 3}))
-	if len(latest) == 0 || len(latest) > 3 {
-		t.Fatalf("event.list_recent limit 3 = %d events", len(latest))
-	}
-	evTimes(t, "event.list_recent without type", latest)
+}
 
-	// The agent's view, from the manager's log: its forwarded destroy event.
+// evRecentOfAgent waits for the agent's view, from the manager's log: its
+// forwarded destroy event of vol, among events of the agent only.
+func evRecentOfAgent(t *T, vol, agentID string) {
+	t.Helper()
 	t.Eventually(30*time.Second, "the agent's forwarded volume.delete of "+vol, func() bool {
 		for _, it := range Items(t.Must("event.list_recent", map[string]any{"environmentId": agentID, "type": []any{"volume.delete"}, "limit": 50})) {
 			if Str(it, "environmentId") != agentID {
@@ -343,9 +362,6 @@ func evRecent(t *T, vol, agentID string) {
 		}
 		return false
 	})
-	if got := Items(t.Must("event.list_recent", map[string]any{"environmentId": evName(t, "nope"), "limit": 5})); len(got) != 0 {
-		t.Fatalf("event.list_recent of an unknown environment = %s, want an empty list", coreJSON(got))
-	}
 }
 
 // TestEventV3_WaitChanges long-polls the change revisions, every wait
@@ -355,60 +371,64 @@ func evRecent(t *T, vol, agentID string) {
 // unknown one is refused.
 func TestEventV3_WaitChanges(t *testing.T) {
 	agentID := evEnv("agent")
-	EachSurface(t, func(t *T) {
-		start := time.Now()
-		first := t.Must("event.wait_changes", map[string]any{"wait": 10})
-		if el := time.Since(start); el > 5*time.Second {
-			t.Fatalf("event.wait_changes without epoch took %s, want an answer at once", el)
-		}
-		epoch := Str(first, "epoch")
-		if Str(first, "environmentId") != "0" || epoch == "" {
-			t.Fatalf("event.wait_changes on the local environment = %s", coreJSON(first))
-		}
-		_, top := evKinds(t, first)
+	EachSurface(t, func(t *T) { evWaitChanges(t, agentID) })
+}
 
-		// A volume created two seconds into the wait wakes it.
-		vol := evName(t, "wake")
-		t.Cleanup("volume.delete", map[string]any{"volumeName": vol, "force": true})
-		client := evClient(t)
-		body := coreEncode(t, map[string]any{"name": vol, "labels": map[string]any{"arcane-mcp-e2e": runID}})
-		created := make(chan error, 1)
-		go func() {
-			time.Sleep(2 * time.Second)
-			created <- client.JSON(t.Ctx(), arcane.Request{Method: http.MethodPost, Path: "/agents/0/volumes", Body: body, ContentType: "application/json"}, nil)
-		}()
-		start = time.Now()
-		woke := t.Must("event.wait_changes", map[string]any{"epoch": epoch, "since": top, "wait": 15})
-		el := time.Since(start)
-		if err := <-created; err != nil {
-			t.Fatalf("creating %s during the wait: %v", vol, err)
-		}
-		if _, now := evKinds(t, woke); now <= top || el >= 15*time.Second {
-			t.Fatalf("event.wait_changes since %v answered after %s with %s, want a newer revision before the 15 s bound", top, el, coreJSON(woke))
-		}
-		// The volume's own change is above the revision seen before the wait.
-		t.Eventually(10*time.Second, "the volume revision of "+vol, func() bool {
-			ch := t.Must("event.wait_changes", map[string]any{"epoch": epoch, "since": top, "wait": 1})
-			kinds, _ := evKinds(t, ch)
-			return kinds["volume"] > top
-		})
+// evWaitChanges is TestEventV3_WaitChanges on one surface: agentID is the
+// remote environment.
+func evWaitChanges(t *T, agentID string) {
+	start := time.Now()
+	first := t.Must("event.wait_changes", map[string]any{"wait": 10})
+	if el := time.Since(start); el > 5*time.Second {
+		t.Fatalf("event.wait_changes without epoch took %s, want an answer at once", el)
+	}
+	epoch := Str(first, "epoch")
+	if Str(first, "environmentId") != "0" || epoch == "" {
+		t.Fatalf("event.wait_changes on the local environment = %s", coreJSON(first))
+	}
+	_, top := evKinds(t, first)
 
-		// A wrong epoch answers at once with Arcane's.
-		start = time.Now()
-		wrong := t.Must("event.wait_changes", map[string]any{"epoch": "mcpe2e-event", "since": 1 << 40, "wait": 15})
-		if took := time.Since(start); took > 5*time.Second || Str(wrong, "epoch") != epoch {
-			t.Fatalf("event.wait_changes with a wrong epoch took %s and answered %s, want epoch %s at once", took, coreJSON(wrong), epoch)
-		}
-
-		// A remote environment is answered by its agent.
-		remote := t.Must("event.wait_changes", map[string]any{"environmentId": agentID, "wait": 5})
-		if Str(remote, "environmentId") != "0" || Str(remote, "epoch") == "" || Str(remote, "epoch") == epoch {
-			t.Fatalf("event.wait_changes on the agent = %s, want environmentId 0 and the agent's own epoch", coreJSON(remote))
-		}
-		evKinds(t, remote)
-
-		if msg := t.MustFail("event.wait_changes", map[string]any{"environmentId": evName(t, "nope"), "wait": 1}, false); !strings.Contains(msg, "Environment not found") {
-			t.Fatalf("event.wait_changes on an unknown environment = %q", msg)
-		}
+	// A volume created two seconds into the wait wakes it.
+	vol := evName(t, "wake")
+	t.Cleanup("volume.delete", map[string]any{"volumeName": vol, "force": true})
+	client := evClient(t)
+	body := coreEncode(t, map[string]any{"name": vol, "labels": map[string]any{"arcane-mcp-e2e": runID}})
+	created := make(chan error, 1)
+	go func() {
+		time.Sleep(2 * time.Second)
+		created <- client.JSON(t.Ctx(), arcane.Request{Method: http.MethodPost, Path: "/agents/0/volumes", Body: body, ContentType: "application/json"}, nil)
+	}()
+	start = time.Now()
+	woke := t.Must("event.wait_changes", map[string]any{"epoch": epoch, "since": top, "wait": 15})
+	el := time.Since(start)
+	if err := <-created; err != nil {
+		t.Fatalf("creating %s during the wait: %v", vol, err)
+	}
+	if _, now := evKinds(t, woke); now <= top || el >= 15*time.Second {
+		t.Fatalf("event.wait_changes since %v answered after %s with %s, want a newer revision before the 15 s bound", top, el, coreJSON(woke))
+	}
+	// The volume's own change is above the revision seen before the wait.
+	t.Eventually(10*time.Second, "the volume revision of "+vol, func() bool {
+		ch := t.Must("event.wait_changes", map[string]any{"epoch": epoch, "since": top, "wait": 1})
+		kinds, _ := evKinds(t, ch)
+		return kinds["volume"] > top
 	})
+
+	// A wrong epoch answers at once with Arcane's.
+	start = time.Now()
+	wrong := t.Must("event.wait_changes", map[string]any{"epoch": "mcpe2e-event", "since": 1 << 40, "wait": 15})
+	if took := time.Since(start); took > 5*time.Second || Str(wrong, "epoch") != epoch {
+		t.Fatalf("event.wait_changes with a wrong epoch took %s and answered %s, want epoch %s at once", took, coreJSON(wrong), epoch)
+	}
+
+	// A remote environment is answered by its agent.
+	remote := t.Must("event.wait_changes", map[string]any{"environmentId": agentID, "wait": 5})
+	if Str(remote, "environmentId") != "0" || Str(remote, "epoch") == "" || Str(remote, "epoch") == epoch {
+		t.Fatalf("event.wait_changes on the agent = %s, want environmentId 0 and the agent's own epoch", coreJSON(remote))
+	}
+	evKinds(t, remote)
+
+	if msg := t.MustFail("event.wait_changes", map[string]any{"environmentId": evName(t, "nope"), "wait": 1}, false); !strings.Contains(msg, "Environment not found") {
+		t.Fatalf("event.wait_changes on an unknown environment = %q", msg)
+	}
 }

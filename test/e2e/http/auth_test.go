@@ -53,19 +53,7 @@ func TestAuth_BearerToken(t *testing.T) {
 		t.Errorf("refused requests reached Arcane (%d)", n)
 	}
 
-	t.Run("accepted", func(t *testing.T) {
-		auth := map[string]string{"Authorization": "Bearer " + token}
-		// The scheme is case-insensitive (RFC 9110 section 11.1).
-		session(t, p, map[string]string{"Authorization": "bearer " + token})
-		id := session(t, p, auth)
-		if r := do(t, http.MethodPost, p.URL, listCall(2, ""), withSession(auth, id)); r.result() == nil || r.result()["isError"] == true {
-			t.Errorf("a call with the token: %d %s", r.Status, r.Body)
-		}
-		// The session ID alone is not a credential.
-		if r := do(t, http.MethodPost, p.URL, listCall(3, ""), withSession(nil, id)); r.Status != http.StatusUnauthorized {
-			t.Errorf("a call on the session without the token: %d %s", r.Status, r.Body)
-		}
-	})
+	t.Run("accepted", func(t *testing.T) { checkBearerAccepted(t, p, token) })
 	t.Run("sdk-client", func(t *testing.T) {
 		rc := connect(t, p, "dynamic", http.Header{"Authorization": {"Bearer " + token}})
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -79,6 +67,23 @@ func TestAuth_BearerToken(t *testing.T) {
 			t.Errorf("/healthz without a token: %d %q", r.Status, r.Body)
 		}
 	})
+}
+
+// checkBearerAccepted opens sessions with the token and calls on one, with the
+// token and without it.
+func checkBearerAccepted(t *testing.T, p *harness.Process, token string) {
+	t.Helper()
+	auth := map[string]string{"Authorization": "Bearer " + token}
+	// The scheme is case-insensitive (RFC 9110 section 11.1).
+	session(t, p, map[string]string{"Authorization": "bearer " + token})
+	id := session(t, p, auth)
+	if r := do(t, http.MethodPost, p.URL, listCall(2, ""), withSession(auth, id)); r.result() == nil || r.result()["isError"] == true {
+		t.Errorf("a call with the token: %d %s", r.Status, r.Body)
+	}
+	// The session ID alone is not a credential.
+	if r := do(t, http.MethodPost, p.URL, listCall(3, ""), withSession(nil, id)); r.Status != http.StatusUnauthorized {
+		t.Errorf("a call on the session without the token: %d %s", r.Status, r.Body)
+	}
 }
 
 // checkUnauthorized sends method with Authorization auth and requires the
@@ -139,26 +144,32 @@ func TestAuth_PerClientArcaneKey(t *testing.T) {
 			t.Errorf("Arcane saw key %q, want the client's", got)
 		}
 	})
-	t.Run("never-mixed-with-the-operator-session", func(t *testing.T) {
-		p := start(t, harness.ServerConfig{ArcaneURL: f.URL, Username: f.Username, Password: f.Password})
-		logins := f.Logins()
-		if got := arcaneKeyOf(t, f, p, alice); got != clientKeyA {
-			t.Errorf("Arcane saw key %q, want the client's", got)
+	t.Run("never-mixed-with-the-operator-session", func(t *testing.T) { checkKeyApartFromSession(t, f, alice) })
+}
+
+// checkKeyApartFromSession starts a server that logs in as its operator: a
+// client that brings its own key, in the header alice, makes no login, and one
+// without a key uses the operator's session and no key.
+func checkKeyApartFromSession(t *testing.T, f *harness.FakeArcane, alice map[string]string) {
+	t.Helper()
+	p := start(t, harness.ServerConfig{ArcaneURL: f.URL, Username: f.Username, Password: f.Password})
+	logins := f.Logins()
+	if got := arcaneKeyOf(t, f, p, alice); got != clientKeyA {
+		t.Errorf("Arcane saw key %q, want the client's", got)
+	}
+	if f.Logins() != logins {
+		t.Errorf("a client with its own key made the server log in as the operator")
+	}
+	// A client without a key uses the operator's session.
+	before := len(f.Requests())
+	if got := arcaneKeyOf(t, f, p, nil); got != "" {
+		t.Errorf("an operator-session request carried the API key %q", got)
+	}
+	for _, r := range f.Requests()[before:] {
+		if !strings.HasPrefix(r.Path, "/api/auth/") && r.Bearer == "" {
+			t.Errorf("an operator-session request carried no bearer: %+v", r)
 		}
-		if f.Logins() != logins {
-			t.Errorf("a client with its own key made the server log in as the operator")
-		}
-		// A client without a key uses the operator's session.
-		before := len(f.Requests())
-		if got := arcaneKeyOf(t, f, p, nil); got != "" {
-			t.Errorf("an operator-session request carried the API key %q", got)
-		}
-		for _, r := range f.Requests()[before:] {
-			if !strings.HasPrefix(r.Path, "/api/auth/") && r.Bearer == "" {
-				t.Errorf("an operator-session request carried no bearer: %+v", r)
-			}
-		}
-	})
+	}
 }
 
 // arcaneKeyOf opens a session with header, calls container.list on it and
