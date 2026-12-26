@@ -1,0 +1,17 @@
+# Copyright (c) 2026 José M. Requena Plens
+# SPDX-License-Identifier: MIT
+
+# How coverage.py measures the Python of scripts/. sonar.yml's coverage job
+# names this file in COVERAGE_PROCESS_START while test/release runs, and every
+# script a test starts with that job's python3 is then measured.
+[run]
+branch = True
+parallel = True
+# A test stops fake_registries.py with SIGTERM.
+sigterm = True
+# The tests start scripts from other directories, so both paths are absolute.
+# Not `source`: the report would name it and leave scripts/ out of the files'
+# names, and SonarCloud would only find them in a checkout at the same path.
+source_dirs = ${GITHUB_WORKSPACE}/scripts
+data_file = ${RUNNER_TEMP}/.coverage
+relative_files = True

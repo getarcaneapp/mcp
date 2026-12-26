@@ -18,6 +18,8 @@ Todo requiere Go 1.27.5 (`GOTOOLCHAIN=go1.27.5` funciona con un Go anterior en e
 
 `make test` (o `go test ./...`) ejecuta los tests unitarios. Arcane se simula con servidores `httptest`; los tests se basan en tablas y se llaman `TestUnit_Escenario_Esperado`. `make cover` mide la cobertura de `internal/...` y `cmd/...`, y la CI falla por debajo del 90 %. `make cover-js` ejecuta los tests del JavaScript (este sitio, el lanzador de npm y los scripts que construyen sus paquetes) y falla si queda una línea o una rama sin cubrir; necesita Node 26 y `pnpm install` en `site/`.
 
+Los tests de `test/release` ejecutan los scripts de Python de `scripts/` y casi todos los de shell. SonarCloud analiza el Go, el JavaScript, TypeScript y CSS, el Python y el shell. Del shell no muestra cobertura, porque aquí nada la mide. La cifra de Python viene de coverage.py, que el flujo `SonarCloud` activa mientras se ejecutan los tests de Go.
+
 Además del comportamiento de cada paquete (asociación de argumentos, codificación multipart, forma de las respuestas, resúmenes de progreso, recogida de mensajes WebSocket, la delimitación del terminal de `container.exec`), los tests unitarios comprueban el catálogo en su conjunto:
 
 - cada acción del inventario está en el catálogo y es válida (forma del ID, operationId, título y descripción, un esquema de entrada de tipo objeto, destructiva implica modificadora), y cada acción relacionada que nombra existe;

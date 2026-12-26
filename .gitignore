@@ -2,6 +2,7 @@ dist/
 coverage.out
 coverage.html
 /lcov.info
+/coverage-python.xml
 
 # Secrets and local configuration — never commit
 .env

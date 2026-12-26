@@ -72,9 +72,11 @@ updates:
 
   # The tools release.yml's upload-pypi job installs beside its OIDC token
   # (.github/requirements: pypi-upload.in and the hash-pinned lock compiled
-  # from it with pip-compile, D44). Dependabot recompiles the lock with the
-  # pip-compile command its header names, so every hash stays the one of the
-  # file it pins, transitive pins included.
+  # from it with pip-compile, D44), and the one sonar.yml measures the Python
+  # scripts with (python-coverage.in and its lock), in a group of its own.
+  # Dependabot recompiles a lock with the pip-compile command its header
+  # names, so every hash stays the one of the file it pins, transitive pins
+  # included.
   - package-ecosystem: "pip"
     directory: "/.github/requirements"
     schedule:
@@ -89,6 +91,11 @@ updates:
       prefix: "chore"
       include: "scope"
     groups:
+      # A package goes to the first group that names it.
+      python-coverage:
+        applies-to: version-updates
+        patterns:
+          - "coverage"
       pypi-upload:
         applies-to: version-updates
         patterns:

@@ -106,13 +106,45 @@ func sonarProblems(text string) []string {
 		"the scan's token is %q, not the exchanged one", scanner.Env["SONAR_TOKEN"])
 
 	upload, download := coverage.Steps[len(coverage.Steps)-1], scan.Steps[1]
-	hold(strings.HasPrefix(upload.Uses, "actions/upload-artifact@") && upload.With["path"] == "coverage.out\nlcov.info\n" &&
-		upload.With["if-no-files-found"] == "error", "the coverage job does not end by uploading coverage.out and lcov.info")
+	hold(strings.HasPrefix(upload.Uses, "actions/upload-artifact@") && upload.With["path"] == "coverage.out\nlcov.info\ncoverage-python.xml\n" &&
+		upload.With["if-no-files-found"] == "error", "the coverage job does not end by uploading coverage.out, lcov.info and coverage-python.xml")
 	hold(upload.With["name"] == download.With["name"], "it uploads %q and downloads %q", upload.With["name"], download.With["name"])
 	dir := download.With["path"]
 	hold(strings.HasPrefix(dir, "${{ runner.temp }}/"), "the artifact is unpacked in the checkout (%q)", dir)
-	hold(scanner.With["args"] == "-Dsonar.go.coverage.reportPaths="+dir+"/coverage.out -Dsonar.javascript.lcov.reportPaths="+dir+"/lcov.info",
+	hold(scanner.With["args"] == "-Dsonar.go.coverage.reportPaths="+dir+"/coverage.out -Dsonar.javascript.lcov.reportPaths="+dir+"/lcov.info"+
+		" -Dsonar.python.coverage.reportPaths="+dir+"/coverage-python.xml",
 		"the scan does not read the downloaded coverage: %q", scanner.With["args"])
+	return append(problems, pythonCoverageProblems(coverage.Steps)...)
+}
+
+// pythonCoverageProblems says where the steps of the coverage job do not get
+// the coverage of the Python from the one run of the Go tests: a python3 with
+// coverage.py from its hash-pinned lock comes first on PATH, that run names the
+// configuration, and what each process wrote then becomes one report.
+func pythonCoverageProblems(steps []step) []string {
+	var problems []string
+	runs := func(text string) (found []int) {
+		for i, s := range steps {
+			if strings.Contains(s.Run, text) {
+				found = append(found, i)
+			}
+		}
+		return found
+	}
+	install, tests, report := runs("pip install"), runs("go test"), runs("coverage xml")
+	if len(install) != 1 || len(tests) != 1 || len(report) != 1 || install[0] > tests[0] || tests[0] > report[0] {
+		return []string{fmt.Sprintf("steps %d install coverage.py, %d run the Go tests and %d write the Python report, want one of each in this order", install, tests, report)}
+	}
+	if !strings.Contains(steps[install[0]].Run, "pip install --require-hashes --only-binary :all: --disable-pip-version-check -r .github/requirements/python-coverage.txt\n") ||
+		!strings.Contains(steps[install[0]].Run, `echo "$RUNNER_TEMP/python/bin" >> "$GITHUB_PATH"`) {
+		problems = append(problems, "coverage.py does not come from its lock, first on PATH")
+	}
+	if got := steps[tests[0]].Env["COVERAGE_PROCESS_START"]; got != "${{ github.workspace }}/.coveragerc" {
+		problems = append(problems, fmt.Sprintf("the Go tests measure the Python by %q", got))
+	}
+	if !strings.HasPrefix(steps[report[0]].Run, "coverage combine --quiet\ncoverage xml -o coverage-python.xml\n") {
+		problems = append(problems, "the Python report is not made of every process's")
+	}
 	return problems
 }
 
@@ -159,9 +191,17 @@ func TestSonarProblems_EachRuleBroken_Named(t *testing.T) {
 		{"no coverage file", "if-no-files-found: error", "if-no-files-found: warn", "does not end by uploading"},
 		{"another artifact", "          name: sonar-coverage\n          path: |\n", "          name: other\n          path: |\n", `it uploads "other"`},
 		{"an artifact without the lcov report", "            coverage.out\n            lcov.info\n", "            coverage.out\n", "does not end by uploading"},
+		{"an artifact without the Python report", "            lcov.info\n            coverage-python.xml\n", "            lcov.info\n", "does not end by uploading"},
 		{"an artifact over the checkout", "          path: ${{ runner.temp }}/sonar-coverage\n", "          path: .\n", "unpacked in the checkout"},
 		{"a scan without the coverage", "/sonar-coverage/coverage.out", "/coverage.out", "does not read the downloaded coverage"},
 		{"a scan without the lcov report", "            -Dsonar.javascript.lcov.reportPaths=${{ runner.temp }}/sonar-coverage/lcov.info\n", "", "does not read the downloaded coverage"},
+		{"a scan without the Python report", "            -Dsonar.python.coverage.reportPaths=${{ runner.temp }}/sonar-coverage/coverage-python.xml\n", "", "does not read the downloaded coverage"},
+		{"a second run of the tests", "          coverage combine --quiet\n", "          go test ./test/release/\n          coverage combine --quiet\n", "want one of each in this order"},
+		{"no coverage.py", " -m pip install ", " -m pip check ", "want one of each in this order"},
+		{"a coverage.py nobody pinned", "--require-hashes ", "", "does not come from its lock"},
+		{"a coverage.py the tests do not find", `          echo "$RUNNER_TEMP/python/bin" >> "$GITHUB_PATH"` + "\n", "", "first on PATH"},
+		{"Python that nothing measures", "          COVERAGE_PROCESS_START: ${{ github.workspace }}/.coveragerc\n", "          OTHER: x\n", `the Go tests measure the Python by ""`},
+		{"one process's report", "          coverage combine --quiet\n", "", "not made of every process's"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			if n := strings.Count(text, tt.old); n != 1 {
@@ -210,6 +250,28 @@ func TestSonarWorkflow_CoverageIsMakeCover(t *testing.T) {
 	}
 }
 
+// TestCoverageRC_Settings_NamesFromTheRoot: with `source` for `source_dirs`,
+// or without relative_files, the report gives names that SonarCloud finds only
+// in a checkout at the same path, and the Python would read as not covered.
+func TestCoverageRC_Settings_NamesFromTheRoot(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join(root, ".coveragerc"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for line := range strings.Lines(string(b)) {
+		if line = strings.TrimSpace(line); line != "" && !strings.HasPrefix(line, "#") {
+			got = append(got, line)
+		}
+	}
+	if want := []string{
+		"[run]", "branch = True", "parallel = True", "sigterm = True",
+		"source_dirs = ${GITHUB_WORKSPACE}/scripts", "data_file = ${RUNNER_TEMP}/.coverage", "relative_files = True",
+	}; !slices.Equal(got, want) {
+		t.Errorf(".coveragerc sets %q, want %q", got, want)
+	}
+}
+
 // TestCoverJS_Gate_HeldByCI: sonar.yml measures without the gate, so make
 // cover-js has to have it, and ci.yml has to run that.
 func TestCoverJS_Gate_HeldByCI(t *testing.T) {
@@ -235,17 +297,18 @@ var sonarSettings = []string{
 	"sonar.projectKey=jmrplens_arcane-mcp",
 	"sonar.organization=jmrplens",
 	"sonar.projectName=arcane-mcp",
-	"sonar.sources=cmd,internal,site,npm,scripts",
+	"sonar.sources=cmd,internal,site,npm,scripts,mcpb",
 	"sonar.tests=cmd,internal,test,site,npm,scripts",
-	"sonar.test.inclusions=**/*_test.go,test/**/*.go,**/*.test.mjs",
-	"sonar.exclusions=**/*_test.go,**/*.test.mjs,**/testdata/**,scripts/**/*.py,scripts/**/*.sh,scripts/**/*.go",
+	"sonar.test.inclusions=**/*_test.go,test/**/*.go,test/**/*.sh,**/*.test.mjs",
+	"sonar.exclusions=**/*_test.go,**/*.test.mjs,**/testdata/**",
+	"sonar.python.version=3",
 	"sonar.go.coverage.reportPaths=coverage.out",
 	"sonar.javascript.lcov.reportPaths=lcov.info",
-	"sonar.coverage.exclusions=internal/tools/**/zz_generated_*.go,cmd/gen_brand/rasterize.mjs,site/astro.config.mjs,site/src/content.config.ts",
+	"sonar.python.coverage.reportPaths=coverage-python.xml",
+	"sonar.coverage.exclusions=internal/tools/**/zz_generated_*.go,cmd/gen_brand/rasterize.mjs,site/astro.config.mjs,site/src/content.config.ts," +
+		"scripts/*.sh,mcpb/linux/launch.sh,scripts/coverage-mutants-hand-apply.go",
 	"sonar.cpd.exclusions=internal/tools/**/zz_generated_*.go,site/src/data/home/es.ts,site/astro.config.mjs",
-	"sonar.issue.ignore.multicriteria=t4,a1,v1,v2,p1,p2",
-	"sonar.issue.ignore.multicriteria.t4.ruleKey=go:S3776",
-	"sonar.issue.ignore.multicriteria.t4.resourceKey=**/*_test.go",
+	"sonar.issue.ignore.multicriteria=a1,v1,v2,p1,p2",
 	"sonar.issue.ignore.multicriteria.a1.ruleKey=go:S1313",
 	"sonar.issue.ignore.multicriteria.a1.resourceKey=internal/arcane/address_ranges.go",
 	"sonar.issue.ignore.multicriteria.v1.ruleKey=go:S4830",
@@ -299,11 +362,15 @@ func TestSonarSettingProblems_EachRuleBroken_Named(t *testing.T) {
 	}
 	for _, tt := range []struct{ name, old, new, want string }{
 		{"no JavaScript", "\r\nsonar.sources=cmd,internal,site,npm,scripts", "\r\nsonar.sources=cmd,internal", "it lacks sonar.sources="},
-		{"the JavaScript left out", ",scripts/**/*.go", ",scripts/**/*.go,site/**,npm/**", "it sets sonar.exclusions="},
+		{"the JavaScript left out", ",**/testdata/**", ",**/testdata/**,site/**,npm/**", "it sets sonar.exclusions="},
+		{"the scripts left out", ",**/testdata/**", ",**/testdata/**,scripts/**/*.py", "it sets sonar.exclusions="},
+		{"Python without its coverage", "scripts/*.sh,", "scripts/*.sh,scripts/*.py,", "it sets sonar.coverage.exclusions="},
+		{"no Python report", "sonar.python.coverage.reportPaths=coverage-python.xml\r\n", "", "it lacks sonar.python.coverage.reportPaths=coverage-python.xml"},
+		{"the complexity of the tests left out", "multicriteria=a1", "multicriteria=t4,a1", "it sets sonar.issue.ignore.multicriteria=t4,a1,"},
 		{"tests taken for code", ",**/*.test.mjs\r\nsonar.exclusions", "\r\nsonar.exclusions", "it sets sonar.test.inclusions="},
 		{"code without its coverage", "site/src/content.config.ts", "site/src/content.config.ts,npm/arcane-mcp/cli.js", "it sets sonar.coverage.exclusions="},
 		{"copies left out", ",site/src/data/home/es.ts", ",site/**", "it sets sonar.cpd.exclusions="},
-		{"a rule left out", "multicriteria=t4,a1,v1,v2,p1,p2", "multicriteria=t4,a1,v1,v2,p1,p2,j1", "it sets sonar.issue.ignore.multicriteria=t4,a1,v1,v2,p1,p2,j1"},
+		{"a rule left out", "multicriteria=a1,v1,v2,p1,p2", "multicriteria=a1,v1,v2,p1,p2,j1", "it sets sonar.issue.ignore.multicriteria=a1,v1,v2,p1,p2,j1"},
 		{"a rule left out everywhere", "ruleKey=go:S1313", "ruleKey=*", "it sets sonar.issue.ignore.multicriteria.a1.ruleKey=*"},
 		{"a setting nobody decided", "# comment\n", "sonar.issue.ignore.allfile=x\n", "it sets sonar.issue.ignore.allfile=x"},
 		{"a setting given twice", "# comment\n", "sonar.projectName=arcane-mcp\n", "it sets sonar.projectName=arcane-mcp"},

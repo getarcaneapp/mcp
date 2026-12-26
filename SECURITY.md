@@ -481,15 +481,16 @@ documentation.
   `coder/websocket`, `golang.org/x/time` and their dependencies (`go.mod`,
   `THIRD_PARTY_NOTICES`).
 - **Obtaining.** Go modules are fixed by `go.sum`, the site's packages by the
-  frozen `site/pnpm-lock.yaml`, the PyPI upload tools by the hash-pinned
-  `.github/requirements/pypi-upload.txt`, Actions by commit SHA, images by
+  frozen `site/pnpm-lock.yaml`, the PyPI upload tools and coverage.py by the
+  hash-pinned `pypi-upload.txt` and `python-coverage.txt` in
+  `.github/requirements`, Actions by commit SHA, images by
   digest, and every tool a workflow downloads by exact version and checksum
   (D44).
 - **Cooldown.** Dependabot proposes updates weekly for Go modules, the site's
-  npm packages, the pip lock, GitHub Actions, and the container images of the
+  npm packages, the pip locks, GitHub Actions, and the container images of the
   `Dockerfile` and the e2e estate,
   each with a cooldown of at least 7 days (and 14 for minor and 30 for
-  major versions of Go modules, site packages and the pip lock). Image
+  major versions of Go modules, site packages and the pip locks). Image
   entries propose new digests of the same tag only. `cmd/audit_workflow_pins` fails on
   an entry under 7 days. Manual updates wait the same 7 days, and every
   exception is recorded with its reason in the pull request that makes it
@@ -499,17 +500,17 @@ documentation.
   vulnerable symbol. It accepts no exception: the module is updated, or the symbol is no longer called.
 - **Every lockfile.** On every pull request and every push to `main`, and
   inside the release gate (`release.yml` calls `ci.yml`), OSV-Scanner, a
-  pinned release checked against its SHA-256, reads every lockfile git tracks: `go.mod`, `site/pnpm-lock.yaml` and the pip
-  lock `.github/requirements/pypi-upload.txt` today, and any lockfile added
+  pinned release checked against its SHA-256, reads every lockfile git tracks: `go.mod`, `site/pnpm-lock.yaml` and the two pip
+  locks in `.github/requirements` today, and any lockfile added
   later without editing the script (`scripts/osv-scan.sh`). A scan that does
   not read each one, or reaches no verdict, fails. An advisory of any severity
   fails unless `osv-scanner.toml` sets it aside, one entry per advisory with
   its reason and a review date at most six months ahead, after which it blocks
   again. A second pass honours no allow list and fails on any malicious-package
   (`MAL-`) advisory, which is never set aside: the package is removed. `make
-  check-dependency-vulns` runs the same scan locally (D53). The pip lock is
-  also installed on each of those runs, hashes required, as a release
-  installs it.
+  check-dependency-vulns` runs the same scan locally (D53). The pip lock of
+  the upload tools is also installed on each of those runs, hashes required,
+  as a release installs it.
 - **Every week.** `.github/workflows/vulns.yml` (Mondays, read-only, no
   credential) asks again when nobody pushes: `govulncheck` over the source and
   over the six release binaries as the release builds them, the OSV scan, and
@@ -549,7 +550,8 @@ documentation.
   [GOVERNANCE.md](GOVERNANCE.md#secrets-and-credentials).
   `cmd/audit_workflow_pins` declares which secrets are read-only, and a job
   that reads any other one is held to the rules for credentialed jobs (D44).
-- The SonarCloud analysis stores no token. `sonar.yml` exchanges GitHub's OIDC
+- The SonarCloud analysis (Go, JavaScript, TypeScript, CSS, Python and shell)
+  stores no token. `sonar.yml` exchanges GitHub's OIDC
   token for a short-lived one that can only analyse this project, in a job
   that runs no code of the repository. The tests run in another job, which
   cannot ask for the token.

@@ -18,6 +18,8 @@ All need Go 1.27.5 (`GOTOOLCHAIN=go1.27.5` works with an older host Go); the liv
 
 `make test` (or `go test ./...`) runs the unit suite. Arcane is faked with `httptest` servers; tests are table-driven and named `TestUnit_Scenario_Expected`. `make cover` measures coverage across `internal/...` and `cmd/...`, and CI fails below 90%. `make cover-js` runs the tests of the JavaScript (this site, the npm launcher and the scripts that build its packages) and fails if a line or a branch is not covered; it needs Node 26 and `pnpm install` in `site/`.
 
+The tests in `test/release` run the Python scripts of `scripts/` and most of the shell ones. SonarCloud analyses the Go, the JavaScript, TypeScript and CSS, the Python and the shell. For shell it shows no coverage, because nothing here measures it. The figure for Python comes from coverage.py, which the `SonarCloud` workflow turns on while the Go tests run.
+
 Beyond per-package behaviour (argument binding, multipart encoding, response shaping, progress summaries, WebSocket collection, the terminal framing of `container.exec`), the unit suite checks the catalog as a whole:
 
 - every action of the inventory is in the catalog and validates (ID shape, operationId, title and description, an object input schema, destructive implies mutating), and every related action it names exists;

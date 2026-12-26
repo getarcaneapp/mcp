@@ -129,7 +129,7 @@ audit-closed-servers:
 	go run ./cmd/audit_closed_servers
 
 clean:
-	rm -rf dist coverage.out coverage.html lcov.info
+	rm -rf dist coverage.out coverage.html lcov.info coverage-python.xml
 
 # Optional tool groups, one file each (coverage tooling, e2e coverage record,
 # model evaluation...), so that adding one never edits this file.

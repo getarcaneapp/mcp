@@ -176,6 +176,9 @@ linters:
     gocyclo:
       min-complexity: 20
 
+    # The lowest limit the repository holds, tests included. SonarCloud holds
+    # it to 15 in its own measure (go:S3776), which leaves `if err != nil`
+    # out. gocognit counts each one, so the same function reads higher here.
     gocognit:
       min-complexity: 25
 

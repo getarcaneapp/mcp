@@ -2,7 +2,8 @@
 #
 # Self-contained rather than a job in ci.yml: it reruns the unit suites to
 # produce coverage.out the way `make cover` does, and lcov.info the way
-# `make cover-js` does.
+# `make cover-js` does. The first run also gives coverage-python.xml. Shell has
+# no coverage report.
 #
 # No SonarCloud token is stored. The sonarcloud job exchanges its GitHub OIDC
 # token for a short-lived one that can only analyse this project, so the two
@@ -54,11 +55,28 @@ jobs:
           # What this job uploads reaches the job with the token: no Actions
           # cache another run wrote.
           cache: false
+      # The tests of the Python in scripts/ are Go: test/release starts the
+      # scripts. So the next step's one run gives both figures. The wheel of
+      # coverage.py has a file that every start of this python3 reads, and it
+      # measures the process if COVERAGE_PROCESS_START names a configuration.
+      - name: Python with coverage.py
+        run: |
+          python3 -m venv "$RUNNER_TEMP/python"
+          "$RUNNER_TEMP/python/bin/python" -m pip install --require-hashes --only-binary :all: --disable-pip-version-check -r .github/requirements/python-coverage.txt
+          echo "$RUNNER_TEMP/python/bin" >> "$GITHUB_PATH"
       # The recipe of `make cover`, written out; test/release holds it equal.
       - name: Coverage (as make cover)
+        env:
+          COVERAGE_PROCESS_START: ${{ github.workspace }}/.coveragerc
         run: |
           go test ./... -count=1 -coverpkg=./internal/...,./cmd/... -coverprofile=coverage.out
           go tool cover -func=coverage.out | tail -1
+      # One file from what each process wrote; it fails when none did.
+      - name: Python coverage of the same run
+        run: |
+          coverage combine --quiet
+          coverage xml -o coverage-python.xml
+          coverage report
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: site/package.json
@@ -85,6 +103,7 @@ jobs:
           path: |
             coverage.out
             lcov.info
+            coverage-python.xml
           if-no-files-found: error
           retention-days: 1
 
@@ -128,6 +147,7 @@ jobs:
           args: >-
             -Dsonar.go.coverage.reportPaths=${{ runner.temp }}/sonar-coverage/coverage.out
             -Dsonar.javascript.lcov.reportPaths=${{ runner.temp }}/sonar-coverage/lcov.info
+            -Dsonar.python.coverage.reportPaths=${{ runner.temp }}/sonar-coverage/coverage-python.xml
         env:
           SONAR_HOST_URL: https://sonarcloud.io
           SONAR_TOKEN: ${{ steps.auth.outputs.sonar-token }}

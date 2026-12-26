@@ -1,7 +1,7 @@
 # The advisories scripts/osv-scan.sh (make check-dependency-vulns, the
 # dependency-vulns job of ci.yml and the weekly vulns.yml) may set aside, for
-# every lockfile git tracks: go.mod, site/pnpm-lock.yaml and
-# .github/requirements/pypi-upload.txt today (D53).
+# every lockfile git tracks: go.mod, site/pnpm-lock.yaml and the two pip locks
+# in .github/requirements today (D53).
 #
 # One [[IgnoredVulns]] table per advisory, with exactly three keys:
 #

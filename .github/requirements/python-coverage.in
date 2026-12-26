@@ -1,0 +1,12 @@
+# What sonar.yml's coverage job installs to measure the Python of scripts/
+# while test/release runs it: coverage.py, which needs nothing else. The job
+# has a token that only reads.
+#
+# python-coverage.txt is the lock pip installs from, in --require-hashes and
+# --only-binary :all: mode; it is generated from this file, never edited.
+# pypi-upload.in says how: the same command with this file's names, under the
+# same versions and the same cooldown (D45). The lock of 2026-12-26 was
+# compiled with 2026-12-19T00:00:00Z, pip 26.3.1, pip-tools 7.7.0 and Python
+# 3.12.
+
+coverage==7.18.0

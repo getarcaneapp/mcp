@@ -62,6 +62,7 @@ const PAGES = [
 	"https://grok-build.directory/plugins/arcane-mcp",
 	"https://pkg.go.dev/github.com/jmrplens/arcane-mcp/v3",
 	`https://mcptoplist.com/server/${encodeURIComponent(REGISTRY_NAME)}`,
+	"https://mcpservers.org/servers/jmrplens/arcane-mcp",
 ];
 
 const KEYWORDS = "Model Context Protocol, MCP, Arcane, Docker, Docker Compose, Podman, AI assistants, self-hosting";
