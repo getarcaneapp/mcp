@@ -11,6 +11,12 @@
 #   go install github.com/rillig/gobco@v1.3.4
 #   go install github.com/go-gremlins/gremlins/cmd/gremlins@v0.8.0
 #
+# The same measurements over many packages, or all of them, in parallel on
+# GitHub's runners, with the survivors already run again by hand:
+#   gh workflow run conditions.yml -f packages=all -f mutants=true
+# cmd/conditions_matrix splits that work and merges it, and its doc.go says how
+# to run one part of it here.
+#
 # The Makefile's own PKG is the module path, so these targets require PKG to
 # come from the command line or the environment.
 

@@ -29,7 +29,11 @@ case "$1 $2" in
 "list -m") echo "$STUB_MODULE" ;;
 "list -e") printf 'pkg\n%s/pkg\n1 0\na.go\n\n' "$STUB_MODULE" ;;
 "build -o") printf '#!/bin/sh\nexit 0\n' >"$3" && chmod +x "$3" ;;
-"test "*) sleep 0.05 ;;
+"test "*)
+	if [ "$(grep -c '^go test' "$STUB_LOG")" = "${STUB_INTERRUPT_AT:-}" ]; then
+		echo $$ >"$STUB_PID" && kill -INT "$PPID" && exec sleep 60
+	fi
+	sleep 0.05 && exit "${STUB_TEST_EXIT:-0}" ;;
 esac
 `
 	stubGremlins = `#!/usr/bin/env bash
@@ -67,7 +71,7 @@ func runMutants(t *testing.T, inherited, kernel string, env []string, command ..
 		filepath.Join(bin, "gremlins"):         stubGremlins,
 		filepath.Join(module, "go.mod"):        "module example.org/m\n",
 		filepath.Join(module, "pkg", "a.go"):   "package pkg\n",
-		filepath.Join(module, "survivors.txt"): "LIVED CONDITIONALS_NEGATION at a.go:1:1\n",
+		filepath.Join(module, "survivors.txt"): "LIVED CONDITIONALS_NEGATION at a.go:1:1\nERRORED CONDITIONALS_NEGATION at a.go:2:1\nSKIPPED CONDITIONALS_NEGATION at a.go:3:1\n",
 	}
 	if kernel != "" {
 		files[filepath.Join(bin, "uname")] = "#!/bin/sh\necho " + kernel + "\n"
@@ -105,11 +109,12 @@ func runMutants(t *testing.T, inherited, kernel string, env []string, command ..
 	return run
 }
 
-// mutationScripts are the commands that run mutants, and the stand-in that
-// runs one under each.
+// mutationScripts are the commands that run mutants, the stand-in that runs
+// one under each, and how often it runs for one mutant.
 func mutationScripts(t *testing.T) map[string]struct {
 	command []string
 	mutant  string
+	runs    int
 } {
 	t.Helper()
 	scripts, err := filepath.Abs(filepath.Join(root, "scripts"))
@@ -119,11 +124,62 @@ func mutationScripts(t *testing.T) map[string]struct {
 	type script = struct {
 		command []string
 		mutant  string
+		runs    int
 	}
 	return map[string]script{
-		"whole package": {[]string{"bash", filepath.Join(scripts, "coverage-mutants.sh"), "./pkg"}, "gremlins"},
-		"block mode":    {[]string{"env", "FILES=a.go", "bash", filepath.Join(scripts, "coverage-mutants.sh"), "./pkg"}, "gremlins"},
-		"by hand":       {[]string{"python3", filepath.Join(scripts, "coverage-mutants-hand.py"), "--pkg", "./pkg", "--report", "survivors.txt"}, "go test"},
+		"whole package": {[]string{"bash", filepath.Join(scripts, "coverage-mutants.sh"), "./pkg"}, "gremlins", 1},
+		"block mode":    {[]string{"env", "FILES=a.go", "bash", filepath.Join(scripts, "coverage-mutants.sh"), "./pkg"}, "gremlins", 1},
+		"by hand":       {[]string{"python3", filepath.Join(scripts, "coverage-mutants-hand.py"), "--pkg", "./pkg", "--report", "survivors.txt"}, "go test", 2},
+	}
+}
+
+// TestCoverageMutantsHand_FailingSuite_Refused: a package whose tests fail
+// without any mutant would show every mutant KILLED, so none is run.
+func TestCoverageMutantsHand_FailingSuite_Refused(t *testing.T) {
+	script := mutationScripts(t)["by hand"]
+	run := runMutants(t, "unlimited", "", []string{"STUB_TEST_EXIT=1"}, script.command...)
+	// Its last line is the one a part of conditions.yml reports.
+	const last = "\nwithout any mutant the tests of ./pkg fail, so every mutant would read KILLED; refusing to run them\n"
+	if run.ok || len(run.calls["go test"]) != 1 || !strings.HasSuffix(run.output, last) || strings.Contains(run.output, "KILLED CONDITIONALS_NEGATION") {
+		t.Errorf("passed %v after %d runs of the tests:\n%s", run.ok, len(run.calls["go test"]), run.output)
+	}
+}
+
+// TestCoverageMutantsHand_Interrupted_LeavesNoTestRunning interrupts the
+// script while the tests run, first without a mutant and then on one: they
+// run in a session of their own, so only the script can end them.
+func TestCoverageMutantsHand_Interrupted_LeavesNoTestRunning(t *testing.T) {
+	// A process started in the background may have inherited an interrupt it
+	// ignores.
+	command := append([]string{"env", "--default-signal=INT"}, mutationScripts(t)["by hand"].command...)
+	for at, during := range []string{"the run without a mutant", "a mutant"} {
+		t.Run(during, func(t *testing.T) {
+			pidFile := filepath.Join(t.TempDir(), "pid")
+			run := runMutants(t, "unlimited", "", []string{"STUB_INTERRUPT_AT=" + strconv.Itoa(at+1), "STUB_PID=" + pidFile}, command...)
+			if run.ok || len(run.calls["go test"]) != at+1 || !strings.Contains(run.output, "interrupted: ") {
+				t.Fatalf("passed %v after %d runs of the tests:\n%s", run.ok, len(run.calls["go test"]), run.output)
+			}
+			pid, err := os.ReadFile(pidFile)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// kill -0 fails when there is no such process.
+			if exec.CommandContext(t.Context(), "bash", "-c", `kill -0 "$1"`, "alive", strings.TrimSpace(string(pid))).Run() == nil {
+				t.Errorf("the tests still run as process %s", pid)
+			}
+		})
+	}
+}
+
+// TestCoverageMutantsHand_ErroredMutant_IsRun: the statuses that are no
+// verdict are read from gremlins' text report like the others.
+func TestCoverageMutantsHand_ErroredMutant_IsRun(t *testing.T) {
+	script := mutationScripts(t)["by hand"]
+	for status, at := range map[string]string{"ERRORED": "a.go:2:1", "SKIPPED": "a.go:3:1"} {
+		run := runMutants(t, "unlimited", "", nil, append(slices.Clone(script.command), "--status", status)...)
+		if !run.ok || !strings.Contains(run.output, "LIVED CONDITIONALS_NEGATION "+at+"\n") || !strings.Contains(run.output, "hand-run: lived 1\n") {
+			t.Errorf("%s: passed %v:\n%s", status, run.ok, run.output)
+		}
 	}
 }
 
@@ -149,8 +205,10 @@ func TestCoverageMutants_Memory_HeldToTheCeiling(t *testing.T) {
 				if !run.ok {
 					t.Fatalf("the run failed:\n%s", run.output)
 				}
-				if got := run.calls[script.mutant]; len(got) != 1 || got[0] != tt.want {
-					t.Errorf("mutants ran under %q, want one run under %q\n%s", got, tt.want, run.output)
+				// By hand, the first run is the one without a mutant.
+				want := slices.Repeat([]string{tt.want}, script.runs)
+				if got := run.calls[script.mutant]; !slices.Equal(got, want) {
+					t.Errorf("mutants ran under %q, want %q\n%s", got, want, run.output)
 				}
 				// gremlins' baseline runs no mutant and keeps the caller's limit.
 				capped := func(limit string) bool { return limit != tt.inherited }

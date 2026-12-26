@@ -30,10 +30,14 @@ stdioe2e) and then test/e2e/http (tag httpe2e). Some code, such as the e2e
 harness's launcher and the binary's transports, is run only by those
 modules; a mutant they kill is KILLED with the module named.
 
+Before any mutant the same tests run on a copy without one: if they fail
+there, every mutant would read KILLED, so nothing is run and the exit status
+is 1.
+
 Output, one line per mutant: KILLED, LIVED, NOT VIABLE (it does not build or
-go vet refuses it) or NOT APPLIED (no node of that mutator at the position),
-then a summary. The exit status is 0 when the runs completed, whatever they
-found.
+go vet refuses it), NOT APPLIED (no node of that mutator at the position) or
+SKIPPED (it could not be run, with the reason), then a summary. The exit
+status is 0 when the runs completed, whatever they found.
 
 usage: coverage-mutants-hand.py --pkg ./internal/config --report out.txt
        [--status "LIVED,NOT COVERED"] [--jobs 2] [--timeout 600] [--transport]
@@ -49,6 +53,7 @@ files such as .env or test/e2e/.estate.json are never copied; they live in a
 temporary directory removed at the end, also on Ctrl-C.
 """
 import argparse
+import concurrent.futures
 import json
 import os
 import queue
@@ -60,7 +65,7 @@ import sys
 import tempfile
 import threading
 
-TEXT = re.compile(r"(LIVED|NOT COVERED|KILLED|TIMED OUT|NOT VIABLE) (\w+) at (\S+?):(\d+):(\d+)")
+TEXT = re.compile(r"(LIVED|NOT COVERED|KILLED|TIMED OUT|NOT VIABLE|ERRORED|SKIPPED) (\w+) at (\S+?):(\d+):(\d+)")
 LIST = re.compile(r"^\s*(\S+?):(\d+):(\d+):(\w+)\s*$")
 HELPER = os.path.join("scripts", "coverage-mutants-hand-apply.go")
 
@@ -232,6 +237,21 @@ def run_one(apply, copy, pkg, mutant, timeout, transport=False):
             f.write(src)
 
 
+def baseline(copy, pkg, timeout, transport=False):
+    """Runs what each mutant runs on a copy without one. Returns what is
+    wrong, in one line or an empty string, and the output that shows it."""
+    status, out = go_test(copy, pkg, timeout)
+    if status is None:
+        return f"the tests of ./{pkg} do not end in {timeout}s", ""
+    if status != 0:
+        return f"the tests of ./{pkg} fail", out.rstrip()
+    if transport:
+        verdict, note = transport_run(copy, timeout)
+        if verdict != "LIVED":
+            return f"the transport modules fail ({note})", ""
+    return "", ""
+
+
 def copy_module(root, files, dest):
     for rel in files:
         src = os.path.join(root, rel)
@@ -299,8 +319,19 @@ def main():
                 print(f"{verdict} {m[3]} {m[0]}:{m[1]}:{m[2]}" + (f"  {note}" if note else ""), flush=True)
 
     threads = []
+    checker = concurrent.futures.ThreadPoolExecutor(max_workers=1)
     try:
         subprocess.run(["go", "build", "-o", apply, HELPER], cwd=root, check=True)
+        clean = os.path.join(work, "clean")
+        copy_module(root, files, clean)
+        # In a thread too: an interrupt is raised in this one, which must stay
+        # free to kill the tests in progress.
+        problem, out = checker.submit(baseline, clean, pkg, args.timeout, args.transport).result()
+        if problem:
+            # The reason last, on one line: conditions_matrix reports that one.
+            print(f"{out}\nwithout any mutant {problem}, so every mutant would read KILLED; refusing to run them", file=sys.stderr)
+            return 1
+        shutil.rmtree(clean)
         threads = [threading.Thread(target=worker, args=(n,), daemon=True) for n in range(jobs)]
         for t in threads:
             t.start()
@@ -308,12 +339,13 @@ def main():
             while t.is_alive():
                 t.join(0.5)
     except KeyboardInterrupt:
-        # The tests of the mutants in progress are killed; each worker then
-        # restores its file, reports nothing for that mutant and takes no
-        # other, and the copies go once they have.
+        # The tests in progress are killed, with a mutant or without; each
+        # worker then restores its file, reports nothing for that mutant and
+        # takes no other, and the copies go once they have.
         stop.set()
-        print("interrupted: stopping the mutants in progress (their tests are killed, no verdict)", file=sys.stderr, flush=True)
+        print("interrupted: stopping the tests in progress (they are killed, no verdict)", file=sys.stderr, flush=True)
         kill_running()
+        checker.shutdown()
         for t in threads:
             t.join()
         return 130
