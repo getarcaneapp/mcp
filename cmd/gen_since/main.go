@@ -58,6 +58,9 @@ func realMain(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
+// sinceFile is the history, in the api directory.
+const sinceFile = "since.yaml"
+
 // resetSince starts the history over (-reset): a floor of reset, every
 // route at it, written to dir/since.yaml.
 func resetSince(dir string, want map[string]bool, reset, version string, stdout io.Writer) error {
@@ -66,7 +69,7 @@ func resetSince(dir string, want map[string]bool, reset, version string, stdout 
 	if err := s.Check(want, version); err != nil {
 		return err
 	}
-	if err := treefile.Write(dir, "since.yaml", s.Marshal()); err != nil {
+	if err := treefile.Write(dir, sinceFile, s.Marshal()); err != nil {
 		return fmt.Errorf("write since.yaml: %w", err)
 	}
 	_, _ = fmt.Fprintf(stdout, "since.yaml: history reset, floor %s, %d routes at it\n", reset, len(want))
@@ -124,7 +127,7 @@ func run(root string, check bool, reset string, stdout io.Writer) error {
 		return err
 	}
 	version := strings.TrimSpace(string(versionData))
-	old, err := read("since.yaml")
+	old, err := read(sinceFile)
 	if err != nil {
 		return err
 	}
@@ -156,7 +159,7 @@ func run(root string, check bool, reset string, stdout io.Writer) error {
 	if bytes.Equal(old, out) {
 		return nil
 	}
-	if err = treefile.Write(dir, "since.yaml", out); err != nil {
+	if err = treefile.Write(dir, sinceFile, out); err != nil {
 		return fmt.Errorf("write since.yaml: %w", err)
 	}
 	return nil

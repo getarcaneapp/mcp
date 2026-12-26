@@ -48,20 +48,23 @@ const (
 	handTool
 )
 
-// command builds a tool's command. The program and the script are fixed; the
-// arguments are the plan's.
-func (t tool) command(ctx context.Context, args []string) *exec.Cmd {
-	var cmd *exec.Cmd
+// command builds a tool's command. The program, found on PATH, and the script
+// are fixed; the arguments are the plan's.
+func (t tool) command(ctx context.Context, args []string) (*exec.Cmd, error) {
+	program, script := "bash", "scripts/coverage-conditions.sh"
 	switch t {
-	case conditionsTool:
-		cmd = exec.CommandContext(ctx, "bash", "scripts/coverage-conditions.sh")
 	case mutantsTool:
-		cmd = exec.CommandContext(ctx, "bash", "scripts/coverage-mutants.sh")
-	default:
-		cmd = exec.CommandContext(ctx, "python3", "scripts/coverage-mutants-hand.py")
+		script = "scripts/coverage-mutants.sh"
+	case handTool:
+		program, script = "python3", "scripts/coverage-mutants-hand.py"
 	}
+	bin, err := exec.LookPath(program)
+	if err != nil {
+		return nil, fmt.Errorf("find %s: %w", program, err)
+	}
+	cmd := exec.CommandContext(ctx, bin, script)
 	cmd.Args = append(cmd.Args, args...)
-	return cmd
+	return cmd, nil
 }
 
 // runner runs a tool with env added, copies what it prints to log and
@@ -71,11 +74,14 @@ type runner func(ctx context.Context, t tool, env, args []string, log io.Writer)
 // runIn is the runner that runs the scripts of the repository at dir.
 func runIn(dir string) runner {
 	return func(ctx context.Context, t tool, env, args []string, log io.Writer) (int, error) {
-		cmd := t.command(ctx, args)
+		cmd, err := t.command(ctx, args)
+		if err != nil {
+			return 0, err
+		}
 		cmd.Dir = dir
 		cmd.Env = append(os.Environ(), env...)
 		cmd.Stdout, cmd.Stderr = log, log
-		err := cmd.Run()
+		err = cmd.Run()
 		if exit, ok := errors.AsType[*exec.ExitError](err); ok && exit.Exited() {
 			return exit.ExitCode(), nil
 		}

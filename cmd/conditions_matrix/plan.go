@@ -168,7 +168,11 @@ func listPackages(ctx context.Context, dir string, wanted []string) ([]goPackage
 
 // goList runs go list with build tags, if any, and counts what it lists.
 func goList(ctx context.Context, dir, tags string, wanted []string) ([]goPackage, error) {
-	cmd := exec.CommandContext(ctx, "go", "list", "-json=Dir,ImportPath,GoFiles,TestGoFiles,XTestGoFiles,IgnoredGoFiles,Module")
+	goBin, err := exec.LookPath("go")
+	if err != nil {
+		return nil, fmt.Errorf("find go: %w", err)
+	}
+	cmd := exec.CommandContext(ctx, goBin, "list", "-json=Dir,ImportPath,GoFiles,TestGoFiles,XTestGoFiles,IgnoredGoFiles,Module")
 	cmd.Args = append(append(cmd.Args, "-tags="+tags), wanted...)
 	cmd.Dir = dir
 	var stderr bytes.Buffer

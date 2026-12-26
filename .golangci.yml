@@ -317,6 +317,16 @@ linters:
         linters: [gosec]
         text: 'G204: '
         source: '^\s*cmd := exec\.CommandContext\(ctx, goBin, args\.\.\.\)$'
+      # conditions.yml's own command, which runs the scripts of the checkout
+      # and lists its packages, with the program found on PATH.
+      - path: ^cmd/conditions_matrix/part\.go$
+        linters: [gosec]
+        text: 'G204: '
+        source: '^\s*cmd := exec\.CommandContext\(ctx, bin, script\)$'
+      - path: ^cmd/conditions_matrix/plan\.go$
+        linters: [gosec]
+        text: 'G204: '
+        source: '^\s*cmd := exec\.CommandContext\(ctx, goBin, "list", '
       # The administrator's password of the disposable end-to-end estate, which
       # test/e2e/docker-compose.yml sets.
       - path: ^test/e2e/estate/provision\.go$

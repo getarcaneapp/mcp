@@ -368,3 +368,16 @@ func TestRunIn_RunsEachScript(t *testing.T) {
 		}
 	}
 }
+
+// TestPrograms_NotOnPath: a runner without a program says which one.
+func TestPrograms_NotOnPath(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	for tool, want := range map[tool]string{conditionsTool: "find bash: ", mutantsTool: "find bash: ", handTool: "find python3: "} {
+		if status, err := runIn(".")(context.Background(), tool, nil, nil, io.Discard); status != 0 || !errors.Is(err, exec.ErrNotFound) || !strings.HasPrefix(err.Error(), want) {
+			t.Errorf("tool %d: status %d, %v", tool, status, err)
+		}
+	}
+	if _, err := goList(context.Background(), ".", "", nil); !errors.Is(err, exec.ErrNotFound) || !strings.HasPrefix(err.Error(), "find go: ") {
+		t.Errorf("go list: %v", err)
+	}
+}

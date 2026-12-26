@@ -48,7 +48,7 @@ const (
 // authenticator calls the passkey, the id and rawId of its answers: 16
 // bytes in base64url.
 const (
-	exampleWebAuthnID    = "090ccc36-4f47-463f-83d5-cdc8229692d6"
+	exampleEnrolledID    = "090ccc36-4f47-463f-83d5-cdc8229692d6"
 	exampleRawID         = "bxa7ZyhUA-HchOHr6ZyYsQ"
 	exampleStepUpToken   = "example-step-up-token-of-43-characters-only"
 	exampleCeremonyID    = "795afdde-a7f3-4124-b8ae-0c6ad54fe083"
@@ -126,11 +126,11 @@ var overlay = toolutil.Overlay{
 		RelatedActions:   []string{ActionList, ActionStepUpPassword, ActionStepUpFinish},
 		ArgumentRefusals: []toolutil.ArgumentRefusal{stepUpRefused},
 		Params: map[string]toolutil.ParamNote{
-			"id":          {Description: "ID of the passkey to rename, from `passkey.list`.", Example: exampleWebAuthnID},
+			"id":          {Description: "ID of the passkey to rename, from `passkey.list`.", Example: exampleEnrolledID},
 			"name":        {Description: "New display name of the passkey, 1 to 128 characters.", Example: examplePasskeyName},
 			"stepUpToken": {Description: stepUpNote, Example: exampleStepUpToken},
 		},
-		Example:     map[string]any{"id": exampleWebAuthnID, "name": examplePasskeyName, "stepUpToken": exampleStepUpToken},
+		Example:     map[string]any{"id": exampleEnrolledID, "name": examplePasskeyName, "stepUpToken": exampleStepUpToken},
 		NoNextSteps: "The answer is the renamed passkey's summary, which already shows the new name.",
 	},
 	ActionDelete: {
@@ -141,13 +141,13 @@ var overlay = toolutil.Overlay{
 		RelatedActions:   []string{ActionList, ActionStepUpPassword, ActionCapabilities, ActionMfaDisable},
 		ArgumentRefusals: []toolutil.ArgumentRefusal{stepUpRefused},
 		Params: map[string]toolutil.ParamNote{
-			"id":          {Description: "ID of the passkey to delete, from `passkey.list`.", Example: exampleWebAuthnID},
+			"id":          {Description: "ID of the passkey to delete, from `passkey.list`.", Example: exampleEnrolledID},
 			"stepUpToken": {Description: stepUpNote, Example: exampleStepUpToken},
 		},
 		ConfirmNote: &toolutil.ConfirmNote{
 			Text: "Arcane forgets the passkey at once: it can no longer sign in, step up or answer MFA for this account, and only a new registration brings it back (the credential left on the authenticator stays unusable).",
 		},
-		Example:     map[string]any{"id": exampleWebAuthnID, "stepUpToken": exampleStepUpToken},
+		Example:     map[string]any{"id": exampleEnrolledID, "stepUpToken": exampleStepUpToken},
 		NoNextSteps: "The answer is only a confirmation message: the passkey is gone and nothing carries over.",
 	},
 	ActionRegistrationBegin: {
