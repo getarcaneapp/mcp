@@ -5,6 +5,8 @@ package arcanescan
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -91,7 +93,8 @@ func TestLoadVocabulary_RunsTheDumperWithoutWritingTheCheckout(t *testing.T) {
 }
 
 // Arcane's main declares its backend as getarcane.dev/arcane/v3: the
-// dumper imports pkg/authz under whatever path backend/go.mod declares.
+// dumper imports pkg/authz under whatever path backend/go.mod declares. The
+// checkout is named by a relative path here, as on a command line.
 func TestLoadVocabulary_TheModulePathOfTheCheckout(t *testing.T) {
 	root := writeTree(t, map[string]string{
 		"backend/go.mod":                   "module getarcane.dev/arcane/v3\n\ngo 1.21\n",
@@ -99,25 +102,60 @@ func TestLoadVocabulary_TheModulePathOfTheCheckout(t *testing.T) {
 	})
 	t.Setenv("GOWORK", "off")
 	t.Setenv("GOFLAGS", "-mod=mod")
-	v, err := LoadVocabulary(context.Background(), "", root)
+	t.Chdir(filepath.Dir(root))
+	v, err := LoadVocabulary(context.Background(), "", filepath.Base(root))
 	if err != nil || len(v.Permissions) != 3 {
 		t.Fatalf("LoadVocabulary: %v %v", v, err)
 	}
 }
 
 func TestLoadVocabulary_Failures(t *testing.T) {
-	if _, err := LoadVocabulary(context.Background(), "go", t.TempDir()); err == nil || !strings.Contains(err.Error(), "go.mod") {
+	empty := t.TempDir()
+	_, err := LoadVocabulary(context.Background(), "go", empty)
+	if !errors.Is(err, fs.ErrNotExist) || !strings.HasPrefix(err.Error(), "arcanescan: "+filepath.Join(empty, "backend")+": ") || !strings.Contains(err.Error(), "go.mod") {
 		t.Errorf("without backend/go.mod: %v", err)
 	}
 	root := writeTree(t, map[string]string{"backend/go.mod": backendMod})
 	t.Setenv("GOWORK", "off")
-	_, err := LoadVocabulary(context.Background(), "go", root)
+	_, err = LoadVocabulary(context.Background(), "go", root)
 	if err == nil || !strings.Contains(err.Error(), "running the permission dumper") {
 		t.Errorf("without pkg/authz: %v", err)
 	}
 	_, err = LoadVocabulary(context.Background(), filepath.Join(t.TempDir(), "no-go"), root)
 	if err == nil || !strings.Contains(err.Error(), "find the go command") {
 		t.Errorf("a missing go command: %v", err)
+	}
+}
+
+// Both commands work in a temporary directory of their own: without one
+// neither runs go.
+func TestLoad_WithoutATemporaryDirectory(t *testing.T) {
+	root := writeTree(t, map[string]string{
+		"backend/go.mod":             backendMod,
+		"backend/cli/permissions.go": "package cli\n",
+	})
+	gone := filepath.Join(t.TempDir(), "gone")
+	for _, name := range []string{"TMPDIR", "TMP", "TEMP"} { // the first on Unix, the others on Windows
+		t.Setenv(name, gone)
+	}
+	_, vocabErr := LoadVocabulary(context.Background(), "go", root)
+	_, exportErr := LoadExport(context.Background(), "go", root)
+	for of, err := range map[string]error{"the vocabulary": vocabErr, "the export": exportErr} {
+		if !errors.Is(err, fs.ErrNotExist) || !strings.HasPrefix(err.Error(), "arcanescan: ") || strings.Contains(err.Error(), "running") {
+			t.Errorf("%s: %v, want the missing temporary directory", of, err)
+		}
+	}
+}
+
+// Each of the dumper's two files that cannot be written is told.
+func TestWriteDumper_Unwritable(t *testing.T) {
+	dir := t.TempDir()
+	good, bad := filepath.Join(dir, "good"), filepath.Join(dir, "gone", "bad")
+	if err := writeDumper(good, bad, "m"); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the overlay: %v", err)
+	}
+	if err := writeDumper(bad, good, "m"); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the program: %v", err)
 	}
 }
 
@@ -165,6 +203,7 @@ func TestParseVocabulary(t *testing.T) {
 		"no permission":    "reported no permission",
 		"listed twice":     "listed twice",
 		"odd scope":        `has scope "org"`,
+		"global resource":  "is global, yet a grant on a resource can satisfy it ([project])",
 		"role holds other": `role s holds "b"`,
 	}
 	for name, in := range cases {

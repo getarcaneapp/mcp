@@ -12,13 +12,13 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/jmrplens/arcane-mcp/v3/cmd/audit_e2e_coverage/ledger"
 	"github.com/jmrplens/arcane-mcp/v3/internal/config"
 	"github.com/jmrplens/arcane-mcp/v3/internal/surfacecall"
+	"github.com/jmrplens/arcane-mcp/v3/internal/tools/actioncatalog"
 )
 
 // recordSchemaVersion is the version of the committed record's shape. A
@@ -215,6 +215,9 @@ type cell struct {
 type catalogInfo struct {
 	ids    []string
 	domain map[string]string
+	// built is the catalog itself, which the capability gate serves; nil
+	// for a test's.
+	built *actioncatalog.Catalog
 }
 
 // has reports whether id is a catalog action.
@@ -647,12 +650,11 @@ func (s *summary) count(ar *actionRecord) {
 }
 
 // encodeRecord renders the record as JSON: the header indented, then one
-// line per action surface, so a refresh diffs line by line.
-func encodeRecord(rec *record) ([]byte, error) {
-	raw, err := json.MarshalIndent(rec.recordHead, "", "  ")
-	if err != nil {
-		return nil, fmt.Errorf("encode record: %w", err)
-	}
+// line per action surface, so a refresh diffs line by line. A record holds
+// strings, numbers and booleans under string keys, which always encode, so
+// there is no error to return.
+func encodeRecord(rec *record) []byte {
+	raw, _ := json.MarshalIndent(rec.recordHead, "", "  ") //nolint:errchkjson // see above
 	raw = bytes.TrimSuffix(raw, []byte("\n}"))
 	var b bytes.Buffer
 	b.Write(raw)
@@ -666,42 +668,32 @@ func encodeRecord(rec *record) ([]byte, error) {
 		if i > 0 {
 			b.WriteString(",")
 		}
-		err = encodeAction(&b, id, rec.Actions[id])
-		if err != nil {
-			return nil, err
-		}
+		encodeAction(&b, id, rec.Actions[id])
 	}
 	b.WriteString("\n  }\n}\n")
-	return b.Bytes(), nil
+	return b.Bytes()
 }
 
 // encodeAction writes one action of the record, a line per surface.
-func encodeAction(b *bytes.Buffer, id string, ar *actionRecord) error {
+func encodeAction(b *bytes.Buffer, id string, ar *actionRecord) {
 	fmt.Fprintf(b, "\n    %s: {\n      \"domain\": %s,\n      \"status\": %s,", quote(id), quote(ar.Domain), quote(ar.Status))
 	if ar.Reason != "" {
 		fmt.Fprintf(b, "\n      \"reason\": %s,", quote(ar.Reason))
 	}
 	b.WriteString("\n      \"surfaces\": {")
 	for i, surface := range sortedKeys(ar.Surfaces) {
-		c, err := json.Marshal(ar.Surfaces[surface])
-		if err != nil {
-			return fmt.Errorf("encode record: %w", err)
-		}
 		if i > 0 {
 			b.WriteString(",")
 		}
+		c, _ := json.Marshal(ar.Surfaces[surface]) //nolint:errchkjson // see encodeRecord
 		fmt.Fprintf(b, "\n        %s: %s", quote(surface), c)
 	}
 	b.WriteString("\n      }\n    }")
-	return nil
 }
 
-// quote is a JSON string.
+// quote is a JSON string: any Go string encodes.
 func quote(s string) string {
-	b, err := json.Marshal(s)
-	if err != nil { // a Go string always encodes; strconv's quoting is the closest fallback
-		return strconv.Quote(s)
-	}
+	b, _ := json.Marshal(s) //nolint:errchkjson // see above
 	return string(b)
 }
 

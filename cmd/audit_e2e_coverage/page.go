@@ -585,22 +585,30 @@ func formatDuration(seconds int) string {
 	return fmt.Sprintf("%d min %d s", seconds/60, seconds%60)
 }
 
-// syncPages writes both pages, or in check mode returns the stale ones.
-func syncPages(root string, rec *record, cat catalogInfo, check bool) ([]string, error) {
-	var stale []string
+// file is where the page is under root.
+func (loc pageLocale) file(root string) string {
+	return filepath.Join(root, filepath.FromSlash(loc.path))
+}
+
+// writePages writes both pages.
+func writePages(root string, rec *record, cat catalogInfo) error {
 	for _, loc := range pageLocales {
-		path := filepath.Join(root, filepath.FromSlash(loc.path))
-		want := renderPage(loc, rec, cat)
-		if check {
-			old, err := os.ReadFile(filepath.Clean(path))
-			if err != nil || !bytes.Equal(old, want) {
-				stale = append(stale, loc.path)
-			}
-			continue
-		}
-		if err := writeFile(path, want); err != nil {
-			return nil, err
+		if err := writeFile(loc.file(root), renderPage(loc, rec, cat)); err != nil {
+			return err
 		}
 	}
-	return stale, nil
+	return nil
+}
+
+// stalePages lists the pages that are missing, unreadable or differ from a
+// fresh rendering of the record.
+func stalePages(root string, rec *record, cat catalogInfo) []string {
+	var stale []string
+	for _, loc := range pageLocales {
+		old, err := os.ReadFile(loc.file(root))
+		if err != nil || !bytes.Equal(old, renderPage(loc, rec, cat)) {
+			stale = append(stale, loc.path)
+		}
+	}
+	return stale
 }

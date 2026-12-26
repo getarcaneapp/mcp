@@ -148,6 +148,15 @@ func TestUnit_Decode_Versions(t *testing.T) {
 				t.Fatal("maps not initialized")
 			}
 		}},
+		{"version 3 with null maps", `{"version":3,"actions":null,"tests":null}`, "", func(t *testing.T, l *Ledger) {
+			t.Helper()
+			// Usable at once: a null map would panic on the first write.
+			l.Call("TestX/meta", "a.b", "meta", KindMust, true, "")
+			l.TestDone("TestX/meta", StatusPass, "")
+			if l.Successes("a.b", "meta") != 1 || l.Tests["TestX/meta"].Status != StatusPass {
+				t.Fatalf("recorded %+v %+v", l.Actions, l.Tests)
+			}
+		}},
 		{"version 2 with a nil entry", `{"version":2,"actions":{"a.b":{"dynamic":null}}}`, "", func(t *testing.T, l *Ledger) {
 			t.Helper()
 			if l.Successes("a.b", "dynamic") != 0 {
@@ -302,5 +311,68 @@ func TestUnit_Dispatched(t *testing.T) {
 	merged.Merge(New())
 	if merged.Version != Version {
 		t.Fatalf("version %d after merging two current ledgers", merged.Version)
+	}
+}
+
+// Two calls of one action by one test add up, in all and in the test's own
+// counts, and a failure that gives no text keeps the last error told.
+func TestUnit_Call_SameTestAddsUp(t *testing.T) {
+	l := New()
+	const test = "TestX/dynamic"
+	l.Call(test, "a.b", "dynamic", KindCall, false, "boom")
+	l.Call(test, "a.b", "dynamic", KindCall, false, "")
+	l.Call(test, "a.b", "dynamic", KindMust, true, "")
+	e := l.Actions["a.b"]["dynamic"]
+	want := Counts{Calls: 3, Successes: 1, MustSuccesses: 1}
+	if e.Counts != want || len(e.Tests) != 1 || *e.Tests[test] != want {
+		t.Errorf("counts = %+v / %+v, want %+v", e.Counts, e.Tests, want)
+	}
+	if e.LastError != "boom" {
+		t.Errorf("lastError = %q, want boom", e.LastError)
+	}
+}
+
+// A skip reason told of a test whose status is known changes the reason
+// only.
+func TestUnit_SkipReason_KeepsStatus(t *testing.T) {
+	l := New()
+	l.TestDone("TestX/meta", StatusPass, "")
+	l.SkipReason("TestX/meta", "too late")
+	if got := *l.Tests["TestX/meta"]; got != (TestResult{Status: StatusPass, Reason: "too late"}) {
+		t.Errorf("TestX/meta = %+v", got)
+	}
+}
+
+// A run merged into a file adds to what the file holds: to an entry that
+// splits its calls by no test (an earlier suite's), and to the counts the
+// same test already has there.
+func TestUnit_SaveMerged_IntoEarlierEntries(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "ledger.json")
+	const prior = `{"version":3,"actions":{
+		"a.b":{"dynamic":{"calls":4,"successes":2}},
+		"a.c":{"dynamic":{"calls":1,"successes":1,"tests":{"TestX/dynamic":{"calls":1,"successes":1}}}}}}`
+	if err := os.WriteFile(path, []byte(prior), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	l := New()
+	const test = "TestX/dynamic"
+	l.Call(test, "a.b", "dynamic", KindCall, true, "")
+	l.Call(test, "a.c", "dynamic", KindCall, true, "")
+	if err := l.SaveMerged(path); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil || !strings.HasPrefix(string(raw), "{\n  \"version\": 3,\n") || !strings.HasSuffix(string(raw), "\n}\n") {
+		t.Errorf("not indented lines with a last newline (%v):\n%s", err, raw)
+	}
+	got, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e := got.Actions["a.b"]["dynamic"]; e.Counts != (Counts{Calls: 5, Successes: 3}) || len(e.Tests) != 1 || *e.Tests[test] != (Counts{Calls: 1, Successes: 1}) {
+		t.Errorf("a.b = %+v, tests %+v", e.Counts, e.Tests)
+	}
+	if e := got.Actions["a.c"]["dynamic"]; e.Counts != (Counts{Calls: 2, Successes: 2}) || *e.Tests[test] != e.Counts {
+		t.Errorf("a.c = %+v, tests %+v", e.Counts, e.Tests)
 	}
 }

@@ -4,6 +4,7 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"io"
@@ -60,17 +61,21 @@ type options struct {
 	now          func() time.Time
 }
 
+// osExit is a seam over os.Exit, so a test can observe the exit code main
+// passes on without ending the test process.
+var osExit = os.Exit
+
 func main() {
-	os.Exit(realMain(os.Args[1:], os.Stdout, os.Stderr))
+	osExit(realMain(context.Background(), os.Args[1:], os.Stdout, os.Stderr))
 }
 
 // realMain is main without the process.
-func realMain(args []string, stdout, stderr io.Writer) int {
+func realMain(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	opts, code := parseFlags(args, stderr)
 	if code != exitOK {
 		return code
 	}
-	return run(opts, stdout, stderr)
+	return run(ctx, opts, stdout, stderr)
 }
 
 func parseFlags(args []string, stderr io.Writer) (o options, code int) {
@@ -146,8 +151,8 @@ func (o options) path(p string) string {
 }
 
 // run executes the modes in order: fold, reclassify, scan, judge.
-func run(o options, stdout, stderr io.Writer) int {
-	status, err := o.execute(stdout)
+func run(ctx context.Context, o options, stdout, stderr io.Writer) int {
+	status, err := o.execute(ctx, stdout)
 	if err != nil {
 		printf(stderr, "audit_e2e_coverage: %v\n", err)
 		return exitUsage
@@ -157,7 +162,7 @@ func run(o options, stdout, stderr io.Writer) int {
 
 // execute is run's work: it returns the exit status, or an error for a
 // usage or I/O failure.
-func (o options) execute(stdout io.Writer) (int, error) {
+func (o options) execute(ctx context.Context, stdout io.Writer) (int, error) {
 	cat, err := o.catalogInfo()
 	if err != nil {
 		return exitUsage, err
@@ -188,7 +193,7 @@ func (o options) execute(stdout io.Writer) (int, error) {
 		}
 	}
 	if o.static {
-		failed, staticErr := o.printStatic(stdout, static, cat)
+		failed, staticErr := o.printStatic(ctx, stdout, static, cat)
 		if staticErr != nil {
 			return exitUsage, staticErr
 		}
@@ -205,11 +210,7 @@ func (o options) execute(stdout io.Writer) (int, error) {
 			classify(rec, decl)
 		}
 	}
-	clean, err := o.judge(stdout, rec, cat, decl, static)
-	if err != nil {
-		return exitUsage, err
-	}
-	if !clean {
+	if !o.judge(stdout, rec, cat, decl, static) {
 		status = exitFindings
 	}
 	if o.list {
@@ -235,8 +236,8 @@ func (o options) declarations(untested []untestedEntry) ([]environmentSkip, decl
 
 // printStatic is -static: the scan's verdict with the capability gate and
 // the required HTTP mode scenarios added, printed; failed reports findings.
-func (o options) printStatic(stdout io.Writer, static *staticResult, cat catalogInfo) (bool, error) {
-	if err := o.staticCapabilities(static); err != nil {
+func (o options) printStatic(ctx context.Context, stdout io.Writer, static *staticResult, cat catalogInfo) (bool, error) {
+	if err := o.staticCapabilities(ctx, static, cat); err != nil {
 		return false, err
 	}
 	judgeModesStatic(static, o.requiredModes())
@@ -279,16 +280,12 @@ func (o options) recordOrRender(cat catalogInfo, decl declarations, stdout io.Wr
 
 // judge runs -check-record and -check-page, when given, and reports whether
 // neither found anything.
-func (o options) judge(stdout io.Writer, rec *record, cat catalogInfo, decl declarations, static *staticResult) (bool, error) {
+func (o options) judge(stdout io.Writer, rec *record, cat catalogInfo, decl declarations, static *staticResult) bool {
 	clean := !o.checkRecord || o.judgeRecord(stdout, rec, cat, decl, static)
-	if o.checkPage {
-		fresh, err := o.checkPages(stdout, rec, cat)
-		if err != nil {
-			return false, err
-		}
-		clean = clean && fresh
+	if o.checkPage && !o.checkPages(stdout, rec, cat) {
+		clean = false
 	}
-	return clean, nil
+	return clean
 }
 
 // judgeRecord is -check-record: it prints the verdict and reports whether
@@ -321,15 +318,12 @@ func (o options) judgeRecord(stdout io.Writer, rec *record, cat catalogInfo, dec
 
 // checkPages is -check-page: it lists the pages that differ from a fresh
 // rendering of the record and reports whether there are none.
-func (o options) checkPages(stdout io.Writer, rec *record, cat catalogInfo) (bool, error) {
-	stale, err := syncPages(o.root, rec, cat, true)
-	if err != nil {
-		return false, err
-	}
+func (o options) checkPages(stdout io.Writer, rec *record, cat catalogInfo) bool {
+	stale := stalePages(o.root, rec, cat)
 	for _, p := range stale {
 		printf(stdout, "page-stale: %s does not match the record: make gen-e2e-coverage-page\n", p)
 	}
-	return len(stale) == 0, nil
+	return len(stale) == 0
 }
 
 // catalogInfo builds the catalog the record is judged against.
@@ -341,7 +335,7 @@ func (o options) catalogInfo() (catalogInfo, error) {
 	if err != nil {
 		return catalogInfo{}, err
 	}
-	info := catalogInfo{domain: map[string]string{}}
+	info := catalogInfo{domain: map[string]string{}, built: cat}
 	for _, s := range cat.Actions() {
 		info.ids = append(info.ids, s.ID)
 		info.domain[s.ID] = s.Domain
@@ -371,18 +365,14 @@ func (o options) foldLedger(cat catalogInfo, decl declarations, stdout io.Writer
 func (o options) writeRecord(rec *record, cat catalogInfo, decl declarations, stdout io.Writer) error {
 	classify(rec, decl)
 	if !rec.legacy {
-		data, err := encodeRecord(rec)
-		if err != nil {
+		if err := writeFile(o.path(o.recordPath), encodeRecord(rec)); err != nil {
 			return err
-		}
-		if writeErr := writeFile(o.path(o.recordPath), data); writeErr != nil {
-			return writeErr
 		}
 	}
 	what := "the pages"
 	if o.local {
 		what = "no pages (a local record; the pages show the committed one)"
-	} else if _, err := syncPages(o.root, rec, cat, false); err != nil {
+	} else if err := writePages(o.root, rec, cat); err != nil {
 		return err
 	}
 	written := o.recordPath

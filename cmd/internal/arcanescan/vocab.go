@@ -128,31 +128,18 @@ func LoadVocabulary(ctx context.Context, goCmd, root string) (*Vocabulary, error
 	if err != nil {
 		return nil, err
 	}
-	backend, err := filepath.Abs(filepath.Join(root, "backend"))
+	backend := filepath.Join(root, "backend")
+	module, err := modulePath(os.DirFS(backend), "go.mod")
 	if err != nil {
-		return nil, fmt.Errorf("arcanescan: %w", err)
-	}
-	module, err := modulePath(filepath.Join(backend, "go.mod"))
-	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("arcanescan: %s: %w", backend, err)
 	}
 	tmp, err := os.MkdirTemp("", "arcane-mcp-permdump-")
-	if err != nil {
-		return nil, fmt.Errorf("arcanescan: %w", err)
-	}
-	defer func() { _ = os.RemoveAll(tmp) }()
-	src := filepath.Join(tmp, "main.go")
-	if err = os.WriteFile(src, []byte(strings.Replace(dumpSource, authzImport, module+"/pkg/authz", 1)), 0o600); err != nil {
-		return nil, fmt.Errorf("arcanescan: %w", err)
-	}
-	overlay, err := json.Marshal(map[string]map[string]string{
-		"Replace": {filepath.Join(backend, dumpPackage, "main.go"): src},
-	})
-	if err != nil {
-		return nil, fmt.Errorf("arcanescan: %w", err)
-	}
+	defer func() { _ = os.RemoveAll(tmp) }() // of nothing when there is no directory
 	overlayFile := filepath.Join(tmp, "overlay.json")
-	if err = os.WriteFile(overlayFile, overlay, 0o600); err != nil {
+	if err == nil {
+		err = writeDumper(filepath.Join(tmp, "main.go"), overlayFile, module)
+	}
+	if err != nil {
 		return nil, fmt.Errorf("arcanescan: %w", err)
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
@@ -165,6 +152,20 @@ func LoadVocabulary(ctx context.Context, goCmd, root string) (*Vocabulary, error
 		return nil, fmt.Errorf("arcanescan: running the permission dumper in %s: %w\n%s", backend, err, strings.TrimSpace(stderr.String()))
 	}
 	return ParseVocabulary(stdout.Bytes())
+}
+
+// writeDumper writes the dumper for the backend module named module to src,
+// and to overlay the file that puts it in dumpPackage. The overlay names it
+// relative to the backend, the directory go runs in. A map of strings always
+// encodes.
+func writeDumper(src, overlay, module string) error {
+	data, _ := json.Marshal(map[string]map[string]string{ //nolint:errchkjson // see above
+		"Replace": {filepath.Join(dumpPackage, "main.go"): src},
+	})
+	return errors.Join(
+		os.WriteFile(src, []byte(strings.Replace(dumpSource, authzImport, module+"/pkg/authz", 1)), 0o600),
+		os.WriteFile(overlay, data, 0o600),
+	)
 }
 
 // ParseVocabulary reads the dumper's output and checks it: every
@@ -222,10 +223,7 @@ func LoadExport(ctx context.Context, goCmd, root string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	backend, err := filepath.Abs(filepath.Join(root, "backend"))
-	if err != nil {
-		return nil, fmt.Errorf("arcanescan: %w", err)
-	}
+	backend := filepath.Join(root, "backend")
 	if _, statErr := os.Stat(filepath.Join(backend, "cli", "permissions.go")); statErr != nil {
 		return nil, fmt.Errorf("arcanescan: %s has no permission export (backend/cli/permissions.go, Arcane v3 and later): %w", root, statErr)
 	}

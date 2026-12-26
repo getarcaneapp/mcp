@@ -182,10 +182,7 @@ func (f *fakeGitHub) addRun(t *testing.T, id int64, commit string, rec *record, 
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
 	if rec != nil {
-		raw, err := encodeRecord(rec)
-		if err != nil {
-			t.Fatal(err)
-		}
+		raw := encodeRecord(rec)
 		w, err := zw.Create(recordRelPath)
 		if err != nil {
 			t.Fatal(err)
@@ -697,10 +694,7 @@ func TestUnit_Adopt_FailuresOnTheWay(t *testing.T) {
 func TestUnit_Adopt_Variants(t *testing.T) {
 	f := newFakeGitHub(t)
 	f.addRun(t, 1, shaABC, nil, defaultArtifact)
-	raw, err := encodeRecord(ciRecord(t, shaABC))
-	if err != nil {
-		t.Fatal(err)
-	}
+	raw := encodeRecord(ciRecord(t, shaABC))
 	f.archives[1] = zipWith(t, "coverage-record.json", string(raw))
 	f.direct = true
 	a := adoptOptions{api: f.api.URL, repo: defaultRepo, artifact: defaultArtifact, token: "tok-SECRET-1", runID: 1}

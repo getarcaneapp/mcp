@@ -180,11 +180,7 @@ func TestRealMain_Version2Ledger_ReadsSuccessesPerSurface(t *testing.T) {
 			l.Call("TestX/"+surface, s.ID, surface, ledger.KindMust, true, "")
 		}
 	}
-	data, err := l.Encode()
-	if err != nil {
-		t.Fatal(err)
-	}
-	path := writeFile(t, t.TempDir(), "ledger.json", string(data))
+	path := writeFile(t, t.TempDir(), "ledger.json", string(l.Encode()))
 	var out, errOut strings.Builder
 	if code := realMain([]string{"-ledger", path, "-untested", path + ".none"}, &out, &errOut); code != 1 {
 		t.Fatalf("code = %d\n%s%s", code, out.String(), errOut.String())

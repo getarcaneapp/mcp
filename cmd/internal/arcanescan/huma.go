@@ -67,7 +67,7 @@ func (ix *index) humaRoute(call *ast.CallExpr, sc *scope, fn *ast.FuncDecl) (*Ro
 		return nil, false, nil
 	}
 	where := ix.pos(call.Pos())
-	if len(call.Args) < 3 || (permArg > 0 && len(call.Args) < permArg+2) {
+	if len(call.Args) < max(3, permArg+2) {
 		return nil, true, fmt.Errorf("%s: %s.%s with %d arguments", where, pkg, name, len(call.Args))
 	}
 	op, err := ix.op(call.Args[1], sc)
@@ -152,12 +152,12 @@ func (ix *index) defaultOperationSecurity() *security {
 }
 
 // registrar reports whether pkg.name registers a Huma operation, the index
-// of its permission argument (-1 for none) and whether it is
+// of its permission argument (0, the API's, for none) and whether it is
 // RegisterSecured.
 func (ix *index) registrar(pkg, name string) (permArg int, secured, ok bool) {
 	switch {
 	case (pkg == humaPkg || pkg == humaPkg+"/sse") && name == "Register":
-		return -1, false, true
+		return 0, false, true
 	case pkg == ix.middlewarePkg() && name == "RegisterWithPermission":
 		return 2, false, true
 	case pkg == ix.middlewarePkg() && name == actionRegistrar:
@@ -167,7 +167,7 @@ func (ix *index) registrar(pkg, name string) (permArg int, secured, ok bool) {
 	case slices.Contains(ix.handlerutilPkgs(), pkg) && name == "RegisterSecured":
 		return 2, true, true
 	}
-	return -1, false, false
+	return 0, false, false
 }
 
 // actionRegistrar is Arcane's registrar of an operation whose permission
@@ -577,7 +577,7 @@ func (ix *index) opIdent(x *ast.Ident, sc *scope) (opVal, error) {
 		return op, err
 	}
 	for _, fa := range sc.fields[x.Name] {
-		if fa.pos > a.pos && (fa.pos < sc.at || sc.at == token.NoPos) {
+		if fa.pos > a.pos && fa.pos < sc.at {
 			ix.setField(&op, fa.field, fa.rhs, deeper(sc.with(fa.pos)))
 		}
 	}
@@ -867,9 +867,9 @@ func (ix *index) mwsIdent(x *ast.Ident, sc *scope) []mw {
 // mwsCall evaluates a call among an operation's middlewares: an append of
 // middlewares, or one of the authorization middlewares the scan knows.
 func (ix *index) mwsCall(x *ast.CallExpr, sc *scope) []mw {
-	pkg, name := callee(x.Fun, sc)
+	_, name := callee(x.Fun, sc)
 	switch {
-	case name == "append" && pkg == sc.file.pkg && len(x.Args) > 0:
+	case name == "append" && len(x.Args) > 0:
 		out := ix.mws(x.Args[0], sc)
 		for _, a := range x.Args[1:] {
 			out = append(out, ix.mws(a, sc)...)

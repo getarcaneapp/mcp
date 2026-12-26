@@ -4,13 +4,14 @@
 // Package served lists what an arcane-mcp server serves on a tool surface,
 // the way a client sees it, and estimates what its tools cost in a model's
 // context. The generators and audits under cmd/ share it, so the llms
-// references, the documentation site's figures and the token audit count the
-// same things.
+// references, the documentation site's figures, the token audit and the e2e
+// capability gate count the same things.
 package served
 
 import (
 	"context"
 	"fmt"
+	"iter"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -34,40 +35,50 @@ func List(ctx context.Context, cat *actioncatalog.Catalog, surface string) (List
 		return Listing{}, fmt.Errorf("%s: server: %w", surface, err)
 	}
 	st, ct := mcp.NewInMemoryTransports()
-	ss, err := server.Connect(ctx, st, nil)
+	l, err := listOver(ctx, server, st, ct)
 	if err != nil {
-		return Listing{}, fmt.Errorf("%s: connect: %w", surface, err)
+		return Listing{}, fmt.Errorf("%s: %w", surface, err)
+	}
+	return l, nil
+}
+
+// listOver connects server and a client over the two ends of a transport,
+// and lists what the client sees.
+func listOver(ctx context.Context, server *mcp.Server, serverEnd, clientEnd mcp.Transport) (Listing, error) {
+	ss, err := server.Connect(ctx, serverEnd, nil)
+	if err != nil {
+		return Listing{}, fmt.Errorf("connect: %w", err)
 	}
 	defer func() { _ = ss.Close() }()
-	cs, err := mcp.NewClient(&mcp.Implementation{Name: "served", Version: "1"}, nil).Connect(ctx, ct, nil)
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "served", Version: "1"}, nil).Connect(ctx, clientEnd, nil)
 	if err != nil {
-		return Listing{}, fmt.Errorf("%s: client: %w", surface, err)
+		return Listing{}, fmt.Errorf("client: %w", err)
 	}
 	defer func() { _ = cs.Close() }()
 	var l Listing
-	for t, iterErr := range cs.Tools(ctx, nil) {
-		if iterErr != nil {
-			return Listing{}, fmt.Errorf("%s: tools/list: %w", surface, iterErr)
-		}
-		l.Tools = append(l.Tools, t)
+	if l.Tools, err = collect("tools/list", cs.Tools(ctx, nil)); err != nil {
+		return Listing{}, err
 	}
-	for r, iterErr := range cs.Resources(ctx, nil) {
-		if iterErr != nil {
-			return Listing{}, fmt.Errorf("%s: resources/list: %w", surface, iterErr)
-		}
-		l.Resources = append(l.Resources, r)
+	if l.Resources, err = collect("resources/list", cs.Resources(ctx, nil)); err != nil {
+		return Listing{}, err
 	}
-	for r, iterErr := range cs.ResourceTemplates(ctx, nil) {
-		if iterErr != nil {
-			return Listing{}, fmt.Errorf("%s: resources/templates/list: %w", surface, iterErr)
-		}
-		l.Templates = append(l.Templates, r)
+	if l.Templates, err = collect("resources/templates/list", cs.ResourceTemplates(ctx, nil)); err != nil {
+		return Listing{}, err
 	}
-	for p, iterErr := range cs.Prompts(ctx, nil) {
-		if iterErr != nil {
-			return Listing{}, fmt.Errorf("%s: prompts/list: %w", surface, iterErr)
-		}
-		l.Prompts = append(l.Prompts, p)
+	if l.Prompts, err = collect("prompts/list", cs.Prompts(ctx, nil)); err != nil {
+		return Listing{}, err
 	}
 	return l, nil
+}
+
+// collect is every item of the listing that method answers, or its error.
+func collect[T any](method string, items iter.Seq2[T, error]) ([]T, error) {
+	var out []T
+	for item, err := range items {
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", method, err)
+		}
+		out = append(out, item)
+	}
+	return out, nil
 }

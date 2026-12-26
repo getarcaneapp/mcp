@@ -143,10 +143,7 @@ func TestUnit_Run_SkipGate(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec.Tests.Skips = []skippedTest{{Test: "TestAlpha/meta", Reason: "the demo is down"}}
-	raw, err := encodeRecord(rec)
-	if err != nil {
-		t.Fatal(err)
-	}
+	raw := encodeRecord(rec)
 	writeTestFile(t, path, string(raw))
 	code, out, _ := f.run(t, func(o *options) { o.checkRecord = true })
 	if code != exitFindings || !strings.Contains(out, `skip-undeclared: TestAlpha/meta skipped ("the demo is down")`) {

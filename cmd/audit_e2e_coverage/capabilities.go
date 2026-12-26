@@ -5,21 +5,19 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"go/ast"
 	"go/token"
-	"iter"
 	"path/filepath"
 	"slices"
 	"strconv"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/jmrplens/arcane-mcp/v3/cmd/internal/served"
 	"github.com/jmrplens/arcane-mcp/v3/internal/completions"
-	"github.com/jmrplens/arcane-mcp/v3/internal/tools"
+	"github.com/jmrplens/arcane-mcp/v3/internal/config"
 	"github.com/jmrplens/arcane-mcp/v3/internal/tools/actioncatalog"
-	"github.com/jmrplens/arcane-mcp/v3/internal/wiring"
 )
 
 // The capability gate of -static: beside its actions, the server
@@ -54,41 +52,17 @@ type capabilityKind struct {
 	names []string
 }
 
-// loadCapabilities lists the capabilities of a server on the real catalog.
-func loadCapabilities() (capabilityInfo, error) {
-	cat, err := tools.BuildCatalog(actioncatalog.Options{})
-	if err != nil {
-		return capabilityInfo{}, fmt.Errorf("capabilities: %w", err)
-	}
-	return capabilitiesOf(cat)
-}
-
-// capabilitiesOf lists the capabilities of a dynamic-surface server on cat,
+// loadCapabilities lists the capabilities of a dynamic-surface server on cat,
 // in memory, as a client sees them.
-func capabilitiesOf(cat *actioncatalog.Catalog) (capabilityInfo, error) {
-	ctx := context.Background()
-	server, err := wiring.NewServer(cat, nil, wiring.Options{Surface: "dynamic"})
+func loadCapabilities(ctx context.Context, cat *actioncatalog.Catalog) (capabilityInfo, error) {
+	l, err := served.List(ctx, cat, config.SurfaceDynamic)
 	if err != nil {
 		return capabilityInfo{}, fmt.Errorf("capabilities: %w", err)
 	}
-	st, ct := mcp.NewInMemoryTransports()
-	ss, err := server.Connect(ctx, st, nil)
-	if err != nil {
-		return capabilityInfo{}, fmt.Errorf("capabilities: %w", err)
-	}
-	defer func() { _ = ss.Close() }()
-	cs, err := mcp.NewClient(&mcp.Implementation{Name: "audit_e2e_coverage", Version: "1"}, nil).Connect(ctx, ct, nil)
-	if err != nil {
-		return capabilityInfo{}, fmt.Errorf("capabilities: %w", err)
-	}
-	defer func() { _ = cs.Close() }()
-	var c capabilityInfo
-	var errs [3]error
-	c.prompts, errs[0] = collect(cs.Prompts(ctx, nil), func(p *mcp.Prompt) string { return p.Name })
-	c.resources, errs[1] = collect(cs.Resources(ctx, nil), func(r *mcp.Resource) string { return r.URI })
-	c.templates, errs[2] = collect(cs.ResourceTemplates(ctx, nil), func(r *mcp.ResourceTemplate) string { return r.URITemplate })
-	if err = errors.Join(errs[:]...); err != nil {
-		return capabilityInfo{}, fmt.Errorf("capabilities: %w", err)
+	c := capabilityInfo{
+		prompts:   namesOf(l.Prompts, func(p *mcp.Prompt) string { return p.Name }),
+		resources: namesOf(l.Resources, func(r *mcp.Resource) string { return r.URI }),
+		templates: namesOf(l.Templates, func(r *mcp.ResourceTemplate) string { return r.URITemplate }),
 	}
 	if h := completions.New(cat, nil, completions.Options{}); h != nil {
 		c.completions = h.Targets()
@@ -96,16 +70,13 @@ func capabilitiesOf(cat *actioncatalog.Catalog) (capabilityInfo, error) {
 	return c, nil
 }
 
-// collect is the name of every item of a listing.
-func collect[T any](seq iter.Seq2[T, error], name func(T) string) ([]string, error) {
-	var out []string
-	for item, err := range seq {
-		if err != nil {
-			return nil, err
-		}
+// namesOf is the name of every item of a listing.
+func namesOf[T any](items []T, name func(T) string) []string {
+	out := make([]string, 0, len(items))
+	for _, item := range items {
 		out = append(out, name(item))
 	}
-	return out, nil
+	return out
 }
 
 // capabilityFile is the scenario file whose tables name the capabilities,
@@ -163,10 +134,7 @@ func tableLiterals(fset *token.FileSet, value ast.Expr, out map[string][]string)
 		if !ok || lit.Kind != token.STRING {
 			return true
 		}
-		s, err := strconv.Unquote(lit.Value)
-		if err != nil {
-			return true
-		}
+		s, _ := strconv.Unquote(lit.Value) // the parser accepted the literal
 		pos := fset.Position(lit.Pos())
 		out[s] = append(out[s], fmt.Sprintf("%s:%d", filepath.Base(pos.Filename), pos.Line))
 		return true
@@ -174,13 +142,9 @@ func tableLiterals(fset *token.FileSet, value ast.Expr, out map[string][]string)
 }
 
 // judgeCapabilities adds to r a finding for every capability in c that no
-// table of the suite's capabilityFile in dir names, and a note with the
-// totals.
-func judgeCapabilities(r *staticResult, dir string, c capabilityInfo) error {
-	files, err := parseDir(dir)
-	if err != nil {
-		return err
-	}
+// table of capabilityFile, among the suite's files, names, and a note with
+// the totals.
+func judgeCapabilities(r *staticResult, files *parsed, c capabilityInfo) {
 	lits := suiteLiterals(files)
 	total, named := 0, 0
 	for _, k := range c.kinds() {
@@ -195,23 +159,24 @@ func judgeCapabilities(r *staticResult, dir string, c capabilityInfo) error {
 	}
 	r.Notes = append(r.Notes, fmt.Sprintf("capabilities: %d/%d named (%d prompts, %d resources, %d resource templates, %d completion targets)",
 		named, total, len(c.prompts), len(c.resources), len(c.templates), len(c.completions)))
-	return nil
 }
 
-// staticCapabilities runs the capability gate for o: on the real catalog's
-// server, or on o.capabilities in tests; a test catalog without
-// capabilities has none to judge.
-func (o options) staticCapabilities(r *staticResult) error {
+// staticCapabilities runs the capability gate for o on the suite's files r
+// was scanned from: with what a server on the catalog serves, or with
+// o.capabilities in tests; a test catalog that serves nothing has no
+// capabilities to judge.
+func (o options) staticCapabilities(ctx context.Context, r *staticResult, cat catalogInfo) error {
 	c := o.capabilities
 	if c == nil {
-		if o.catalog != nil {
+		if cat.built == nil {
 			return nil
 		}
-		loaded, err := loadCapabilities()
+		loaded, err := loadCapabilities(ctx, cat.built)
 		if err != nil {
 			return err
 		}
 		c = &loaded
 	}
-	return judgeCapabilities(r, o.path(o.suite), *c)
+	judgeCapabilities(r, r.files, *c)
+	return nil
 }

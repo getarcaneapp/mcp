@@ -431,10 +431,7 @@ func foldedRecord(t *testing.T) (*record, declarations) {
 
 func TestUnit_EncodeRecord_RoundTrips(t *testing.T) {
 	rec, _ := foldedRecord(t)
-	raw, err := encodeRecord(rec)
-	if err != nil {
-		t.Fatal(err)
-	}
+	raw := encodeRecord(rec)
 	if !strings.Contains(string(raw), "\n        \"dynamic\": {\"state\":\"asserted\",\"tests\":[\"TestAlpha\"]}") {
 		t.Fatalf("cells are not one per line:\n%s", raw)
 	}
@@ -442,10 +439,7 @@ func TestUnit_EncodeRecord_RoundTrips(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	again, err := encodeRecord(back)
-	if err != nil {
-		t.Fatal(err)
-	}
+	again := encodeRecord(back)
 	if !bytes.Equal(raw, again) {
 		t.Fatal("encode(decode(x)) != x")
 	}
@@ -742,11 +736,7 @@ func newFixture(t *testing.T, l *ledger.Ledger) *fixture {
 		t.Fatal(err)
 	}
 	if l != nil {
-		data, err := l.Encode()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err = os.WriteFile(filepath.Join(root, "test", "e2e", ".ledger.json"), data, 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(root, "test", "e2e", ".ledger.json"), l.Encode(), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -768,7 +758,7 @@ func (f *fixture) run(t *testing.T, mutate func(*options)) (code int, stdout, st
 	o := f.opts
 	mutate(&o)
 	var out, errb bytes.Buffer
-	code = run(o, &out, &errb)
+	code = run(t.Context(), o, &out, &errb)
 	return code, out.String(), errb.String()
 }
 
@@ -889,10 +879,7 @@ func TestUnit_Run_Failures(t *testing.T) {
 				t.Fatal(err)
 			}
 			classify(rec, newDeclarations(nil, nil))
-			raw, err := encodeRecord(rec)
-			if err != nil {
-				t.Fatal(err)
-			}
+			raw := encodeRecord(rec)
 			writeTestFile(t, filepath.Join(root, recordRelPath), string(raw))
 		}, exitFindings, "coverage-gap", ""},
 		{"render into a file", runLedger(), func(o *options) { o.render = true }, func(t *testing.T, root string) {
@@ -901,10 +888,7 @@ func TestUnit_Run_Failures(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			raw, err := encodeRecord(rec)
-			if err != nil {
-				t.Fatal(err)
-			}
+			raw := encodeRecord(rec)
 			writeTestFile(t, filepath.Join(root, recordRelPath), string(raw))
 			writeTestFile(t, filepath.Join(root, "site", "src", "content", "docs", "testing"), "a file where the pages' directory goes")
 		}, exitUsage, "", "create"},
@@ -956,7 +940,7 @@ func TestUnit_RealMain_Flags(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var out, errb bytes.Buffer
-			if code := realMain(tt.args, &out, &errb); code != tt.wantCode {
+			if code := realMain(t.Context(), tt.args, &out, &errb); code != tt.wantCode {
 				t.Fatalf("code = %d, want %d\n%s%s", code, tt.wantCode, out.String(), errb.String())
 			}
 			if !strings.Contains(errb.String(), tt.wantErr) {

@@ -102,15 +102,21 @@ func (ix *index) echoRoute(call *ast.CallExpr, sel *ast.SelectorExpr, args []ast
 	for _, a := range args[2:] {
 		mws = append(mws, ix.echoMW(a, sc)...)
 	}
+	return &Route{Kind: KindEcho, Method: method, Path: echoPath(g.prefix + p), Auth: echoAuth(mws), Source: sc.elemSource}, true, nil
+}
+
+// echoAuth is what the middlewares of an Echo route ask for (echoMW reads
+// no sudo check: Arcane has one for its Huma operations only).
+func echoAuth(mws []mw) Auth {
 	auth := authOf(mws)
-	auth.Public = !auth.SignedIn && !auth.Admin && !auth.Sudo && len(auth.Permissions) == 0
+	auth.Public = !auth.SignedIn && !auth.Admin && len(auth.Permissions) == 0
 	if auth.SignedIn || auth.Admin {
 		// Arcane's AuthMiddleware takes an environment access token
 		// (X-Arcane-Agent-Token or X-API-Key), a user API key or a
 		// session.
 		auth.Credentials = slices.Clone(AllCredentials)
 	}
-	return &Route{Kind: KindEcho, Method: method, Path: echoPath(g.prefix + p), Auth: auth, Source: sc.elemSource}, true, nil
+	return auth
 }
 
 // unfollowed reports a route-shaped call on a receiver the scan cannot
@@ -790,17 +796,12 @@ func (ix *index) tableRoute(g group, shared []mw, el element) (Route, error) {
 			mws = append(mws, ix.echoMW(m, lsc)...)
 		}
 	}
-	if perm, has, exact := ix.tableField(el, "Permission"); has && perm != "" {
-		if !exact {
-			return Route{}, fmt.Errorf("%s: cannot resolve the permission of an Echo table route (%s)", el.source, perm)
-		}
-		mws = append(mws, mw{perm: perm})
+	perm, exact := ix.tableField(el, "Permission")
+	if !exact {
+		return Route{}, fmt.Errorf("%s: cannot resolve the permission of an Echo table route (%s)", el.source, perm)
 	}
-	auth := authOf(mws)
-	auth.Public = !auth.SignedIn && !auth.Admin && !auth.Sudo && len(auth.Permissions) == 0
-	if auth.SignedIn || auth.Admin {
-		auth.Credentials = slices.Clone(AllCredentials)
-	}
+	mws = append(mws, mw{perm: perm}) // the empty permission asks for nothing
+	auth := echoAuth(mws)
 	if b, has := el.fields["Conditions"]; has {
 		conds, condErr := ix.conditions(b.expr, b.sc)
 		if condErr != nil {
@@ -811,28 +812,27 @@ func (ix *index) tableRoute(g group, shared []mw, el element) (Route, error) {
 	return Route{Kind: KindEcho, Method: method, Path: echoPath(g.prefix + p), Auth: auth, Source: el.source}, nil
 }
 
-// tableField is the string a table route's field holds, whether it has the
-// field, and whether the string resolved exactly (true when it has none).
-func (ix *index) tableField(el element, name string) (s string, has, exact bool) {
+// tableField is the string a table route's field holds, empty when the
+// route does not set it, and whether the string resolved exactly.
+func (ix *index) tableField(el element, name string) (s string, exact bool) {
 	b, has := el.fields[name]
 	if !has {
-		return "", false, true
+		return "", true
 	}
-	s, exact = ix.str(b.expr, b.sc)
-	return s, true, exact
+	return ix.str(b.expr, b.sc)
 }
 
 // tableMethodPath is a table route's method, an upper-case method Echo
 // knows, and its path, from the root.
 func (ix *index) tableMethodPath(el element) (method, path string, err error) {
-	method, hasMethod, exactMethod := ix.tableField(el, "Method")
-	path, hasPath, exactPath := ix.tableField(el, "Path")
-	// Any, Echo's every-method route, is no upper-case method: refused by
-	// the first test of the method.
-	if !hasMethod || !exactMethod || method != strings.ToUpper(method) || !echoMethods[method] {
+	// A method that is not set, or not resolved exactly, is none Echo knows.
+	// Any, Echo's every-method route, is no upper-case method.
+	method, _ = ix.tableField(el, "Method")
+	if method != strings.ToUpper(method) || !echoMethods[method] {
 		return "", "", fmt.Errorf("%s: cannot resolve the method of an Echo table route (%s)", el.source, method)
 	}
-	if !hasPath || !exactPath || !strings.HasPrefix(path, "/") {
+	path, exact := ix.tableField(el, "Path")
+	if !exact || !strings.HasPrefix(path, "/") {
 		return "", "", fmt.Errorf("%s: cannot resolve the path of an Echo table route (%s)", el.source, path)
 	}
 	return method, path, nil

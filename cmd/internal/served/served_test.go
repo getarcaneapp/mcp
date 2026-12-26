@@ -118,6 +118,7 @@ func TestEstimateTokens_Calibration(t *testing.T) {
 func TestEstimateTokens_PieceRules(t *testing.T) {
 	for text, want := range map[string]int{
 		"        ":         1, // 1 whitespace run
+		"a ":               2, // 1 letter, and a space no word follows
 		"abcdefghijklmnop": 2, // 16 letters: 2
 		"000000000000":     4, // 12 digits: 4, as letters or symbols it would be 2 or 3
 		"999999999999":     4,

@@ -184,10 +184,7 @@ func TestUnit_Run_LegacyRecord(t *testing.T) {
 	writeTestFile(t, filepath.Join(f.root, "test", "e2e", "untested.yaml"), "untested:\n  - {id: delta.never, reason: never}\n")
 	rec := asLegacy(ciRecord(t, shaABC))
 	rec.Run.CI = &ledger.CIRun{Repository: "jmrplens/arcane-mcp", RunID: "7"}
-	raw, err := encodeRecord(rec)
-	if err != nil {
-		t.Fatal(err)
-	}
+	raw := encodeRecord(rec)
 	recordPath := filepath.Join(f.root, recordRelPath)
 	writeTestFile(t, recordPath, string(raw))
 	writeFloor(t, f.root, 0)

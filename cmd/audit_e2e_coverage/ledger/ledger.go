@@ -20,7 +20,6 @@
 package ledger
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -223,17 +222,16 @@ func (l *Ledger) Call(test, id, surface string, kind Kind, ok bool, errText stri
 	var c Counts
 	c.Calls = 1
 	switch {
-	case ok:
-		c.Successes = 1
-		switch kind {
-		case KindCleanup:
-			c.Cleanups = 1
-		case KindMust:
-			c.MustSuccesses = 1
-		case KindCall, KindMustFail:
+	case !ok:
+		if kind == KindMustFail {
+			c.ExpectedFailures = 1
 		}
-	case kind == KindMustFail:
-		c.ExpectedFailures = 1
+	case kind == KindCleanup:
+		c.Successes, c.Cleanups = 1, 1
+	case kind == KindMust:
+		c.Successes, c.MustSuccesses = 1, 1
+	default:
+		c.Successes = 1
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -431,17 +429,14 @@ func Load(path string) (*Ledger, error) {
 	return Decode(raw)
 }
 
-// Encode renders the ledger as indented JSON with sorted keys.
-func (l *Ledger) Encode() ([]byte, error) {
+// Encode renders the ledger as indented JSON with sorted keys. It holds
+// strings, numbers and booleans under string keys, which always encode, so
+// there is no error to return.
+func (l *Ledger) Encode() []byte {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	enc.SetIndent("", "  ")
-	if err := enc.Encode(l); err != nil {
-		return nil, fmt.Errorf("encode ledger: %w", err)
-	}
-	return buf.Bytes(), nil
+	raw, _ := json.MarshalIndent(l, "", "  ") //nolint:errchkjson // see above
+	return append(raw, '\n')
 }
 
 // SaveMerged merges l into the ledger already at path (if any) and writes
@@ -452,11 +447,7 @@ func (l *Ledger) SaveMerged(path string) error {
 		return err
 	}
 	merged.Merge(l)
-	data, err := merged.Encode()
-	if err != nil {
-		return err
-	}
-	if err = os.WriteFile(path, data, 0o600); err != nil {
+	if err = os.WriteFile(path, merged.Encode(), 0o600); err != nil {
 		return fmt.Errorf("write ledger: %w", err)
 	}
 	return nil

@@ -16,7 +16,6 @@ import (
 	"maps"
 	"os"
 	"path"
-	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
@@ -189,7 +188,7 @@ func Scan(root string) (*Result, error) {
 		if a.Method != b.Method {
 			return a.Method < b.Method
 		}
-		return a.Source < b.Source
+		return lessSource(a.Source, b.Source)
 	})
 	sort.Slice(res.Sites, func(i, j int) bool { return lessSource(res.Sites[i].Source, res.Sites[j].Source) })
 	return res, errors.Join(errs...)
@@ -233,10 +232,7 @@ type index struct {
 	funcs         map[string][]funcRef // "pkg.Name", functions and methods
 	structs       map[string][]string  // "pkg.Type" -> field names in order
 	backendModule string
-	// root is the checkout as walked (symbolic links resolved): positions
-	// are cited relative to it.
-	root       string
-	evaluating map[string]bool
+	evaluating    map[string]bool
 	// apiSecurity are the API's own Security assignments
 	// (config.Security = ... on a huma.DefaultConfig), by source.
 	apiSecurity map[string]*security
@@ -282,15 +278,13 @@ func load(root string) (*index, error) {
 		evaluating:  map[string]bool{},
 		apiSecurity: map[string]*security{},
 	}
-	// A checkout reached through a symbolic link is walked where it is:
-	// WalkDir does not follow a link, not even the root.
-	if resolved, linkErr := filepath.EvalSymlinks(root); linkErr == nil {
-		root = resolved
-	}
-	ix.root = root
-	modules, goFiles, err := walkCheckout(root)
+	// The checkout is read as a file system of its own: every name in it is
+	// relative to root, with forward slashes, on any platform, and a root
+	// that is a symbolic link is read where it leads.
+	checkout := os.DirFS(root)
+	modules, goFiles, err := walkCheckout(checkout)
 	if err != nil {
-		return nil, fmt.Errorf("arcanescan: %w", err)
+		return nil, fmt.Errorf("arcanescan: %s: %w", root, err)
 	}
 	ix.backendModule = modules["backend"]
 	for _, rel := range goFiles {
@@ -298,7 +292,7 @@ func load(root string) (*index, error) {
 		if !ok {
 			continue
 		}
-		pf, parseErr := ix.parseFile(root, rel, pkg)
+		pf, parseErr := ix.parseFile(checkout, rel, pkg)
 		if parseErr != nil {
 			return nil, parseErr
 		}
@@ -308,49 +302,48 @@ func load(root string) (*index, error) {
 	return ix, nil
 }
 
-// walkCheckout lists the checkout's modules (slash directory relative to
-// root -> module path) and its Go files other than tests, sorted, skipping
-// skipDirs.
-func walkCheckout(root string) (modules map[string]string, goFiles []string, err error) {
+// walkCheckout lists the checkout's modules (directory -> module path) and
+// its Go files other than tests, sorted, skipping skipDirs.
+func walkCheckout(checkout fs.FS) (modules map[string]string, goFiles []string, err error) {
 	modules = map[string]string{}
-	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, walkErr error) error {
+	err = fs.WalkDir(checkout, ".", func(p string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
 		}
 		if d.IsDir() {
-			if p != root && skipDirs[d.Name()] {
-				return filepath.SkipDir
+			// The checkout itself is named ".", whatever its directory is.
+			if skipDirs[d.Name()] {
+				return fs.SkipDir
 			}
 			return nil
 		}
-		rel, relErr := filepath.Rel(root, p)
-		if relErr != nil {
-			return fmt.Errorf("%s: %w", p, relErr)
-		}
-		rel = filepath.ToSlash(rel)
 		switch {
 		case d.Name() == "go.mod":
-			mod, modErr := modulePath(p)
+			mod, modErr := modulePath(checkout, p)
 			if modErr != nil {
 				return modErr
 			}
-			modules[path.Dir(rel)] = mod
-		case strings.HasSuffix(rel, ".go") && !strings.HasSuffix(rel, "_test.go"):
-			goFiles = append(goFiles, rel)
+			modules[path.Dir(p)] = mod
+		case strings.HasSuffix(p, ".go") && !strings.HasSuffix(p, "_test.go"):
+			goFiles = append(goFiles, p)
 		}
 		return nil
 	})
 	if err != nil {
-		return nil, nil, fmt.Errorf("walk %s: %w", root, err)
+		return nil, nil, fmt.Errorf("walk the checkout: %w", err)
 	}
 	sort.Strings(goFiles)
 	return modules, goFiles, nil
 }
 
 // parseFile parses the file at rel, of package pkg, with its imports by
-// the name they are used under.
-func (ix *index) parseFile(root, rel, pkg string) (*pkgFile, error) {
-	f, err := parser.ParseFile(ix.fset, filepath.Join(root, filepath.FromSlash(rel)), nil, parser.SkipObjectResolution)
+// the name they are used under. Its positions name it rel.
+func (ix *index) parseFile(checkout fs.FS, rel, pkg string) (*pkgFile, error) {
+	src, err := fs.ReadFile(checkout, rel)
+	if err != nil {
+		return nil, fmt.Errorf("arcanescan: %w", err)
+	}
+	f, err := parser.ParseFile(ix.fset, rel, src, parser.SkipObjectResolution)
 	if err != nil {
 		return nil, fmt.Errorf("arcanescan: %w", err)
 	}
@@ -385,10 +378,11 @@ func isMajorSuffix(s string) bool {
 	return err == nil
 }
 
-func modulePath(gomod string) (string, error) {
-	data, err := os.ReadFile(filepath.Clean(gomod))
+// modulePath is the module that the go.mod at gomod in checkout declares.
+func modulePath(checkout fs.FS, gomod string) (string, error) {
+	data, err := fs.ReadFile(checkout, gomod)
 	if err != nil {
-		return "", fmt.Errorf("arcanescan: %w", err)
+		return "", fmt.Errorf("read its module: %w", err)
 	}
 	sc := bufio.NewScanner(bytes.NewReader(data))
 	for sc.Scan() {
@@ -396,7 +390,7 @@ func modulePath(gomod string) (string, error) {
 			return strings.Trim(strings.TrimSpace(rest), `"`), nil
 		}
 	}
-	return "", fmt.Errorf("arcanescan: %s declares no module", gomod)
+	return "", fmt.Errorf("%s declares no module", gomod)
 }
 
 // importPath is the import path of the file at rel, from the nearest
@@ -414,7 +408,7 @@ func importPath(modules map[string]string, rel string) (string, bool) {
 			}
 			return mod + "/" + sub, true
 		}
-		if d == "." || d == "/" {
+		if d == "." {
 			return "", false
 		}
 	}
@@ -422,14 +416,14 @@ func importPath(modules map[string]string, rel string) (string, bool) {
 
 func (ix *index) indexDecls(pf *pkgFile) {
 	for _, d := range pf.f.Decls {
-		switch decl := d.(type) {
-		case *ast.FuncDecl:
-			key := pf.pkg + "." + decl.Name.Name
-			ix.funcs[key] = append(ix.funcs[key], funcRef{decl: decl, file: pf})
-		case *ast.GenDecl:
-			for _, sp := range decl.Specs {
-				ix.indexSpec(pf, sp)
-			}
+		if fn, isFunc := d.(*ast.FuncDecl); isFunc {
+			key := pf.pkg + "." + fn.Name.Name
+			ix.funcs[key] = append(ix.funcs[key], funcRef{decl: fn, file: pf})
+			continue
+		}
+		gd, _ := d.(*ast.GenDecl) // the only other declaration of a file that parsed
+		for _, sp := range gd.Specs {
+			ix.indexSpec(pf, sp)
 		}
 	}
 }
@@ -494,15 +488,10 @@ func (ix *index) constString(key string) (string, bool) {
 }
 
 // pos cites p as file:line relative to the checkout, with forward
-// slashes, as every source the scan reports (the absolute path when the
-// file is not under the checkout, which the walk never gives).
+// slashes, as every source the scan reports: parseFile names each file so.
 func (ix *index) pos(p token.Pos) string {
 	position := ix.fset.Position(p)
-	file := position.Filename
-	if rel, err := filepath.Rel(ix.root, file); err == nil && !strings.HasPrefix(rel, "..") {
-		file = rel
-	}
-	return fmt.Sprintf("%s:%d", filepath.ToSlash(file), position.Line)
+	return fmt.Sprintf("%s:%d", position.Filename, position.Line)
 }
 
 // cite prefixes err with where, unless err already starts with it (an
@@ -731,12 +720,13 @@ func (sc *scope) multi(name string) (multiAssign, bool) {
 	return best, found
 }
 
-// local is the last assignment to name before sc.at.
+// local is the last assignment to name before sc.at (every reader of a
+// function's names sets it).
 func (sc *scope) local(name string) (assign, bool) {
 	var best assign
 	found := false
 	for _, a := range sc.locals[name] {
-		if a.pos < sc.at || sc.at == token.NoPos {
+		if a.pos < sc.at {
 			best, found = a, true
 		}
 	}
@@ -756,8 +746,8 @@ func (ix *index) str(e ast.Expr, sc *scope) (s string, exact bool) {
 	switch x := e.(type) {
 	case *ast.BasicLit:
 		if x.Kind == token.STRING {
-			v, err := strconv.Unquote(x.Value)
-			return v, err == nil
+			v, _ := strconv.Unquote(x.Value) // the parser accepted the literal
+			return v, true
 		}
 		return x.Value, true
 	case *ast.ParenExpr:

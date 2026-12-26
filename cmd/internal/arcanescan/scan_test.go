@@ -4,6 +4,8 @@
 package arcanescan
 
 import (
+	"errors"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -516,10 +518,12 @@ func TestScan_ThroughASymlink(t *testing.T) {
 }
 
 func TestScan_BadTree(t *testing.T) {
-	if _, err := Scan(filepath.Join(t.TempDir(), "missing")); err == nil {
-		t.Error("a missing directory scanned")
+	missing := filepath.Join(t.TempDir(), "missing")
+	_, err := Scan(missing)
+	if !errors.Is(err, fs.ErrNotExist) || !strings.HasPrefix(err.Error(), "arcanescan: "+missing+": ") {
+		t.Errorf("a missing directory: %v", err)
 	}
-	_, err := Scan(writeTree(t, map[string]string{"backend/go.mod": backendMod, "backend/x.go": "package x\nfunc {"}))
+	_, err = Scan(writeTree(t, map[string]string{"backend/go.mod": backendMod, "backend/x.go": "package x\nfunc {"}))
 	if err == nil {
 		t.Error("a file that does not parse scanned")
 	}

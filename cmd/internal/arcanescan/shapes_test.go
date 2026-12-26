@@ -286,12 +286,6 @@ func TestPosAndCite(t *testing.T) {
 	if got := ix.pos(ix.files[0].f.Decls[0].Pos()); got != "backend/a/a.go:3" {
 		t.Errorf("pos %q", got)
 	}
-	// A file outside the checkout (none the walk gives) keeps its path.
-	ix.root = filepath.Join(t.TempDir(), "elsewhere")
-	abs := ix.fset.Position(ix.files[0].f.Decls[0].Pos()).Filename
-	if got := ix.pos(ix.files[0].f.Decls[0].Pos()); got != filepath.ToSlash(abs)+":3" {
-		t.Errorf("pos outside the checkout %q, want %q", got, filepath.ToSlash(abs)+":3")
-	}
 	if got := cite("a.go:3", errors.New("a.go:3: x")).Error(); got != "a.go:3: x" {
 		t.Errorf("cite at the same place %q", got)
 	}

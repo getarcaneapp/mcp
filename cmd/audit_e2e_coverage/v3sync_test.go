@@ -66,7 +66,7 @@ func TestRealMain_ForbidV3Sync(t *testing.T) {
 	run := func() (int, string) {
 		var out, errb bytes.Buffer
 		o := options{root: root, untestedPath: untested, suite: filepath.Join(root, "suite"), forbidV3Sync: true, skips: []skipDeclaration{}}
-		code := run(o, &out, &errb)
+		code := run(t.Context(), o, &out, &errb)
 		return code, out.String() + errb.String()
 	}
 	write("untested:\n  - {id: x.get, reason: 'v3-sync: later'}\n")
@@ -86,7 +86,7 @@ func TestRealMain_ForbidV3Sync(t *testing.T) {
 		}
 	}
 	var stdout, stderr bytes.Buffer
-	if code := realMain([]string{"-forbid-v3-sync", "-root", root, "-untested", untested, "-suite", filepath.Join(root, "suite")}, &stdout, &stderr); code != want {
+	if code := realMain(t.Context(), []string{"-forbid-v3-sync", "-root", root, "-untested", untested, "-suite", filepath.Join(root, "suite")}, &stdout, &stderr); code != want {
 		t.Fatalf("realMain -forbid-v3-sync alone: code %d, want %d\n%s%s", code, want, stdout.String(), stderr.String())
 	}
 }
@@ -95,7 +95,7 @@ func TestRealMain_ForbidV3Sync(t *testing.T) {
 // not a pass.
 func TestRealMain_ForbidV3Sync_AloneAndUnreadable(t *testing.T) {
 	var stderr bytes.Buffer
-	if code := realMain([]string{"-forbid-v3-sync", "-check"}, &bytes.Buffer{}, &stderr); code != exitUsage || !strings.Contains(stderr.String(), "runs alone") {
+	if code := realMain(t.Context(), []string{"-forbid-v3-sync", "-check"}, &bytes.Buffer{}, &stderr); code != exitUsage || !strings.Contains(stderr.String(), "runs alone") {
 		t.Fatalf("with -check: code %d %s", code, stderr.String())
 	}
 	root := t.TempDir()
@@ -105,7 +105,7 @@ func TestRealMain_ForbidV3Sync_AloneAndUnreadable(t *testing.T) {
 	}
 	stderr.Reset()
 	o := options{root: root, untestedPath: filepath.Join(root, "none.yaml"), suite: suite, forbidV3Sync: true, skips: []skipDeclaration{}}
-	if code := run(o, &bytes.Buffer{}, &stderr); code != exitUsage || !strings.Contains(stderr.String(), "read ") {
+	if code := run(t.Context(), o, &bytes.Buffer{}, &stderr); code != exitUsage || !strings.Contains(stderr.String(), "read ") {
 		t.Fatalf("unreadable suite file: code %d %s", code, stderr.String())
 	}
 }
@@ -123,7 +123,7 @@ func TestRealMain_ForbidV3Sync_GivenDeclarations(t *testing.T) {
 		root: root, untestedPath: untested, suite: filepath.Join(root, "suite"), forbidV3Sync: true,
 		skips: []skipDeclaration{{Test: "TestPlanted", Category: skipCategoryV3Sync}},
 	}
-	if code := run(o, &out, &errb); code != exitFindings || !strings.Contains(out.String(), "v3-sync-skip: skipDeclarations excuses TestPlanted") {
+	if code := run(t.Context(), o, &out, &errb); code != exitFindings || !strings.Contains(out.String(), "v3-sync-skip: skipDeclarations excuses TestPlanted") {
 		t.Fatalf("code %d\n%s%s", code, out.String(), errb.String())
 	}
 }

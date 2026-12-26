@@ -6,8 +6,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"errors"
-	"iter"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -48,7 +46,7 @@ var testCaps = capabilityInfo{
 // kind of literal, or a table without a value does not name it. Each
 // unnamed one is a finding of its kind, and the note counts them.
 func TestJudgeCapabilities(t *testing.T) {
-	dir := capSuite(t,
+	files, err := parseDir(capSuite(t,
 		"// cleanup is only in a comment\n"+
 			"var capPrompts = []string{\"diagnose\", \"cleanup x\"}\n"+
 			"const capManifest = `arcane://tools`\n"+
@@ -60,11 +58,12 @@ func TestJudgeCapabilities(t *testing.T) {
 			"func f() { _ = \"cleanup\" }\n"+
 			"var n = 'c'\n"+
 			"var cleanup = 1\n",
-		"var capPrompts2 = []string{\"cleanup\"}\nvar capResources = []string{\"arcane://version\"}\n")
-	r := &staticResult{}
-	if err := judgeCapabilities(r, dir, testCaps); err != nil {
+		"var capPrompts2 = []string{\"cleanup\"}\nvar capResources = []string{\"arcane://version\"}\n"))
+	if err != nil {
 		t.Fatal(err)
 	}
+	r := &staticResult{}
+	judgeCapabilities(r, files, testCaps)
 	want := []string{
 		`capability-unnamed: prompt "cleanup" is served but no table of test/e2e/suite/capabilities_test.go names it: add it to its table there and exercise it`,
 		`capability-unnamed: resource "arcane://version" is served but no table of test/e2e/suite/capabilities_test.go names it: add it to its table there and exercise it`,
@@ -75,9 +74,6 @@ func TestJudgeCapabilities(t *testing.T) {
 	}
 	if !slices.Equal(r.Notes, []string{"capabilities: 3/6 named (2 prompts, 2 resources, 1 resource templates, 1 completion targets)"}) {
 		t.Errorf("notes = %q", r.Notes)
-	}
-	if err := judgeCapabilities(&staticResult{}, filepath.Join(dir, "none"), testCaps); err == nil || !strings.Contains(err.Error(), "read suite") {
-		t.Errorf("a missing suite: %v", err)
 	}
 }
 
@@ -98,7 +94,11 @@ func TestSuiteLiterals(t *testing.T) {
 // prompts, the guides and the manifest among the resources, the data and
 // manifest templates, and the completion targets of both kinds.
 func TestLoadCapabilities(t *testing.T) {
-	c, err := loadCapabilities()
+	cat, err := (options{}).catalogInfo()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := loadCapabilities(t.Context(), cat.built)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +139,7 @@ func TestStatic_Capabilities(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			o := options{root: ".", suite: "testdata/suite", untestedPath: "testdata/untested.yaml", static: true, catalog: testdataCatalog("gamma.unused"), capabilities: tt.caps, env: []environmentSkip{}}
 			var out bytes.Buffer
-			code, err := o.execute(&out)
+			code, err := o.execute(t.Context(), &out)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -152,16 +152,32 @@ func TestStatic_Capabilities(t *testing.T) {
 		})
 	}
 	var out bytes.Buffer
-	code, err := options{root: "../..", suite: suiteDir, untestedPath: "test/e2e/untested.yaml", static: true}.execute(&out)
+	code, err := options{root: "../..", suite: suiteDir, untestedPath: "test/e2e/untested.yaml", static: true}.execute(t.Context(), &out)
 	m := regexp.MustCompile(`note: capabilities: (\d+)/(\d+) named`).FindStringSubmatch(out.String())
 	if err != nil || code != exitOK || m == nil || m[1] != m[2] {
 		t.Errorf("the real suite: exit %d, %v:\n%s", code, err, out.String())
 	}
 }
 
-// TestCapabilitiesOf_NothingToComplete: a catalog whose actions feed no
+// TestStatic_CapabilitiesNotListed: a server whose listing ends with the
+// command's context is a failure to run, told as such, and no verdict is
+// printed.
+func TestStatic_CapabilitiesNotListed(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	var stdout, stderr bytes.Buffer
+	code := realMain(ctx, []string{"-root", "../..", "-static"}, &stdout, &stderr)
+	if code != exitUsage || !strings.HasPrefix(stderr.String(), "audit_e2e_coverage: capabilities: dynamic: client: ") {
+		t.Errorf("exit %d, stderr %q", code, stderr.String())
+	}
+	if stdout.Len() != 0 {
+		t.Errorf("a verdict was printed:\n%s", stdout.String())
+	}
+}
+
+// TestLoadCapabilities_NothingToComplete: a catalog whose actions feed no
 // prompt serves no prompt and completes nothing, but still the manifest.
-func TestCapabilitiesOf_NothingToComplete(t *testing.T) {
+func TestLoadCapabilities_NothingToComplete(t *testing.T) {
 	cat, err := actioncatalog.Build([]toolutil.ActionSpec{{
 		ID: "probe.get", Domain: "probe", Action: "get", OperationID: "op-probe-get",
 		Title: "Get probe", Description: "A synthetic action.", InputSchema: map[string]any{"type": "object"},
@@ -172,28 +188,11 @@ func TestCapabilitiesOf_NothingToComplete(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c, err := capabilitiesOf(cat)
+	c, err := loadCapabilities(t.Context(), cat)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(c.prompts) != 0 || len(c.completions) != 0 || !slices.Contains(c.resources, "arcane://tools") || !slices.Contains(c.templates, "arcane://tools/{id}") {
 		t.Errorf("capabilities = %+v", c)
-	}
-}
-
-// TestCollect stops at a listing's error.
-func TestCollect(t *testing.T) {
-	boom := errors.New("boom")
-	seq := iter.Seq2[string, error](func(yield func(string, error) bool) {
-		if yield("a", nil) {
-			yield("", boom)
-		}
-	})
-	if got, err := collect(seq, strings.ToUpper); !errors.Is(err, boom) || got != nil {
-		t.Errorf("collect = %v, %v", got, err)
-	}
-	ok := iter.Seq2[string, error](func(yield func(string, error) bool) { yield("a", nil) })
-	if got, err := collect(ok, strings.ToUpper); err != nil || !slices.Equal(got, []string{"A"}) {
-		t.Errorf("collect = %v, %v", got, err)
 	}
 }

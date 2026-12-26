@@ -89,12 +89,12 @@ func TestJudgeModesRecord(t *testing.T) {
 func TestStatic_Modes(t *testing.T) {
 	o := options{root: ".", suite: "testdata/suite", untestedPath: "testdata/untested.yaml", static: true, catalog: testdataCatalog("gamma.unused"), modeTests: []string{"TestHTTPMode_Nope"}, env: []environmentSkip{}}
 	var out bytes.Buffer
-	code, err := o.execute(&out)
+	code, err := o.execute(t.Context(), &out)
 	if err != nil || code != exitFindings || !strings.Contains(out.String(), "mode-missing: the suite has no TestHTTPMode_Nope") {
 		t.Errorf("exit %d, %v:\n%s", code, err, out.String())
 	}
 	out.Reset()
-	code, err = options{root: "../..", suite: suiteDir, untestedPath: "test/e2e/untested.yaml", static: true}.execute(&out)
+	code, err = options{root: "../..", suite: suiteDir, untestedPath: "test/e2e/untested.yaml", static: true}.execute(t.Context(), &out)
 	if err != nil || code != exitOK || strings.Contains(out.String(), "mode-missing") {
 		t.Errorf("the real suite: exit %d, %v:\n%s", code, err, out.String())
 	}

@@ -137,25 +137,24 @@ func checkEnvironmentUnused(v *verdict, rec *record, decl declarations) {
 	}
 }
 
-// hasSuccess reports whether any surface succeeded (asserted or called).
+// hasSuccess reports whether any surface succeeded (asserted or called), in
+// a record checkCatalog found whole.
 func hasSuccess(ar *actionRecord) bool {
 	for _, c := range ar.Surfaces {
-		if c != nil && exercisedStates[c.State] {
+		if exercisedStates[c.State] {
 			return true
 		}
 	}
 	return false
 }
 
-// describeCells spells an action's cells for a finding.
+// describeCells spells an action's cells for a finding. It is asked only
+// about an action with a cell on every surface: one checkCatalog found
+// whole, or one excused, which a missing cell never is.
 func describeCells(ar *actionRecord) string {
 	cells := make([]string, 0, len(surfacecall.Surfaces))
 	for _, surface := range surfacecall.Surfaces {
-		state := "missing"
-		if c := ar.Surfaces[surface]; c != nil {
-			state = c.State
-		}
-		cells = append(cells, surface+" "+state)
+		cells = append(cells, surface+" "+ar.Surfaces[surface].State)
 	}
 	return strings.Join(cells, ", ")
 }

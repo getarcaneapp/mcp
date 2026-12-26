@@ -133,10 +133,11 @@ func (ix *index) isHelperCall(call *ast.CallExpr, sc *scope, fn *ast.FuncDecl) b
 	idx := ix.permissionParams(sc.file, fn)
 	if returnsMiddleware(fn) {
 		// A route middleware's own check (its permission is the
-		// route's): recorded on the route, no site.
+		// route's), whichever parameter it comes from, the returned
+		// function's too: recorded on the route, no site.
 		idx = map[string]int{}
 		for name := range sc.params {
-			idx[name] = -1
+			idx[name] = 0
 		}
 	}
 	for j := range params {
@@ -262,10 +263,13 @@ func (ix *index) helperCallKey(call *ast.CallExpr, sc *scope) string {
 // permission set is data, whose permissions the function's own check
 // reads: that check stays a site where it is.
 func (ix *index) permissionParams(pf *pkgFile, fn *ast.FuncDecl) map[string]int {
-	out := map[string]int{}
-	for name, j := range paramIndex(fn) {
-		if ix.carriesPermission(pf, fieldType(fn, name)) {
-			out[name] = j
+	out := paramIndex(fn)
+	for _, f := range fn.Type.Params.List {
+		if ix.carriesPermission(pf, f.Type) {
+			continue
+		}
+		for _, n := range f.Names {
+			delete(out, n.Name)
 		}
 	}
 	return out
@@ -293,27 +297,12 @@ func (ix *index) carriesPermission(pf *pkgFile, t ast.Expr) bool {
 	return false
 }
 
-// fieldType is the declared type of fn's parameter name.
-func fieldType(fn *ast.FuncDecl, name string) ast.Expr {
-	for _, f := range fn.Type.Params.List {
-		for _, n := range f.Names {
-			if n.Name == name {
-				return f.Type
-			}
-		}
-	}
-	return nil
-}
-
-// paramIndex is the index of each named parameter of fn.
+// paramIndex is the index of each named parameter of fn (Go names all the
+// parameters of a function or none).
 func paramIndex(fn *ast.FuncDecl) map[string]int {
 	out := map[string]int{}
 	i := 0
 	for _, f := range fn.Type.Params.List {
-		if len(f.Names) == 0 {
-			i++
-			continue
-		}
 		for _, n := range f.Names {
 			out[n.Name] = i
 			i++

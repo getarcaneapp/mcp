@@ -58,7 +58,7 @@ func EstimateTokens(s string) int {
 	for _, p := range piece.FindAllString(s, -1) {
 		word := strings.TrimPrefix(p, " ")
 		switch {
-		case word == "" || strings.TrimSpace(word) == "":
+		case strings.TrimSpace(word) == "":
 			n++
 		case isLetter(word[0]):
 			n += ceilDiv(len(word), 8)

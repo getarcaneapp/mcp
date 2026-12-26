@@ -28,6 +28,8 @@ var successVerbs = []string{"Must", "MustConfirm", "MustResult", "Attempt", "pla
 
 // staticResult is what the scan found.
 type staticResult struct {
+	// files is the suite as parsed, which the capability gate reads too.
+	files *parsed
 	// References maps every referenced action to its literal sites.
 	References map[string][]string
 	// Tests maps every referenced action to the Test functions that reach a
@@ -96,7 +98,7 @@ func scanSuite(dir string, cat catalogInfo, untested []untestedEntry, env []envi
 		decls: map[string]declInfo{}, byName: map[string][]string{},
 		calls: map[string]map[string]bool{}, literals: map[string]map[string]bool{},
 		forwards: map[string]map[string]bool{},
-		res:      &staticResult{References: map[string][]string{}, Tests: map[string][]string{}},
+		res:      &staticResult{files: files, References: map[string][]string{}, Tests: map[string][]string{}},
 	}
 	for _, id := range cat.ids {
 		s.domains[cat.domain[id]] = true
@@ -225,8 +227,8 @@ func (s *scanner) literal(scope string, lit *ast.BasicLit) {
 	if lit.Kind != token.STRING {
 		return
 	}
-	v, err := strconv.Unquote(lit.Value)
-	if err != nil || !s.cat.has(v) {
+	v, _ := strconv.Unquote(lit.Value) // the parser accepted the literal
+	if !s.cat.has(v) {
 		return
 	}
 	s.res.References[v] = append(s.res.References[v], s.pos(lit))
@@ -244,9 +246,7 @@ func (s *scanner) call(scope string, ce *ast.CallExpr) {
 	default:
 		return
 	}
-	if len(s.byName[name]) > 0 {
-		set(s.calls, scope, name)
-	}
+	set(s.calls, scope, name)
 	s.raw = append(s.raw, rawCall{scope: scope, callee: name, args: ce.Args, pos: ce})
 }
 
