@@ -36,15 +36,7 @@ func captureLog(t *testing.T) *syncBuffer {
 
 func TestRecoverPanics_Middleware(t *testing.T) {
 	ok := &mcp.ListToolsResult{}
-	tests := []struct {
-		name     string
-		method   string
-		next     mcp.MethodHandler
-		wantRes  mcp.Result
-		wantTool bool  // a tool error result
-		wantErr  error // a JSON-RPC error
-		wantLog  bool
-	}{
+	tests := []recoverCase{
 		{
 			name: "no panic passes through", method: "tools/list",
 			next:    func(context.Context, string, mcp.Request) (mcp.Result, error) { return ok, nil },
@@ -69,27 +61,42 @@ func TestRecoverPanics_Middleware(t *testing.T) {
 		},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			log := captureLog(t)
-			res, err := recoverPanics(tt.next)(context.Background(), tt.method, nil)
-			switch {
-			case tt.wantTool:
-				tr, isTool := res.(*mcp.CallToolResult)
-				if err != nil || !isTool || !tr.IsError || resultTextOf(res) != panicText {
-					t.Fatalf("got %+v, %v; want a tool error without the panic value", res, err)
-				}
-			case tt.wantErr != nil:
-				if err == nil || err.Error() != tt.wantErr.Error() || res != nil {
-					t.Fatalf("got %+v, %v; want %v", res, err, tt.wantErr)
-				}
-			default:
-				if err != nil || res != tt.wantRes {
-					t.Fatalf("got %+v, %v", res, err)
-				}
-			}
-			checkPanicLog(t, log.String(), tt.method, tt.wantLog)
-		})
+		t.Run(tt.name, tt.check)
 	}
+}
+
+// recoverCase is a method handler behind recoverPanics and what the client
+// and the log get.
+type recoverCase struct {
+	name     string
+	method   string
+	next     mcp.MethodHandler
+	wantRes  mcp.Result
+	wantTool bool  // a tool error result
+	wantErr  error // a JSON-RPC error
+	wantLog  bool
+}
+
+// check runs the handler and compares its answer and the log.
+func (tt recoverCase) check(t *testing.T) {
+	log := captureLog(t)
+	res, err := recoverPanics(tt.next)(context.Background(), tt.method, nil)
+	switch {
+	case tt.wantTool:
+		tr, isTool := res.(*mcp.CallToolResult)
+		if err != nil || !isTool || !tr.IsError || resultTextOf(res) != panicText {
+			t.Fatalf("got %+v, %v; want a tool error without the panic value", res, err)
+		}
+	case tt.wantErr != nil:
+		if err == nil || err.Error() != tt.wantErr.Error() || res != nil {
+			t.Fatalf("got %+v, %v; want %v", res, err, tt.wantErr)
+		}
+	default:
+		if err != nil || res != tt.wantRes {
+			t.Fatalf("got %+v, %v", res, err)
+		}
+	}
+	checkPanicLog(t, log.String(), tt.method, tt.wantLog)
 }
 
 // checkPanicLog checks that a panic was logged once, at error level with

@@ -102,29 +102,64 @@ func FuzzRefuseWithID(f *testing.F) {
 		if json.Unmarshal(bytes.TrimSpace(body), &members) != nil || members["method"] == nil {
 			t.Fatalf("id %s read from %q, which is not a request", r.ID, body)
 		}
-		var got, sent any
-		if json.Unmarshal(r.ID, &got) != nil || json.Unmarshal(members["id"], &sent) != nil {
-			t.Fatalf("id %s or the body's id %s does not decode", r.ID, members["id"])
-		}
-		switch g := got.(type) {
-		case string:
-			if g != sent {
-				t.Fatalf("id %q, the body has %s", g, members["id"])
-			}
-		case float64:
-			n, isNumber := sent.(float64)
-			if !isNumber || g != math.Trunc(g) {
-				t.Fatalf("id %s for the body's id %s", r.ID, members["id"])
-			}
-			// The SDK holds integer ids: an integral id within float64's
-			// exact range comes back as it was sent.
-			if n == math.Trunc(n) && math.Abs(n) <= 1<<53 && g != n {
-				t.Fatalf("id %s, the body has %s", r.ID, members["id"])
-			}
-		default:
-			t.Fatalf("id %s is neither a string nor a number", r.ID)
-		}
+		checkSameID(t, r.ID, members["id"])
 	})
+}
+
+// checkSameID fails unless gotRaw, the id of a refusal, is sentRaw, the id of
+// the request: the same string, or the same integer.
+func checkSameID(t *testing.T, gotRaw, sentRaw json.RawMessage) {
+	t.Helper()
+	var got, sent any
+	if json.Unmarshal(gotRaw, &got) != nil || json.Unmarshal(sentRaw, &sent) != nil {
+		t.Fatalf("id %s or the body's id %s does not decode", gotRaw, sentRaw)
+	}
+	switch g := got.(type) {
+	case string:
+		if g != sent {
+			t.Fatalf("id %q, the body has %s", g, sentRaw)
+		}
+	case float64:
+		n, isNumber := sent.(float64)
+		if !isNumber || g != math.Trunc(g) {
+			t.Fatalf("id %s for the body's id %s", gotRaw, sentRaw)
+		}
+		// The SDK holds integer ids: an integral id within float64's
+		// exact range comes back as it was sent.
+		if n == math.Trunc(n) && math.Abs(n) <= 1<<53 && g != n {
+			t.Fatalf("id %s, the body has %s", gotRaw, sentRaw)
+		}
+	default:
+		t.Fatalf("id %s is neither a string nor a number", gotRaw)
+	}
+}
+
+// requestBody is a JSON-RPC request, with params when they are JSON.
+func requestBody(t *testing.T, id any, method, params string) []byte {
+	t.Helper()
+	msg := map[string]any{"jsonrpc": "2.0", "id": id, "method": method}
+	if json.Valid([]byte(params)) {
+		msg["params"] = json.RawMessage(params)
+	}
+	body, err := json.Marshal(msg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return body
+}
+
+// idAndAnswer is the id a request carries, nid when numeric and sid when not,
+// and that id as a refusal's JSON decodes. It skips an integer that float64
+// cannot hold exactly.
+func idAndAnswer(t *testing.T, sid string, nid int64, numeric bool) (id, want any) {
+	t.Helper()
+	if !numeric {
+		return sid, jsonString(sid)
+	}
+	if nid > 1<<53 || nid < -1<<53 {
+		t.Skip("an id float64 cannot hold exactly; the SDK decodes ids as float64")
+	}
+	return nid, float64(nid)
 }
 
 // FuzzRefuseWithID_RoundTrip builds a JSON-RPC request with a string or an
@@ -137,31 +172,14 @@ func FuzzRefuseWithID_RoundTrip(f *testing.F) {
 	f.Add("\u2028\"\\", int64(0), false, "", `[1,2]`)
 	f.Add("x", int64(0), false, "ping", strings.Repeat(" ", maxIDProbeBytes))
 	f.Fuzz(func(t *testing.T, sid string, nid int64, numeric bool, method, params string) {
-		var id any = sid
-		if numeric {
-			if nid > 1<<53 || nid < -1<<53 {
-				t.Skip("an id float64 cannot hold exactly; the SDK decodes ids as float64")
-			}
-			id = nid
-		}
-		msg := map[string]any{"jsonrpc": "2.0", "id": id, "method": method}
-		if json.Valid([]byte(params)) {
-			msg["params"] = json.RawMessage(params)
-		}
-		body, err := json.Marshal(msg)
-		if err != nil {
-			t.Fatal(err)
-		}
+		id, want := idAndAnswer(t, sid, nid, numeric)
+		body := requestBody(t, id, method, params)
 		r := refuse(t, body, "refused")
 		if len(body) > maxIDProbeBytes {
 			if string(r.ID) != "null" {
 				t.Fatalf("id %s from a body over the probe limit", r.ID)
 			}
 			return
-		}
-		var want any = jsonString(sid)
-		if numeric {
-			want = float64(nid)
 		}
 		var got any
 		if json.Unmarshal(r.ID, &got) != nil || got != want {

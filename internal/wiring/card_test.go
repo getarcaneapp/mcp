@@ -53,19 +53,7 @@ func TestServerCard_Shape(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d", rec.Code)
 	}
-	h := rec.Header()
-	want := map[string]string{
-		"Content-Type": ServerCardMediaType, "Cache-Control": "public, max-age=3600",
-		"Access-Control-Allow-Origin": "*", "Access-Control-Expose-Headers": "ETag", "X-Content-Type-Options": "nosniff",
-	}
-	for k, v := range want {
-		if h.Get(k) != v {
-			t.Errorf("%s = %q, want %q", k, h.Get(k), v)
-		}
-	}
-	if !strings.HasPrefix(h.Get("ETag"), `"`) || h.Get("Last-Modified") != "" {
-		t.Errorf("ETag %q, Last-Modified %q", h.Get("ETag"), h.Get("Last-Modified"))
-	}
+	checkCardHeaders(t, rec.Header())
 	card := cardOf(t, rec)
 	if card["$schema"] != "https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json" ||
 		card["name"] != "io.github.jmrplens/arcane-mcp" || card["version"] == "" {
@@ -93,6 +81,24 @@ func TestServerCard_Shape(t *testing.T) {
 	}
 }
 
+// checkCardHeaders checks the media type, the caching, a strong ETag and the
+// CORS headers of a card answer.
+func checkCardHeaders(t *testing.T, h http.Header) {
+	t.Helper()
+	want := map[string]string{
+		"Content-Type": ServerCardMediaType, "Cache-Control": "public, max-age=3600",
+		"Access-Control-Allow-Origin": "*", "Access-Control-Expose-Headers": "ETag", "X-Content-Type-Options": "nosniff",
+	}
+	for k, v := range want {
+		if h.Get(k) != v {
+			t.Errorf("%s = %q, want %q", k, h.Get(k), v)
+		}
+	}
+	if !strings.HasPrefix(h.Get("ETag"), `"`) || h.Get("Last-Modified") != "" {
+		t.Errorf("ETag %q, Last-Modified %q", h.Get("ETag"), h.Get("Last-Modified"))
+	}
+}
+
 // The protocol revisions are the ones the SDK's transport serves: 2026-07-28
 // only when stateless.
 func TestServerCard_ProtocolVersionsFollowTheTransport(t *testing.T) {
@@ -108,11 +114,31 @@ func TestServerCard_ProtocolVersionsFollowTheTransport(t *testing.T) {
 	}
 }
 
+// hdr is what a server card says about a request header.
+type hdr struct {
+	required, secret bool
+}
+
+// headersIn are the headers a card with opts names, none of them with a
+// value.
+func headersIn(t *testing.T, opts ServerCardOptions) map[string]hdr {
+	t.Helper()
+	got := map[string]hdr{}
+	for _, raw := range serverCardHeaders(opts) {
+		h, _ := raw.(map[string]any)
+		name, _ := h["name"].(string)
+		req, _ := h["isRequired"].(bool)
+		sec, _ := h["isSecret"].(bool)
+		if _, has := h["value"]; has {
+			t.Errorf("%s carries a value", name)
+		}
+		got[name] = hdr{req, sec}
+	}
+	return got
+}
+
 // The headers say what the authentication mode needs, never a value.
 func TestServerCard_HeadersFollowTheAuthentication(t *testing.T) {
-	type hdr struct {
-		required, secret bool
-	}
 	tests := []struct {
 		name string
 		opts ServerCardOptions
@@ -130,17 +156,7 @@ func TestServerCard_HeadersFollowTheAuthentication(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := map[string]hdr{}
-			for _, raw := range serverCardHeaders(tt.opts) {
-				h, _ := raw.(map[string]any)
-				name, _ := h["name"].(string)
-				req, _ := h["isRequired"].(bool)
-				sec, _ := h["isSecret"].(bool)
-				if _, has := h["value"]; has {
-					t.Errorf("%s carries a value", name)
-				}
-				got[name] = hdr{req, sec}
-			}
+			got := headersIn(t, tt.opts)
 			if len(got) != len(tt.want) {
 				t.Fatalf("headers %v, want %v", got, tt.want)
 			}
@@ -172,18 +188,8 @@ func TestServerCard_ConditionalAndMethods(t *testing.T) {
 		{"a list", http.MethodGet, map[string]string{"If-None-Match": `"other", ` + etag}, http.StatusNotModified, false, nil},
 		{"another tag", http.MethodGet, map[string]string{"If-None-Match": `"other"`}, http.StatusOK, true, nil},
 		{"HEAD", http.MethodHead, nil, http.StatusOK, false, nil},
-		{"preflight", http.MethodOptions, nil, http.StatusNoContent, false, func(t *testing.T, rec *httptest.ResponseRecorder) {
-			t.Helper()
-			if rec.Header().Get("Access-Control-Allow-Methods") != "GET" || !strings.Contains(rec.Header().Get("Access-Control-Allow-Headers"), "If-None-Match") {
-				t.Errorf("preflight headers %v", rec.Header())
-			}
-		}},
-		{"POST", http.MethodPost, nil, http.StatusMethodNotAllowed, true, func(t *testing.T, rec *httptest.ResponseRecorder) {
-			t.Helper()
-			if rec.Header().Get("Allow") != "GET, HEAD, OPTIONS" || !strings.Contains(rec.Body.String(), `"code":-40500`) {
-				t.Errorf("405: %v %s", rec.Header(), rec.Body.String())
-			}
-		}},
+		{"preflight", http.MethodOptions, nil, http.StatusNoContent, false, checkCardPreflight},
+		{"POST", http.MethodPost, nil, http.StatusMethodNotAllowed, true, checkCardMethodRefused},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -198,6 +204,23 @@ func TestServerCard_ConditionalAndMethods(t *testing.T) {
 				tt.check(t, rec)
 			}
 		})
+	}
+}
+
+// checkCardPreflight checks that a CORS preflight allows GET with an ETag.
+func checkCardPreflight(t *testing.T, rec *httptest.ResponseRecorder) {
+	t.Helper()
+	if rec.Header().Get("Access-Control-Allow-Methods") != "GET" || !strings.Contains(rec.Header().Get("Access-Control-Allow-Headers"), "If-None-Match") {
+		t.Errorf("preflight headers %v", rec.Header())
+	}
+}
+
+// checkCardMethodRefused checks that a 405 lists the methods served and has
+// the refusal convention's code.
+func checkCardMethodRefused(t *testing.T, rec *httptest.ResponseRecorder) {
+	t.Helper()
+	if rec.Header().Get("Allow") != "GET, HEAD, OPTIONS" || !strings.Contains(rec.Body.String(), `"code":-40500`) {
+		t.Errorf("405: %v %s", rec.Header(), rec.Body.String())
 	}
 }
 

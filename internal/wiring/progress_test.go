@@ -231,13 +231,7 @@ func TestNewServer_Implementation_AndInstructions(t *testing.T) {
 }
 
 func TestInstructions_FromOptions(t *testing.T) {
-	tests := []struct {
-		name    string
-		opts    wiring.Options
-		env     string
-		want    []string
-		notWant []string
-	}{
+	tests := []instructionsCase{
 		{
 			name:    "default surface is dynamic",
 			opts:    wiring.Options{},
@@ -263,19 +257,32 @@ func TestInstructions_FromOptions(t *testing.T) {
 		},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := wiring.Instructions(tt.opts, tt.env)
-			for _, w := range tt.want {
-				if !strings.Contains(got, w) {
-					t.Errorf("instructions lack %q: %s", w, got)
-				}
-			}
-			for _, w := range tt.notWant {
-				if strings.Contains(got, w) {
-					t.Errorf("instructions contain %q: %s", w, got)
-				}
-			}
-		})
+		t.Run(tt.name, tt.check)
+	}
+}
+
+// instructionsCase is a server's options and environment, and what its
+// instructions say and do not say.
+type instructionsCase struct {
+	name    string
+	opts    wiring.Options
+	env     string
+	want    []string
+	notWant []string
+}
+
+// check looks for each phrase in the instructions.
+func (tt instructionsCase) check(t *testing.T) {
+	got := wiring.Instructions(tt.opts, tt.env)
+	for _, w := range tt.want {
+		if !strings.Contains(got, w) {
+			t.Errorf("instructions lack %q: %s", w, got)
+		}
+	}
+	for _, w := range tt.notWant {
+		if strings.Contains(got, w) {
+			t.Errorf("instructions contain %q: %s", w, got)
+		}
 	}
 }
 

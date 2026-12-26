@@ -24,11 +24,7 @@ func init() {
 // keys as apikey mode does, with the default network list and the one
 // default environment.
 func TestLoad_EndpointMode_StartsWithNothingButAnAddress(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		env  map[string]string
-		args []string
-	}{
+	for _, tc := range []endpointStartCase{
 		{name: "flag", args: []string{"--http", "127.0.0.1:0"}},
 		{name: "variable", env: map[string]string{"ARCANE_MCP_HTTP_ADDR": ":8080"}},
 		{name: "apikey named", env: map[string]string{"ARCANE_MCP_HTTP_ADDR": ":8080", "ARCANE_MCP_HTTP_AUTH": "apikey"}},
@@ -36,31 +32,42 @@ func TestLoad_EndpointMode_StartsWithNothingButAnAddress(t *testing.T) {
 		{name: "one environment and networks", env: map[string]string{"ARCANE_MCP_HTTP_ADDR": ":8080", "ARCANE_ENVIRONMENT_ID": "3", "ARCANE_MCP_HTTP_ARCANE_NETWORKS": "private, 203.0.113.0/24"}},
 		{name: "networks flag", args: []string{"--http", ":8080", "--http-arcane-networks", "loopback"}},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			isolate(t, tc.env, "")
-			c, err := config.Load(tc.args)
-			if err != nil {
-				t.Fatalf("Load: %v", err)
-			}
-			if !c.HTTPEndpoint || c.HTTPAuth != config.HTTPAuthAPIKey || c.ArcaneURL != "" || len(c.Instances) != 0 || len(c.Warnings) != 0 {
-				t.Fatalf("config = %+v", c)
-			}
-			wantEnv := "0"
-			if tc.env["ARCANE_ENVIRONMENT_ID"] != "" {
-				wantEnv = tc.env["ARCANE_ENVIRONMENT_ID"]
-			}
-			if c.EnvironmentID != wantEnv {
-				t.Errorf("EnvironmentID = %q, want %q", c.EnvironmentID, wantEnv)
-			}
-			p, err := c.NetworkPolicy()
-			if err != nil {
-				t.Fatal(err)
-			}
-			want := map[string]string{"flag": "public", "variable": "public", "apikey named": "public", "apikey flag": "public", "one environment and networks": "private,203.0.113.0/24", "networks flag": "loopback"}[tc.name]
-			if p.String() != want {
-				t.Errorf("networks = %q, want %q", p.String(), want)
-			}
-		})
+		t.Run(tc.name, tc.check)
+	}
+}
+
+// endpointStartCase is a way to start an endpoint-mode server.
+type endpointStartCase struct {
+	name string
+	env  map[string]string
+	args []string
+}
+
+// check loads the settings and compares the mode, the environment and the
+// networks they give.
+func (tc endpointStartCase) check(t *testing.T) {
+	isolate(t, tc.env, "")
+	c, err := config.Load(tc.args)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if !c.HTTPEndpoint || c.HTTPAuth != config.HTTPAuthAPIKey || c.ArcaneURL != "" || len(c.Instances) != 0 || len(c.Warnings) != 0 {
+		t.Fatalf("config = %+v", c)
+	}
+	wantEnv := "0"
+	if tc.env["ARCANE_ENVIRONMENT_ID"] != "" {
+		wantEnv = tc.env["ARCANE_ENVIRONMENT_ID"]
+	}
+	if c.EnvironmentID != wantEnv {
+		t.Errorf("EnvironmentID = %q, want %q", c.EnvironmentID, wantEnv)
+	}
+	p, err := c.NetworkPolicy()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"flag": "public", "variable": "public", "apikey named": "public", "apikey flag": "public", "one environment and networks": "private,203.0.113.0/24", "networks flag": "loopback"}[tc.name]
+	if p.String() != want {
+		t.Errorf("networks = %q, want %q", p.String(), want)
 	}
 }
 
@@ -138,12 +145,7 @@ func TestLoad_EndpointMode_NotWithAURL(t *testing.T) {
 // line, never refusals; a key Arcane would accept, generated or static, and
 // a long token say nothing.
 func TestLoad_CredentialWarnings(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		env  map[string]string
-		args []string
-		want string
-	}{
+	for _, tc := range []credentialWarningCase{
 		{"generated key", map[string]string{"ARCANE_API_KEY": "arc_" + strings.Repeat("a1", 32)}, nil, ""},
 		{"short static key", map[string]string{"ARCANE_API_KEY": "arc_short-x!"}, nil, ""},
 		{"no prefix", map[string]string{"ARCANE_API_KEY": "0123456789abcdef"}, nil, keyShapeWarning},
@@ -153,26 +155,39 @@ func TestLoad_CredentialWarnings(t *testing.T) {
 		{"token of 32", map[string]string{"ARCANE_MCP_HTTP_TOKEN": strings.Repeat("t", 32)}, []string{"--http", ":8080"}, ""},
 		{"short key over HTTP", map[string]string{"ARCANE_API_KEY": "k"}, []string{"--http", ":8080"}, ""},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			env := map[string]string{"ARCANE_URL": "http://a"}
-			maps.Copy(env, tc.env)
-			isolate(t, env, "")
-			c, err := config.Load(tc.args)
-			if err != nil {
-				t.Fatal(err)
-			}
-			switch {
-			case tc.want == "" && len(c.Warnings) != 0:
-				t.Errorf("warnings %q, want none", c.Warnings)
-			case tc.want != "" && (len(c.Warnings) != 1 || c.Warnings[0] != tc.want):
-				t.Errorf("warnings %q, want %q", c.Warnings, tc.want)
-			}
-			for _, w := range c.Warnings {
-				if key := tc.env["ARCANE_API_KEY"]; strings.Contains(w, ";") || (key != "" && strings.Contains(w, key)) {
-					t.Errorf("warning %q has a semicolon or the key", w)
-				}
-			}
-		})
+		t.Run(tc.name, tc.check)
+	}
+}
+
+// credentialWarningCase is a start with some credential and the one warning
+// it gives, "" for none.
+type credentialWarningCase struct {
+	name string
+	env  map[string]string
+	args []string
+	want string
+}
+
+// check loads the settings and compares the warning, which never holds the
+// key.
+func (tc credentialWarningCase) check(t *testing.T) {
+	env := map[string]string{"ARCANE_URL": "http://a"}
+	maps.Copy(env, tc.env)
+	isolate(t, env, "")
+	c, err := config.Load(tc.args)
+	if err != nil {
+		t.Fatal(err)
+	}
+	switch {
+	case tc.want == "" && len(c.Warnings) != 0:
+		t.Errorf("warnings %q, want none", c.Warnings)
+	case tc.want != "" && (len(c.Warnings) != 1 || c.Warnings[0] != tc.want):
+		t.Errorf("warnings %q, want %q", c.Warnings, tc.want)
+	}
+	for _, w := range c.Warnings {
+		if key := tc.env["ARCANE_API_KEY"]; strings.Contains(w, ";") || (key != "" && strings.Contains(w, key)) {
+			t.Errorf("warning %q has a semicolon or the key", w)
+		}
 	}
 }
 

@@ -49,12 +49,7 @@ func TestHTTPOnlyVariables_EveryVariableIsClassified(t *testing.T) {
 }
 
 func TestLoad_Stdio_WarnsAboutHTTPOnlySettings(t *testing.T) {
-	tests := []struct {
-		name string
-		env  map[string]string
-		args []string
-		want string // "" for no warning
-	}{
+	tests := []httpOnlyWarningCase{
 		{name: "none", want: ""},
 		{
 			name: "environment and flags, by name only",
@@ -66,32 +61,45 @@ func TestLoad_Stdio_WarnsAboutHTTPOnlySettings(t *testing.T) {
 		{name: "over HTTP nothing is ignored", env: map[string]string{"ARCANE_MCP_HTTP_ADDR": ":8080", "ARCANE_MCP_HTTP_TOKEN": "t"}, want: ""},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			env := map[string]string{"ARCANE_URL": "http://a", "ARCANE_API_KEY": "k"}
-			maps.Copy(env, tt.env)
-			isolate(t, env, "")
-			c, err := config.Load(tt.args)
-			if err != nil {
-				t.Fatalf("Load: %v", err)
-			}
-			var got []string
-			for _, w := range c.Warnings {
-				if strings.Contains(w, "HTTP-only") {
-					got = append(got, w)
-				}
-			}
-			switch {
-			case tt.want == "" && len(got) != 0:
-				t.Fatalf("warnings %q", got)
-			case tt.want != "" && (len(got) != 1 || got[0] != tt.want):
-				t.Fatalf("warnings %q, want one %q", got, tt.want)
-			}
-			for _, w := range c.Warnings {
-				if strings.Contains(w, "s3cret-token") {
-					t.Fatalf("a warning carries a value: %q", w)
-				}
-			}
-		})
+		t.Run(tt.name, tt.check)
+	}
+}
+
+// httpOnlyWarningCase is a start with some HTTP-only settings and the
+// warning it gives about them.
+type httpOnlyWarningCase struct {
+	name string
+	env  map[string]string
+	args []string
+	want string // "" for no warning
+}
+
+// check loads the settings and compares the HTTP-only warning, which holds
+// no value.
+func (tt httpOnlyWarningCase) check(t *testing.T) {
+	env := map[string]string{"ARCANE_URL": "http://a", "ARCANE_API_KEY": "k"}
+	maps.Copy(env, tt.env)
+	isolate(t, env, "")
+	c, err := config.Load(tt.args)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	var got []string
+	for _, w := range c.Warnings {
+		if strings.Contains(w, "HTTP-only") {
+			got = append(got, w)
+		}
+	}
+	switch {
+	case tt.want == "" && len(got) != 0:
+		t.Fatalf("warnings %q", got)
+	case tt.want != "" && (len(got) != 1 || got[0] != tt.want):
+		t.Fatalf("warnings %q, want one %q", got, tt.want)
+	}
+	for _, w := range c.Warnings {
+		if strings.Contains(w, "s3cret-token") {
+			t.Fatalf("a warning carries a value: %q", w)
+		}
 	}
 }
 
@@ -142,16 +150,7 @@ func TestLoad_Stdio_UnreadableHTTPOnlySettings_DoNotStopIt(t *testing.T) {
 		`ARCANE_MCP_HTTP_SERVER_CARD="not-a-value!" is not on or off`,
 	}
 	for _, args := range [][]string{nil, {"--http", ":8080"}} {
-		isolate(t, env, "")
-		if args == nil {
-			t.Setenv("ARCANE_MCP_HTTP_ADDR", ":8080")
-		}
-		_, err = config.Load(args)
-		for _, w := range unreadable {
-			if err == nil || !strings.Contains(err.Error(), w) {
-				t.Errorf("HTTP %v: err = %v, want containing %q", args, err, w)
-			}
-		}
+		checkHTTPStartRefused(t, env, args, unreadable)
 	}
 	// A setting both modes read still stops a stdio start, and the
 	// HTTP-only ones are not added to its error.
@@ -160,6 +159,23 @@ func TestLoad_Stdio_UnreadableHTTPOnlySettings_DoNotStopIt(t *testing.T) {
 	_, err = config.Load(nil)
 	if err == nil || !strings.Contains(err.Error(), `ARCANE_MCP_TIMEOUT="soon"`) || strings.Contains(err.Error(), "ARCANE_MCP_HTTP_") {
 		t.Fatalf("stdio with an unreadable shared setting: %v", err)
+	}
+}
+
+// checkHTTPStartRefused loads env for an HTTP server, chosen by the flag in
+// args or, with none, by the variable, and fails unless the error holds
+// every one of want.
+func checkHTTPStartRefused(t *testing.T, env map[string]string, args, want []string) {
+	t.Helper()
+	isolate(t, env, "")
+	if args == nil {
+		t.Setenv("ARCANE_MCP_HTTP_ADDR", ":8080")
+	}
+	_, err := config.Load(args)
+	for _, w := range want {
+		if err == nil || !strings.Contains(err.Error(), w) {
+			t.Errorf("HTTP %v: err = %v, want containing %q", args, err, w)
+		}
 	}
 }
 
@@ -192,13 +208,7 @@ func httpOnlyWarningFor(names []string) string {
 // --http-allow-plaintext keep which value the operator gave (D52): unset,
 // true or false, the flag alone meaning true and winning over the variable.
 func TestLoad_AllowPlaintext(t *testing.T) {
-	tests := []struct {
-		name    string
-		env     string
-		args    []string
-		want    config.PlaintextHTTP
-		wantErr string
-	}{
+	tests := []plaintextCase{
 		{name: "unset", want: config.PlaintextUnset},
 		{name: "variable true", env: "true", want: config.PlaintextAllowed},
 		{name: "variable on", env: "on", want: config.PlaintextAllowed},
@@ -214,23 +224,7 @@ func TestLoad_AllowPlaintext(t *testing.T) {
 		{name: "unreadable flag", args: []string{"--http-allow-plaintext=maybe"}, wantErr: `invalid boolean value "maybe" for -http-allow-plaintext`},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			env := map[string]string{"ARCANE_URL": "http://a", "ARCANE_API_KEY": "k", "ARCANE_MCP_HTTP_ADDR": "127.0.0.1:8080"}
-			if tt.env != "" {
-				env["ARCANE_MCP_HTTP_ALLOW_PLAINTEXT"] = tt.env
-			}
-			isolate(t, env, "")
-			c, err := config.Load(tt.args)
-			if tt.wantErr != "" {
-				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
-					t.Fatalf("err = %v, want containing %q", err, tt.wantErr)
-				}
-				return
-			}
-			if err != nil || c.HTTPAllowPlaintext != tt.want {
-				t.Fatalf("Load: %v, setting %d, want %d", err, c.HTTPAllowPlaintext, tt.want)
-			}
-		})
+		t.Run(tt.name, tt.check)
 	}
 	// On stdio it is an HTTP-only setting like the others: named, not read.
 	isolate(t, map[string]string{"ARCANE_URL": "http://a", "ARCANE_API_KEY": "k", "ARCANE_MCP_HTTP_ALLOW_PLAINTEXT": "maybe"}, "")
@@ -242,6 +236,35 @@ func TestLoad_AllowPlaintext(t *testing.T) {
 	config.Usage(&b)
 	if !strings.Contains(b.String(), "-http-allow-plaintext\n") || strings.Contains(b.String(), "-http-allow-plaintext value") {
 		t.Errorf("--help does not show a boolean flag:\n%s", b.String())
+	}
+}
+
+// plaintextCase is one way to give ARCANE_MCP_HTTP_ALLOW_PLAINTEXT to an
+// HTTP server.
+type plaintextCase struct {
+	name    string
+	env     string
+	args    []string
+	want    config.PlaintextHTTP
+	wantErr string
+}
+
+// check loads the setting and compares what was kept, or the refusal.
+func (tt plaintextCase) check(t *testing.T) {
+	env := map[string]string{"ARCANE_URL": "http://a", "ARCANE_API_KEY": "k", "ARCANE_MCP_HTTP_ADDR": "127.0.0.1:8080"}
+	if tt.env != "" {
+		env["ARCANE_MCP_HTTP_ALLOW_PLAINTEXT"] = tt.env
+	}
+	isolate(t, env, "")
+	c, err := config.Load(tt.args)
+	if tt.wantErr != "" {
+		if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+			t.Fatalf("err = %v, want containing %q", err, tt.wantErr)
+		}
+		return
+	}
+	if err != nil || c.HTTPAllowPlaintext != tt.want {
+		t.Fatalf("Load: %v, setting %d, want %d", err, c.HTTPAllowPlaintext, tt.want)
 	}
 }
 

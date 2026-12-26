@@ -15,6 +15,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/jmrplens/arcane-mcp/v3/internal/config"
+	"github.com/jmrplens/arcane-mcp/v3/internal/toolutil"
 	"github.com/jmrplens/arcane-mcp/v3/internal/wiring"
 )
 
@@ -115,6 +116,24 @@ func misshapen(t *testing.T, v any) []any {
 	return out
 }
 
+// judgeRefusals sends each of values as argument name of spec, fails at the
+// first refusal that repeats the secret and returns how many it judged.
+func judgeRefusals(t *testing.T, spec *toolutil.ActionSpec, name string, values []any) (judged int) {
+	t.Helper()
+	for _, bad := range values {
+		err := spec.ValidateArgs(map[string]any{name: bad})
+		if err == nil {
+			continue // it fits
+		}
+		judged++
+		if strings.Contains(err.Error(), leakRefused) {
+			t.Errorf("%s %s: the refusal repeats the secret: %v", spec.ID, name, err)
+			break
+		}
+	}
+	return judged
+}
+
 // TestSecrets_RefusalsOverTheCatalog: no action's schema refusal repeats a
 // secret, whatever the JSON type an argument that can hold one arrives with.
 // Every argument of every action is sent in each wrong shape.
@@ -128,17 +147,8 @@ func TestSecrets_RefusalsOverTheCatalog(t *testing.T) {
 			if !holds {
 				continue
 			}
-			id := spec.ID + " " + name
-			for _, bad := range misshapen(t, value) {
-				err := spec.ValidateArgs(map[string]any{name: bad})
-				if err == nil {
-					continue // it fits
-				}
-				checked[id]++
-				if strings.Contains(err.Error(), leakRefused) {
-					t.Errorf("%s: the refusal repeats the secret: %v", id, err)
-					break
-				}
+			if n := judgeRefusals(t, spec, name, misshapen(t, value)); n > 0 {
+				checked[spec.ID+" "+name] = n
 			}
 		}
 	}
@@ -187,21 +197,26 @@ func TestSecrets_RefusalsOnEverySurface(t *testing.T) {
 			if err != nil {
 				t.Fatalf("a protocol error, want a tool error: %v", err)
 			}
-			raw, err := json.Marshal(res)
-			if err != nil {
-				t.Fatal(err)
-			}
-			text := strings.ReplaceAll(string(raw), `\"`, `"`)
-			if !res.IsError || !strings.Contains(text, tc.want) {
-				t.Errorf("answer = %s, want an error with %q", text, tc.want)
-			}
-			if strings.Contains(text, leakRefused) {
-				t.Errorf("the refusal repeats the secret: %s", text)
-			}
-			if len(*calls) != before {
-				t.Errorf("the refused call reached Arcane: %v", (*calls)[before:])
-			}
+			checkSafeRefusal(t, res, tc.want)
+			checkNoneReached(t, "the refused call", (*calls)[before:])
 		})
+	}
+}
+
+// checkSafeRefusal fails unless res is an error whose answer holds want and
+// not the secret.
+func checkSafeRefusal(t *testing.T, res *mcp.CallToolResult, want string) {
+	t.Helper()
+	raw, err := json.Marshal(res)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := strings.ReplaceAll(string(raw), `\"`, `"`)
+	if !res.IsError || !strings.Contains(text, want) {
+		t.Errorf("answer = %s, want an error with %q", text, want)
+	}
+	if strings.Contains(text, leakRefused) {
+		t.Errorf("the refusal repeats the secret: %s", text)
 	}
 }
 
@@ -236,22 +251,24 @@ func TestSecrets_RefusalsKeepTheSchemasHelp(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			spec, ok := cat.Lookup(tc.id)
-			if !ok {
-				t.Fatalf("%s is not in the catalog", tc.id)
-			}
-			err := spec.ValidateArgs(tc.args)
+			err := specOf(t, cat, tc.id).ValidateArgs(tc.args)
 			if err == nil {
 				t.Fatal("the call was not refused")
 			}
-			for _, want := range tc.want {
-				if !strings.Contains(err.Error(), want) {
-					t.Errorf("the refusal lacks %q: %v", want, err)
-				}
-			}
-			if strings.Contains(err.Error(), tc.without) {
-				t.Errorf("the refusal has %q: %v", tc.without, err)
-			}
+			checkHelpfulRefusal(t, err, tc.want, tc.without)
 		})
+	}
+}
+
+// checkHelpfulRefusal fails unless err holds each of want and not without.
+func checkHelpfulRefusal(t *testing.T, err error, want []string, without string) {
+	t.Helper()
+	for _, w := range want {
+		if !strings.Contains(err.Error(), w) {
+			t.Errorf("the refusal lacks %q: %v", w, err)
+		}
+	}
+	if strings.Contains(err.Error(), without) {
+		t.Errorf("the refusal has %q: %v", without, err)
 	}
 }

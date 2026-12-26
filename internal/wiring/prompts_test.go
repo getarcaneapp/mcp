@@ -85,33 +85,8 @@ func TestNewServer_Prompts_SameOnEverySurface(t *testing.T) {
 // would preview.
 func TestNewServer_Prompts_FollowTheModes(t *testing.T) {
 	srv, _ := fakeArcane(t)
-	connect := func(t *testing.T, opts wiring.Options) *mcp.ClientSession {
-		t.Helper()
-		cat, err := wiring.BuildCatalog(opts)
-		if err != nil {
-			t.Fatal(err)
-		}
-		server, err := wiring.NewServer(cat, deps(t, srv.URL), opts)
-		if err != nil {
-			t.Fatal(err)
-		}
-		st, ct := mcp.NewInMemoryTransports()
-		ss, err := server.Connect(context.Background(), st, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		cs, err := mcp.NewClient(&mcp.Implementation{Name: "t", Version: "t"}, nil).Connect(context.Background(), ct, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() {
-			_ = cs.Close()
-			_ = ss.Wait()
-		})
-		return cs
-	}
 	t.Run("read-only", func(t *testing.T) {
-		cs := connect(t, wiring.Options{Catalog: actioncatalog.Options{ReadOnly: true}})
+		cs := connectWithOptions(t, srv.URL, wiring.Options{Catalog: actioncatalog.Options{ReadOnly: true}})
 		got := listPrompts(t, cs)
 		if slices.Contains(got, "rollback_service") || slices.Contains(got, "backup_volume") || !slices.Contains(got, "environment_overview") {
 			t.Errorf("read-only prompts = %v", got)
@@ -121,17 +96,32 @@ func TestNewServer_Prompts_FollowTheModes(t *testing.T) {
 		}
 	})
 	t.Run("safe-mode", func(t *testing.T) {
-		cs := connect(t, wiring.Options{Policy: toolutil.Policy{SafeMode: true}})
+		cs := connectWithOptions(t, srv.URL, wiring.Options{Policy: toolutil.Policy{SafeMode: true}})
 		if msg := getPromptText(t, cs, "cleanup_disk", nil); !strings.Contains(msg, "`image.prune` (destructive, safe mode: preview only)") {
 			t.Errorf("safe-mode cleanup_disk:\n%s", msg)
 		}
 	})
 	t.Run("excluded", func(t *testing.T) {
-		cs := connect(t, wiring.Options{Catalog: actioncatalog.Options{Exclude: []string{"swarm_service"}}})
+		cs := connectWithOptions(t, srv.URL, wiring.Options{Catalog: actioncatalog.Options{Exclude: []string{"swarm_service"}}})
 		if got := listPrompts(t, cs); slices.Contains(got, "rollback_service") {
 			t.Errorf("prompts with swarm_service excluded = %v", got)
 		}
 	})
+}
+
+// connectWithOptions connects a client to a server for the Arcane at url,
+// with the catalog opts builds.
+func connectWithOptions(t *testing.T, url string, opts wiring.Options) *mcp.ClientSession {
+	t.Helper()
+	cat, err := wiring.BuildCatalog(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server, err := wiring.NewServer(cat, deps(t, url), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return connectServer(t, server)
 }
 
 func TestInstructions_MentionPrompts(t *testing.T) {

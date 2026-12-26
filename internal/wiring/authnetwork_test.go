@@ -62,6 +62,36 @@ func sixtyFour(network, i int) string { return fmt.Sprintf("2001:db8:%x:%x::/64"
 func TestAuthBudget_NetworkAggregate(t *testing.T) {
 	b, clock := newTestBudget(t, 5)
 	limit := networkBudgetFactor * 5
+	failUpToTheLimit(t, b, limit)
+	clock.advance(20 * time.Second)
+	if !b.failNetwork(sixtyFour(1, 7)) {
+		t.Fatal("the last failure did not block the /48")
+	}
+	if b.failNetwork(sixtyFour(1, 200)) {
+		t.Fatal("a blocked /48 was blocked again")
+	}
+	blocked, left := b.blocked(sixtyFour(1, 300))
+	if !blocked || left != 40*time.Second {
+		t.Fatalf("another /64 of the /48: blocked = %v for %v, want 40s", blocked, left)
+	}
+	checkOnlyTheNetworkBlocked(t, b, limit)
+	clock.advance(40 * time.Second)
+	if blocked, _ = b.blocked(sixtyFour(1, 300)); blocked {
+		t.Fatal("still blocked after the window")
+	}
+	if b.networkCount() != 0 {
+		t.Fatalf("a lapsed /48 is kept (%d)", b.networkCount())
+	}
+	// A new window counts afresh.
+	if b.failNetwork(sixtyFour(1, 0)) {
+		t.Fatal("one failure blocked a new window")
+	}
+}
+
+// failUpToTheLimit charges network 1 with one failure less than limit and
+// checks that none of them blocks it.
+func failUpToTheLimit(t *testing.T, b *authBudget, limit int) {
+	t.Helper()
 	// One refused credential from each of many /64s is far from the limit:
 	// clients of a carrier that hands out one /64 per device in a shared
 	// /48 do not block each other with a stale credential each.
@@ -80,19 +110,15 @@ func TestAuthBudget_NetworkAggregate(t *testing.T) {
 	if blocked, _ := b.blocked(sixtyFour(1, 100)); blocked {
 		t.Fatal("blocked before the limit")
 	}
-	clock.advance(20 * time.Second)
-	if !b.failNetwork(sixtyFour(1, 7)) {
-		t.Fatal("the last failure did not block the /48")
-	}
-	if b.failNetwork(sixtyFour(1, 200)) {
-		t.Fatal("a blocked /48 was blocked again")
-	}
-	blocked, left := b.blocked(sixtyFour(1, 300))
-	if !blocked || left != 40*time.Second {
-		t.Fatalf("another /64 of the /48: blocked = %v for %v, want 40s", blocked, left)
-	}
+}
+
+// checkOnlyTheNetworkBlocked checks, with network 1 blocked, that another
+// /48, an IPv4 address and the unix peer are not, and that the last two do
+// not add up to a network however often they fail.
+func checkOnlyTheNetworkBlocked(t *testing.T, b *authBudget, limit int) {
+	t.Helper()
 	for _, other := range []string{sixtyFour(2, 0), "192.0.2.1", "unix"} {
-		if blocked, _ = b.blocked(other); blocked {
+		if blocked, _ := b.blocked(other); blocked {
 			t.Fatalf("%s is blocked", other)
 		}
 	}
@@ -101,17 +127,6 @@ func TestAuthBudget_NetworkAggregate(t *testing.T) {
 		if b.failNetwork(fmt.Sprintf("192.0.2.%d", i%256)) || b.failNetwork("unix") {
 			t.Fatal("a non-IPv6 key was aggregated")
 		}
-	}
-	clock.advance(40 * time.Second)
-	if blocked, _ = b.blocked(sixtyFour(1, 300)); blocked {
-		t.Fatal("still blocked after the window")
-	}
-	if b.networkCount() != 0 {
-		t.Fatalf("a lapsed /48 is kept (%d)", b.networkCount())
-	}
-	// A new window counts afresh.
-	if b.failNetwork(sixtyFour(1, 0)) {
-		t.Fatal("one failure blocked a new window")
 	}
 }
 
@@ -182,6 +197,19 @@ func TestAuthGate_NetworkAggregate_ChargesOnlyRefusedCredentials(t *testing.T) {
 	}
 }
 
+// failuresToBlock charges a /48 with one failure from each of up to tries
+// /64s and returns how many blocked it, 0 for none.
+func failuresToBlock(b *authBudget, tries int) int {
+	for i := range tries {
+		// Each /64 fails once: no address budget is spent.
+		b.fail(sixtyFour(1, i))
+		if b.failNetwork(sixtyFour(1, i)) {
+			return i + 1
+		}
+	}
+	return 0
+}
+
 // TestAuthBudget_NetworkFactor: the /48 aggregate follows the factor: 0
 // turns it off (each /64 keeps its own budget), 1 blocks a /48 after one
 // budget's worth, the default after ten; a factor that would overflow
@@ -200,17 +228,7 @@ func TestAuthBudget_NetworkFactor(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			b := newAuthBudget(5, time.Minute, tt.factor)
-			const tries = networkBudgetFactor*5 + 10
-			got := 0
-			for i := range tries {
-				// Each /64 fails once: no address budget is spent.
-				b.fail(sixtyFour(1, i))
-				if b.failNetwork(sixtyFour(1, i)) {
-					got = i + 1
-					break
-				}
-			}
-			if got != tt.blockedAfter {
+			if got := failuresToBlock(b, networkBudgetFactor*5+10); got != tt.blockedAfter {
 				t.Fatalf("blocked after %d refused credentials, want %d", got, tt.blockedAfter)
 			}
 			blocked, _ := b.blocked(sixtyFour(1, 9999))

@@ -106,20 +106,7 @@ func checkEOFOnceAnswered(t *testing.T, input, passedRaw []byte, passed [][]byte
 		t.Fatalf("reading what the filter passes: %v", err)
 	}
 	for _, line := range passed {
-		raws, _ := messagesOf(line)
-		for _, raw := range raws {
-			req, isRequest := decodeMessage(raw).(*jsonrpc.Request)
-			if !isRequest || !req.ID.IsValid() {
-				continue
-			}
-			answer, err := jsonrpc.EncodeMessage(&jsonrpc.Response{ID: req.ID, Result: json.RawMessage("{}")})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if _, err = tr.Writer.Write(append(answer, '\n')); err != nil {
-				t.Fatal(err)
-			}
-		}
+		answerRequests(t, tr.Writer, line)
 	}
 	eof := make(chan error, 1)
 	go func() {
@@ -134,6 +121,26 @@ func checkEOFOnceAnswered(t *testing.T, input, passedRaw []byte, passed [][]byte
 	case <-time.After(10 * time.Second):
 		_ = tr.Reader.Close()
 		t.Fatalf("stdin's end was held with every request answered; passed %q", passedRaw)
+	}
+}
+
+// answerRequests writes an answer to each request in line, a message or a
+// batch.
+func answerRequests(t *testing.T, w io.Writer, line []byte) {
+	t.Helper()
+	raws, _ := messagesOf(line)
+	for _, raw := range raws {
+		req, isRequest := decodeMessage(raw).(*jsonrpc.Request)
+		if !isRequest || !req.ID.IsValid() {
+			continue
+		}
+		answer, err := jsonrpc.EncodeMessage(&jsonrpc.Response{ID: req.ID, Result: json.RawMessage("{}")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = w.Write(append(answer, '\n')); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 

@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"iter"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -247,24 +248,19 @@ func TestNewServer_NoIcons_NoneAnywhere(t *testing.T) {
 		t.Errorf("server info icons = %d", len(icons))
 	}
 	ctx := t.Context()
-	for tool, err := range cs.Tools(ctx, nil) {
-		if err != nil || len(tool.Icons) != 0 {
-			t.Fatalf("tool %v: %d icons, %v", tool, len(tool.Icons), err)
-		}
-	}
-	for p, err := range cs.Prompts(ctx, nil) {
-		if err != nil || len(p.Icons) != 0 {
-			t.Fatalf("prompt %v: %d icons, %v", p, len(p.Icons), err)
-		}
-	}
-	for r, err := range cs.Resources(ctx, nil) {
-		if err != nil || len(r.Icons) != 0 {
-			t.Fatalf("resource %v: %d icons, %v", r, len(r.Icons), err)
-		}
-	}
-	for r, err := range cs.ResourceTemplates(ctx, nil) {
-		if err != nil || len(r.Icons) != 0 {
-			t.Fatalf("template %v: %d icons, %v", r, len(r.Icons), err)
+	checkNoIcons(t, "tool", cs.Tools(ctx, nil), func(x *mcp.Tool) []mcp.Icon { return x.Icons })
+	checkNoIcons(t, "prompt", cs.Prompts(ctx, nil), func(x *mcp.Prompt) []mcp.Icon { return x.Icons })
+	checkNoIcons(t, "resource", cs.Resources(ctx, nil), func(x *mcp.Resource) []mcp.Icon { return x.Icons })
+	checkNoIcons(t, "template", cs.ResourceTemplates(ctx, nil), func(x *mcp.ResourceTemplate) []mcp.Icon { return x.Icons })
+}
+
+// checkNoIcons fails at the first item of list, a list of kind, that carries
+// an icon or cannot be read.
+func checkNoIcons[T any](t *testing.T, kind string, list iter.Seq2[T, error], iconsOf func(T) []mcp.Icon) {
+	t.Helper()
+	for x, err := range list {
+		if err != nil || len(iconsOf(x)) != 0 {
+			t.Fatalf("%s %v: %d icons, %v", kind, x, len(iconsOf(x)), err)
 		}
 	}
 }

@@ -51,32 +51,36 @@ func completeValues(t *testing.T, cs *mcp.ClientSession, ref *mcp.CompleteRefere
 func TestNewServer_Completions_SameOnEverySurface(t *testing.T) {
 	cat := catalog(t)
 	srv, calls := fakeArcane(t)
-	prompt := &mcp.CompleteReference{Type: "ref/prompt", Name: "diagnose_container"}
-	template := &mcp.CompleteReference{Type: "ref/resource", URI: "arcane://environment/{environmentId}/container/{containerId}"}
 	for _, policy := range []toolutil.Policy{{}, {SafeMode: true}} {
 		for _, surface := range surfacecall.Surfaces {
-			t.Run(surface, func(t *testing.T) {
-				c, err := surfacecall.Connect(context.Background(), surface, cat, deps(t, srv.URL), policy)
-				if err != nil {
-					t.Fatal(err)
-				}
-				defer func() { _ = c.Close() }()
-				if c.Session.InitializeResult().Capabilities.Completions == nil {
-					t.Error("completions capability not advertised")
-				}
-				before := len(*calls)
-				if got := completeValues(t, c.Session, prompt, "containerId", "w"); !slices.Equal(got, []string{"web"}) {
-					t.Errorf("prompt containerId = %q", got)
-				}
-				if got := completeValues(t, c.Session, template, "containerId", "c1"); !slices.Equal(got, []string{"c1"}) {
-					t.Errorf("template containerId = %q", got)
-				}
-				// One server, one cache: the second completion reused the list.
-				if n := len(*calls) - before; n != 1 {
-					t.Errorf("Arcane calls = %d, want 1: %v", n, (*calls)[before:])
-				}
-			})
+			t.Run(surface, onSurface{surface: surface, cat: cat, policy: policy, url: srv.URL, calls: calls}.completes)
 		}
+	}
+}
+
+// completes checks that the server advertises completions and completes a
+// container ID in a prompt and in a resource template.
+func (s onSurface) completes(t *testing.T) {
+	prompt := &mcp.CompleteReference{Type: "ref/prompt", Name: "diagnose_container"}
+	template := &mcp.CompleteReference{Type: "ref/resource", URI: "arcane://environment/{environmentId}/container/{containerId}"}
+	c, err := surfacecall.Connect(context.Background(), s.surface, s.cat, deps(t, s.url), s.policy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Close() }()
+	if c.Session.InitializeResult().Capabilities.Completions == nil {
+		t.Error("completions capability not advertised")
+	}
+	before := len(*s.calls)
+	if got := completeValues(t, c.Session, prompt, "containerId", "w"); !slices.Equal(got, []string{"web"}) {
+		t.Errorf("prompt containerId = %q", got)
+	}
+	if got := completeValues(t, c.Session, template, "containerId", "c1"); !slices.Equal(got, []string{"c1"}) {
+		t.Errorf("template containerId = %q", got)
+	}
+	// One server, one cache: the second completion reused the list.
+	if n := len(*s.calls) - before; n != 1 {
+		t.Errorf("Arcane calls = %d, want 1: %v", n, (*s.calls)[before:])
 	}
 }
 

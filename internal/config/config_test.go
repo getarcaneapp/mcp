@@ -201,16 +201,22 @@ func TestLoad_TypedValues_ParsedOrDefaulted(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			env := map[string]string{"ARCANE_URL": "http://a", "ARCANE_API_KEY": "k"}
-			maps.Copy(env, tt.env)
-			isolate(t, env, "")
-			c, err := config.Load(nil)
-			if err != nil {
-				t.Fatalf("Load: %v", err)
-			}
-			tt.check(t, c)
+			tt.check(t, loadStdio(t, tt.env))
 		})
 	}
+}
+
+// loadStdio loads a stdio configuration over env, with an Arcane URL and key.
+func loadStdio(t *testing.T, env map[string]string) *config.Config {
+	t.Helper()
+	all := map[string]string{"ARCANE_URL": "http://a", "ARCANE_API_KEY": "k"}
+	maps.Copy(all, env)
+	isolate(t, all, "")
+	c, err := config.Load(nil)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	return c
 }
 
 func TestLoad_ElicitationDeadlineAndAudit(t *testing.T) {
@@ -243,14 +249,7 @@ func TestLoad_ElicitationDeadlineAndAudit(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			env := map[string]string{"ARCANE_URL": "http://a", "ARCANE_API_KEY": "k"}
-			maps.Copy(env, tt.env)
-			isolate(t, env, "")
-			c, err := config.Load(nil)
-			if err != nil {
-				t.Fatalf("Load: %v", err)
-			}
-			tt.check(t, c)
+			tt.check(t, loadStdio(t, tt.env))
 		})
 	}
 }
@@ -487,14 +486,7 @@ func TestLoad_HTTPSettings_IgnoredInStdioMode(t *testing.T) {
 }
 
 func TestLoad_LogLevel_PrefixedVariableAndDeprecatedAlias(t *testing.T) {
-	tests := []struct {
-		name    string
-		env     map[string]string
-		args    []string
-		want    string
-		warnHas string // "" when no warning is expected
-		errHas  string
-	}{
+	tests := []logLevelCase{
 		{name: "default", want: "info"},
 		{name: "ARCANE_MCP_LOG_LEVEL", env: map[string]string{"ARCANE_MCP_LOG_LEVEL": "debug"}, want: "debug"},
 		{name: "LOG_LEVEL still works, with a warning", env: map[string]string{"LOG_LEVEL": "warn"}, want: "warn", warnHas: "rename it to ARCANE_MCP_LOG_LEVEL"},
@@ -505,41 +497,50 @@ func TestLoad_LogLevel_PrefixedVariableAndDeprecatedAlias(t *testing.T) {
 		{name: "a bad flag is an error", args: []string{"--log-level", "verbose"}, errHas: `"verbose" must be`},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			env := map[string]string{"ARCANE_URL": "http://a", "ARCANE_API_KEY": "arc_0123456789abcdef"}
-			maps.Copy(env, tt.env)
-			isolate(t, env, "")
-			c, err := config.Load(tt.args)
-			if tt.errHas != "" {
-				if err == nil || !strings.Contains(err.Error(), tt.errHas) {
-					t.Fatalf("err = %v, want %q", err, tt.errHas)
-				}
-				return
-			}
-			if err != nil {
-				t.Fatal(err)
-			}
-			if c.LogLevel != tt.want {
-				t.Errorf("LogLevel = %q, want %q", c.LogLevel, tt.want)
-			}
-			switch {
-			case tt.warnHas == "" && len(c.Warnings) != 0:
-				t.Errorf("warnings %q", c.Warnings)
-			case tt.warnHas != "" && (len(c.Warnings) != 1 || !strings.Contains(c.Warnings[0], tt.warnHas)):
-				t.Errorf("warnings %q, want one with %q", c.Warnings, tt.warnHas)
-			}
-		})
+		t.Run(tt.name, tt.check)
+	}
+}
+
+// logLevelCase is a choice of log level, and the level and the warning, or
+// the error, it gives.
+type logLevelCase struct {
+	name    string
+	env     map[string]string
+	args    []string
+	want    string
+	warnHas string // "" when no warning is expected
+	errHas  string
+}
+
+// check loads the settings and compares the level and the warning, or the
+// refusal.
+func (tt logLevelCase) check(t *testing.T) {
+	env := map[string]string{"ARCANE_URL": "http://a", "ARCANE_API_KEY": "arc_0123456789abcdef"}
+	maps.Copy(env, tt.env)
+	isolate(t, env, "")
+	c, err := config.Load(tt.args)
+	if tt.errHas != "" {
+		if err == nil || !strings.Contains(err.Error(), tt.errHas) {
+			t.Fatalf("err = %v, want %q", err, tt.errHas)
+		}
+		return
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.LogLevel != tt.want {
+		t.Errorf("LogLevel = %q, want %q", c.LogLevel, tt.want)
+	}
+	switch {
+	case tt.warnHas == "" && len(c.Warnings) != 0:
+		t.Errorf("warnings %q", c.Warnings)
+	case tt.warnHas != "" && (len(c.Warnings) != 1 || !strings.Contains(c.Warnings[0], tt.warnHas)):
+		t.Errorf("warnings %q, want one with %q", c.Warnings, tt.warnHas)
 	}
 }
 
 func TestLoad_HTTPStateless(t *testing.T) {
-	tests := []struct {
-		name   string
-		env    string
-		args   []string
-		want   bool
-		errHas string
-	}{
+	tests := []statelessCase{
 		{name: "off by default", want: false},
 		{name: "on from the environment", env: "on", want: true},
 		{name: "the flag", args: []string{"--http-stateless"}, want: true},
@@ -547,22 +548,35 @@ func TestLoad_HTTPStateless(t *testing.T) {
 		{name: "not a switch", env: "sometimes", errHas: "ARCANE_MCP_HTTP_STATELESS"},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			isolate(t, map[string]string{"ARCANE_URL": "http://a", "ARCANE_MCP_HTTP_STATELESS": tt.env}, "")
-			c, err := config.Load(append([]string{"--http", ":8080"}, tt.args...))
-			if tt.errHas != "" {
-				if err == nil || !strings.Contains(err.Error(), tt.errHas) {
-					t.Fatalf("err = %v", err)
-				}
-				return
-			}
-			if err != nil {
-				t.Fatal(err)
-			}
-			if c.HTTPStateless != tt.want {
-				t.Fatalf("HTTPStateless = %v", c.HTTPStateless)
-			}
-		})
+		t.Run(tt.name, tt.check)
+	}
+}
+
+// statelessCase is one way to give ARCANE_MCP_HTTP_STATELESS, and the switch
+// or the error it gives.
+type statelessCase struct {
+	name   string
+	env    string
+	args   []string
+	want   bool
+	errHas string
+}
+
+// check loads the setting and compares the switch, or the refusal.
+func (tt statelessCase) check(t *testing.T) {
+	isolate(t, map[string]string{"ARCANE_URL": "http://a", "ARCANE_MCP_HTTP_STATELESS": tt.env}, "")
+	c, err := config.Load(append([]string{"--http", ":8080"}, tt.args...))
+	if tt.errHas != "" {
+		if err == nil || !strings.Contains(err.Error(), tt.errHas) {
+			t.Fatalf("err = %v", err)
+		}
+		return
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.HTTPStateless != tt.want {
+		t.Fatalf("HTTPStateless = %v", c.HTTPStateless)
 	}
 }
 
@@ -898,7 +912,7 @@ func TestLoad_RefusedURL_Suggestion(t *testing.T) {
 		return " has no scheme: write it as http://" + rest + " or https://" + rest
 	}
 	long := strings.Repeat("a", 80)
-	for _, tt := range []struct{ raw, want string }{
+	for _, tt := range []refusedURLCase{
 		{"arcane:3552", noScheme("arcane:3552")},
 		{"arcane.lan/base", noScheme("arcane.lan/base")},
 		{"[::1]:3552", noScheme("[::1]:3552")},
@@ -951,30 +965,36 @@ func TestLoad_RefusedURL_Suggestion(t *testing.T) {
 		{long + "a", notURL},
 		{"htp://arcane", notURL},
 	} {
-		t.Run(tt.raw, func(t *testing.T) {
-			isolate(t, map[string]string{"ARCANE_URL": tt.raw, "ARCANE_API_KEY": "k"}, "")
-			_, err := config.Load(nil)
-			if err == nil {
-				t.Fatal("Load succeeded")
-			}
-			quoted := tt.raw
-			if len(quoted) > 80 {
-				quoted = quoted[:80] + "..."
-			}
-			if want := "config: ARCANE_URL: " + strconv.Quote(quoted) + tt.want; err.Error() != want {
-				t.Fatalf("err  = %s\nwant = %s", err, want)
-			}
-			_, suggested, ok := strings.Cut(err.Error(), ": write it as ")
-			if !ok {
-				return
-			}
-			for form := range strings.SplitSeq(suggested, " or ") {
-				isolate(t, map[string]string{"ARCANE_URL": form, "ARCANE_API_KEY": "k"}, "")
-				if _, err = config.Load(nil); err != nil {
-					t.Errorf("the suggested %q is refused: %v", form, err)
-				}
-			}
-		})
+		t.Run(tt.raw, tt.check)
+	}
+}
+
+// refusedURLCase is an ARCANE_URL and what its refusal says after quoting it.
+type refusedURLCase struct{ raw, want string }
+
+// check compares the whole refusal and loads each form it suggests.
+func (tt refusedURLCase) check(t *testing.T) {
+	isolate(t, map[string]string{"ARCANE_URL": tt.raw, "ARCANE_API_KEY": "k"}, "")
+	_, err := config.Load(nil)
+	if err == nil {
+		t.Fatal("Load succeeded")
+	}
+	quoted := tt.raw
+	if len(quoted) > 80 {
+		quoted = quoted[:80] + "..."
+	}
+	if want := "config: ARCANE_URL: " + strconv.Quote(quoted) + tt.want; err.Error() != want {
+		t.Fatalf("err  = %s\nwant = %s", err, want)
+	}
+	_, suggested, ok := strings.Cut(err.Error(), ": write it as ")
+	if !ok {
+		return
+	}
+	for form := range strings.SplitSeq(suggested, " or ") {
+		isolate(t, map[string]string{"ARCANE_URL": form, "ARCANE_API_KEY": "k"}, "")
+		if _, err = config.Load(nil); err != nil {
+			t.Errorf("the suggested %q is refused: %v", form, err)
+		}
 	}
 }
 
@@ -1119,13 +1139,7 @@ func TestLoad_SecretInAnotherSetting(t *testing.T) {
 			{"", []string{"--http", value}, addr},
 			{"ARCANE_MCP_HTTP_ADDR", nil, addr},
 		} {
-			env := map[string]string{"ARCANE_URL": "http://a", "ARCANE_API_KEY": "k", "ARCANE_MCP_HTTP_ADDR": ":8080"}
-			if tt.env != "" {
-				env[tt.env] = value
-			}
-			isolate(t, env, "")
-			_, err := config.Load(tt.args)
-			if err == nil || !strings.Contains(err.Error(), tt.want) || strings.Contains(err.Error(), "s3cret") {
+			if err := loadWithMisplaced(t, value, tt.env, tt.args); !refusesUnquoted(err, tt.want) {
 				t.Errorf("%s %q: err = %v\nwant %s", tt.env, tt.args, err, tt.want)
 			}
 		}
@@ -1135,21 +1149,15 @@ func TestLoad_SecretInAnotherSetting(t *testing.T) {
 		{"ARCANE_MCP_HTTP_ALLOWED_HOSTS": "u:s3cret"},
 		{"ARCANE_MCP_HTTP_TRUSTED_PROXY_HEADER": "http://u:s3cret@h", "ARCANE_MCP_HTTP_TRUSTED_PROXIES": "10.0.0.1"},
 	} {
-		if err := httpLoad(t, env); err == nil || !strings.Contains(err.Error(), "not quoted") || strings.Contains(err.Error(), "s3cret") {
+		if err := httpLoad(t, env); !refusesUnquoted(err, "not quoted") {
 			t.Errorf("%v: err = %v", env, err)
 		}
 	}
-	// The library's error for an origin quotes it: that one is kept only for an
-	// origin without a sign of a secret.
-	for origins, want := range map[string]string{
+	checkOriginRefusals(t, map[string]string{
 		"https://a.example,http://u:s3cret@h/": "ARCANE_MCP_HTTP_TRUSTED_ORIGINS entry 2: " + at + " is not an origin (give scheme://host or scheme://host:port, such as https://app.example.com)",
 		"arc_s3cret":                           "ARCANE_MCP_HTTP_TRUSTED_ORIGINS entry 1: " + key + " is not an origin",
 		"app.example":                          `ARCANE_MCP_HTTP_TRUSTED_ORIGINS: invalid origin "app.example": scheme is required`,
-	} {
-		if err := httpLoad(t, map[string]string{"ARCANE_MCP_HTTP_TRUSTED_ORIGINS": origins}); err == nil || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "s3cret") {
-			t.Errorf("%s: err = %v\nwant %s", origins, err, want)
-		}
-	}
+	})
 	// The deprecated LOG_LEVEL only warns.
 	isolate(t, map[string]string{"ARCANE_URL": "http://a", "ARCANE_API_KEY": "k", "LOG_LEVEL": "http://u:s3cret@h"}, "")
 	c, err := config.Load(nil)
@@ -1159,6 +1167,37 @@ func TestLoad_SecretInAnotherSetting(t *testing.T) {
 	if got := strings.Join(c.Warnings, "\n"); !strings.Contains(got, "LOG_LEVEL="+at+" is not a log level") || strings.Contains(got, "s3cret") {
 		t.Errorf("warnings = %s", got)
 	}
+}
+
+// checkOriginRefusals fails unless each list of trusted origins is refused
+// with its text and without the secret. The library's error for an origin
+// quotes it: that one is kept only for an origin without a sign of a secret.
+func checkOriginRefusals(t *testing.T, wantByOrigins map[string]string) {
+	t.Helper()
+	for origins, want := range wantByOrigins {
+		if err := httpLoad(t, map[string]string{"ARCANE_MCP_HTTP_TRUSTED_ORIGINS": origins}); !refusesUnquoted(err, want) {
+			t.Errorf("%s: err = %v\nwant %s", origins, err, want)
+		}
+	}
+}
+
+// loadWithMisplaced loads an HTTP configuration with value given to variable,
+// or in args when variable is "".
+func loadWithMisplaced(t *testing.T, value, variable string, args []string) error {
+	t.Helper()
+	env := map[string]string{"ARCANE_URL": "http://a", "ARCANE_API_KEY": "k", "ARCANE_MCP_HTTP_ADDR": ":8080"}
+	if variable != "" {
+		env[variable] = value
+	}
+	isolate(t, env, "")
+	_, err := config.Load(args)
+	return err
+}
+
+// refusesUnquoted tells whether err refuses a setting with want in its text
+// and without the secret given to it, s3cret.
+func refusesUnquoted(err error, want string) bool {
+	return err != nil && strings.Contains(err.Error(), want) && !strings.Contains(err.Error(), "s3cret")
 }
 
 // TestLoad_ListenAddress_Refused: what can be no address is refused when the

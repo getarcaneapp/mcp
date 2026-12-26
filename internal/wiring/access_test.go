@@ -47,15 +47,7 @@ func TestNewServer_Forbidden_NamesThePermission_OnEverySurface(t *testing.T) {
 	}
 	for _, surface := range surfacecall.Surfaces {
 		t.Run(surface, func(t *testing.T) {
-			c, err := surfacecall.Connect(context.Background(), surface, cat, deps(t, srv.URL), toolutil.Policy{})
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer func() { _ = c.Close() }()
-			res, err := c.Call(context.Background(), "container.delete", map[string]any{"containerId": "c1"}, true)
-			if err != nil {
-				t.Fatal(err)
-			}
+			res := callOn(t, surface, cat, deps(t, srv.URL), toolutil.Policy{}, actionCall{id: "container.delete", args: map[string]any{"containerId": "c1"}, confirm: true})
 			for _, want := range []string{
 				"permission denied: containers:delete",
 				"Hint: Arcane refused this credential's access: container.delete needs the Arcane permission containers:delete in the environment it acts on.",

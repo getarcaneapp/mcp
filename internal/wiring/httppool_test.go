@@ -140,13 +140,7 @@ func TestServerPool_FullPool_ReclaimsTheLeastRecentlyUsedUnusedServer(t *testing
 // (Windows) gives consecutive uses the same instant, and the victim then
 // fell to map order; here the clock never moves at all.
 func TestServerPool_FullPool_FrozenClock_ReclaimsTheLeastRecentlyUsed(t *testing.T) {
-	tests := []struct {
-		name string
-		max  int
-		// uses runs on the pool before the new key "new" arrives.
-		uses   func(t *testing.T, p *serverPool)
-		victim string
-	}{
+	tests := []reclaimCase{
 		{
 			name: "first acquired goes first",
 			max:  3,
@@ -199,29 +193,43 @@ func TestServerPool_FullPool_FrozenClock_ReclaimsTheLeastRecentlyUsed(t *testing
 		},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			p := newServerPool(tt.max, 0, 0, plainServer)
-			frozen := time.Unix(1_700_000_000, 0)
-			p.now = func() time.Time { return frozen }
-			p.start()
-			t.Cleanup(p.close)
-			tt.uses(t, p)
-			kept := map[string]bool{}
-			p.mu.Lock()
-			for id := range p.entries {
-				kept[id] = true
-			}
-			p.mu.Unlock()
-			mustAcquire(t, p, "new")
-			if p.holds(tt.victim) || !p.holds("new") || p.size() != tt.max {
-				t.Fatalf("victim %s kept %v, size %d", tt.victim, p.holds(tt.victim), p.size())
-			}
-			for id := range kept {
-				if id != tt.victim && !p.holds(id) {
-					t.Errorf("%s was reclaimed instead of %s", id, tt.victim)
-				}
-			}
-		})
+		t.Run(tt.name, tt.check)
+	}
+}
+
+// reclaimCase is the use of a full pool of max servers, and the one a new
+// key takes the place of.
+type reclaimCase struct {
+	name string
+	max  int
+	// uses runs on the pool before the new key "new" arrives.
+	uses   func(t *testing.T, p *serverPool)
+	victim string
+}
+
+// check uses a pool whose clock never moves, acquires a new key and compares
+// which server went.
+func (tt reclaimCase) check(t *testing.T) {
+	p := newServerPool(tt.max, 0, 0, plainServer)
+	frozen := time.Unix(1_700_000_000, 0)
+	p.now = func() time.Time { return frozen }
+	p.start()
+	t.Cleanup(p.close)
+	tt.uses(t, p)
+	kept := map[string]bool{}
+	p.mu.Lock()
+	for id := range p.entries {
+		kept[id] = true
+	}
+	p.mu.Unlock()
+	mustAcquire(t, p, "new")
+	if p.holds(tt.victim) || !p.holds("new") || p.size() != tt.max {
+		t.Fatalf("victim %s kept %v, size %d", tt.victim, p.holds(tt.victim), p.size())
+	}
+	for id := range kept {
+		if id != tt.victim && !p.holds(id) {
+			t.Errorf("%s was reclaimed instead of %s", id, tt.victim)
+		}
 	}
 }
 

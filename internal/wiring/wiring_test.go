@@ -172,15 +172,7 @@ func TestCall_SameResult_OnEverySurface(t *testing.T) {
 	srv, _ := fakeArcane(t)
 	for _, surface := range surfacecall.Surfaces {
 		t.Run(surface, func(t *testing.T) {
-			c, err := surfacecall.Connect(context.Background(), surface, cat, deps(t, srv.URL), toolutil.Policy{})
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer func() { _ = c.Close() }()
-			res, err := c.Call(context.Background(), "container.list", map[string]any{"limit": 5}, false)
-			if err != nil {
-				t.Fatal(err)
-			}
+			res := callOn(t, surface, cat, deps(t, srv.URL), toolutil.Policy{}, actionCall{id: "container.list", args: map[string]any{"limit": 5}})
 			if res.IsError {
 				t.Fatalf("unexpected error: %s", res.Text)
 			}
@@ -199,31 +191,45 @@ func TestCall_Destructive_RequiresConfirm_OnEverySurface(t *testing.T) {
 	cat := catalog(t)
 	srv, calls := fakeArcane(t)
 	for _, surface := range surfacecall.Surfaces {
-		t.Run(surface, func(t *testing.T) {
-			c, err := surfacecall.Connect(context.Background(), surface, cat, deps(t, srv.URL), toolutil.Policy{})
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer func() { _ = c.Close() }()
-			before := len(*calls)
-			res, err := c.Call(context.Background(), "container.delete", map[string]any{"containerId": "c1"}, false)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if !res.IsError || !strings.Contains(res.Text, "confirm") {
-				t.Fatalf("want a confirmation refusal, got %+v", res.Text)
-			}
-			if len(*calls) != before {
-				t.Fatal("an unconfirmed destructive call reached Arcane")
-			}
-			res, err = c.Call(context.Background(), "container.delete", map[string]any{"containerId": "c1"}, true)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if res.IsError {
-				t.Fatalf("confirmed delete failed: %s", res.Text)
-			}
-		})
+		t.Run(surface, onSurface{surface: surface, cat: cat, url: srv.URL, calls: calls}.deleteNeedsConfirm)
+	}
+}
+
+// onSurface is a test's run on one surface: the catalog it serves under
+// policy, the Arcane behind it and the requests that Arcane has seen.
+type onSurface struct {
+	surface string
+	cat     *actioncatalog.Catalog
+	policy  toolutil.Policy
+	url     string
+	calls   *[]string
+}
+
+// deleteNeedsConfirm deletes a container without confirm, which is refused
+// before Arcane is asked, and then with it.
+func (s onSurface) deleteNeedsConfirm(t *testing.T) {
+	c, err := surfacecall.Connect(context.Background(), s.surface, s.cat, deps(t, s.url), s.policy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Close() }()
+	before := len(*s.calls)
+	res, err := c.Call(context.Background(), "container.delete", map[string]any{"containerId": "c1"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.IsError || !strings.Contains(res.Text, "confirm") {
+		t.Fatalf("want a confirmation refusal, got %+v", res.Text)
+	}
+	if len(*s.calls) != before {
+		t.Fatal("an unconfirmed destructive call reached Arcane")
+	}
+	res, err = c.Call(context.Background(), "container.delete", map[string]any{"containerId": "c1"}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.IsError {
+		t.Fatalf("confirmed delete failed: %s", res.Text)
 	}
 }
 
@@ -234,34 +240,38 @@ func TestCall_DestructiveWhen_SameOnEverySurface(t *testing.T) {
 	cat := catalog(t)
 	srv, calls := fakeArcane(t)
 	for _, surface := range surfacecall.Surfaces {
-		t.Run(surface, func(t *testing.T) {
-			c, err := surfacecall.Connect(context.Background(), surface, cat, deps(t, srv.URL), toolutil.Policy{})
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer func() { _ = c.Close() }()
-			res, err := c.Call(context.Background(), "podman_pod.lifecycle", map[string]any{"podId": "p1", "action": "stop"}, false)
-			if err != nil || res.IsError || !strings.Contains(res.Text, "Pod stop completed") {
-				t.Fatalf("stop without confirm: err=%v %+v", err, res)
-			}
-			before := len(*calls)
-			res, err = c.Call(context.Background(), "podman_pod.lifecycle", map[string]any{"podId": "p1", "action": "kill"}, false)
-			if err != nil || !res.IsError || !strings.Contains(res.Text, "destructive when action is kill") {
-				t.Fatalf("kill without confirm: err=%v %+v", err, res)
-			}
-			if len(*calls) != before {
-				t.Fatal("an unconfirmed kill reached Arcane")
-			}
-			res, err = c.Call(context.Background(), "podman_pod.lifecycle", map[string]any{"podId": "p1", "action": "kill"}, true)
-			if err != nil || res.IsError {
-				t.Fatalf("kill with confirm: err=%v %+v", err, res)
-			}
-		})
+		t.Run(surface, onSurface{surface: surface, cat: cat, url: srv.URL, calls: calls}.onlyKillNeedsConfirm)
 	}
 	// What each surface declares stays static: a hint must not under-promise.
 	spec, _ := cat.Lookup("podman_pod.lifecycle")
 	if !spec.Destructive || !spec.Mutating || spec.DestructiveWhenText() != "action is kill" {
 		t.Fatalf("podman_pod.lifecycle declaration = %+v", spec)
+	}
+}
+
+// onlyKillNeedsConfirm stops a pod without confirm, and kills it without,
+// which is refused before Arcane is asked, and then with it.
+func (s onSurface) onlyKillNeedsConfirm(t *testing.T) {
+	c, err := surfacecall.Connect(context.Background(), s.surface, s.cat, deps(t, s.url), s.policy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Close() }()
+	res, err := c.Call(context.Background(), "podman_pod.lifecycle", map[string]any{"podId": "p1", "action": "stop"}, false)
+	if err != nil || res.IsError || !strings.Contains(res.Text, "Pod stop completed") {
+		t.Fatalf("stop without confirm: err=%v %+v", err, res)
+	}
+	before := len(*s.calls)
+	res, err = c.Call(context.Background(), "podman_pod.lifecycle", map[string]any{"podId": "p1", "action": "kill"}, false)
+	if err != nil || !res.IsError || !strings.Contains(res.Text, "destructive when action is kill") {
+		t.Fatalf("kill without confirm: err=%v %+v", err, res)
+	}
+	if len(*s.calls) != before {
+		t.Fatal("an unconfirmed kill reached Arcane")
+	}
+	res, err = c.Call(context.Background(), "podman_pod.lifecycle", map[string]any{"podId": "p1", "action": "kill"}, true)
+	if err != nil || res.IsError {
+		t.Fatalf("kill with confirm: err=%v %+v", err, res)
 	}
 }
 
@@ -279,35 +289,55 @@ func TestCall_SettingsPushOff_SameOnEverySurface(t *testing.T) {
 	if !strings.Contains(note, "deletes every registered device of every user") {
 		t.Fatalf("settings.update confirmation note = %q", note)
 	}
-	off := map[string]any{"body": map[string]any{"apnsEnabled": "false"}}
 	var refusals []string
 	for _, surface := range surfacecall.Surfaces {
 		t.Run(surface, func(t *testing.T) {
-			res := callOn(t, surface, cat, deps(t, srv.URL), toolutil.Policy{}, actionCall{id: "settings.update", args: map[string]any{"body": map[string]any{"apnsEnabled": "true"}}})
-			if res.IsError {
-				t.Fatalf("push on without confirm: %s", res.Text)
-			}
-			before := len(*calls)
-			res = callOn(t, surface, cat, deps(t, srv.URL), toolutil.Policy{}, actionCall{id: "settings.update", args: off})
-			if !res.IsError || !strings.Contains(res.Text, "body.apnsEnabled is false") || !strings.Contains(res.Text, note) {
-				t.Fatalf("push off without confirm: %+v", res.Text)
-			}
-			if len(*calls) != before {
-				t.Fatal("an unconfirmed push off reached Arcane")
-			}
-			refusals = append(refusals, res.Text)
-			res = callOn(t, surface, cat, deps(t, srv.URL), toolutil.Policy{}, actionCall{id: "settings.update", args: off, confirm: true})
-			if res.IsError {
-				t.Fatalf("push off with confirm: %s", res.Text)
-			}
-			if got := (*calls)[len(*calls)-1]; got != "PATCH /api/settings" {
-				t.Fatalf("confirmed push off sent %s", got)
-			}
+			s := onSurface{surface: surface, cat: cat, url: srv.URL, calls: calls}
+			refusals = append(refusals, s.refusedPushOff(t, note))
+			s.confirmedPushOff(t)
 		})
 	}
-	if len(refusals) == 3 && (refusals[0] != refusals[1] || refusals[1] != refusals[2]) {
+	if len(refusals) == 3 && textsDiffer(refusals) {
 		t.Fatalf("the refusal differs between surfaces: %q", refusals)
 	}
+}
+
+// refusedPushOff turns mobile push on, which runs without confirm, then off,
+// which is refused with note before Arcane is asked, and returns the
+// refusal.
+func (s onSurface) refusedPushOff(t *testing.T, note string) string {
+	t.Helper()
+	res := callOn(t, s.surface, s.cat, deps(t, s.url), s.policy, actionCall{id: "settings.update", args: map[string]any{"body": map[string]any{"apnsEnabled": "true"}}})
+	if res.IsError {
+		t.Fatalf("push on without confirm: %s", res.Text)
+	}
+	before := len(*s.calls)
+	res = callOn(t, s.surface, s.cat, deps(t, s.url), s.policy, actionCall{id: "settings.update", args: map[string]any{"body": map[string]any{"apnsEnabled": "false"}}})
+	if !res.IsError || !strings.Contains(res.Text, "body.apnsEnabled is false") || !strings.Contains(res.Text, note) {
+		t.Fatalf("push off without confirm: %+v", res.Text)
+	}
+	if len(*s.calls) != before {
+		t.Fatal("an unconfirmed push off reached Arcane")
+	}
+	return res.Text
+}
+
+// confirmedPushOff turns mobile push off with confirm, which is sent.
+func (s onSurface) confirmedPushOff(t *testing.T) {
+	t.Helper()
+	res := callOn(t, s.surface, s.cat, deps(t, s.url), s.policy, actionCall{id: "settings.update", args: map[string]any{"body": map[string]any{"apnsEnabled": "false"}}, confirm: true})
+	if res.IsError {
+		t.Fatalf("push off with confirm: %s", res.Text)
+	}
+	if got := (*s.calls)[len(*s.calls)-1]; got != "PATCH /api/settings" {
+		t.Fatalf("confirmed push off sent %s", got)
+	}
+}
+
+// textsDiffer tells whether one of texts, an answer for each surface, is not
+// the first one's.
+func textsDiffer(texts []string) bool {
+	return slices.ContainsFunc(texts, func(text string) bool { return text != texts[0] })
 }
 
 // container.lifecycle's stop asks when what Arcane answers says that a .kube
@@ -316,9 +346,35 @@ func TestCall_SettingsPushOff_SameOnEverySurface(t *testing.T) {
 // no read, and run without confirm on an ordinary container.
 func TestCall_KubeUnitContainerStop_SameOnEverySurface(t *testing.T) {
 	cat := catalog(t)
-	var calls []string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		calls = append(calls, r.Method+" "+r.URL.Path)
+	srv, calls := kubeUnitArcane(t)
+	var refusals, failures []string
+	for _, surface := range surfacecall.Surfaces {
+		t.Run(surface, func(t *testing.T) {
+			s := onSurface{surface: surface, cat: cat, url: srv.URL, calls: calls}
+			s.stop(t, containerStop{"web", false, false, []string{"GET /api/agents/0/containers/web", "POST /api/agents/0/containers/web"}})
+			refusals = append(refusals, s.stop(t, containerStop{"kube", false, true, []string{"GET /api/agents/0/containers/kube", "GET /api/agents/0/podman/quadlets"}}))
+			s.stop(t, containerStop{"kube", true, false, []string{"POST /api/agents/0/containers/kube"}})
+			// A read the credential is refused for fails the call with
+			// the usual hint, and asks nothing.
+			failures = append(failures, s.stop(t, containerStop{"denied", false, true, []string{"GET /api/agents/0/containers/denied"}}))
+		})
+	}
+	if len(refusals) != 3 || refusals[0] != refusals[1] || refusals[1] != refusals[2] || !strings.Contains(refusals[0], `the systemd unit "app.service" of the quadlet "app.kube"`) {
+		t.Fatalf("refusals = %q", refusals)
+	}
+	if len(failures) != 3 || failures[0] != failures[1] || failures[1] != failures[2] ||
+		!strings.Contains(failures[0], "the action was not sent") || !strings.Contains(failures[0], "Check ARCANE_API_KEY") || strings.Contains(failures[0], "confirm: true") {
+		t.Fatalf("failures = %q", failures)
+	}
+}
+
+// kubeUnitArcane answers for a container of its own (web), one that a .kube
+// unit runs (kube) and one the credential may not read (denied).
+func kubeUnitArcane(t *testing.T) (srv *httptest.Server, calls *[]string) {
+	t.Helper()
+	var seen []string
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen = append(seen, r.Method+" "+r.URL.Path)
 		w.Header().Set("Content-Type", "application/json")
 		answers := map[string]string{
 			"GET /api/agents/0/containers/web":   `{"success":true,"data":{"id":"c1","name":"web","labels":{}}}`,
@@ -335,43 +391,28 @@ func TestCall_KubeUnitContainerStop_SameOnEverySurface(t *testing.T) {
 		_, _ = w.Write([]byte(answers[r.Method+" "+r.URL.Path]))
 	}))
 	t.Cleanup(srv.Close)
-	var refusals, failures []string
-	for _, surface := range surfacecall.Surfaces {
-		t.Run(surface, func(t *testing.T) {
-			for _, step := range []struct {
-				container string
-				confirm   bool
-				refused   bool
-				calls     []string
-			}{
-				{"web", false, false, []string{"GET /api/agents/0/containers/web", "POST /api/agents/0/containers/web"}},
-				{"kube", false, true, []string{"GET /api/agents/0/containers/kube", "GET /api/agents/0/podman/quadlets"}},
-				{"kube", true, false, []string{"POST /api/agents/0/containers/kube"}},
-				// A read the credential is refused for fails the call with
-				// the usual hint, and asks nothing.
-				{"denied", false, true, []string{"GET /api/agents/0/containers/denied"}},
-			} {
-				calls = nil
-				res := callOn(t, surface, cat, deps(t, srv.URL), toolutil.Policy{}, actionCall{id: "container.lifecycle", args: map[string]any{"containerId": step.container, "action": "stop"}, confirm: step.confirm})
-				if res.IsError != step.refused || !slices.Equal(calls, step.calls) {
-					t.Fatalf("%+v: refused = %v, calls = %q: %s", step, res.IsError, calls, res.Text)
-				}
-				switch {
-				case step.container == "denied":
-					failures = append(failures, res.Text)
-				case step.refused:
-					refusals = append(refusals, res.Text)
-				}
-			}
-		})
+	return srv, &seen
+}
+
+// containerStop is a container.lifecycle call that stops container, whether
+// it is refused and the requests it makes.
+type containerStop struct {
+	container string
+	confirm   bool
+	refused   bool
+	calls     []string
+}
+
+// stop makes the call, compares its outcome and its requests and returns its
+// text.
+func (s onSurface) stop(t *testing.T, step containerStop) string {
+	t.Helper()
+	*s.calls = nil
+	res := callOn(t, s.surface, s.cat, deps(t, s.url), s.policy, actionCall{id: "container.lifecycle", args: map[string]any{"containerId": step.container, "action": "stop"}, confirm: step.confirm})
+	if res.IsError != step.refused || !slices.Equal(*s.calls, step.calls) {
+		t.Fatalf("%+v: refused = %v, calls = %q: %s", step, res.IsError, *s.calls, res.Text)
 	}
-	if len(refusals) != 3 || refusals[0] != refusals[1] || refusals[1] != refusals[2] || !strings.Contains(refusals[0], `the systemd unit "app.service" of the quadlet "app.kube"`) {
-		t.Fatalf("refusals = %q", refusals)
-	}
-	if len(failures) != 3 || failures[0] != failures[1] || failures[1] != failures[2] ||
-		!strings.Contains(failures[0], "the action was not sent") || !strings.Contains(failures[0], "Check ARCANE_API_KEY") || strings.Contains(failures[0], "confirm: true") {
-		t.Fatalf("failures = %q", failures)
-	}
+	return res.Text
 }
 
 // container.get hides the values Arcane marks in secretEnvKeys (D20) and
@@ -400,19 +441,8 @@ func TestCall_ContainerSecretEnv_SameOnEverySurface(t *testing.T) {
 			if want := []string{"GET /api/agents/0/containers/web", "GET /api/agents/0/containers/web"}; !slices.Equal(calls, want) {
 				t.Errorf("sent %q, want %q", calls, want)
 			}
-			for _, tt := range []struct {
-				res   *surfacecall.Result
-				entry string
-				note  bool
-			}{{hidden, marker, true}, {shown, "TOKEN=" + value, false}} {
-				cfg, _ := tt.res.Data["config"].(map[string]any)
-				if env, _ := cfg["env"].([]any); !slices.Equal(env, []any{"A=1", tt.entry}) || !strings.Contains(tt.res.Text, tt.entry) {
-					t.Errorf("env = %v, want %s, also in the text: %s", env, tt.entry, tt.res.Text)
-				}
-				if _, has := tt.res.Data["secretEnvNote"]; has != tt.note || strings.Contains(tt.res.Text, toolutil.ConformNoteHeading) {
-					t.Errorf("secretEnvNote present = %v, want %v, and no part refused by the output schema: %s", has, tt.note, tt.res.Text)
-				}
-			}
+			checkSecretEnv(t, hidden, marker, true)
+			checkSecretEnv(t, shown, "TOKEN="+value, false)
 			if raw, err := json.Marshal(hidden.Data); err != nil || strings.Contains(string(raw)+hidden.Text, value) {
 				t.Errorf("the value shows (%v): %s", err, hidden.Text)
 			}
@@ -422,6 +452,20 @@ func TestCall_ContainerSecretEnv_SameOnEverySurface(t *testing.T) {
 				t.Errorf("a copied marker sent %q: %s", calls, copied.Text)
 			}
 		})
+	}
+}
+
+// checkSecretEnv checks a container.get result: its secret variable reads as
+// entry in the structured value and in the text, the note about hidden values
+// is there only when wantNote, and the output schema refused no part of it.
+func checkSecretEnv(t *testing.T, res *surfacecall.Result, entry string, wantNote bool) {
+	t.Helper()
+	cfg, _ := res.Data["config"].(map[string]any)
+	if env, _ := cfg["env"].([]any); !slices.Equal(env, []any{"A=1", entry}) || !strings.Contains(res.Text, entry) {
+		t.Errorf("env = %v, want %s, also in the text: %s", env, entry, res.Text)
+	}
+	if _, has := res.Data["secretEnvNote"]; has != wantNote || strings.Contains(res.Text, toolutil.ConformNoteHeading) {
+		t.Errorf("secretEnvNote present = %v, want %v, and no part refused by the output schema: %s", has, wantNote, res.Text)
 	}
 }
 
@@ -437,15 +481,7 @@ func TestCall_ConfirmNote_SameOnEverySurface(t *testing.T) {
 	if note == "" || !strings.Contains(note, "automatic=true") {
 		t.Fatalf("updater.run confirmation note = %q", note)
 	}
-	// A manual run also updates the containers include mode leaves out
-	// (Arcane v3.2.0 updater/service.go:1812), and so does a manual
-	// single-container update: both notes say so.
-	for _, id := range []string{"updater.run", "updater.container_update"} {
-		s, _ := cat.Lookup(id)
-		if s.ConfirmNote == nil || !strings.Contains(s.ConfirmNote.Text, "autoUpdateMode setting is include") || !strings.Contains(s.ConfirmNote.Text, "not included") {
-			t.Errorf("%s confirmation note does not name include mode: %+v", id, s.ConfirmNote)
-		}
-	}
+	checkNotesNameIncludeMode(t, cat)
 	tests := []struct {
 		name     string
 		policy   toolutil.Policy
@@ -465,25 +501,41 @@ func TestCall_ConfirmNote_SameOnEverySurface(t *testing.T) {
 		for _, surface := range surfacecall.Surfaces {
 			t.Run(tt.name+"/"+surface, func(t *testing.T) {
 				res := callOn(t, surface, cat, deps(t, srv.URL), tt.policy, actionCall{id: "updater.run", args: tt.args, confirm: tt.confirm})
-				shown := strings.Contains(res.Text, note)
-				if tt.policy.SafeMode {
-					// A preview is an error result whose text names the note
-					// on its own line (D59).
-					shown = res.IsError && strings.Contains(res.Text, "**NOT EXECUTED.**") && strings.Contains(res.Text, "- **Confirmation note**: "+note+"\n")
-				}
-				if shown != tt.wantNote {
+				if shown := showsNote(res, note, tt.policy.SafeMode); shown != tt.wantNote {
 					t.Fatalf("note shown=%v, want %v: %s", shown, tt.wantNote, res.Text)
 				}
 				texts = append(texts, res.Text)
 			})
 		}
-		if !tt.policy.SafeMode && (texts[0] != texts[1] || texts[1] != texts[2]) {
+		if !tt.policy.SafeMode && textsDiffer(texts) {
 			t.Fatalf("%s: the refusal differs between surfaces: %q", tt.name, texts)
 		}
 	}
 	if len(*calls) != 0 {
 		t.Fatalf("a refused or previewed updater.run reached Arcane: %v", *calls)
 	}
+}
+
+// checkNotesNameIncludeMode: a manual run also updates the containers include
+// mode leaves out (Arcane v3.2.0 updater/service.go:1812), and so does a
+// manual single-container update: both confirmation notes say so.
+func checkNotesNameIncludeMode(t *testing.T, cat *actioncatalog.Catalog) {
+	t.Helper()
+	for _, id := range []string{"updater.run", "updater.container_update"} {
+		s, _ := cat.Lookup(id)
+		if s.ConfirmNote == nil || !strings.Contains(s.ConfirmNote.Text, "autoUpdateMode setting is include") || !strings.Contains(s.ConfirmNote.Text, "not included") {
+			t.Errorf("%s confirmation note does not name include mode: %+v", id, s.ConfirmNote)
+		}
+	}
+}
+
+// showsNote tells whether res shows note. A safe-mode preview is an error
+// result whose text names the note on its own line (D59).
+func showsNote(res *surfacecall.Result, note string, preview bool) bool {
+	if preview {
+		return res.IsError && strings.Contains(res.Text, "**NOT EXECUTED.**") && strings.Contains(res.Text, "- **Confirmation note**: "+note+"\n")
+	}
+	return strings.Contains(res.Text, note)
 }
 
 // actionCall is the call callOn makes: an action with its arguments, and
@@ -584,12 +636,7 @@ func TestCall_Since_SameOnEverySurface(t *testing.T) {
 	if spec.Since != "v3.0.1" {
 		t.Fatalf("podman.status Since = %q", spec.Since)
 	}
-	tests := []struct {
-		name, version, action string
-		wantError             bool
-		want                  string
-		wantArcane            bool
-	}{
+	tests := []sinceCase{
 		{
 			"older release: refused", "v3.0.0", "podman.status", true,
 			`action "podman.status" is not available: podman.status exists since Arcane v3.0.1, and instance "prod" runs v3.0.0. Nothing was sent to Arcane. Upgrade Arcane to use it.`, false,
@@ -608,23 +655,39 @@ func TestCall_Since_SameOnEverySurface(t *testing.T) {
 		var texts []string
 		for _, surface := range surfacecall.Surfaces {
 			t.Run(tt.name+"/"+surface, func(t *testing.T) {
-				srv, calls := fakeArcane(t)
-				d := deps(t, srv.URL)
-				d.Version, d.Instance = instanceAt(tt.version), "prod"
-				res := callOn(t, surface, cat, d, toolutil.Policy{}, actionCall{id: tt.action, args: map[string]any{}})
-				if res.IsError != tt.wantError || !strings.Contains(res.Text, tt.want) {
-					t.Fatalf("IsError=%v %q, want %v containing %q", res.IsError, res.Text, tt.wantError, tt.want)
-				}
-				if (len(*calls) > 0) != tt.wantArcane {
-					t.Fatalf("Arcane calls %v, want any=%v", *calls, tt.wantArcane)
-				}
-				texts = append(texts, res.Text)
+				texts = append(texts, tt.answer(t, cat, surface))
 			})
 		}
-		if tt.wantError && (texts[0] != texts[1] || texts[1] != texts[2]) {
+		if tt.wantError && textsDiffer(texts) {
 			t.Fatalf("%s: the text differs between surfaces: %q", tt.name, texts)
 		}
 	}
+}
+
+// sinceCase is an action called on an instance of one version, and what
+// comes of it.
+type sinceCase struct {
+	name, version, action string
+	wantError             bool
+	want                  string
+	wantArcane            bool
+}
+
+// answer makes the call on surface, compares its outcome and whether it
+// reached Arcane, and returns its text.
+func (tt sinceCase) answer(t *testing.T, cat *actioncatalog.Catalog, surface string) string {
+	t.Helper()
+	srv, calls := fakeArcane(t)
+	d := deps(t, srv.URL)
+	d.Version, d.Instance = instanceAt(tt.version), "prod"
+	res := callOn(t, surface, cat, d, toolutil.Policy{}, actionCall{id: tt.action, args: map[string]any{}})
+	if res.IsError != tt.wantError || !strings.Contains(res.Text, tt.want) {
+		t.Fatalf("IsError=%v %q, want %v containing %q", res.IsError, res.Text, tt.wantError, tt.want)
+	}
+	if (len(*calls) > 0) != tt.wantArcane {
+		t.Fatalf("Arcane calls %v, want any=%v", *calls, tt.wantArcane)
+	}
+	return res.Text
 }
 
 // No served description, usage or parameter description offers Arcane's
@@ -698,20 +761,7 @@ func TestCall_UnknownTopLevelKey_RefusedOnEverySurface(t *testing.T) {
 			}
 			defer func() { _ = c.Close() }()
 			res, err := c.Session.CallTool(context.Background(), &mcp.CallToolParams{Name: tc.tool, Arguments: tc.args})
-			var parts []string
-			if err != nil {
-				parts = append(parts, err.Error())
-			} else {
-				if !res.IsError {
-					t.Fatalf("accepted: %+v", res)
-				}
-				for _, ct := range res.Content {
-					if tx, ok := ct.(*mcp.TextContent); ok {
-						parts = append(parts, tx.Text)
-					}
-				}
-			}
-			text := strings.Join(parts, "")
+			text := refusalText(t, res, err)
 			if !strings.Contains(text, tc.want) {
 				t.Errorf("refusal %q does not name %q", text, tc.want)
 			}
@@ -720,4 +770,23 @@ func TestCall_UnknownTopLevelKey_RefusedOnEverySurface(t *testing.T) {
 	if len(*calls) != 0 {
 		t.Fatalf("a refused call reached Arcane: %v", *calls)
 	}
+}
+
+// refusalText is the text of a refused tools/call: the protocol error's, or
+// the tool error's. A call that was accepted fails the test.
+func refusalText(t *testing.T, res *mcp.CallToolResult, err error) string {
+	t.Helper()
+	if err != nil {
+		return err.Error()
+	}
+	if !res.IsError {
+		t.Fatalf("accepted: %+v", res)
+	}
+	var text strings.Builder
+	for _, ct := range res.Content {
+		if tx, ok := ct.(*mcp.TextContent); ok {
+			text.WriteString(tx.Text)
+		}
+	}
+	return text.String()
 }

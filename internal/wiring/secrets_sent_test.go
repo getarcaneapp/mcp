@@ -70,10 +70,7 @@ func TestSecrets_NamesThatDoNotSayIt(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			spec, ok := cat.Lookup(tc.id)
-			if !ok {
-				t.Fatalf("%s is not in the catalog", tc.id)
-			}
+			spec := specOf(t, cat, tc.id)
 			before := len(*calls)
 			text := previewText(t, deps(t, srv.URL), spec, tc.args)
 			hidesSecrets(t, "preview", text)
@@ -84,15 +81,19 @@ func TestSecrets_NamesThatDoNotSayIt(t *testing.T) {
 				t.Fatalf("destructive = %v, question wanted %q", got, tc.asks)
 			}
 			if tc.asks != "" {
-				question := declinedQuestion(t, cat, deps(t, srv.URL), config.SurfaceDynamic, tc.id, tc.args)
-				if leak, has := containsAny(question, leaks); has || !strings.Contains(question, tc.asks) {
-					t.Errorf("the question shows %q or lacks %q: %s", leak, tc.asks, question)
-				}
+				checkSafeQuestion(t, declinedQuestion(t, cat, deps(t, srv.URL), config.SurfaceDynamic, tc.id, tc.args), tc.asks)
 			}
-			if len(*calls) != before {
-				t.Errorf("a preview or a declined call reached Arcane: %v", (*calls)[before:])
-			}
+			checkNoneReached(t, "a preview or a declined call", (*calls)[before:])
 		})
+	}
+}
+
+// checkSafeQuestion fails if the confirmation question shows a secret or
+// lacks want.
+func checkSafeQuestion(t *testing.T, question, want string) {
+	t.Helper()
+	if leak, has := containsAny(question, leaks); has || !strings.Contains(question, want) {
+		t.Errorf("the question shows %q or lacks %q: %s", leak, want, question)
 	}
 }
 
@@ -118,6 +119,38 @@ func asSent(v any) {
 	}
 }
 
+// leakyArgs are arguments for every parameter of spec, with a secret in each
+// that can hold one.
+func leakyArgs(spec *toolutil.ActionSpec) map[string]any {
+	args := map[string]any{}
+	props, _ := spec.InputSchema["properties"].(map[string]any)
+	for name, p := range props {
+		node, _ := p.(map[string]any)
+		value, _ := leakyValue(spec.InputSchema, node, name, nil)
+		args[name] = value
+	}
+	asSent(args)
+	return args
+}
+
+// compositesAsText is args with each object and list as its JSON text.
+func compositesAsText(t *testing.T, args map[string]any) map[string]any {
+	t.Helper()
+	asText := map[string]any{}
+	for name, value := range args {
+		asText[name] = value
+		switch value.(type) {
+		case map[string]any, []any:
+			raw, err := json.Marshal(value)
+			if err != nil {
+				t.Fatal(err)
+			}
+			asText[name] = string(raw)
+		}
+	}
+	return asText
+}
+
 // TestSecrets_PreviewsOverTheCatalog: no mutating action's preview repeats a
 // secret in an argument its name or its schema marks as one, with every
 // argument that can hold one sent, its objects as they are and as JSON text.
@@ -130,26 +163,8 @@ func TestSecrets_PreviewsOverTheCatalog(t *testing.T) {
 		if !spec.Mutating {
 			continue
 		}
-		args, asText := map[string]any{}, map[string]any{}
-		props, _ := spec.InputSchema["properties"].(map[string]any)
-		for name, p := range props {
-			node, _ := p.(map[string]any)
-			value, _ := leakyValue(spec.InputSchema, node, name, nil)
-			args[name] = value
-		}
-		asSent(args)
-		for name, value := range args {
-			asText[name] = value
-			switch value.(type) {
-			case map[string]any, []any:
-				raw, err := json.Marshal(value)
-				if err != nil {
-					t.Fatal(err)
-				}
-				asText[name] = string(raw)
-			}
-		}
-		for _, sent := range []map[string]any{args, asText} {
+		args := leakyArgs(spec)
+		for _, sent := range []map[string]any{args, compositesAsText(t, args)} {
 			text := previewText(t, d, spec, sent)
 			if strings.Contains(text, "NOT EXECUTED") {
 				previews++

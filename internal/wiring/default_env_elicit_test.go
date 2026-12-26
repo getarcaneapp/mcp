@@ -45,14 +45,7 @@ func TestElicitation_FilterEnvironmentIsNoDefault(t *testing.T) {
 				if len(*calls) != before {
 					t.Fatalf("a declined call reached Arcane: %v", (*calls)[before:])
 				}
-				for _, w := range tt.want {
-					if !strings.Contains(got, w) {
-						t.Errorf("question lacks %q: %s", w, got)
-					}
-				}
-				if w, has := containsAny(got, tt.notWant); has {
-					t.Errorf("question has %q: %s", w, got)
-				}
+				checkQuestion(t, got, tt.want, tt.notWant)
 			})
 		}
 	}
@@ -63,6 +56,20 @@ func TestElicitation_FilterEnvironmentIsNoDefault(t *testing.T) {
 	}
 	if spec.ServerDescribesEnvironment() {
 		t.Error("event.delete_all's environmentId is a filter, yet the server describes it as defaulting")
+	}
+}
+
+// checkQuestion fails unless the confirmation question got holds each of want
+// and none of notWant.
+func checkQuestion(t *testing.T, got string, want, notWant []string) {
+	t.Helper()
+	for _, w := range want {
+		if !strings.Contains(got, w) {
+			t.Errorf("question lacks %q: %s", w, got)
+		}
+	}
+	if w, has := containsAny(got, notWant); has {
+		t.Errorf("question has %q: %s", w, got)
 	}
 }
 

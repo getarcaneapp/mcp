@@ -67,24 +67,25 @@ func schemaProse(schema any, f func(string)) {
 	if json.Unmarshal(raw, &decoded) != nil {
 		return
 	}
-	var walk func(any)
-	walk = func(v any) {
-		switch t := v.(type) {
-		case map[string]any:
-			for k, x := range t {
-				if s, ok := x.(string); ok && (k == "description" || k == "title") {
-					f(s)
-					continue
-				}
-				walk(x)
+	walkProse(decoded, f)
+}
+
+// walkProse calls f with every description and title in v, a decoded schema.
+func walkProse(v any, f func(string)) {
+	switch t := v.(type) {
+	case map[string]any:
+		for k, x := range t {
+			if s, ok := x.(string); ok && (k == "description" || k == "title") {
+				f(s)
+				continue
 			}
-		case []any:
-			for _, x := range t {
-				walk(x)
-			}
+			walkProse(x, f)
+		}
+	case []any:
+		for _, x := range t {
+			walkProse(x, f)
 		}
 	}
-	walk(decoded)
 }
 
 // gatewayCheck reports what a surface serves that a gateway may refuse.
@@ -440,21 +441,7 @@ func TestNewServer_IndividualRefusesAnActionWithoutAnOutputSchema(t *testing.T) 
 // reads what the server lists, never a call's answer, which is how a U+2026
 // ellipsis and an em dash in result text went unnoticed until 2026-11-13.
 func TestCall_ServedResultTextIsGatewaySafe(t *testing.T) {
-	items := make([]string, 30)
-	for i := range items {
-		items[i] = fmt.Sprintf(`{"id":"c%d","names":["web%d"],"image":%q,"created":%q}`, i, i, strings.Repeat("i", 300), strings.Repeat("x", 300))
-	}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		if r.URL.Path == "/api/agents/0/containers" {
-			_, _ = io.WriteString(w, `{"success":true,"data":[`+strings.Join(items, ",")+`],"pagination":{"totalItems":90,"currentPage":1,"totalPages":3,"itemsPerPage":30}}`)
-			return
-		}
-		w.Header().Set("Content-Type", "application/problem+json")
-		w.WriteHeader(http.StatusNotFound)
-		_, _ = io.WriteString(w, `{"title":"Not Found","status":404,"detail":"no such container"}`)
-	}))
-	t.Cleanup(srv.Close)
+	srv := longListArcane(t)
 	cat := catalog(t)
 	calls := []struct {
 		name   string
@@ -481,12 +468,41 @@ func TestCall_ServedResultTextIsGatewaySafe(t *testing.T) {
 			if !strings.Contains(res.Text, c.marker) {
 				t.Fatalf("%s %s: the text lacks %q, so the case does not test what it says:\n%s", surface, c.name, c.marker, res.Text)
 			}
-			if p := gatewayProblem(res.Text); p != "" {
-				t.Errorf("%s %s: result text is not printable ASCII (D47): %s", surface, c.name, p)
-			}
-			if p := semicolonProblem(res.Text); p != "" {
-				t.Errorf("%s %s: result text has %s (D47)", surface, c.name, p)
-			}
+			checkResultText(t, surface+" "+c.name, res.Text)
 		}
+	}
+}
+
+// longListArcane answers the container list with a page of thirty whose
+// cells are long, and anything else with a 404.
+func longListArcane(t *testing.T) *httptest.Server {
+	t.Helper()
+	items := make([]string, 30)
+	for i := range items {
+		items[i] = fmt.Sprintf(`{"id":"c%d","names":["web%d"],"image":%q,"created":%q}`, i, i, strings.Repeat("i", 300), strings.Repeat("x", 300))
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == "/api/agents/0/containers" {
+			_, _ = io.WriteString(w, `{"success":true,"data":[`+strings.Join(items, ",")+`],"pagination":{"totalItems":90,"currentPage":1,"totalPages":3,"itemsPerPage":30}}`)
+			return
+		}
+		w.Header().Set("Content-Type", "application/problem+json")
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = io.WriteString(w, `{"title":"Not Found","status":404,"detail":"no such container"}`)
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+// checkResultText holds the text of a tool result to D47: printable ASCII
+// and no ';'.
+func checkResultText(t *testing.T, where, text string) {
+	t.Helper()
+	if p := gatewayProblem(text); p != "" {
+		t.Errorf("%s: result text is not printable ASCII (D47): %s", where, p)
+	}
+	if p := semicolonProblem(text); p != "" {
+		t.Errorf("%s: result text has %s (D47)", where, p)
 	}
 }

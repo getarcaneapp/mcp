@@ -144,14 +144,7 @@ func TestErrorBody_NullIDWhenUnknown(t *testing.T) {
 }
 
 func TestRPCErrorWriter_ConvertsPlainTextErrors(t *testing.T) {
-	tests := []struct {
-		name   string
-		status int
-		text   string
-		body   string
-		code   int
-		id     any
-	}{
+	tests := []plainTextError{
 		{"not JSON", http.StatusBadRequest, "malformed payload: invalid character", `{nope`, codeParseError, nil},
 		{"JSON that is not a message", http.StatusBadRequest, "malformed payload: missing method", `{"a":1}`, codeInvalidRequest, nil},
 		{"not JSON, too large to check", http.StatusBadRequest, "malformed payload: invalid character 'x'", "{" + strings.Repeat("x", 5000), codeParseError, nil},
@@ -166,27 +159,41 @@ func TestRPCErrorWriter_ConvertsPlainTextErrors(t *testing.T) {
 		{"an empty text", http.StatusConflict, "", ``, -40900, nil},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			rec := httptest.NewRecorder()
-			w := &rpcErrorWriter{ResponseWriter: rec, body: &bodyCapture{ReadCloser: io.NopCloser(strings.NewReader(tt.body))}}
-			_, _ = io.ReadAll(w.body)
-			http.Error(w, tt.text, tt.status)
-			if rec.Body.Len() != 0 {
-				t.Fatalf("the plain text went out: %q", rec.Body.String())
-			}
-			w.finish()
-			if rec.Code != tt.status || rec.Header().Get("Content-Type") != "application/json" || rec.Header().Get("X-Content-Type-Options") != "nosniff" {
-				t.Fatalf("%d %v", rec.Code, rec.Header())
-			}
-			id, code, msg := decodeError(t, rec.Body.String())
-			want := tt.text
-			if want == "" {
-				want = http.StatusText(tt.status)
-			}
-			if code != tt.code || id != tt.id || msg != want {
-				t.Fatalf("id %v code %d message %q", id, code, msg)
-			}
-		})
+		t.Run(tt.name, tt.check)
+	}
+}
+
+// plainTextError is an error the SDK writes as plain text for a request with
+// body, and the JSON-RPC code and id it becomes.
+type plainTextError struct {
+	name   string
+	status int
+	text   string
+	body   string
+	code   int
+	id     any
+}
+
+// check writes the error and compares what the client gets instead.
+func (tt plainTextError) check(t *testing.T) {
+	rec := httptest.NewRecorder()
+	w := &rpcErrorWriter{ResponseWriter: rec, body: &bodyCapture{ReadCloser: io.NopCloser(strings.NewReader(tt.body))}}
+	_, _ = io.ReadAll(w.body)
+	http.Error(w, tt.text, tt.status)
+	if rec.Body.Len() != 0 {
+		t.Fatalf("the plain text went out: %q", rec.Body.String())
+	}
+	w.finish()
+	if rec.Code != tt.status || rec.Header().Get("Content-Type") != "application/json" || rec.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatalf("%d %v", rec.Code, rec.Header())
+	}
+	id, code, msg := decodeError(t, rec.Body.String())
+	want := tt.text
+	if want == "" {
+		want = http.StatusText(tt.status)
+	}
+	if code != tt.code || id != tt.id || msg != want {
+		t.Fatalf("id %v code %d message %q", id, code, msg)
 	}
 }
 

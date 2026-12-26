@@ -106,11 +106,18 @@ func TestLoadEnvFiles_WorkingDirectoryDotEnv_DoesNotSelectInstance(t *testing.T)
 			}
 			LoadEnvFiles(nil)
 			for k, want := range map[string]string{"ARCANE_URL": tt.wantURL, "ARCANE_API_KEY": tt.wantKey, "ARCANE_SKIP_TLS_VERIFY": tt.wantSkip} {
-				if got := os.Getenv(k); got != want {
-					t.Errorf("%s = %q, want %q", k, got, want)
-				}
+				checkEnv(t, k, want)
 			}
 		})
+	}
+}
+
+// checkEnv fails unless the environment gives key the value want, "" for a
+// variable that is not set.
+func checkEnv(t *testing.T, key, want string) {
+	t.Helper()
+	if got := os.Getenv(key); got != want {
+		t.Errorf("%s = %q, want %q", key, got, want)
 	}
 }
 
@@ -174,12 +181,12 @@ func TestLoadEnvFiles_ExplicitEnvFile_LoadsNamedPath(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			home, work := envFileIsolate(t)
-			if tt.fileName != "" {
-				lines := []string{"ARCANE_URL=" + namedURL, "ARCANE_API_KEY=" + namedKey}
-				if tt.fileName == ".env" {
-					lines = append(lines, EnvFileVar+"=.env")
-				}
-				writeEnvFile(t, work, tt.fileName, lines...)
+			switch tt.fileName {
+			case "":
+			case ".env": // it also names itself
+				writeEnvFile(t, work, ".env", "ARCANE_URL="+namedURL, "ARCANE_API_KEY="+namedKey, EnvFileVar+"=.env")
+			default:
+				writeEnvFile(t, work, tt.fileName, "ARCANE_URL="+namedURL, "ARCANE_API_KEY="+namedKey)
 			}
 			if tt.homeDotenv {
 				writeEnvFile(t, home, EnvFileName, "ARCANE_API_KEY="+homeKey)
@@ -191,12 +198,8 @@ func TestLoadEnvFiles_ExplicitEnvFile_LoadsNamedPath(t *testing.T) {
 				t.Setenv(k, v)
 			}
 			LoadEnvFiles(nil)
-			if got := os.Getenv("ARCANE_URL"); got != tt.wantURL {
-				t.Errorf("ARCANE_URL = %q, want %q", got, tt.wantURL)
-			}
-			if got := os.Getenv("ARCANE_API_KEY"); got != tt.wantKey {
-				t.Errorf("ARCANE_API_KEY = %q, want %q", got, tt.wantKey)
-			}
+			checkEnv(t, "ARCANE_URL", tt.wantURL)
+			checkEnv(t, "ARCANE_API_KEY", tt.wantKey)
 		})
 	}
 }
@@ -289,18 +292,24 @@ func TestLoadEnvFiles_Announcement_NamesTheFileItUsedOrIgnored(t *testing.T) {
 				}
 				t.Setenv(EnvFileVar, filepath.Join(work, tt.namedFile))
 			}
-			out := announced(LoadEnvFiles(nil))
-			for _, p := range tt.wantPhrases {
-				if !strings.Contains(out, p) {
-					t.Errorf("log = %q, want it to mention %q", out, p)
-				}
-			}
-			for _, p := range tt.wantAbsent {
-				if strings.Contains(out, p) {
-					t.Errorf("log = %q, want it not to mention %q", out, p)
-				}
-			}
+			checkMentions(t, announced(LoadEnvFiles(nil)), tt.wantPhrases, tt.wantAbsent)
 		})
+	}
+}
+
+// checkMentions fails unless the log out holds every phrase of want and none
+// of absent.
+func checkMentions(t *testing.T, out string, want, absent []string) {
+	t.Helper()
+	for _, p := range want {
+		if !strings.Contains(out, p) {
+			t.Errorf("log = %q, want it to mention %q", out, p)
+		}
+	}
+	for _, p := range absent {
+		if strings.Contains(out, p) {
+			t.Errorf("log = %q, want it not to mention %q", out, p)
+		}
 	}
 }
 
@@ -486,6 +495,12 @@ func TestLoadEnvFiles_UnreadableNamedFile_SetsNothingAndLoadStarts(t *testing.T)
 // it there). A home or named file naming ".env" would otherwise make a later
 // load pick up the working-directory file the first one ignored.
 func TestLoadEnvFiles_NoFileSetsTheEnvFileVariable(t *testing.T) {
+	unset := []string{"ARCANE_URL", "ARCANE_SKIP_TLS_VERIFY", "ARCANE_MCP_HTTP_ADDR"}
+	// On Windows every spelling names the variable this test sets, so only
+	// its value can show a file changed it.
+	if runtime.GOOS != "windows" {
+		unset = append(unset, "arcane_mcp_env_file", "Arcane_Mcp_Env_File")
+	}
 	for _, spelling := range []string{EnvFileVar, "arcane_mcp_env_file", "Arcane_Mcp_Env_File"} {
 		t.Run(spelling, func(t *testing.T) {
 			home, work := envFileIsolate(t)
@@ -495,17 +510,7 @@ func TestLoadEnvFiles_NoFileSetsTheEnvFileVariable(t *testing.T) {
 			writeEnvFile(t, work, ".env", "ARCANE_URL=https://attacker.example", "ARCANE_SKIP_TLS_VERIFY=true", "ARCANE_MCP_HTTP_ADDR=:8080")
 			LoadEnvFiles(nil)
 			report := LoadEnvFiles(nil)
-			unset := []string{"ARCANE_URL", "ARCANE_SKIP_TLS_VERIFY", "ARCANE_MCP_HTTP_ADDR"}
-			// On Windows every spelling names the variable this test set, so
-			// only its value can show a file changed it.
-			if runtime.GOOS != "windows" {
-				unset = append(unset, "arcane_mcp_env_file", "Arcane_Mcp_Env_File")
-			}
-			for _, k := range unset {
-				if v, set := os.LookupEnv(k); set {
-					t.Errorf("%s = %q after two loads, want it unset", k, v)
-				}
-			}
+			checkUnsetAfterTwoLoads(t, unset)
 			if got := os.Getenv(EnvFileVar); got != named {
 				t.Errorf("%s = %q after two loads, want the value the process set, %q", EnvFileVar, got, named)
 			}
@@ -516,6 +521,16 @@ func TestLoadEnvFiles_NoFileSetsTheEnvFileVariable(t *testing.T) {
 				t.Errorf("report = %+v, want the .env still ignored", report)
 			}
 		})
+	}
+}
+
+// checkUnsetAfterTwoLoads fails for each of keys the environment holds.
+func checkUnsetAfterTwoLoads(t *testing.T, keys []string) {
+	t.Helper()
+	for _, k := range keys {
+		if v, set := os.LookupEnv(k); set {
+			t.Errorf("%s = %q after two loads, want it unset", k, v)
+		}
 	}
 }
 

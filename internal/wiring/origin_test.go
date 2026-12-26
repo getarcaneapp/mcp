@@ -81,13 +81,7 @@ func (tt originCase) check(t *testing.T) {
 	}
 	switch rec.Code {
 	case http.StatusForbidden:
-		id, code, msg := decodeError(t, rec.Body.String())
-		if code != -40300 || !strings.Contains(msg, "ARCANE_MCP_HTTP_TRUSTED_ORIGINS") {
-			t.Errorf("refusal %d %q", code, msg)
-		}
-		if id != nil {
-			t.Errorf("refusal id %v: a refusal before authentication does not read the body", id)
-		}
+		checkOriginRefusal(t, rec.Body.String())
 	case http.StatusNoContent:
 		if rec.Header().Get("Access-Control-Allow-Headers") == "" || !strings.Contains(rec.Header().Get("Access-Control-Allow-Headers"), CallerHeader) ||
 			!strings.Contains(rec.Header().Get("Access-Control-Allow-Headers"), InstanceHeader) ||
@@ -97,6 +91,19 @@ func (tt originCase) check(t *testing.T) {
 	}
 	if tt.allowOrigin != "" && !strings.Contains(rec.Header().Get("Access-Control-Expose-Headers"), "Mcp-Session-Id") {
 		t.Errorf("Mcp-Session-Id not exposed to the trusted origin: %v", rec.Header())
+	}
+}
+
+// checkOriginRefusal checks the body of a refused origin: it names the
+// setting that would allow it and no request id.
+func checkOriginRefusal(t *testing.T, body string) {
+	t.Helper()
+	id, code, msg := decodeError(t, body)
+	if code != -40300 || !strings.Contains(msg, "ARCANE_MCP_HTTP_TRUSTED_ORIGINS") {
+		t.Errorf("refusal %d %q", code, msg)
+	}
+	if id != nil {
+		t.Errorf("refusal id %v: a refusal before authentication does not read the body", id)
 	}
 }
 

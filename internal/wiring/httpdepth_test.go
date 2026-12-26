@@ -83,42 +83,49 @@ func TestLeadingID(t *testing.T) {
 // (whose look ahead reads the body first); at the limit it reaches the
 // server.
 func TestHTTPHandler_DeepBodyRefused(t *testing.T) {
-	tests := []struct {
-		name string
-		opts HTTPOptions
-	}{
+	tests := []depthLimitCase{
 		{"stateful", HTTPOptions{}},
 		{"stateful with a rate limit", HTTPOptions{RateLimitRPS: 100, RateLimitBurst: 100}},
 		{"stateless", HTTPOptions{Stateless: true}},
 		{"stateless with a rate limit", HTTPOptions{Stateless: true, RateLimitRPS: 100, RateLimitBurst: 100}},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			_, url := newTestHandler(t, newTestBackend(), tt.opts)
-			header := keyHeader("a")
-			if tt.opts.Stateless {
-				header["MCP-Protocol-Version"] = protocolVersion
-			} else {
-				header = on(header, open(t, url, header))
-			}
-			deep := send(t, http.MethodPost, url, deepCall(7, MaxJSONDepth+1), header)
-			if deep.status != http.StatusBadRequest || deep.errorCode(t) != -40000 || deep.rpc(t)["id"] != float64(7) ||
-				!strings.Contains(deep.body, "deeper than 100 levels") {
-				t.Fatalf("deep call: %d %q", deep.status, deep.body)
-			}
-			batch := send(t, http.MethodPost, url, "["+deepCall(8, MaxJSONDepth+1)+"]", header)
-			if batch.status != http.StatusBadRequest || batch.errorCode(t) != -40000 || batch.rpc(t)["id"] != nil {
-				t.Fatalf("deep batch: %d %q", batch.status, batch.body)
-			}
-			ok := send(t, http.MethodPost, url, deepCall(9, MaxJSONDepth), header)
-			if strings.Contains(ok.body, "-40000") {
-				t.Fatalf("a call at the limit was refused: %d %q", ok.status, ok.body)
-			}
-			okBatch := send(t, http.MethodPost, url, "["+deepCall(10, MaxJSONDepth)+"]", maps.Clone(header))
-			if strings.Contains(okBatch.body, "-40000") {
-				t.Fatalf("a batch at the limit was refused: %d %q", okBatch.status, okBatch.body)
-			}
-		})
+		t.Run(tt.name, tt.check)
+	}
+}
+
+// depthLimitCase is a handler whose limit on JSON depth is tested.
+type depthLimitCase struct {
+	name string
+	opts HTTPOptions
+}
+
+// check sends a call and a batch past the limit, which are refused, and then
+// at it, which are not.
+func (tt depthLimitCase) check(t *testing.T) {
+	_, url := newTestHandler(t, newTestBackend(), tt.opts)
+	header := keyHeader("a")
+	if tt.opts.Stateless {
+		header["MCP-Protocol-Version"] = protocolVersion
+	} else {
+		header = on(header, open(t, url, header))
+	}
+	deep := send(t, http.MethodPost, url, deepCall(7, MaxJSONDepth+1), header)
+	if deep.status != http.StatusBadRequest || deep.errorCode(t) != -40000 || deep.rpc(t)["id"] != float64(7) ||
+		!strings.Contains(deep.body, "deeper than 100 levels") {
+		t.Fatalf("deep call: %d %q", deep.status, deep.body)
+	}
+	batch := send(t, http.MethodPost, url, "["+deepCall(8, MaxJSONDepth+1)+"]", header)
+	if batch.status != http.StatusBadRequest || batch.errorCode(t) != -40000 || batch.rpc(t)["id"] != nil {
+		t.Fatalf("deep batch: %d %q", batch.status, batch.body)
+	}
+	ok := send(t, http.MethodPost, url, deepCall(9, MaxJSONDepth), header)
+	if strings.Contains(ok.body, "-40000") {
+		t.Fatalf("a call at the limit was refused: %d %q", ok.status, ok.body)
+	}
+	okBatch := send(t, http.MethodPost, url, "["+deepCall(10, MaxJSONDepth)+"]", maps.Clone(header))
+	if strings.Contains(okBatch.body, "-40000") {
+		t.Fatalf("a batch at the limit was refused: %d %q", okBatch.status, okBatch.body)
 	}
 }
 

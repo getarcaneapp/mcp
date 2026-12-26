@@ -25,15 +25,7 @@ func defaultDiscovery() config.DiscoveryConfig {
 }
 
 func TestLoad_ServerCardSettings(t *testing.T) {
-	base := map[string]string{"ARCANE_URL": "http://a", "ARCANE_MCP_HTTP_ADDR": ":8080"}
-	tests := []struct {
-		name    string
-		env     map[string]string
-		args    []string
-		want    config.DiscoveryConfig
-		limited bool
-		wantErr string
-	}{
+	tests := []serverCardCase{
 		{"defaults", nil, nil, defaultDiscovery(), true, ""},
 		{
 			"card off",
@@ -99,23 +91,38 @@ func TestLoad_ServerCardSettings(t *testing.T) {
 		},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			env := maps.Clone(base)
-			maps.Copy(env, tt.env)
-			isolate(t, env, "")
-			c, err := config.Load(tt.args)
-			if tt.wantErr != "" {
-				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
-					t.Fatalf("Load = %v, want an error naming %q", err, tt.wantErr)
-				}
-				return
-			}
-			if err != nil {
-				t.Fatalf("Load: %v", err)
-			}
-			if c.DiscoveryConfig != tt.want || c.DiscoveryRateLimited() != tt.limited {
-				t.Fatalf("DiscoveryConfig = %+v (limited %v), want %+v (limited %v)", c.DiscoveryConfig, c.DiscoveryRateLimited(), tt.want, tt.limited)
-			}
-		})
+		t.Run(tt.name, tt.check)
+	}
+}
+
+// serverCardCase is an HTTP start with some server card settings, and what
+// they give or the error that refuses them.
+type serverCardCase struct {
+	name    string
+	env     map[string]string
+	args    []string
+	want    config.DiscoveryConfig
+	limited bool
+	wantErr string
+}
+
+// check loads the settings and compares the server card configuration, or
+// the refusal.
+func (tt serverCardCase) check(t *testing.T) {
+	env := map[string]string{"ARCANE_URL": "http://a", "ARCANE_MCP_HTTP_ADDR": ":8080"}
+	maps.Copy(env, tt.env)
+	isolate(t, env, "")
+	c, err := config.Load(tt.args)
+	if tt.wantErr != "" {
+		if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+			t.Fatalf("Load = %v, want an error naming %q", err, tt.wantErr)
+		}
+		return
+	}
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if c.DiscoveryConfig != tt.want || c.DiscoveryRateLimited() != tt.limited {
+		t.Fatalf("DiscoveryConfig = %+v (limited %v), want %+v (limited %v)", c.DiscoveryConfig, c.DiscoveryRateLimited(), tt.want, tt.limited)
 	}
 }

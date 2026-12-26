@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/jmrplens/arcane-mcp/v3/internal/config"
+	"github.com/jmrplens/arcane-mcp/v3/internal/tools/actioncatalog"
 	"github.com/jmrplens/arcane-mcp/v3/internal/toolutil"
 )
 
@@ -65,10 +66,7 @@ func TestSecrets_V34Inputs(t *testing.T) {
 	srv, calls := fakeArcane(t)
 	for _, tc := range v34SecretCalls {
 		t.Run(tc.id, func(t *testing.T) {
-			spec, ok := cat.Lookup(tc.id)
-			if !ok {
-				t.Fatalf("%s is not in the catalog", tc.id)
-			}
+			spec := specOf(t, cat, tc.id)
 			if got := spec.DestructiveFor(tc.args); got != tc.asks {
 				t.Fatalf("destructive = %v, want %v", got, tc.asks)
 			}
@@ -85,9 +83,7 @@ func TestSecrets_V34Inputs(t *testing.T) {
 			if tc.asks {
 				hidesSecrets(t, "question", declinedQuestion(t, cat, deps(t, srv.URL), config.SurfaceDynamic, tc.id, tc.args))
 			}
-			if len(*calls) != before {
-				t.Errorf("a preview or a declined call reached Arcane: %v", (*calls)[before:])
-			}
+			checkNoneReached(t, "a preview or a declined call", (*calls)[before:])
 		})
 	}
 }
@@ -118,10 +114,7 @@ func TestSecrets_V34WrongType(t *testing.T) {
 		}, "credentials"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			spec, ok := cat.Lookup(tc.id)
-			if !ok {
-				t.Fatalf("%s is not in the catalog", tc.id)
-			}
+			spec := specOf(t, cat, tc.id)
 			before := len(*calls)
 			res := toolutil.Dispatch(context.Background(), deps(t, srv.URL), toolutil.Policy{}, toolutil.Call{Spec: spec, Args: maps.Clone(tc.args), Confirm: true})
 			raw, err := json.Marshal(res)
@@ -137,10 +130,26 @@ func TestSecrets_V34WrongType(t *testing.T) {
 			if !strings.Contains(string(raw), tc.names) {
 				t.Errorf("the refusal does not name %s: %s", tc.names, raw)
 			}
-			if len(*calls) != before {
-				t.Errorf("the refused call reached Arcane: %v", (*calls)[before:])
-			}
+			checkNoneReached(t, "the refused call", (*calls)[before:])
 		})
+	}
+}
+
+// specOf is the catalog's action id.
+func specOf(t *testing.T, cat *actioncatalog.Catalog, id string) *toolutil.ActionSpec {
+	t.Helper()
+	spec, ok := cat.Lookup(id)
+	if !ok {
+		t.Fatalf("%s is not in the catalog", id)
+	}
+	return spec
+}
+
+// checkNoneReached fails if Arcane has seen requests, made by what.
+func checkNoneReached(t *testing.T, what string, requests []string) {
+	t.Helper()
+	if len(requests) != 0 {
+		t.Errorf("%s reached Arcane: %v", what, requests)
 	}
 }
 
@@ -166,10 +175,7 @@ func TestSecrets_V34Outputs(t *testing.T) {
 		"variable.provider_list", "variable.provider_get", "variable.provider_create", "variable.provider_update",
 		"variable.provider_refresh", "variable.provider_test",
 	} {
-		spec, ok := cat.Lookup(id)
-		if !ok {
-			t.Fatalf("%s is not in the catalog", id)
-		}
+		spec := specOf(t, cat, id)
 		names := map[string]bool{}
 		propertyNames(spec.OutputSchema, names)
 		if len(names) == 0 {

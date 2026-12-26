@@ -88,12 +88,7 @@ func checkGetLink(t *testing.T, surface, arcaneURL, id string, args map[string]a
 	if err != nil {
 		t.Fatal(err)
 	}
-	var links []*mcp.ResourceLink
-	for _, content := range res.Raw.Content {
-		if l, ok := content.(*mcp.ResourceLink); ok {
-			links = append(links, l)
-		}
-	}
+	links := resourceLinks(res.Raw.Content)
 	if uri == "" {
 		if len(links) != 0 {
 			t.Fatalf("unexpected links %+v", links[0])
@@ -115,4 +110,15 @@ func checkGetLink(t *testing.T, surface, arcaneURL, id string, args map[string]a
 		t.Fatalf("reading the link: %v %+v", err, read)
 	}
 	return res.Data["id"]
+}
+
+// resourceLinks are the resource_link blocks of content, in order.
+func resourceLinks(content []mcp.Content) []*mcp.ResourceLink {
+	var links []*mcp.ResourceLink
+	for _, block := range content {
+		if l, ok := block.(*mcp.ResourceLink); ok {
+			links = append(links, l)
+		}
+	}
+	return links
 }

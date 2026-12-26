@@ -84,18 +84,7 @@ func TestHTTPHandler_Stateless_HandshakeAndCalls_WithoutSessions(t *testing.T) {
 }
 
 func TestHTTPHandler_Stateless_Refusals(t *testing.T) {
-	tests := []struct {
-		name    string
-		opts    HTTPOptions
-		fail    bool
-		method  string
-		body    string
-		header  map[string]string
-		status  int
-		code    int
-		id      any
-		bodyHas string
-	}{
+	tests := []statelessRefusal{
 		{name: "GET", opts: HTTPOptions{DefaultKey: "k"}, method: http.MethodGet, header: map[string]string{"Accept": "text/event-stream"}, status: http.StatusMethodNotAllowed, code: -40500, bodyHas: "ARCANE_MCP_HTTP_STATELESS"},
 		{name: "DELETE", opts: HTTPOptions{DefaultKey: "k"}, method: http.MethodDelete, header: map[string]string{"Mcp-Session-Id": "s"}, status: http.StatusMethodNotAllowed, code: -40500, bodyHas: "only serves POST"},
 		{name: "PUT", opts: HTTPOptions{DefaultKey: "k"}, method: http.MethodPut, body: initBody(3), status: http.StatusMethodNotAllowed, code: -40500},
@@ -106,32 +95,51 @@ func TestHTTPHandler_Stateless_Refusals(t *testing.T) {
 		{name: "not JSON", opts: HTTPOptions{DefaultKey: "k"}, method: http.MethodPost, body: `{not json`, status: http.StatusBadRequest, code: -32700},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			b := newTestBackend()
-			if tt.fail {
-				b.fail = errors.New("boom")
-			}
-			tt.opts.Stateless = true
-			_, url := newTestHandler(t, b, tt.opts)
-			a := send(t, tt.method, url, tt.body, tt.header)
-			if a.status != tt.status || a.errorCode(t) != tt.code || !strings.Contains(a.body, tt.bodyHas) {
-				t.Fatalf("%d %s", a.status, a.body)
-			}
-			if got := a.rpc(t)["id"]; got != tt.id {
-				t.Errorf("id %v, want %v", got, tt.id)
-			}
-			if strings.Contains(a.body, "boom") {
-				t.Errorf("the build error leaked to the client: %s", a.body)
-			}
-			if tt.status == http.StatusMethodNotAllowed {
-				if a.header.Get("Allow") != http.MethodPost {
-					t.Errorf("Allow = %q", a.header.Get("Allow"))
-				}
-				if got := b.built(); len(got) != 0 {
-					t.Errorf("a 405 built servers for %q", got)
-				}
-			}
-		})
+		t.Run(tt.name, tt.check)
+	}
+}
+
+// statelessRefusal is a request the stateless transport refuses, on a server
+// that cannot be built when fail, and the JSON-RPC error it gets.
+type statelessRefusal struct {
+	name    string
+	opts    HTTPOptions
+	fail    bool
+	method  string
+	body    string
+	header  map[string]string
+	status  int
+	code    int
+	id      any
+	bodyHas string
+}
+
+// check sends the request and compares the refusal. A 405 names the one
+// method served and builds no server.
+func (tt statelessRefusal) check(t *testing.T) {
+	b := newTestBackend()
+	if tt.fail {
+		b.fail = errors.New("boom")
+	}
+	tt.opts.Stateless = true
+	_, url := newTestHandler(t, b, tt.opts)
+	a := send(t, tt.method, url, tt.body, tt.header)
+	if a.status != tt.status || a.errorCode(t) != tt.code || !strings.Contains(a.body, tt.bodyHas) {
+		t.Fatalf("%d %s", a.status, a.body)
+	}
+	if got := a.rpc(t)["id"]; got != tt.id {
+		t.Errorf("id %v, want %v", got, tt.id)
+	}
+	if strings.Contains(a.body, "boom") {
+		t.Errorf("the build error leaked to the client: %s", a.body)
+	}
+	if tt.status == http.StatusMethodNotAllowed {
+		if a.header.Get("Allow") != http.MethodPost {
+			t.Errorf("Allow = %q", a.header.Get("Allow"))
+		}
+		if got := b.built(); len(got) != 0 {
+			t.Errorf("a 405 built servers for %q", got)
+		}
 	}
 }
 
@@ -228,33 +236,47 @@ func TestHTTPHandler_Stateless_SDKClient(t *testing.T) {
 			if cs.ID() != "" {
 				t.Errorf("session ID %q", cs.ID())
 			}
-			done := make(chan error, 1)
-			go func() {
-				params := &mcp.CallToolParams{Name: "hold", Arguments: map[string]any{}}
-				params.SetProgressToken("p1")
-				_, callErr := cs.CallTool(ctx, params)
-				done <- callErr
-			}()
-			select {
-			case msg := <-progress:
-				if msg != "working" {
-					t.Fatalf("progress %q", msg)
-				}
-			case <-ctx.Done():
-				t.Fatal("the progress notification was not delivered while the call was running")
-			}
-			close(b.release)
-			if err = <-done; err != nil {
-				t.Fatal(err)
-			}
-			res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "whoami", Arguments: map[string]any{}})
-			if err != nil || res.IsError {
-				t.Fatalf("whoami: %v %+v", err, res)
-			}
-			if text, _ := res.Content[0].(*mcp.TextContent); text == nil || text.Text != "alice" {
-				t.Fatalf("ran as %+v", res.Content[0])
-			}
+			checkProgressDuringCall(ctx, t, cs, progress, b.release)
+			checkRunsAs(ctx, t, cs, "alice")
 		})
+	}
+}
+
+// checkRunsAs calls the whoami tool and fails unless the call ran with key.
+func checkRunsAs(ctx context.Context, t *testing.T, cs *mcp.ClientSession, key string) {
+	t.Helper()
+	res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "whoami", Arguments: map[string]any{}})
+	if err != nil || res.IsError {
+		t.Fatalf("whoami: %v %+v", err, res)
+	}
+	if text, _ := res.Content[0].(*mcp.TextContent); text == nil || text.Text != key {
+		t.Fatalf("ran as %+v", res.Content[0])
+	}
+}
+
+// checkProgressDuringCall calls the hold tool, which reports progress and then
+// waits for release, and fails unless the notification arrives while the call
+// runs and the call then ends well.
+func checkProgressDuringCall(ctx context.Context, t *testing.T, cs *mcp.ClientSession, progress <-chan string, release chan<- struct{}) {
+	t.Helper()
+	done := make(chan error, 1)
+	go func() {
+		params := &mcp.CallToolParams{Name: "hold", Arguments: map[string]any{}}
+		params.SetProgressToken("p1")
+		_, callErr := cs.CallTool(ctx, params)
+		done <- callErr
+	}()
+	select {
+	case msg := <-progress:
+		if msg != "working" {
+			t.Fatalf("progress %q", msg)
+		}
+	case <-ctx.Done():
+		t.Fatal("the progress notification was not delivered while the call was running")
+	}
+	close(release)
+	if err := <-done; err != nil {
+		t.Fatal(err)
 	}
 }
 

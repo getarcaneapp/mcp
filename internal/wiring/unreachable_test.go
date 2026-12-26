@@ -123,15 +123,7 @@ func TestNewServer_TunnelRestartConflict_OnEverySurface(t *testing.T) {
 			`{"title":"Conflict","status":409,"detail":"`+strings.ReplaceAll(tt.detail, `"`, `\"`)+`"}`)
 		for _, surface := range surfacecall.Surfaces {
 			t.Run(tt.name+"/"+surface, func(t *testing.T) {
-				c, err := surfacecall.Connect(context.Background(), surface, cat, deps(t, srv.URL), toolutil.Policy{})
-				if err != nil {
-					t.Fatal(err)
-				}
-				defer func() { _ = c.Close() }()
-				res, err := c.Call(context.Background(), "environment.tunnel_restart", map[string]any{"environmentId": "2"}, false)
-				if err != nil {
-					t.Fatal(err)
-				}
+				res := callOn(t, surface, cat, deps(t, srv.URL), toolutil.Policy{}, actionCall{id: "environment.tunnel_restart", args: map[string]any{"environmentId": "2"}})
 				if !res.IsError || !strings.Contains(res.Text, tt.detail) {
 					t.Fatalf("answer lacks Arcane's detail:\n%s", res.Text)
 				}

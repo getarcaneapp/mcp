@@ -108,42 +108,49 @@ func TestNewStdioTransport_DeepMalformedLine_ParseError(t *testing.T) {
 // MaxLineBytes sets the line limit (ARCANE_MCP_STDIO_MAX_LINE_BYTES); zero
 // keeps the SDK's 16 MiB.
 func TestNewStdioTransportWith_MaxLineBytes(t *testing.T) {
-	long := `{"jsonrpc":"2.0","id":3,"method":"ping","params":{"pad":"` + strings.Repeat("p", 200) + `"}}`
-	tests := []struct {
-		name     string
-		maxLine  int
-		wantMax  int
-		wantLong bool
-		wantMsg  string
-	}{
+	tests := []lineLimitCase{
 		{"default", 0, mcp.DefaultMaxLineLength, true, ""},
 		{"small", 100, 100, false, "exceeds the 100 byte limit"},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			var out syncBuffer
-			tr, ok := NewStdioTransportWith(bytes.NewReader([]byte(long+"\n"+ping+"\n")), &out, StdioOptions{MaxLineBytes: tt.maxLine}).(*mcp.IOTransport)
-			if !ok {
-				t.Fatal("not an IOTransport")
-			}
-			f, ok := tr.Reader.(*stdinFilter)
-			if !ok {
-				t.Fatal("not a stdinFilter")
-			}
-			if f.maxLine != tt.wantMax {
-				t.Fatalf("maxLine = %d, want %d", f.maxLine, tt.wantMax)
-			}
-			passed, err := io.ReadAll(tr.Reader)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if strings.Contains(string(passed), long) != tt.wantLong || !strings.HasSuffix(string(passed), ping+"\n") {
-				t.Fatalf("passed %q", passed)
-			}
-			if !strings.Contains(out.String(), tt.wantMsg) {
-				t.Fatalf("answered %q", out.String())
-			}
-		})
+		t.Run(tt.name, tt.check)
+	}
+}
+
+// lineLimitCase is a MaxLineBytes, the limit it sets and whether a line of
+// more than 200 bytes passes or is answered with wantMsg.
+type lineLimitCase struct {
+	name     string
+	maxLine  int
+	wantMax  int
+	wantLong bool
+	wantMsg  string
+}
+
+// check sends a long line and a short one and compares what passes.
+func (tt lineLimitCase) check(t *testing.T) {
+	long := `{"jsonrpc":"2.0","id":3,"method":"ping","params":{"pad":"` + strings.Repeat("p", 200) + `"}}`
+	var out syncBuffer
+	tr, ok := NewStdioTransportWith(bytes.NewReader([]byte(long+"\n"+ping+"\n")), &out, StdioOptions{MaxLineBytes: tt.maxLine}).(*mcp.IOTransport)
+	if !ok {
+		t.Fatal("not an IOTransport")
+	}
+	f, ok := tr.Reader.(*stdinFilter)
+	if !ok {
+		t.Fatal("not a stdinFilter")
+	}
+	if f.maxLine != tt.wantMax {
+		t.Fatalf("maxLine = %d, want %d", f.maxLine, tt.wantMax)
+	}
+	passed, err := io.ReadAll(tr.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(passed), long) != tt.wantLong || !strings.HasSuffix(string(passed), ping+"\n") {
+		t.Fatalf("passed %q", passed)
+	}
+	if !strings.Contains(out.String(), tt.wantMsg) {
+		t.Fatalf("answered %q", out.String())
 	}
 }
 

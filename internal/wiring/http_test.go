@@ -245,21 +245,7 @@ func TestHTTPHandler_SessionBoundToItsKey_OtherKeysRefused(t *testing.T) {
 		{"the key with other case", keyHeader("ALICE")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			a := send(t, http.MethodPost, url, toolCall(9, "whoami"), on(tc.header, sid))
-			if a.status != http.StatusForbidden || a.errorCode(t) != -40300 || a.rpc(t)["id"] != float64(9) {
-				t.Fatalf("POST: %d %s", a.status, a.body)
-			}
-			if !strings.Contains(a.body, "another Arcane API key") || strings.Contains(a.body, "alice") {
-				t.Errorf("refusal text: %s", a.body)
-			}
-			get := send(t, http.MethodGet, url, "", on(tc.header, sid))
-			if get.status != http.StatusForbidden || get.errorCode(t) != -40300 || get.rpc(t)["id"] != nil {
-				t.Errorf("GET: %d %s", get.status, get.body)
-			}
-			del := send(t, http.MethodDelete, url, "", on(tc.header, sid))
-			if del.status != http.StatusForbidden {
-				t.Errorf("DELETE: %d %s", del.status, del.body)
-			}
+			checkForeignSession(t, url, on(tc.header, sid))
 		})
 	}
 	// None of it touched the session.
@@ -271,6 +257,28 @@ func TestHTTPHandler_SessionBoundToItsKey_OtherKeysRefused(t *testing.T) {
 	}
 	if a := send(t, http.MethodPost, url, toolCall(10, "whoami"), on(alice, sid)); a.status != http.StatusNotFound {
 		t.Fatalf("a call on the deleted session: %d %s", a.status, a.body)
+	}
+}
+
+// checkForeignSession sends each method with header, which names alice's
+// session and not her key: all are refused with 403, and the text does not
+// name her key.
+func checkForeignSession(t *testing.T, url string, header map[string]string) {
+	t.Helper()
+	a := send(t, http.MethodPost, url, toolCall(9, "whoami"), header)
+	if a.status != http.StatusForbidden || a.errorCode(t) != -40300 || a.rpc(t)["id"] != float64(9) {
+		t.Fatalf("POST: %d %s", a.status, a.body)
+	}
+	if !strings.Contains(a.body, "another Arcane API key") || strings.Contains(a.body, "alice") {
+		t.Errorf("refusal text: %s", a.body)
+	}
+	get := send(t, http.MethodGet, url, "", header)
+	if get.status != http.StatusForbidden || get.errorCode(t) != -40300 || get.rpc(t)["id"] != nil {
+		t.Errorf("GET: %d %s", get.status, get.body)
+	}
+	del := send(t, http.MethodDelete, url, "", header)
+	if del.status != http.StatusForbidden {
+		t.Errorf("DELETE: %d %s", del.status, del.body)
 	}
 }
 
@@ -510,12 +518,7 @@ func TestHTTPHandler_SDKAnswers_StatusAndFormKept(t *testing.T) {
 			if tt.code == 0 {
 				return
 			}
-			if got := a.errorCode(t); got != tt.code {
-				t.Fatalf("code %d, want %d: %s", got, tt.code, a.body)
-			}
-			if got := a.rpc(t)["id"]; got != tt.id {
-				t.Errorf("id %v, want %v", got, tt.id)
-			}
+			checkRPCError(t, a, tt.code, tt.id)
 		})
 	}
 	if a := send(t, http.MethodPut, url, "", h); a.header.Get("Allow") != "GET, POST, DELETE" {
@@ -523,6 +526,17 @@ func TestHTTPHandler_SDKAnswers_StatusAndFormKept(t *testing.T) {
 	}
 	if got, _ := whoami(t, url, sid, nil); got != "k" {
 		t.Fatalf("the session after the errors: %q", got)
+	}
+}
+
+// checkRPCError fails unless a is the JSON-RPC error code for the request id.
+func checkRPCError(t *testing.T, a answer, code int, id any) {
+	t.Helper()
+	if got := a.errorCode(t); got != code {
+		t.Fatalf("code %d, want %d: %s", got, code, a.body)
+	}
+	if got := a.rpc(t)["id"]; got != id {
+		t.Errorf("id %v, want %v", got, id)
 	}
 }
 
