@@ -569,7 +569,7 @@ documentation.
   dependency analysis off, because that one runs build tools. Two limits
   remain. SonarCloud's result on a fork is advice: the coverage is what the
   fork's own run reported, and the analysers honour marks in the code
-  (`//NOSONAR`) and skip some file names (`*.pb.go`). And a flaw in one of
+  (`//NOSONAR`) and skip some file names (`*.pb.go`, `dist/`). And a flaw in one of
   those analysers could let a file run code beside that job's identity.
 
 ### Licences

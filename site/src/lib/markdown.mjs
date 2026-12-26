@@ -44,13 +44,12 @@ const same = (text) => text;
  * @param {string} markdown
  * @param {boolean} mdx whether it is the source of an .mdx page
  * @returns {{ line: string, code: boolean, text: string }[]} code: the line is
- *   in a code block, fences included; text: the line without its code spans
+ *   in a code block, fences included; text: the line without its code
  */
 export function lines(markdown, mdx = false) {
 	const nodes = find(markdown, ["code", "inlineCode"], mdx);
 	const blocks = nodes.filter(({ type }) => type === "code").map(({ position }) => position);
-	const spans = nodes.filter(({ type }) => type === "inlineCode");
-	const texts = rewrite(markdown, spans, (span) => span.replace(/[^\n]/g, ""), same).split("\n");
+	const texts = rewrite(markdown, nodes, (code) => code.replace(/[^\n]/g, ""), same).split("\n");
 	return markdown.split("\n").map((line, i) => ({
 		line,
 		code: blocks.some(({ start, end }) => start.line <= i + 1 && i + 1 <= end.line),
@@ -67,6 +66,15 @@ export function lines(markdown, mdx = false) {
 export const outsideCode = (markdown, change) =>
 	rewrite(markdown, find(markdown, ["code", "inlineCode"]), same, change);
 
+const nothing = () => "";
+
+/**
+ * A document without its code.
+ * @param {string} markdown
+ */
+export const withoutCode = (markdown) =>
+	rewrite(markdown, find(markdown, ["code", "inlineCode"]), nothing, same);
+
 const INLINE = new Set(["paragraph", "heading", "strong", "emphasis", "delete", "link"]);
 
 /** The words of a node without its markup. One this does not know stops the build. */
@@ -77,7 +85,8 @@ function words(node) {
 	if (INLINE.has(type)) return children.map(words).join("");
 	if (type === "root" || type === "listItem") return children.map(words).join("\n");
 	if (type === "list") {
-		return children.map((item, i) => `${node.ordered ? `${node.start + i}.` : "-"} ${words(item)}`).join("\n");
+		const marker = (i) => (node.ordered ? `${node.start + i}.` : "-");
+		return children.map((item, i) => `${marker(i)} ${words(item)}`).join("\n");
 	}
 	throw new Error(`src/lib/markdown.mjs has no plain text for a ${type} node`);
 }
@@ -97,15 +106,22 @@ export const plainText = (markdown) => words(parser.parse(markdown));
 export function questions(markdown) {
 	const found = [];
 	for (const node of parser.parse(markdown).children) {
-		if (node.type === "heading" && node.depth === 2) found.push([words(node)]);
+		// Only a heading has a depth.
+		if (node.depth === 2) found.push([words(node)]);
 		else found.at(-1)?.push(words(node));
 	}
 	return found.map(([question, ...answer]) => ({ question, answer: answer.join("\n") }));
 }
+
+/** The HTML comments of a piece of HTML, as nodes with a position. */
+const commentsIn = (html) =>
+	[...html.matchAll(/<!--[\s\S]*?-->/g)].map(({ 0: comment, index }) => ({
+		position: { start: { offset: index }, end: { offset: index + comment.length } },
+	}));
 
 /**
  * A document without its HTML comments; one shown in code stays.
  * @param {string} markdown
  */
 export const withoutComments = (markdown) =>
-	rewrite(markdown, find(markdown, ["html"]), (html) => html.split(/<!--[\s\S]*?-->/).join(""), same);
+	rewrite(markdown, find(markdown, ["html"]), (html) => rewrite(html, commentsIn(html), nothing, same), same);

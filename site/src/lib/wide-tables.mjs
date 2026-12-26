@@ -33,7 +33,7 @@ const COMFORTABLE = 24;
 /** A word this long makes its column too wide for a phone by itself. */
 const UNBREAKABLE = 22;
 
-const longestWord = (text) => Math.max(...text.split(/\s+/).map((word) => word.length));
+const longestWord = (text) => Math.max(...text.split(/\s/).map((word) => word.length));
 
 /**
  * Whether a table should stack: "" never, "narrow" when the column is
@@ -56,7 +56,7 @@ export function classify(rows) {
 	return width > COLUMN_PX ? "always" : "narrow";
 }
 
-const textOf = (node) => node.value ?? (node.children ?? []).map(textOf).join("");
+const textOf = (node) => node.value ?? node.children.map(textOf).join("");
 const elements = (node, ...names) => node.children.filter((child) => names.includes(child.tagName));
 
 /** The wrapper of one table, or undefined when it stays as it is. */

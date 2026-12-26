@@ -56,6 +56,7 @@ jmrplens/gitlab-mcp-server (catalog-first).
 ```bash
 make check                 # generated code, tool reference, 1:1 audit, vet, unit tests
 make cover                 # coverage as CI computes it (gate: 90%)
+make cover-js              # tests and coverage of the JavaScript in site/, npm/ and scripts/ (gate: 100%; pnpm install in site/ first)
 make lint                  # golangci-lint --build-tags e2e,stdioe2e,httpe2e
 make generate              # after editing api/*.yaml
 make inventory             # docs/capabilities.md

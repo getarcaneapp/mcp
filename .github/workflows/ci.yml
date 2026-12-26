@@ -167,7 +167,8 @@ jobs:
   site:
     name: Documentation site
     # Builds the Starlight site (site/) the way pages.yml does, without
-    # deploying: the tests of its own code, Spanish/English page parity, the
+    # deploying: the tests of its own code (and of the repository's other
+    # JavaScript, npm/ and scripts/), Spanish/English page parity, the
     # build itself and its internal-link validation, then the built pages
     # (headings, names, Markdown twins, script policy, structured data, valid
     # HTML). The build reads the maintainer's identity document from
@@ -190,8 +191,8 @@ jobs:
           cache-dependency-path: site/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
         working-directory: site
-      - run: pnpm test
-        working-directory: site
+      # The site's tests, and those of npm/ and scripts/, at 100% coverage.
+      - run: make cover-js
       - run: pnpm run build
         working-directory: site
         env:

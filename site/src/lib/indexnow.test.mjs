@@ -3,11 +3,11 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { changed, live, manifest, submit } from "../../scripts/indexnow.mjs";
 
@@ -39,6 +39,9 @@ test("a page changes with its title, its description and its text", (t) => {
 	for (const edit of [{ title: "Questions" }, { description: "More" }, { text: "No." }, { text: "Yes.\nUpdated: today" }]) {
 		assert.deepEqual(changed(built(t, twin(edit)), before), [faq], JSON.stringify(edit));
 	}
+	// Only the line under the twin's own Source is its date.
+	const [one, two] = ["1", "2"].map((day) => built(t, twin({ description: `See Source: x\nUpdated: ${day}` })));
+	assert.deepEqual(changed(one, two), [faq]);
 });
 
 test("a page does not change with its date or its HTML", (t) => {
@@ -79,22 +82,34 @@ test("only this site's pages are listed or sent, whatever the live manifest name
 	assert.deepEqual(sent, [[faq]]);
 });
 
-test("a live manifest that cannot be read makes every page new", async () => {
+test("a live manifest that cannot be read makes every page new", async (t) => {
+	const said = [];
+	t.mock.method(console, "log", (message) => said.push(message));
 	const pages = { [site]: "1", [faq]: "2" };
-	const answers = {
-		404: async () => new Response(JSON.stringify(pages), { status: 404 }),
-		"no JSON": async () => new Response("<html>"),
-		null: async () => new Response("null"),
-		"a list": async () => new Response("[1]"),
-		"a text": async () => new Response('"text"'),
-		"too long": async () => Response.json({ ...pages, [`${site}${"x".repeat(100_000)}/`]: "3" }),
-		"no network": async () => {
-			throw new TypeError("fetch failed");
-		},
+	/** The manifest with an entry that makes its text this long. */
+	const padded = (length) => {
+		const text = JSON.stringify({ ...pages, more: "" });
+		return text.replace('""}', `"${"x".repeat(length - text.length)}"}`);
 	};
-	for (const [name, get] of Object.entries(answers)) {
-		assert.deepEqual(changed(pages, await live(get)), [site, faq], name);
+	const answers = [
+		["HTTP 404", async () => new Response(JSON.stringify(pages), { status: 404 })],
+		["it is too long", async () => new Response(padded(100_001))],
+		[
+			"fetch failed",
+			async () => {
+				throw new TypeError("fetch failed");
+			},
+		],
+	];
+	for (const [reason, get] of answers) {
+		assert.deepEqual(changed(pages, await live(get)), [site, faq], reason);
+		assert.equal(said.at(-1), `No manifest to compare with (${reason}): every page is new.`);
 	}
+	for (const text of ["<html>", "null", "[1]", '"text"']) {
+		assert.deepEqual(changed(pages, await live(async () => new Response(text))), [site, faq], text);
+	}
+	assert.equal(said.length, answers.length + 1);
+	assert.deepEqual(changed(pages, await live(async () => new Response(padded(100_000)))), []);
 	let asked;
 	const get = async (url, { signal }) => {
 		asked = url;
@@ -155,15 +170,22 @@ timers.setTimeout = async () => {};
 syncBuiltinESMExports();
 `;
 
+const script = fileURLToPath(new URL("../../scripts/indexnow.mjs", import.meta.url));
+
+test("importing the script runs no command", () => {
+	const code = `await import(${JSON.stringify(pathToFileURL(script).href)})`;
+	const { status, stdout, stderr } = spawnSync(process.execPath, ["--input-type=module", "-e", code], { encoding: "utf8" });
+	assert.deepEqual([status, stdout, stderr], [0, "", ""]);
+});
+
 /** Runs a command of the script, as pages.yml does, on the build in root. */
 function run(root, command, env) {
-	mkdirSync(join(root, "scripts"), { recursive: true });
-	const script = join(root, "scripts/indexnow.mjs");
-	copyFileSync(fileURLToPath(new URL("../../scripts/indexnow.mjs", import.meta.url)), script);
 	const preload = `data:text/javascript,${encodeURIComponent(offline)}`;
+	// Only NODE_V8_COVERAGE is passed on, so that the script's coverage is counted.
+	const { NODE_V8_COVERAGE } = process.env;
 	const { status, stdout, stderr } = spawnSync(process.execPath, ["--import", preload, script, command], {
 		cwd: root,
-		env,
+		env: NODE_V8_COVERAGE ? { ...env, NODE_V8_COVERAGE } : env,
 		encoding: "utf8",
 	});
 	assert.equal(status, 0, stderr);
@@ -175,11 +197,14 @@ test("`list` gives the job its output and leaves the manifest in the site", (t) 
 	const pages = manifest(join(root, "dist"));
 	const gone = `${site}gone/`;
 	const env = { GITHUB_OUTPUT: join(root, "output"), ANSWER: JSON.stringify({ ...pages, [faq]: "old", [gone]: "4" }) };
-	run(root, "list", { ...env, INDEXNOW_ALL: "false" });
+	assert.equal(run(root, "list", { ...env, INDEXNOW_ALL: "false" }), `2 pages to send\n${faq}\n${gone}\n`);
 	assert.deepEqual(JSON.parse(readFileSync(join(root, "dist/indexnow.json"), "utf8")), pages);
 	run(root, "list", { ...env, INDEXNOW_ALL: "true" });
 	const lines = [[faq, gone], [site, faq, gone]].map((urls) => `urls=${JSON.stringify(urls)}\n`);
 	assert.equal(readFileSync(env.GITHUB_OUTPUT, "utf8"), lines.join(""));
+	// Outside a job there is no output to give.
+	assert.match(run(root, "list", { ANSWER: "{}" }), /^2 pages to send\n/);
+	assert.ok(!existsSync(join(root, "undefined")));
 });
 
 test("`submit` sends the job's list, and a refusal is a warning without the key", (t) => {

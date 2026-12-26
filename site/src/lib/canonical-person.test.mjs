@@ -3,9 +3,11 @@
 
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
+import { syncBuiltinESMExports } from "node:module";
 import { test } from "node:test";
+import timers from "node:timers/promises";
 
-import { fetchPerson, PERSON_ID, personNode } from "./canonical-person.mjs";
+import { canonicalPerson, fetchPerson, PERSON_ID, personNode } from "./canonical-person.mjs";
 
 const person = { "@type": "Person", "@id": PERSON_ID };
 const answer = (status, body = "") => (response) => response.writeHead(status).end(body);
@@ -88,5 +90,88 @@ test("the node keeps the document's topics first and adds the ones it lacks", ()
 	const names = node.knowsAbout.slice(2).map(({ name }) => name);
 	assert.ok(names.includes("Model Context Protocol"));
 	assert.ok(!names.includes("Docker") && !names.includes("Go"));
-	assert.ok(personNode(person).knowsAbout.length > names.length);
+	// A topic can have only one of the two.
+	const partial = personNode({ ...person, knowsAbout: [{ "@id": "http://www.wikidata.org/entity/Q37227" }, { name: "PODMAN" }] });
+	assert.deepEqual(
+		partial.knowsAbout.slice(2).map(({ name }) => name),
+		["Model Context Protocol", "Docker", "Docker Compose", "containerization", "self-hosting"],
+	);
+});
+
+test("a document without topics gets this project's", () => {
+	assert.deepEqual(
+		personNode(person).knowsAbout,
+		[
+			["Model Context Protocol", "Q133436854"],
+			["Docker", "Q15206305"],
+			["Go", "Q37227"],
+			["Docker Compose", "Q66317867"],
+			["Podman", "Q70876440"],
+			["containerization", "Q2079320"],
+			["self-hosting", "Q65090673"],
+		].map(([name, id]) => ({ "@type": "Thing", name, "@id": `http://www.wikidata.org/entity/${id}` })),
+	);
+});
+
+test("a build reads the document once and gives it to the pages as a module", async (t) => {
+	const asked = [];
+	t.mock.method(globalThis, "fetch", async (url) => {
+		asked.push(url);
+		return asked.length === 1 ? new Response("", { status: 503 }) : new Response(JSON.stringify(person));
+	});
+	// The pause before the second attempt.
+	t.mock.method(timers, "setTimeout", async () => {});
+	syncBuiltinESMExports();
+	const said = [];
+	const logger = { warn: (message) => said.push(message), info: (message) => said.push(message) };
+	const configs = [];
+	const { name, hooks } = canonicalPerson();
+	assert.equal(name, "canonical-person");
+	const setup = hooks["astro:config:setup"];
+	const updateConfig = (config) => configs.push(config);
+
+	await setup({ command: "preview", updateConfig, logger });
+	assert.deepEqual([asked, configs], [[], []]);
+
+	await setup({ command: "build", updateConfig, logger });
+	assert.equal(asked.length, 2);
+	assert.match(asked[0], /\/person\.jsonld$/);
+	assert.deepEqual(said, ["attempt 1: HTTP 503; trying again in 2000 ms", `read ${PERSON_ID}`]);
+	const [plugin] = configs[0].vite.plugins;
+	const id = plugin.resolveId("virtual:canonical-person");
+	assert.equal(plugin.load(id), `export default ${JSON.stringify(personNode(person))};`);
+	assert.deepEqual([plugin.resolveId("astro"), plugin.load("astro")], [undefined, undefined]);
+});
+
+test("a refusal without a body is told as such", async (t) => {
+	t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 404 }));
+	await assert.rejects(fetchPerson("https://x/"), /: HTTP 404 \(attempt 1\)/);
+});
+
+test("a refusal is told as such although its body cannot be closed", async (t) => {
+	const body = new ReadableStream({
+		cancel() {
+			throw new Error("already gone");
+		},
+	});
+	t.mock.method(globalThis, "fetch", async () => new Response(body, { status: 404 }));
+	await assert.rejects(fetchPerson("https://x/"), /HTTP 404 \(attempt 1\)/);
+});
+
+test("the reason of a failed request is in the error, when it has one", async (t) => {
+	const failure = async (error) => {
+		t.mock.method(globalThis, "fetch", async () => {
+			throw error;
+		});
+		const warned = [];
+		await assert.rejects(fetchPerson("https://x/", { pausesMs: [], warn: (message) => warned.push(message) }), (thrown) => {
+			assert.equal(thrown.cause.cause, error);
+			warned.push(thrown.message);
+			return true;
+		});
+		return warned.join("\n");
+	};
+	assert.match(await failure(new TypeError("fetch failed", { cause: { code: "ENOTFOUND" } })), /: fetch failed \(ENOTFOUND\) \(attempt 1\)/);
+	assert.match(await failure(new TypeError("fetch failed", { cause: new Error("bad port") })), /: fetch failed \(bad port\) \(attempt 1\)/);
+	assert.match(await failure(new Error("timed out")), /: timed out \(attempt 1\)/);
 });

@@ -20,8 +20,8 @@
 // pages, the version and its dates from the changelog, and the questions from
 // the FAQ. The rest is the constants below, kept by hand: site/README.md,
 // Structured data, says when each changes.
+import stats from "../data/stats.json" with { type: "json" };
 import { SUBJECTS } from "./canonical-person.mjs";
-import { figure } from "./figures.mjs";
 import { plainText } from "./markdown.mjs";
 import { inline } from "./twin.mjs";
 
@@ -162,7 +162,8 @@ export function structuredData({ route, locale, title, description, updated, per
 	const nodes = [];
 	if (home) {
 		// Nothing below but the WebPage may depend on the page's language.
-		const major = /\d+/.exec(figure("arcane", "en"))[0];
+		// "v3.5.0"
+		const major = Number.parseInt(stats.arcane.slice(1), 10);
 		Object.assign(website, {
 			description: inBoth((language) => home.descriptions[language]),
 			inLanguage: LANGUAGES,
@@ -320,6 +321,16 @@ export function graphOf(html) {
 	}
 }
 
+/** Where a page's node is not the English home page's (other) of the same identifier. */
+function differences(node, other, route) {
+	const isHome = route === "es/";
+	const same = (key) => JSON.stringify(node[key]) === JSON.stringify(other[key]);
+	const keys = Object.keys(isHome ? { ...other, ...node } : node).filter((key) => !same(key));
+	if (keys.length) return [`/${route} and / differ on ${node["@id"]}: ${keys.join(", ")}`];
+	const reordered = isHome && JSON.stringify(node) !== JSON.stringify(other);
+	return reordered ? [`/${route} and / write ${node["@id"]} in another order`] : [];
+}
+
 /**
  * Where the pages of the site say different things of one node. The two home
  * pages have to write each shared node the same, to the byte; any other page
@@ -330,22 +341,15 @@ export function graphOf(html) {
  */
 export function sharedProblems(graphs, personId) {
 	const problems = [];
-	const whole = new Map((graphs.get("") ?? []).map((node) => [node["@id"], node]));
+	const whole = new Map(graphs.get("")?.map((node) => [node["@id"], node]));
 	for (const id of [WEBSITE, SOFTWARE, SOURCE, personId]) {
 		for (const route of ["", "es/"]) {
 			if (!graphs.get(route)?.some((node) => node["@id"] === id)) problems.push(`/${route} has no node ${id}`);
 		}
 	}
 	for (const [route, graph] of graphs) {
-		for (const node of graph) {
-			const other = whole.get(node["@id"]);
-			if (!other) continue;
-			const same = (key) => JSON.stringify(node[key]) === JSON.stringify(other[key]);
-			const keys = Object.keys(route === "es/" ? { ...other, ...node } : node).filter((key) => !same(key));
-			if (keys.length) problems.push(`/${route} and / differ on ${node["@id"]}: ${keys.join(", ")}`);
-			else if (route === "es/" && JSON.stringify(node) !== JSON.stringify(other)) {
-				problems.push(`/${route} and / write ${node["@id"]} in another order`);
-			}
+		for (const node of graph.filter(({ "@id": id }) => whole.has(id))) {
+			problems.push(...differences(node, whole.get(node["@id"]), route));
 		}
 	}
 	return problems;

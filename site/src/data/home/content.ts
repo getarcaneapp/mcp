@@ -20,40 +20,39 @@ export interface Figure {
 }
 
 /**
- * Text with inline HTML (links, <code>, <strong>) where the field says so.
- * It is written in this repository, never taken from a reader.
+ * The text of a page. A `lead`, `note`, `body`, `when` or `more`, an item that
+ * is a text and a cell of `ask.rows` may have inline HTML (links, <code>,
+ * <strong>). It is written in this repository, never taken from a reader.
  */
-type Html = string;
-
 export interface HomeContent {
 	locale: "en" | "es";
-	figures: { label: string; items: Figure[]; note: Html };
+	figures: { label: string; items: Figure[]; note: string };
 	what: {
 		title: string;
-		body: Html[];
-		forWhom: { title: string; items: Html[] };
-		isNot: { title: string; items: Html[] };
+		body: string[];
+		forWhom: { title: string; items: string[] };
+		isNot: { title: string; items: string[] };
 	};
 	use: {
 		title: string;
-		lead: Html;
-		install: { title: string; note: Html; code: string };
-		ask: { title: string; note: Html; headers: [string, string]; rows: [Html, Html][] };
+		lead: string;
+		install: { title: string; note: string; code: string };
+		ask: { title: string; note: string; headers: [string, string]; rows: [string, string][] };
 	};
 	surfaces: {
 		title: string;
-		lead: Html;
+		lead: string;
 		headers: [string, string, string, string];
-		rows: { name: string; summary: string; tools: string; tokens: string; when: Html }[];
-		note: Html;
+		rows: { name: string; summary: string; tools: string; tokens: string; when: string }[];
+		note: string;
 	};
-	safety: { title: string; lead: Html; kinds: Figure[]; items: Html[] };
-	checked: { title: string; lead: Html; items: { title: string; body: Html }[] };
+	safety: { title: string; lead: string; kinds: Figure[]; items: string[] };
+	checked: { title: string; lead: string; items: { title: string; body: string }[] };
 	start: {
 		title: string;
-		lead: Html;
-		steps: { title: string; body: Html; code?: string; href: string; link: string }[];
-		more: Html;
+		lead: string;
+		steps: { title: string; body: string; code?: string; href: string; link: string }[];
+		more: string;
 	};
 }
 

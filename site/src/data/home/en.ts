@@ -82,10 +82,10 @@ export const en: HomeContent = {
 		install: {
 			title: "Connect it to Claude Code",
 			note: 'With Docker there is nothing to install. <code>--env</code> leaves the key in your shell history: <a href="/arcane-mcp/install/clients/#claude-code">Client setup</a> shows how to avoid that, and has the entry for every other client.',
-			code: `claude mcp add arcane \\
-  --env ARCANE_URL=https://arcane.example.com \\
-  --env ARCANE_API_KEY=arc_... \\
-  -- docker run -i --rm -e ARCANE_URL -e ARCANE_API_KEY \\
+			code: String.raw`claude mcp add arcane \
+  --env ARCANE_URL=https://arcane.example.com \
+  --env ARCANE_API_KEY=arc_... \
+  -- docker run -i --rm -e ARCANE_URL -e ARCANE_API_KEY \
   ghcr.io/jmrplens/arcane-mcp:latest`,
 		},
 		ask: {

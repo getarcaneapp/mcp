@@ -108,7 +108,7 @@ func TestNPMPlatforms_ThreeLists_Agree(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := regexp.MustCompile(`const SUPPORTED = \[([^\]]*)\]`).FindSubmatch(cli)
+	m := regexp.MustCompile(`const SUPPORTED = new Set\(\[([^\]]*)\]\)`).FindSubmatch(cli)
 	if m == nil {
 		t.Fatal("cli.js has no SUPPORTED list")
 	}

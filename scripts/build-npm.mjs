@@ -72,7 +72,7 @@ function parseArgs(argv) {
   }
   if (!args.bootstrap) {
     if (!args.binaries) throw new Error("--binaries <dir> is required");
-    if (!/^\d+\.\d+\.\d+$/.test(args.version ?? "")) throw new Error(`--version must be X.Y.Z, got ${args.version}`);
+    if (!/^\d+\.\d+\.\d+$/.test(String(args.version))) throw new Error(`--version must be X.Y.Z, got ${args.version}`);
   }
   return args;
 }
@@ -82,12 +82,10 @@ const sha256 = (path) => createHash("sha256").update(readFileSync(path)).digest(
 function readChecksums(dir) {
   const path = join(dir, "checksums.txt");
   if (!existsSync(path)) return null;
-  const entries = new Map();
-  for (const line of readFileSync(path, "utf8").split("\n")) {
-    const m = line.trim().match(/^([0-9a-f]{64})\s+\*?(.+)$/);
-    if (m) entries.set(m[2], m[1]);
-  }
-  return entries;
+  // Lines as sha256sum writes them: the digest, a space, a space or an asterisk
+  // and the name, up to the end of the line, "\r" excluded.
+  const lines = readFileSync(path, "utf8").matchAll(/^([0-9a-f]{64}) [ *](\S.*)/gm);
+  return new Map(Array.from(lines, ([, digest, name]) => [name, digest]));
 }
 
 // verified returns the asset's path after holding it to checksums.txt.
@@ -114,7 +112,7 @@ function copy(src, dst, mode) {
 
 function platformPackage(p, version, dir, binary, notices) {
   rmSync(dir, { recursive: true, force: true });
-  mkdirSync(dir, { recursive: true });
+  mkdirSync(dir);
   const exe = p.exe ? `${NAME}.exe` : NAME;
   const files = binary ? [exe, "LICENSE", "THIRD_PARTY_NOTICES"] : ["LICENSE"];
   if (binary) {
@@ -153,8 +151,8 @@ function platformPackage(p, version, dir, binary, notices) {
 
 function launcherPackage(version, dir, notices, bootstrap) {
   rmSync(dir, { recursive: true, force: true });
-  mkdirSync(dir, { recursive: true });
-  const committed = JSON.parse(readFileSync(join(root, "npm", NAME, "package.json"), "utf8"));
+  mkdirSync(dir);
+  const committed = JSON.parse(String(readFileSync(join(root, "npm", NAME, "package.json"))));
   copy(join(root, "LICENSE"), join(dir, "LICENSE"), 0o644);
   if (bootstrap) {
     writeJSON(join(dir, "package.json"), {

@@ -60,25 +60,26 @@ function parsePerson(text) {
  * @param {{ pausesMs?: number[], timeoutMs?: number, warn?: (message: string) => void }} [options]
  */
 export async function fetchPerson(url, { pausesMs = PAUSES_MS, timeoutMs = TIMEOUT_MS, warn = console.warn } = {}) {
-	for (let attempt = 1; ; attempt++) {
+	const read = async (attempt) => {
 		try {
 			return parsePerson(await readOnce(url, timeoutMs));
 		} catch (error) {
-			const wait = pausesMs[attempt - 1];
-			if (error instanceof TransientError && wait !== undefined) {
-				warn(`attempt ${attempt}: ${error.message}; trying again in ${wait} ms`);
-				await pause(wait);
-				continue;
+			if (!(error instanceof TransientError) || attempt > pausesMs.length) {
+				// Not "document": Astro takes that word, or "window", in an error for
+				// the browser's object, and adds a hint about client-side code.
+				throw new Error(
+					`cannot use the maintainer's identity file, ${url}: ${error.message} (attempt ${attempt}). ` +
+						"The site is not built without it: see site/README.md, Structured data.",
+					{ cause: error },
+				);
 			}
-			// Not "document": Astro takes that word, or "window", in an error for
-			// the browser's object, and adds a hint about client-side code.
-			throw new Error(
-				`cannot use the maintainer's identity file, ${url}: ${error.message} (attempt ${attempt}). ` +
-					"The site is not built without it: see site/README.md, Structured data.",
-				{ cause: error },
-			);
+			const wait = pausesMs[attempt - 1];
+			warn(`attempt ${attempt}: ${error.message}; trying again in ${wait} ms`);
+			await pause(wait);
 		}
-	}
+		return read(attempt + 1);
+	};
+	return read(1);
 }
 
 // Each identifier was looked up in Wikidata.
@@ -106,7 +107,7 @@ const TOPICS = [
 export function personNode({ "@context": _context, ...person }) {
 	const own = person.knowsAbout ?? [];
 	const keys = (topic) =>
-		typeof topic === "string" ? [topic.toLowerCase()] : [topic["@id"], topic.name?.toLowerCase()].filter(Boolean);
+		typeof topic === "string" ? [topic.toLowerCase()] : [topic["@id"], topic.name?.toLowerCase()];
 	const known = new Set(own.flatMap(keys));
 	return { ...person, knowsAbout: [...own, ...TOPICS.filter((topic) => !keys(topic).some((key) => known.has(key)))] };
 }

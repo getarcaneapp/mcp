@@ -261,9 +261,11 @@ once its tests have run and the owner has approved its commit. A first job,
 whose token only reads, takes the pull request from GitHub's API, leaves a
 commit alone that an open pull request from this repository also has, because
 SonarCloud's check belongs to the commit, refuses a tree with symbolic links or
-submodules, and checks the coverage line by line. The job with the OIDC
-identity reads the scanner's settings from `main`, and has the scanner ignore
-the `.gitignore` files of the tree, which would otherwise hide code from it.
+submodules, and checks both coverage files, Go's and JavaScript's, line by line
+(without the second one the fork's JavaScript would read as not covered). The
+job with the OIDC identity reads the scanner's settings from `main`, and has the
+scanner ignore the `.gitignore` files of the tree, which would otherwise hide
+code from it.
 Once the tree is there it runs published actions and no command. The audit
 refuses such a checkout in any other job.
 

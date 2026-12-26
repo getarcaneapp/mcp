@@ -106,12 +106,12 @@ func sonarProblems(text string) []string {
 		"the scan's token is %q, not the exchanged one", scanner.Env["SONAR_TOKEN"])
 
 	upload, download := coverage.Steps[len(coverage.Steps)-1], scan.Steps[1]
-	hold(strings.HasPrefix(upload.Uses, "actions/upload-artifact@") && upload.With["path"] == "coverage.out" &&
-		upload.With["if-no-files-found"] == "error", "the coverage job does not end by uploading coverage.out")
+	hold(strings.HasPrefix(upload.Uses, "actions/upload-artifact@") && upload.With["path"] == "coverage.out\nlcov.info\n" &&
+		upload.With["if-no-files-found"] == "error", "the coverage job does not end by uploading coverage.out and lcov.info")
 	hold(upload.With["name"] == download.With["name"], "it uploads %q and downloads %q", upload.With["name"], download.With["name"])
 	dir := download.With["path"]
 	hold(strings.HasPrefix(dir, "${{ runner.temp }}/"), "the artifact is unpacked in the checkout (%q)", dir)
-	hold(scanner.With["args"] == "-Dsonar.go.coverage.reportPaths="+dir+"/coverage.out",
+	hold(scanner.With["args"] == "-Dsonar.go.coverage.reportPaths="+dir+"/coverage.out -Dsonar.javascript.lcov.reportPaths="+dir+"/lcov.info",
 		"the scan does not read the downloaded coverage: %q", scanner.With["args"])
 	return problems
 }
@@ -157,9 +157,11 @@ func TestSonarProblems_EachRuleBroken_Named(t *testing.T) {
 		{"an exported token", "export-env: false", "export-env: true", "exported to every later step"},
 		{"a renamed exchange", "        id: auth\n", "        id: login\n", "not the exchanged one"},
 		{"no coverage file", "if-no-files-found: error", "if-no-files-found: warn", "does not end by uploading"},
-		{"another artifact", "          name: sonar-coverage\n          path: coverage.out", "          name: other\n          path: coverage.out", `it uploads "other"`},
+		{"another artifact", "          name: sonar-coverage\n          path: |\n", "          name: other\n          path: |\n", `it uploads "other"`},
+		{"an artifact without the lcov report", "            coverage.out\n            lcov.info\n", "            coverage.out\n", "does not end by uploading"},
 		{"an artifact over the checkout", "          path: ${{ runner.temp }}/sonar-coverage\n", "          path: .\n", "unpacked in the checkout"},
 		{"a scan without the coverage", "/sonar-coverage/coverage.out", "/coverage.out", "does not read the downloaded coverage"},
+		{"a scan without the lcov report", "            -Dsonar.javascript.lcov.reportPaths=${{ runner.temp }}/sonar-coverage/lcov.info\n", "", "does not read the downloaded coverage"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			if n := strings.Count(text, tt.old); n != 1 {
@@ -174,30 +176,148 @@ func TestSonarProblems_EachRuleBroken_Named(t *testing.T) {
 }
 
 // TestSonarWorkflow_CoverageIsMakeCover holds sonar.yml's written-out
-// coverage step to the Makefile's cover recipe: a copy nothing checked would
-// let Sonar measure something make cover no longer does.
+// coverage steps to the Makefile's recipes: a copy nothing checked would let
+// Sonar measure something make cover or make cover-js no longer does. Only the
+// line of cover-js's gate is not in the copy: with it, one line of JavaScript
+// that no test covers would leave the pull request without an analysis.
 func TestSonarWorkflow_CoverageIsMakeCover(t *testing.T) {
-	recipe := makeRecipe(t, "cover")
-	if len(recipe) == 0 {
-		t.Fatal("the Makefile has no cover recipe")
-	}
 	var wf workflow
 	load(t, ".github/workflows/sonar.yml", &wf)
-	var found bool
-	for _, job := range wf.Jobs {
-		for _, s := range job.Steps {
-			if s.Name != "Coverage (as make cover)" {
-				continue
+	for target, name := range map[string]string{
+		"cover":    "Coverage (as make cover)",
+		"cover-js": "JavaScript coverage (as make cover-js)",
+	} {
+		recipe := makeRecipe(t, target)
+		if len(recipe) == 0 {
+			t.Errorf("the Makefile has no %s recipe", target)
+		}
+		if target == "cover-js" {
+			gate := slices.Index(recipe, `  $(COVER_JS_GATE) \`)
+			if gate < 0 {
+				t.Fatal("make cover-js has no line for its gate")
 			}
-			found = true
-			got := strings.Split(strings.TrimRight(s.Run, "\n"), "\n")
-			if !slices.Equal(got, recipe) {
-				t.Errorf("sonar.yml's coverage step runs\n%q\nbut make cover runs\n%q", got, recipe)
-			}
+			recipe = slices.Delete(recipe, gate, gate+1)
+		}
+		steps := wf.Jobs["coverage"].Steps
+		i := slices.IndexFunc(steps, func(s step) bool { return s.Name == name })
+		if i < 0 {
+			t.Errorf("sonar.yml has no %q step", name)
+			continue
+		}
+		if got := strings.Split(strings.TrimRight(steps[i].Run, "\n"), "\n"); !slices.Equal(got, recipe) {
+			t.Errorf("sonar.yml's step %q runs\n%q\nbut make %s runs\n%q", name, got, target, recipe)
 		}
 	}
-	if !found {
-		t.Error(`sonar.yml has no "Coverage (as make cover)" step`)
+}
+
+// TestCoverJS_Gate_HeldByCI: sonar.yml measures without the gate, so make
+// cover-js has to have it, and ci.yml has to run that.
+func TestCoverJS_Gate_HeldByCI(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join(root, "Makefile"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const gate = "\nCOVER_JS_GATE ?= --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100\n"
+	if !strings.Contains(string(b), gate) {
+		t.Error("the Makefile's COVER_JS_GATE does not ask for every line, branch and function")
+	}
+	var wf ciWorkflow
+	load(t, ".github/workflows/ci.yml", &wf)
+	if !slices.ContainsFunc(wf.Jobs["site"].Steps, func(s ciStep) bool { return s.Run == "make cover-js" && s.If == "" }) {
+		t.Error("ci.yml's site job does not run make cover-js")
+	}
+}
+
+// sonarSettings is every line of sonar-project.properties that sets something.
+// What the analysis leaves out is a decision, with its reason in the file: a
+// change there is made here too.
+var sonarSettings = []string{
+	"sonar.projectKey=jmrplens_arcane-mcp",
+	"sonar.organization=jmrplens",
+	"sonar.projectName=arcane-mcp",
+	"sonar.sources=cmd,internal,site,npm,scripts",
+	"sonar.tests=cmd,internal,test,site,npm,scripts",
+	"sonar.test.inclusions=**/*_test.go,test/**/*.go,**/*.test.mjs",
+	"sonar.exclusions=**/*_test.go,**/*.test.mjs,**/testdata/**,scripts/**/*.py,scripts/**/*.sh,scripts/**/*.go",
+	"sonar.go.coverage.reportPaths=coverage.out",
+	"sonar.javascript.lcov.reportPaths=lcov.info",
+	"sonar.coverage.exclusions=internal/tools/**/zz_generated_*.go,cmd/gen_brand/rasterize.mjs,site/astro.config.mjs,site/src/content.config.ts",
+	"sonar.cpd.exclusions=internal/tools/**/zz_generated_*.go,site/src/data/home/es.ts,site/astro.config.mjs",
+	"sonar.issue.ignore.multicriteria=t4,a1,v1,v2,p1,p2",
+	"sonar.issue.ignore.multicriteria.t4.ruleKey=go:S3776",
+	"sonar.issue.ignore.multicriteria.t4.resourceKey=**/*_test.go",
+	"sonar.issue.ignore.multicriteria.a1.ruleKey=go:S1313",
+	"sonar.issue.ignore.multicriteria.a1.resourceKey=internal/arcane/address_ranges.go",
+	"sonar.issue.ignore.multicriteria.v1.ruleKey=go:S4830",
+	"sonar.issue.ignore.multicriteria.v1.resourceKey=internal/arcane/insecure.go",
+	"sonar.issue.ignore.multicriteria.v2.ruleKey=go:S5527",
+	"sonar.issue.ignore.multicriteria.v2.resourceKey=internal/arcane/insecure.go",
+	"sonar.issue.ignore.multicriteria.p1.ruleKey=go:S4830",
+	"sonar.issue.ignore.multicriteria.p1.resourceKey=cmd/arcane-mcp/probe_tls.go",
+	"sonar.issue.ignore.multicriteria.p2.ruleKey=go:S5527",
+	"sonar.issue.ignore.multicriteria.p2.resourceKey=cmd/arcane-mcp/probe_tls.go",
+}
+
+// sonarSettingProblems says where the text of a sonar-project.properties sets
+// something else than sonarSettings.
+func sonarSettingProblems(text string) []string {
+	var problems, found []string
+	for line := range strings.Lines(text) {
+		line = strings.TrimRight(line, "\r\n")
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		if !slices.Contains(sonarSettings, line) || slices.Contains(found, line) {
+			problems = append(problems, "it sets "+line)
+		}
+		found = append(found, line)
+	}
+	for _, line := range sonarSettings {
+		if !slices.Contains(found, line) {
+			problems = append(problems, "it lacks "+line)
+		}
+	}
+	return problems
+}
+
+func TestSonarProperties_Settings_AsDecided(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join(root, "sonar-project.properties"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, problem := range sonarSettingProblems(string(b)) {
+		t.Errorf("sonar-project.properties: %s", problem)
+	}
+}
+
+// TestSonarSettingProblems_EachRuleBroken_Named changes the settings one at a
+// time, each time to analyze less.
+func TestSonarSettingProblems_EachRuleBroken_Named(t *testing.T) {
+	text := "# comment\n\n" + strings.Join(sonarSettings, "\r\n") + "\n"
+	if got := sonarSettingProblems(text); got != nil {
+		t.Fatalf("problems %q, want none", got)
+	}
+	for _, tt := range []struct{ name, old, new, want string }{
+		{"no JavaScript", "\r\nsonar.sources=cmd,internal,site,npm,scripts", "\r\nsonar.sources=cmd,internal", "it lacks sonar.sources="},
+		{"the JavaScript left out", ",scripts/**/*.go", ",scripts/**/*.go,site/**,npm/**", "it sets sonar.exclusions="},
+		{"tests taken for code", ",**/*.test.mjs\r\nsonar.exclusions", "\r\nsonar.exclusions", "it sets sonar.test.inclusions="},
+		{"code without its coverage", "site/src/content.config.ts", "site/src/content.config.ts,npm/arcane-mcp/cli.js", "it sets sonar.coverage.exclusions="},
+		{"copies left out", ",site/src/data/home/es.ts", ",site/**", "it sets sonar.cpd.exclusions="},
+		{"a rule left out", "multicriteria=t4,a1,v1,v2,p1,p2", "multicriteria=t4,a1,v1,v2,p1,p2,j1", "it sets sonar.issue.ignore.multicriteria=t4,a1,v1,v2,p1,p2,j1"},
+		{"a rule left out everywhere", "ruleKey=go:S1313", "ruleKey=*", "it sets sonar.issue.ignore.multicriteria.a1.ruleKey=*"},
+		{"a setting nobody decided", "# comment\n", "sonar.issue.ignore.allfile=x\n", "it sets sonar.issue.ignore.allfile=x"},
+		{"a setting given twice", "# comment\n", "sonar.projectName=arcane-mcp\n", "it sets sonar.projectName=arcane-mcp"},
+		{"no lcov report", "sonar.javascript.lcov.reportPaths=lcov.info\r\n", "", "it lacks sonar.javascript.lcov.reportPaths=lcov.info"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if n := strings.Count(text, tt.old); n != 1 {
+				t.Fatalf("the settings have %q %d times, want once", tt.old, n)
+			}
+			got := sonarSettingProblems(strings.Replace(text, tt.old, tt.new, 1))
+			if !strings.Contains(strings.Join(got, "\n"), tt.want) {
+				t.Errorf("problems %q, want one saying %q", got, tt.want)
+			}
+		})
 	}
 }
 

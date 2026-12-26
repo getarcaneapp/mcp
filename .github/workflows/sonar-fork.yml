@@ -11,7 +11,7 @@
 #
 #   prepare     has a token that only reads. scripts/sonar-fork.sh, from main,
 #               asks GitHub's API for the pull request, refuses a tree with
-#               symbolic links or submodules, and checks the coverage. Its
+#               symbolic links or submodules, and checks both coverage files. Its
 #               summary is what the owner reads before approving: the pull
 #               request, its exact head commit and all that commit changes.
 #   sonarcloud  can ask for the OIDC token, so it is behind the environment
@@ -92,12 +92,14 @@ jobs:
         id: check
         env:
           GH_TOKEN: ${{ github.token }}
-        run: scripts/sonar-fork.sh check "$RUNNER_TEMP/checked/coverage.out"
+        run: scripts/sonar-fork.sh check "$RUNNER_TEMP/checked"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.check.outputs.number != ''
         with:
           name: sonar-fork-coverage
-          path: ${{ runner.temp }}/checked/coverage.out
+          path: |
+            ${{ runner.temp }}/checked/coverage.out
+            ${{ runner.temp }}/checked/lcov.info
           if-no-files-found: error
           retention-days: 31 # an approval can come on the 30th day
 
@@ -160,6 +162,7 @@ jobs:
           args: >-
             -Dproject.settings=${{ github.workspace }}/sonar-project.properties
             -Dsonar.go.coverage.reportPaths=${{ runner.temp }}/sonar-coverage/coverage.out
+            -Dsonar.javascript.lcov.reportPaths=${{ runner.temp }}/sonar-coverage/lcov.info
             -Dsonar.pullrequest.key=${{ needs.prepare.outputs.number }}
             -Dsonar.pullrequest.branch=pr-${{ needs.prepare.outputs.number }}
             -Dsonar.pullrequest.base=main

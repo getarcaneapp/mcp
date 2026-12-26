@@ -16,7 +16,7 @@ Todo requiere Go 1.27.5 (`GOTOOLCHAIN=go1.27.5` funciona con un Go anterior en e
 
 ## Tests unitarios
 
-`make test` (o `go test ./...`) ejecuta los tests unitarios. Arcane se simula con servidores `httptest`; los tests se basan en tablas y se llaman `TestUnit_Escenario_Esperado`. `make cover` mide la cobertura de `internal/...` y `cmd/...`, y la CI falla por debajo del 90 %.
+`make test` (o `go test ./...`) ejecuta los tests unitarios. Arcane se simula con servidores `httptest`; los tests se basan en tablas y se llaman `TestUnit_Escenario_Esperado`. `make cover` mide la cobertura de `internal/...` y `cmd/...`, y la CI falla por debajo del 90 %. `make cover-js` ejecuta los tests del JavaScript (este sitio, el lanzador de npm y los scripts que construyen sus paquetes) y falla si queda una línea o una rama sin cubrir; necesita Node 26 y `pnpm install` en `site/`.
 
 Además del comportamiento de cada paquete (asociación de argumentos, codificación multipart, forma de las respuestas, resúmenes de progreso, recogida de mensajes WebSocket, la delimitación del terminal de `container.exec`), los tests unitarios comprueban el catálogo en su conjunto:
 

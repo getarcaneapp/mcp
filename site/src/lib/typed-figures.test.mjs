@@ -33,7 +33,7 @@ test("the same wrong number in both languages is found in each", () => {
 
 test("a figure field needs a figure of the file, and only that", () => {
 	assert.deepEqual(typedFigures({ value: "~{tokens.dynamic}" }, "en"), []);
-	assert.deepEqual(fields({ value: "many" }), ["en.value"]);
+	assert.deepEqual(fields({ value: "many", tools: "some", tokens: "few", label: "all" }), ["en.value", "en.tools", "en.tokens"]);
 	assert.deepEqual(fields({ value: "{actions} of 540" }), ["en.value"]);
 });
 
@@ -50,6 +50,8 @@ test("a number is found in prose too, through its markup", () => {
 	assert.deepEqual(fields({ lead: "All <strong>540</strong> actions" }), ["en.lead"]);
 	assert.deepEqual(fields({ items: ["fine", "covers 20 lines"] }), ["en.items.1"]);
 	assert.deepEqual(fields({ body: "1:1, and 11:1" }), ["en.body"]);
+	// Taking a figure out does not join what is on each side of it.
+	assert.deepEqual(fields({ body: "1{actions}:1" }), ["en.body"]);
 });
 
 test("code, addresses, ratios and the sample request may have numbers", () => {

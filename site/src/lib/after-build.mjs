@@ -19,23 +19,50 @@
 // an inline script, try the search, the theme, the language list, the tabs, a
 // copy button and the menu in a real browser.
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { filesUnder, routeOf } from "./files.mjs";
 
 // 'wasm-unsafe-eval' is what Pagefind, the search, needs.
 const SOURCES = ["'self'", "'wasm-unsafe-eval'"];
-// The values of a start tag may hold a ">" between quotes.
-const SCRIPT = /<script((?:\s(?:"[^"]*"|'[^']*'|[^"'>])*)?)>([\s\S]*?)<\/script\b[^>]*>/gi;
-const RUNS = /^(?:|module|importmap|speculationrules|(?:text|application)\/(?:java|ecma)script)$/i;
+// The types of a script that a browser runs or takes orders from. None is "".
+const RUNS = new Set([
+	"",
+	"module",
+	"importmap",
+	"speculationrules",
+	"text/javascript",
+	"text/ecmascript",
+	"application/javascript",
+	"application/ecmascript",
+]);
 const CHARSET = /<meta charset="utf-8"\s*\/?>/i;
+
+/** The scripts of a page: what their start tag says and what is inside them. */
+function* scriptsOf(html) {
+	// The values of a start tag may hold a ">" between quotes.
+	const start = /<script((?:\s(?:"[^"]*"|'[^']*'|[^"'>])*)?)>/gi;
+	const end = /<\/script\b[^>]*>/gi;
+	for (let open = start.exec(html); open; open = start.exec(html)) {
+		end.lastIndex = start.lastIndex;
+		const close = end.exec(html);
+		if (!close) return;
+		yield { attrs: open[1], body: html.slice(start.lastIndex, close.index) };
+		// A start tag written inside a script is text of that script.
+		start.lastIndex = end.lastIndex;
+	}
+}
 
 /** A start tag's attribute, or undefined; text inside other values is not one. */
 function attribute(attrs, name) {
-	for (const [, key, double, single, bare] of attrs.matchAll(
-		/([^\s"'=/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"']+)))?/g,
-	)) {
-		if (key.toLowerCase() === name) return double ?? single ?? bare ?? "";
+	const key = /([^\s"'=/]+)(\s*=\s*)?/g;
+	const value = /(["'])(.*?)\1|[^\s"']+/sy;
+	for (let found = key.exec(attrs); found; found = key.exec(attrs)) {
+		value.lastIndex = key.lastIndex;
+		const [text = "", , quoted = text] = (found[2] && value.exec(attrs)) || [];
+		if (found[1].toLowerCase() === name) return quoted;
+		key.lastIndex += text.length;
 	}
 	return undefined;
 }
@@ -48,11 +75,13 @@ function attribute(attrs, name) {
  */
 export function scriptHashes(html) {
 	const hashes = new Set();
-	for (const [, attrs, body] of html.matchAll(SCRIPT)) {
-		if (attribute(attrs, "src") !== undefined || !RUNS.test(attribute(attrs, "type") ?? "")) continue;
+	for (const { attrs, body } of scriptsOf(html)) {
+		const type = attribute(attrs, "type") ?? "";
+		if (attribute(attrs, "src") !== undefined || !RUNS.has(type.toLowerCase())) continue;
 		hashes.add(`'sha256-${createHash("sha256").update(body).digest("base64")}'`);
 	}
-	return [...hashes].sort();
+	// By code unit: the same policy whatever the language of the machine.
+	return [...hashes].sort((a, b) => (a < b ? -1 : 1));
 }
 
 /**
@@ -90,25 +119,22 @@ export const withLastmod = (xml, day) =>
 
 /** A twin with the day of its page under its Source line. */
 export const withUpdated = (markdown, day) =>
-	markdown.replace(/^Source: .*$/m, (source) => (day ? `${source}\nUpdated: ${day}` : source));
+	markdown.replace(/^Source: .*/m, (source) => (day ? `${source}\nUpdated: ${day}` : source));
 
 /**
  * @param {string} dist the built site's directory
  * @param {string} root the site's address, ending in a slash
  */
 export function finish(dist, root) {
-	const files = readdirSync(dist, { recursive: true }).map((name) => String(name).replaceAll("\\", "/"));
+	const files = filesUnder(dist);
 	/** @type {Map<string, string | undefined>} */
 	const days = new Map();
 	for (const name of files.filter((file) => file.endsWith(".html"))) {
 		const html = readFileSync(join(dist, name), "utf8");
-		const route = name.replace(/index\.html$/, "");
-		days.set(root + route, dayOf(html));
+		days.set(root + routeOf(name), dayOf(html));
 		writeFileSync(join(dist, name), withPolicy(html, name));
-		const twin = join(dist, `${route}index.md`);
-		if (route !== name && existsSync(twin)) {
-			writeFileSync(twin, withUpdated(readFileSync(twin, "utf8"), dayOf(html)));
-		}
+		const twin = join(dist, `${name.slice(0, -"html".length)}md`);
+		if (existsSync(twin)) writeFileSync(twin, withUpdated(readFileSync(twin, "utf8"), dayOf(html)));
 	}
 	for (const name of files.filter((file) => /^sitemap-\d+\.xml$/.test(file))) {
 		const file = join(dist, name);

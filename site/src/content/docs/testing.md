@@ -16,7 +16,7 @@ All need Go 1.27.5 (`GOTOOLCHAIN=go1.27.5` works with an older host Go); the liv
 
 ## Unit tests
 
-`make test` (or `go test ./...`) runs the unit suite. Arcane is faked with `httptest` servers; tests are table-driven and named `TestUnit_Scenario_Expected`. `make cover` measures coverage across `internal/...` and `cmd/...`, and CI fails below 90%.
+`make test` (or `go test ./...`) runs the unit suite. Arcane is faked with `httptest` servers; tests are table-driven and named `TestUnit_Scenario_Expected`. `make cover` measures coverage across `internal/...` and `cmd/...`, and CI fails below 90%. `make cover-js` runs the tests of the JavaScript (this site, the npm launcher and the scripts that build its packages) and fails if a line or a branch is not covered; it needs Node 26 and `pnpm install` in `site/`.
 
 Beyond per-package behaviour (argument binding, multipart encoding, response shaping, progress summaries, WebSocket collection, the terminal framing of `container.exec`), the unit suite checks the catalog as a whole:
 

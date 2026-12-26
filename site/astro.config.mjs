@@ -8,6 +8,7 @@ import { unified } from "@astrojs/markdown-remark";
 import { afterBuild } from "./src/lib/after-build.mjs";
 import { canonicalPerson } from "./src/lib/canonical-person.mjs";
 import { remarkFigures } from "./src/lib/figures.mjs";
+import { remarkLocaleLinks } from "./src/lib/locale-links.mjs";
 import { rehypeWideTables } from "./src/lib/wide-tables.mjs";
 
 const siteUrl = "https://docs.jmrp.io";
@@ -19,48 +20,13 @@ const socialImageUrl = `${siteUrl}${basePath}/og-image.png`;
 const socialImageAlt =
 	"Arcane MCP Server card: the crate mark, a container cube split into three faces around one node, with the tagline Arcane for your AI assistant — one catalog, three MCP surfaces";
 
-// Pages under es/ spell /arcane-mcp/es/... themselves (test/sitelinks checks
-// it); this plugin is a safety net that rewrites any /arcane-mcp/path/ link
-// left in a Spanish page to /arcane-mcp/es/path/ at build time.
-function remarkLocaleLinks() {
-	const prefix = `${basePath}/`;
-	const esPrefix = `${basePath}/es/`;
-	const localise = (url) =>
-		typeof url === "string" &&
-		url.startsWith(prefix) &&
-		!url.startsWith(esPrefix)
-			? url.replace(prefix, esPrefix)
-			: url;
-	return (tree, file) => {
-		const filePath = (file.history?.[0] || "").replaceAll("\\", "/");
-		if (!filePath.includes("/docs/es/")) return;
-		(function visit(node) {
-			if (node.type === "link" || node.type === "definition") {
-				node.url = localise(node.url);
-			}
-			if (
-				(node.type === "mdxJsxFlowElement" ||
-					node.type === "mdxJsxTextElement") &&
-				node.attributes
-			) {
-				for (const attr of node.attributes) {
-					if (attr.name === "href" || attr.name === "link") {
-						attr.value = localise(attr.value);
-					}
-				}
-			}
-			if (node.children) node.children.forEach(visit);
-		})(tree);
-	};
-}
-
 export default defineConfig({
 	site: siteUrl,
 	base: basePath,
 	trailingSlash: "always",
 	markdown: {
 		processor: unified({
-			remarkPlugins: [remarkLocaleLinks, remarkFigures],
+			remarkPlugins: [[remarkLocaleLinks, basePath], remarkFigures],
 			rehypePlugins: [rehypeWideTables],
 		}),
 	},

@@ -30,79 +30,92 @@ const os = require("node:os");
 
 const NAME = "arcane-mcp";
 const SCOPE = "@jmrp.io";
-const SUPPORTED = ["linux-x64", "linux-arm64", "darwin-x64", "darwin-arm64", "win32-x64", "win32-arm64"];
-const FORWARDED = process.platform === "win32" ? [] : ["SIGTERM", "SIGINT", "SIGHUP"];
+const SUPPORTED = new Set(["linux-x64", "linux-arm64", "darwin-x64", "darwin-arm64", "win32-x64", "win32-arm64"]);
 const PARENT_POLL_MS = 1000;
 
-function fail(message) {
-  writeSync(2, `${NAME}: ${message}\n`);
-  process.exit(1);
+// find returns the path of the binary for a platform, or throws what to tell
+// the user. resolve is require.resolve: it walks the node_modules this
+// launcher was loaded from, so it finds the package in a flat, nested or
+// hoisted install and under npx.
+function find({ platform, arch }, resolve) {
+  const key = `${platform}-${arch}`;
+  if (!SUPPORTED.has(key)) {
+    throw new Error(
+      `unsupported platform ${platform}/${arch}. ` +
+        "Prebuilt binaries exist for Linux, macOS and Windows on x64 and arm64; " +
+        "elsewhere use the container image (ghcr.io/jmrplens/arcane-mcp) or build from source " +
+        "(https://github.com/jmrplens/arcane-mcp).",
+    );
+  }
+  const pkg = `${SCOPE}/${NAME}-${key}`;
+  const exe = platform === "win32" ? `${NAME}.exe` : NAME;
+  try {
+    return resolve(`${pkg}/${exe}`);
+  } catch {
+    // The usual cause is an install that skipped optional dependencies
+    // (--omit=optional, or a lockfile written on another system).
+    throw new Error(
+      `the ${pkg} package is not installed. It is the optional dependency that carries ` +
+        "the binary for this platform: install again without --omit=optional (or delete " +
+        "node_modules and the lockfile and reinstall).",
+    );
+  }
 }
 
-const key = `${process.platform}-${process.arch}`;
-if (!SUPPORTED.includes(key)) {
-  fail(
-    `unsupported platform ${process.platform}/${process.arch}. ` +
-      "Prebuilt binaries exist for Linux, macOS and Windows on x64 and arm64; " +
-      "elsewhere use the container image (ghcr.io/jmrplens/arcane-mcp) or build from source " +
-      "(https://github.com/jmrplens/arcane-mcp).",
-  );
-}
+// launch runs the server for proc, which is this process: its tests give
+// another one, and stand-ins for the functions it calls.
+function launch(proc, { resolve = require.resolve, start = spawn, write = writeSync } = {}) {
+  const fail = (message) => {
+    write(2, `${NAME}: ${message}\n`);
+    proc.exit(1);
+  };
 
-const pkg = `${SCOPE}/${NAME}-${key}`;
-const exe = process.platform === "win32" ? `${NAME}.exe` : NAME;
-let binary;
-try {
-  // require.resolve walks the node_modules this launcher was loaded from, so it
-  // finds the package in a flat, nested or hoisted install and under npx.
-  binary = require.resolve(`${pkg}/${exe}`);
-} catch {
-  // The usual cause is an install that skipped optional dependencies
-  // (--omit=optional, or a lockfile written on another system).
-  fail(
-    `the ${pkg} package is not installed. It is the optional dependency that carries ` +
-      "the binary for this platform: install again without --omit=optional (or delete " +
-      "node_modules and the lockfile and reinstall).",
-  );
-}
+  let binary;
+  try {
+    binary = find(proc, resolve);
+  } catch (err) {
+    fail(err.message);
+    return;
+  }
 
-// Handlers first, so a signal that arrives while the server starts is passed
-// on; Node runs them on a later turn of the event loop, when `child` is set.
-let child = null;
-for (const signal of FORWARDED) {
-  process.on(signal, () => {
-    if (child) child.kill(signal);
+  // Handlers first, so a signal that arrives while the server starts is passed
+  // on; Node runs them on a later turn of the event loop, when `child` is set.
+  const forwarded = proc.platform === "win32" ? [] : ["SIGTERM", "SIGINT", "SIGHUP"];
+  let child = null;
+  for (const signal of forwarded) proc.on(signal, () => child.kill(signal));
+
+  child = start(binary, proc.argv.slice(2), { stdio: "inherit" });
+
+  if (forwarded.length > 0 && proc.env.npm_lifecycle_event) {
+    const parent = proc.ppid;
+    const watch = setInterval(() => {
+      if (proc.ppid === parent) return;
+      clearInterval(watch);
+      child.kill("SIGTERM");
+    }, PARENT_POLL_MS);
+  }
+
+  child.on("error", (err) => {
+    // The binary could not be started (or, rarely, a signal not delivered: a
+    // running server still ends with "exit" below). Written to the descriptor
+    // directly, so the stderr pipe the server shares stays as it is.
+    if (child.pid === undefined) fail(`could not start ${binary}: ${err.message}`);
+    else write(2, `${NAME}: ${err.message}\n`);
+  });
+
+  // Node gives one of the two, never none.
+  child.on("exit", (code, signal) => {
+    if (signal) {
+      // Die of the same signal (its handler removed first, so the launcher does
+      // not catch its own), or, if that does not end it, exit 128 + signal.
+      proc.removeAllListeners(signal);
+      proc.kill(proc.pid, signal);
+      proc.exit(128 + os.constants.signals[signal]);
+    } else proc.exit(code);
   });
 }
 
-child = spawn(binary, process.argv.slice(2), { stdio: "inherit" });
+module.exports = { launch };
 
-if (FORWARDED.length > 0 && process.env.npm_lifecycle_event) {
-  const parent = process.ppid;
-  const watch = setInterval(() => {
-    if (process.ppid === parent) return;
-    clearInterval(watch);
-    child.kill("SIGTERM");
-  }, PARENT_POLL_MS);
-  watch.unref();
-}
-
-child.on("error", (err) => {
-  // The binary could not be started (or, rarely, a signal not delivered: a
-  // running server still ends with "exit" below). Written to the descriptor
-  // directly, so the stderr pipe the server shares stays as it is.
-  if (child.pid === undefined) fail(`could not start ${binary}: ${err.message}`);
-  writeSync(2, `${NAME}: ${err.message}\n`);
-});
-
-child.on("exit", (code, signal) => {
-  if (signal) {
-    // Die of the same signal (its handler removed first, so the launcher does
-    // not catch its own), or, if that does not end it, exit 128 + signal.
-    process.removeAllListeners(signal);
-    process.kill(process.pid, signal);
-    const number = os.constants.signals[signal];
-    process.exit(number ? 128 + number : 1);
-  }
-  process.exit(code === null ? 1 : code);
-});
+// As the package's command: npm's link or shim runs this file itself.
+if (require.main === module) launch(process);

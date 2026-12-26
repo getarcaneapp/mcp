@@ -4,9 +4,10 @@
 // Tells IndexNow (Bing, Yandex and others) which pages a deploy changed.
 // pages.yml runs it twice:
 //
-//   node scripts/indexnow.mjs list     after the build: gives the job's output
-//     `urls` the pages that are new, changed or gone since the site now live,
-//     and leaves dist/indexnow.json, which the next build compares with
+//   node scripts/indexnow.mjs list     after the build, from site/: gives the
+//     job's output `urls` the pages that are new, changed or gone since the
+//     site now live, and leaves dist/indexnow.json, which the next build
+//     compares with
 //   node scripts/indexnow.mjs submit   after the deploy: sends them
 //
 // What a page says is its Markdown twin (index.md: title, description, text)
@@ -16,7 +17,7 @@
 // It uses Node alone: the job that holds the key installs nothing.
 import { createHash } from "node:crypto";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
@@ -40,7 +41,7 @@ export function manifest(dist) {
 	if (!pages.length) throw new Error("the sitemap lists no page");
 	return Object.fromEntries(
 		pages.map((url) => {
-			const said = read(url, "index.md").replace(/^(Source: .*)\nUpdated: .*$/m, "$1");
+			const said = read(url, "index.md").replace(/^(Source: .*)\nUpdated: .*/m, "$1");
 			return [url, createHash("sha256").update(said).digest("hex")];
 		}),
 	);
@@ -105,7 +106,7 @@ export async function submit(urls, key, { post = fetch, wait = sleep } = {}) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
 	const { GITHUB_OUTPUT, INDEXNOW_ALL, INDEXNOW_KEY, URLS } = process.env;
 	if (process.argv[2] === "list") {
-		const dist = fileURLToPath(new URL("../dist/", import.meta.url));
+		const dist = resolve("dist");
 		const built = manifest(dist);
 		const urls = changed(built, await live(), INDEXNOW_ALL === "true");
 		console.log([`${urls.length} pages to send`, ...urls].join("\n"));

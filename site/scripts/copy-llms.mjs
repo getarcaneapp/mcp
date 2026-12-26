@@ -6,25 +6,9 @@
 // llms.txt links them. cmd/gen_llms generates and checks them at the
 // repository root (make check); this copies them into public/ before every
 // build, so the published files are never a stale copy (public/llms*.txt is
-// not committed).
-import { copyFileSync, existsSync } from "node:fs";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+// not committed). Run from site/ (see package.json).
+import { resolve } from "node:path";
+import { LLMS_FILES, publishLlms } from "../src/lib/publish-llms.mjs";
+import { report } from "../src/lib/report.mjs";
 
-// fileURLToPath, not URL.pathname: a path with a space or on Windows.
-const repoRoot = fileURLToPath(new URL("../../", import.meta.url));
-const publicDir = fileURLToPath(new URL("../public/", import.meta.url));
-const files = ["llms.txt", "llms-medium.txt", "llms-full.txt"];
-
-let missing = false;
-for (const name of files) {
-	const from = join(repoRoot, name);
-	if (!existsSync(from)) {
-		console.error(`missing ${name} at the repository root: run go run ./cmd/gen_llms`);
-		missing = true;
-		continue;
-	}
-	copyFileSync(from, join(publicDir, name));
-}
-if (missing) process.exit(1);
-console.log(`published ${files.join(", ")}`);
+report(publishLlms(resolve(".."), resolve("public")), `published ${LLMS_FILES.join(", ")}`);

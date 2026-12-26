@@ -9,7 +9,7 @@ by `.github/workflows/pages.yml`.
 cd site
 pnpm install
 pnpm run dev      # http://localhost:4321/arcane-mcp/
-pnpm test         # the tests of src/lib and of scripts/indexnow.mjs
+pnpm test         # the tests of src/ and of scripts/
 pnpm run build    # parity checks, then the static site in dist/ (needs the network, see "Structured data")
 pnpm run check    # after a build: the built pages (see "Checks")
 ```
@@ -25,14 +25,15 @@ Node 26 (see `.node-version`) and pnpm (the version in `package.json`'s
 | `src/content/docs/es/` | Spanish twin of every English page, same path and slug |
 | `src/content/docs/reference/tools/` | Tool reference, **generated** (see below) |
 | `src/content/docs/es/reference/tools/` | Its Spanish twin, **generated** |
-| `astro.config.mjs` | Site, locales, sidebar and the `remarkLocaleLinks` plugin |
+| `astro.config.mjs` | Site, locales, sidebar and plugins. Configuration only: a function goes in `src/lib/`, with a test |
 | `src/data/home/en.ts`, `es.ts` | The text of the two landing pages (see below) |
 | `src/data/stats.json` | The figures the site shows, **generated** (see below) |
 | `src/components/home/` | The landing page's structure |
 | `src/components/Head.astro` | What the site adds to each page's `<head>`: X/Twitter title, links to the page's Markdown twin and to `llms.txt`, schema.org data |
 | `src/components/Header.astro`, `ThemeToggle.astro`, `Footer.astro` | What the site changes in Starlight's own header and footer |
+| `src/client/` | The scripts of those components that run in the browser, with their tests beside them |
 | `src/routeData.ts` | Gives the landing pages and the 404 the navigation menu, and descriptions their figures |
-| `src/lib/` | The site's own build code, with its tests beside it: `figures.mjs`, `typed-figures.mjs`, `markdown.mjs` (what is code in a page's source, by remark), `wide-tables.mjs`, `twin.mjs`, `canonical-person.mjs`, `structured-data.mjs`, `after-build.mjs` |
+| `src/lib/` | The site's own build code, with its tests beside it: `figures.mjs`, `markdown.mjs` (what is code in a page's source, by remark), `files.mjs` (what a file's path says), `locale-links.mjs`, `wide-tables.mjs`, `twin.mjs`, `canonical-person.mjs`, `structured-data.mjs`, `after-build.mjs`; and the code of the checks in `scripts/`: `page-twins.mjs`, `home-twins.mjs`, `typed-figures.mjs`, `built-site.mjs`, `publish-llms.mjs` |
 | `src/pages/[...path].md.ts` | The Markdown twin of every page |
 | `src/styles/` | `brand.css` (palette and tokens), `typography.css`, `tables.css`, `sidebar.css`, `splash-menu.css`, `home.css` |
 | `scripts/check-i18n-parity.mjs` | Fails the build when a page lacks its twin |
@@ -227,12 +228,14 @@ engine makes of it: for that, paste a page in
 
 | Command | Holds |
 | --- | --- |
-| `pnpm test` | The code in `src/lib`, and `scripts/indexnow.mjs` |
+| `pnpm test` | The code in `src/` and `scripts/` |
+| `make cover-js` | The same tests and those of `npm/` and the repository's `scripts/*.mjs`, with every line, branch and function covered. It writes `lcov.info`, which SonarCloud reads |
 | `pnpm run build` | Page parity, twin landing pages with no typed number, links and anchors, figures that exist |
 | `pnpm run check` | On `dist/`: headings, names of links and buttons, a twin per page, script policies, structured data (`scripts/check-dist.mjs`), and valid HTML whose ARIA references, `for` and `list` name ids that exist (`html-validate`) |
 | `make check` | Figures, tool reference, action IDs, code blocks and links between languages, contrast |
 
-CI's `site` job runs the first three on every pull request. `pages.yml` runs
+CI's `site` job runs `make cover-js`, the build and `pnpm run check` on every
+pull request. `pages.yml` runs
 `pnpm run check` again before it publishes, because the maintainer's document
 may have changed since. The rules that
 `.htmlvalidate.json` turns off are about markup that Starlight writes, except

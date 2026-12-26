@@ -8,8 +8,8 @@
 // the 404) without a sidebar, and renders the menu button only on a page that
 // has one, so those would be the only pages without a way into the
 // navigation. Only the flag is changed: the tree is computed for every page
-// already. src/styles/splash-menu.css and the script in
-// src/components/Header.astro make the menu a drawer there at every width.
+// already. src/styles/splash-menu.css and src/client/hero-menu.ts make the
+// menu a drawer there at every width.
 //
 // Frontmatter does not go through the Markdown plugins, so a description's
 // %%figures%% (src/lib/figures.mjs) are written in here, in the head tags

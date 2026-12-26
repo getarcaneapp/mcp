@@ -7,8 +7,8 @@
  * button. Below 50rem that is all: the button opens Starlight's own
  * full-width menu. From 50rem up Starlight hides the button and turns the
  * sidebar into a column, which would push the hero off centre; here the
- * button stays and opens the same navigation as a drawer below it. The script
- * in src/components/Header.astro keeps the popover attribute that needs.
+ * button stays and opens the same navigation as a drawer below it.
+ * src/client/hero-menu.ts keeps the popover attribute that needs.
  */
 @media (min-width: 50rem) {
 	/* Both attributes: Starlight sets this on [data-has-sidebar] with the
@@ -28,6 +28,8 @@
 		display: flex;
 	}
 	:root[data-has-hero] .sidebar-pane {
+		/* For its ::backdrop, below. */
+		--am-drawer-top: var(--sl-nav-height);
 		inset-inline: auto 0;
 		border-inline: 1px solid var(--sl-color-hairline);
 		box-shadow: var(--sl-shadow-lg);
@@ -40,9 +42,6 @@
 	   scroll. The header stays in use, so the tint starts below it, at a
 	   height the pane hands down: Starlight sets --sl-nav-height on
 	   ::backdrop itself, and there it keeps the phone's. */
-	:root[data-has-hero] .sidebar-pane {
-		--am-drawer-top: var(--sl-nav-height);
-	}
 	:root[data-has-hero] .sidebar-pane::backdrop {
 		inset-block-start: var(--am-drawer-top, 4rem);
 		background-color: var(--sl-color-backdrop-overlay);

@@ -23,21 +23,8 @@ import ThemeToggle from "./ThemeToggle.astro";
 </div>
 
 <script>
-	// On a landing page the navigation is a drawer at every width
-	// (src/styles/splash-menu.css). It is a popover, and Starlight takes that
-	// attribute away from 50em up, where its sidebar is a fixed column, so
-	// here it is put back, now and after each change of width.
-	if ("hasHero" in document.documentElement.dataset) {
-		customElements.whenDefined("sl-sidebar-pane").then(() => {
-			const pane = document.getElementById("starlight__sidebar");
-			const restore = () => {
-				if (pane && pane.popover === null) pane.popover = "auto";
-			};
-			restore();
-			// Made after Starlight's own query, so it is told after it too.
-			matchMedia("(min-width: 50em)").addEventListener("change", restore);
-		});
-	}
+	import { keepMenu } from "../client/hero-menu.ts";
+	keepMenu();
 </script>
 
 <style>

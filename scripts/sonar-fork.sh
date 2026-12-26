@@ -6,7 +6,7 @@
 # request from a fork behind the workflow run that started it (D44).
 #
 # Usage:
-#   scripts/sonar-fork.sh check <coverage file to write>
+#   scripts/sonar-fork.sh check <directory to write the coverage in>
 #   scripts/sonar-fork.sh confirm <pull request's number>
 #
 # It runs from main. Everything the fork controls is data here: its branch
@@ -28,10 +28,13 @@
 #   3. The tree of that commit holds no symbolic link and no submodule: the
 #      scanner would follow a link out of the tree.
 #   4. The artifact sonar-coverage of the run holds a Go coverage profile of
-#      this module and nothing else. One member is read, by name, and no
-#      archive path is ever written.
+#      this module, coverage.out, and an lcov report of the JavaScript of site/,
+#      npm/ and scripts/, lcov.info, and in each every line is one of its
+#      format. The two members are read by name, and no archive path is ever
+#      written. The scanner reads both files in the job with the token, so the
+#      two are held to the same.
 #
-# Any other answer fails. Only then does it write the coverage file, the job's
+# Any other answer fails. Only then does it write the two files, the job's
 # summary, which is what the owner reads before approving, and, to
 # GITHUB_OUTPUT, `number` and `sha`.
 #
@@ -45,9 +48,11 @@
 # GITHUB_STEP_SUMMARY.
 set -euo pipefail
 
-# PR #10's artifact was 14 MB and its profile 150 MB.
+# PR #10's artifact was 14 MB and its profile 150 MB. The lcov report was 52 KB
+# when it was added.
 max_archive=67108864
 max_profile=536870912
+max_lcov=8388608
 
 fail() {
   echo "::error::$1"
@@ -74,7 +79,7 @@ nothing() {
 
 mode=${1:-}
 [[ "$mode" =~ ^(check|confirm)$ && -n "${2:-}" ]] ||
-  fail "usage: sonar-fork.sh check <coverage file to write> | confirm <pull request's number>"
+  fail "usage: sonar-fork.sh check <directory to write the coverage in> | confirm <pull request's number>"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 repo="repos/$GITHUB_REPOSITORY"
@@ -129,6 +134,8 @@ artifact=$(jq -r '[.artifacts[] | select(.name == "sonar-coverage" and .expired 
 [[ "$artifact" =~ ^[0-9]+$ ]] || fail "the run has no sonar-coverage artifact"
 take "$max_archive" "$work/coverage.zip" "the artifact" gh api "$repo/actions/artifacts/$artifact/zip"
 take "$max_profile" "$work/coverage.out" "the coverage in the artifact" unzip -p "$work/coverage.zip" coverage.out
+# A branch from before sonar.yml wrote this one has none, and needs main's.
+take "$max_lcov" "$work/lcov.info" "the JavaScript coverage in the artifact (none, if the branch needs an update from main)" unzip -p "$work/coverage.zip" lcov.info
 
 # Every line is counted, so that no early exit of a pipe can pass for "none".
 export LC_ALL=C
@@ -141,8 +148,21 @@ first=$(head -n 1 "$work/coverage.out" | grep -acxE "$header" || true)
 others=$(tail -n +2 "$work/coverage.out" | grep -acvxE "$block" || true)
 [[ "$others" == 0 ]] || fail "the coverage has lines that are not coverage of this module"
 
-mkdir -p "$(dirname "$2")"
-mv "$work/coverage.out" "$2"
+# What node --test writes: a source file, then its functions, branches and
+# lines with their counts. A name can be that of a dynamic route of the site,
+# [...path].md.ts. The scanner reads no function's name.
+n='[0-9]{1,9}'
+name='([A-Za-z0-9_]|\[(\.\.\.)?[A-Za-z0-9_]+\])[A-Za-z0-9_.-]*'
+record="TN:|SF:(site|npm|scripts)(/$name)*/$name\.(js|mjs|ts)|end_of_record"
+record+="|(FN|FNDA):$n,[ -~]{1,200}|DA:$n,$n|BRDA:$n,$n,$n,$n|(FNF|FNH|BRF|BRH|LF|LH):$n"
+first=$(head -n 1 "$work/lcov.info" | grep -acxE 'TN:' || true)
+last=$(tail -n 1 "$work/lcov.info" | grep -acxE 'end_of_record' || true)
+[[ "$first$last" == 11 ]] || fail "the JavaScript coverage is not an lcov report"
+others=$(grep -acvxE "$record" "$work/lcov.info" || true)
+[[ "$others" == 0 ]] || fail "the JavaScript coverage has lines that are not coverage of this repository"
+
+mkdir -p "$2"
+mv "$work/coverage.out" "$work/lcov.info" "$2"
 
 # What the owner approves. A number and a commit, both checked above: nothing
 # the fork wrote, such as the title, enters the text.

@@ -4,6 +4,8 @@
 // Finds the numbers typed by hand in a landing page's text (src/data/home),
 // where every figure is to be a {path} of ../data/stats.json. Comparing the
 // two languages does not find one that is wrong in both.
+import { withoutTags } from "./html.mjs";
+
 const placeholder = /\{[a-zA-Z0-9.]+\}/g;
 
 /** The fields that are a figure and nothing else. */
@@ -13,7 +15,7 @@ const figureFields = new Set(["value", "tools", "tokens"]);
 const verbatimFields = new Set(["code", "href"]);
 
 /** Numbers that count nothing the site counts: a ratio, a sample request. */
-const notFigures = /\b1:1\b|\b20 (?:lines of output|líneas de salida)\b/g;
+const notFigures = /\b1:1\b|\b20 (?:lines of output|líneas de salida)\b/;
 
 /**
  * What is wrong with the numbers of a landing page, one line per field.
@@ -22,14 +24,12 @@ const notFigures = /\b1:1\b|\b20 (?:lines of output|líneas de salida)\b/g;
  * @returns {string[]}
  */
 export function typedFigures(node, at) {
-	const name = at.split(".").at(-1) ?? "";
+	const name = at.split(".").at(-1);
 	if (typeof node === "string") {
 		if (verbatimFields.has(name)) return [];
-		const typed = node
-			.replace(placeholder, "")
-			.replace(/<[^>]*>/g, " ")
-			.replace(notFigures, "");
-		if (/\d/.test(typed)) return [`${at}: a number is typed in ${JSON.stringify(node)}`];
+		// A space, so that what is left on each side is not read as one number.
+		const typed = withoutTags(node.replace(placeholder, " ")).split(notFigures);
+		if (typed.some((part) => /\d/.test(part))) return [`${at}: a number is typed in ${JSON.stringify(node)}`];
 		if (figureFields.has(name) && node.search(placeholder) < 0) {
 			return [`${at}: ${JSON.stringify(node)} names no {figure}`];
 		}

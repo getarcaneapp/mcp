@@ -11,8 +11,10 @@ COMMIT   ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo none)
 DATE     ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 LDFLAGS  := -s -w -X $(PKG)/internal/version.Version=$(VERSION) -X $(PKG)/internal/version.Commit=$(COMMIT) -X $(PKG)/internal/version.Date=$(DATE)
 COVERAGE_MIN ?= 90
+# The least that cover-js accepts, for each of the three.
+COVER_JS_GATE ?= --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100
 
-.PHONY: build test test-race cover lint vet fmt generate check-generated audit-1to1 audit-closed-servers inventory \
+.PHONY: build test test-race cover cover-js lint vet fmt generate check-generated audit-1to1 audit-closed-servers inventory \
         e2e-up e2e-down test-e2e check clean update-spec gen-tool-reference check-tool-reference \
         gen-brand check-brand
 
@@ -28,6 +30,19 @@ test-race:
 cover:
 	go test ./... -count=1 -coverpkg=./internal/...,./cmd/... -coverprofile=coverage.out
 	@go tool cover -func=coverage.out | tail -1
+
+# The JavaScript and TypeScript of site/, npm/ and scripts/, for lcov.info. It
+# fails below 100% (sonar.yml runs it without that gate, to analyze the pull
+# request all the same). Node from site/.node-version, and pnpm install in
+# site/. Left out: a file that only configures Astro, and types without code.
+cover-js:
+	node --test --experimental-test-coverage --test-coverage-include-all \
+	  $(COVER_JS_GATE) \
+	  --test-coverage-include='site/src/**/*.{js,mjs,ts}' --test-coverage-include='site/scripts/*.mjs' \
+	  --test-coverage-include='npm/**/*.js' --test-coverage-include='scripts/*.mjs' \
+	  --test-coverage-exclude='**/*.test.mjs' --test-coverage-exclude='**/*.d.ts' --test-coverage-exclude='site/src/content.config.ts' \
+	  --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=lcov.info \
+	  'site/src/**/*.test.mjs' 'npm/**/*.test.mjs' 'scripts/*.test.mjs'
 
 lint:
 	golangci-lint run --allow-parallel-runners --build-tags e2e,stdioe2e,httpe2e ./...
@@ -114,7 +129,7 @@ audit-closed-servers:
 	go run ./cmd/audit_closed_servers
 
 clean:
-	rm -rf dist coverage.out coverage.html
+	rm -rf dist coverage.out coverage.html lcov.info
 
 # Optional tool groups, one file each (coverage tooling, e2e coverage record,
 # model evaluation...), so that adding one never edits this file.

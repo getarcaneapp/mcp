@@ -1,7 +1,8 @@
 # SonarCloud analysis (code quality, duplication, coverage).
 #
-# Self-contained rather than a job in ci.yml: it reruns the unit suite to
-# produce coverage.out the way `make cover` does, so ci.yml stays untouched.
+# Self-contained rather than a job in ci.yml: it reruns the unit suites to
+# produce coverage.out the way `make cover` does, and lcov.info the way
+# `make cover-js` does.
 #
 # No SonarCloud token is stored. The sonarcloud job exchanges its GitHub OIDC
 # token for a short-lived one that can only analyse this project, so the two
@@ -58,10 +59,32 @@ jobs:
         run: |
           go test ./... -count=1 -coverpkg=./internal/...,./cmd/... -coverprofile=coverage.out
           go tool cover -func=coverage.out | tail -1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: site/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: site/.node-version
+          package-manager-cache: false # no cache here either
+      - run: pnpm install --frozen-lockfile
+        working-directory: site
+      # The recipe of `make cover-js`, held equal the same way, without its gate:
+      # that one is ci.yml's, as Go's is. Here a line that no test covers has
+      # to reach SonarCloud, which shows it.
+      - name: JavaScript coverage (as make cover-js)
+        run: |
+          node --test --experimental-test-coverage --test-coverage-include-all \
+            --test-coverage-include='site/src/**/*.{js,mjs,ts}' --test-coverage-include='site/scripts/*.mjs' \
+            --test-coverage-include='npm/**/*.js' --test-coverage-include='scripts/*.mjs' \
+            --test-coverage-exclude='**/*.test.mjs' --test-coverage-exclude='**/*.d.ts' --test-coverage-exclude='site/src/content.config.ts' \
+            --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=lcov.info \
+            'site/src/**/*.test.mjs' 'npm/**/*.test.mjs' 'scripts/*.test.mjs'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sonar-coverage
-          path: coverage.out
+          path: |
+            coverage.out
+            lcov.info
           if-no-files-found: error
           retention-days: 1
 
@@ -102,7 +125,9 @@ jobs:
       - name: SonarCloud scan
         uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
         with:
-          args: -Dsonar.go.coverage.reportPaths=${{ runner.temp }}/sonar-coverage/coverage.out
+          args: >-
+            -Dsonar.go.coverage.reportPaths=${{ runner.temp }}/sonar-coverage/coverage.out
+            -Dsonar.javascript.lcov.reportPaths=${{ runner.temp }}/sonar-coverage/lcov.info
         env:
           SONAR_HOST_URL: https://sonarcloud.io
           SONAR_TOKEN: ${{ steps.auth.outputs.sonar-token }}

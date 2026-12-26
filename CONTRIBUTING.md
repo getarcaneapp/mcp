@@ -10,7 +10,7 @@ project; [AGENTS.md](AGENTS.md) is the short reference for its invariants and
 - Go 1.27.5 (`GOTOOLCHAIN=go1.27.5` works with an older host Go).
 - [golangci-lint](https://golangci-lint.run/) v2 for `make lint`.
 - Docker with Compose, only for the e2e estate.
-- Node 26 (26.15.0 or later, `site/.node-version`) and pnpm, only for the documentation site (`site/`).
+- Node 26 (26.15.0 or later, `site/.node-version`) and pnpm, only for the documentation site (`site/`) and for `make cover-js`, after `pnpm install` in `site/`.
 
 ## Build and test
 
@@ -19,6 +19,7 @@ make build    # dist/arcane-mcp
 make check    # generated code and tool reference current, 1:1 audit, go vet, unit tests
 make lint     # golangci-lint --build-tags e2e,stdioe2e,httpe2e (must report 0 issues)
 make cover    # coverage.out, as CI computes it (CI fails below 90%)
+make cover-js # the tests of the JavaScript in site/, npm/ and scripts/ (fails below 100%)
 make fuzz     # every fuzz target for 30 s (FUZZTIME=10m, FUZZ=<name>)
 ```
 

@@ -36,12 +36,19 @@ test("the trail of a page names only pages that exist", () => {
 		{ name: "Inicio", route: "es/" },
 		{ name: "Referencia", route: "es/reference/tools/" },
 	]);
+	// The page itself is no page above it.
+	assert.deepEqual(trailOf("testing/", titles), [{ name: "Home", route: "" }]);
 });
 
 test("the release is the changelog's newest, dated by it and by the first", () => {
 	const page = "## Unreleased\n\n## v3.1.0 (2027-02-01)\n\n### v9.0.0 (2027-01-01)\n\n## v3.0.0 (2026-12-24)\n";
 	assert.deepEqual(releaseOf(page), { version: "3.1.0", last: "2027-02-01", first: "2026-12-24" });
 	assert.throws(() => releaseOf("## Unreleased\n"), /names no release/);
+	const numbers = "## v10.11.12-rc.1 (2027-02-01)\n";
+	assert.deepEqual(releaseOf(numbers), { version: "10.11.12-rc.1", last: "2027-02-01", first: "2027-02-01" });
+	for (const other of ["See ## v9.0.0 (2027-03-01)", "## v9.0.0 (2027-03-01), a draft"]) {
+		assert.equal(releaseOf(`${other}\n${numbers}`).version, "10.11.12-rc.1", other);
+	}
 });
 
 test("the published changelog names its releases that way, in both languages", () => {
@@ -57,6 +64,21 @@ test("the features are the home page's, as plain text with its figures", () => {
 	assert.ok(english.some((feature) => /^meta \(.*\): \d+ tools$/.test(feature)));
 });
 
+test("the features are the figures, the surfaces, what it runs on and the safety rules", () => {
+	const page = {
+		figures: { items: [{ value: "5", label: "actions" }] },
+		surfaces: { headers: ["Surface", "Tools"], rows: [{ name: "meta", summary: "one per domain", tools: "30" }] },
+		what: { body: ["What it is.", "How.", "It runs on <strong>Linux</strong>."] },
+		safety: { items: ["It asks for <code>confirm</code>."] },
+	};
+	assert.deepEqual(featuresOf(page), [
+		"5 actions",
+		"meta (one per domain): 30 tools",
+		"It runs on Linux.",
+		"It asks for confirm.",
+	]);
+});
+
 test("a page of questions is read as plain text", () => {
 	const page =
 		"Before.\n\n## Is `it` *safe*?\n\nYes, see [Safety](/x/).\n\n1. One\n2. Two **big**\n   - deep\n\n### Part\n\n```\ncode\n```\n\n## And?\n\nNo\\\nmore.\n";
@@ -64,6 +86,7 @@ test("a page of questions is read as plain text", () => {
 		{ question: "Is it safe?", answer: "Yes, see Safety.\n1. One\n2. Two big\n- deep\nPart\ncode" },
 		{ question: "And?", answer: "No\nmore." },
 	]);
+	assert.equal(plainText("~~old~~ *new*"), "old new");
 	assert.throws(() => plainText("| a |\n| - |\n| b |\n"), /no plain text for a table/);
 });
 
@@ -82,6 +105,7 @@ const home = {
 	first: "2026-12-24",
 	last: "2027-02-01",
 };
+const faq = [{ question: "Is it?", answer: "Yes." }];
 const spanishHome = { route: "es/", locale: "es", title: "Título", description: "Descripción", home };
 /** A value's text in each language, which it has to give once per language. */
 const texts = (value) => Object.fromEntries(value.map((text) => [text["@language"], text["@value"]]));
@@ -108,8 +132,24 @@ test("a home page has the whole nodes, with their texts in both languages", () =
 		{ "@value": "7 prompts", "@language": "es" },
 	]);
 	const requirements = texts(software.softwareRequirements);
-	assert.match(requirements.en, /^An Arcane \d+\.x server/);
-	assert.match(requirements.es, /^Un servidor Arcane \d+\.x /);
+	const major = stats.arcane.split(".")[0].replace("v", "");
+	assert.ok(requirements.en.startsWith(`An Arcane ${major}.x server`), requirements.en);
+	assert.ok(requirements.es.startsWith(`Un servidor Arcane ${major}.x `), requirements.es);
+	assert.equal(software.isAccessibleForFree, true);
+	assert.deepEqual(
+		software.about.map(({ name, url, "@id": id }) => [name, url ?? id]),
+		[
+			["Arcane", "https://getarcane.app/"],
+			["Model Context Protocol", "http://www.wikidata.org/entity/Q133436854"],
+			["Docker", "http://www.wikidata.org/entity/Q15206305"],
+		],
+	);
+	const image = { "@type": "ImageObject", url: "https://docs.jmrp.io/arcane-mcp/og-image.png", width: 1200, height: 630 };
+	assert.deepEqual(software.image, image);
+	for (const node of [software, nodeOf({ route: "", home }, "SoftwareSourceCode")]) {
+		assert.deepEqual([node.author, node.creator, node.maintainer], Array(3).fill({ "@id": person["@id"] }));
+	}
+	assert.equal(pageOf({ route: "", home })["@context"], "https://schema.org");
 	assert.equal(software.aggregateRating, undefined);
 	assert.equal(software.publisher, undefined);
 	assert.deepEqual(texts(nodeOf({ route: "", home }, "WebSite").description), home.descriptions);
@@ -159,6 +199,11 @@ test("an inner page is an article with its trail and short nodes of the rest", (
 	);
 	assert.deepEqual(Object.keys(nodeOf({ route: "safety/" }, "Person")), ["@type", "@id", "name", "url"]);
 	assert.equal(nodeOf({ route: "safety/" }, "FAQPage"), undefined);
+	// A page given no trail has only itself in it.
+	assert.equal(nodeOf({ route: "safety/", trail: undefined }, "BreadcrumbList").itemListElement.length, 1);
+	assert.deepEqual(nodeOf({ route: "faq/", faq }, "FAQPage").mainEntity, [
+		{ "@type": "Question", name: "Is it?", acceptedAnswer: { "@type": "Answer", text: "Yes." } },
+	]);
 });
 
 test("the tool reference documents an API, its neighbours do not", () => {
@@ -166,9 +211,9 @@ test("the tool reference documents an API, its neighbours do not", () => {
 		assert.ok(nodeOf({ route }, "APIReference"), route);
 	}
 	assert.ok(nodeOf({ route: "reference/output-format/" }, "TechArticle"));
+	assert.ok(nodeOf({ route: "development/reference/tools/" }, "TechArticle"));
 });
 
-const faq = [{ question: "Is it?", answer: "Yes." }];
 const htmlOf = (data, { lang = "en", body = "" } = {}) =>
 	`<html lang="${lang}"><head><script type="application/ld+json">${JSON.stringify(data)}</script></head><body><h2 id="starlight__on-this-page">On this page</h2>${body}</body></html>`;
 const problemsOf = (html, route, textAt = () => "text") => dataProblems(html, { route, personId: person["@id"], textAt });
@@ -215,6 +260,66 @@ test("the check finds what is missing, wrong or left over", () => {
 	assert.match(unread(() => " ")[0], /nothing to read aloud at h1/);
 	assert.match(after(none, { route: "faq/", faq }), /answers 1 of the page's 0 questions/);
 	assert.match(after(none, { route: "faq/" }, { body: '<h2 id="is-it">Is it?</h2>' }), /answers 0 of the page's 1/);
+	// Only that page is a list of questions.
+	for (const route of ["faq/more/", "old/faq/"]) {
+		assert.equal(after(none, { route }, { body: '<h2 id="is-it">Is it?</h2>' }), "", route);
+	}
+	assert.match(after((graph) => delete graph[0]["@type"]), /^a node has no @id or no @type$/m);
+	assert.match(after((graph) => delete graph.at(-1).sameAs, spanishHome, { lang: "es" }), /^the maintainer's node is not whole$/);
+	assert.equal(after((graph) => (graph[0].url += "x/"), { route: "reference/tools/" }), "it describes https://docs.jmrp.io/arcane-mcp/reference/tools/x/");
+});
+
+test("an empty value and an unfinished text are found in any node, with its name", () => {
+	const article = "https://docs.jmrp.io/arcane-mcp/safety/#article";
+	/** The problems of the page when its article says this. */
+	const saying = (value) => {
+		const data = pageOf({ route: "safety/" });
+		data["@graph"][0].headline = value;
+		return problemsOf(htmlOf(data), "safety/");
+	};
+	for (const empty of [null, "", ["a", null], { name: "" }]) {
+		assert.deepEqual(saying(empty), [`${article} has an empty value`], JSON.stringify(empty));
+	}
+	const long = "a".repeat(100);
+	for (const text of ["%%actions%%", "is undefined", "an [object Object]", ":::note", "a\n:::", `%%a${long}`]) {
+		assert.deepEqual(saying(text), [`${article} has an unfinished text: ${text.slice(0, 80)}`]);
+	}
+	for (const text of ["50%% of 100%", "undefinedness", "a ::: b", "std:::x", 0, false]) assert.deepEqual(saying(text), [], String(text));
+});
+
+test("an identifier that is not in the page is another site's only in the maintainer's node", () => {
+	/** The problems of the home page when the maintainer's node names this. */
+	const naming = (id) => {
+		const data = structuredClone(pageOf({ route: "", home }));
+		data["@graph"].at(-1).owns = [{ "@id": id }];
+		return problemsOf(htmlOf(data), "");
+	};
+	for (const id of ["https://example.com/other#software", "http://www.wikidata.org/entity/Q1"]) assert.deepEqual(naming(id), []);
+	for (const id of ["#here", "https:///x", "/x", "see https://example.com/"]) {
+		assert.deepEqual(naming(id), [`https://example.org/#person refers to ${id}, which is not in the page`]);
+	}
+});
+
+test("a page without what it has to have is told so, not a failure", () => {
+	const describe = (graph, html = "<html>") =>
+		problemsOf(`${html}<script type="application/ld+json">${JSON.stringify({ "@graph": graph })}</script>`, "");
+	const nobody = [
+		`its Person is undefined, not ${person["@id"]}`,
+		"the maintainer's node is not whole",
+		"it describes undefined",
+	];
+	assert.deepEqual(describe([]), nobody);
+	assert.deepEqual(describe([], '<html data-theme="dark" lang="en">'), [...nobody, "it says undefined of a page in en"]);
+});
+
+test("a page whose JSON-LD cannot be read has no nodes", () => {
+	const read = (text) => graphOf(`<script type="application/ld+json">${text}</script>`);
+	assert.deepEqual(graphOf("<html></html>"), { graph: [], problem: "it has 0 JSON-LD blocks, not one" });
+	assert.deepEqual(read("{}"), { graph: [], problem: "its JSON-LD has no @graph" });
+	const { graph, problem } = read("{");
+	assert.deepEqual(graph, []);
+	assert.match(problem, /^its JSON-LD does not parse: /);
+	assert.deepEqual(read('{"@graph":[1]}'), { graph: [1] });
 });
 
 test("the check across pages holds them to one description of each thing", () => {
@@ -242,6 +347,13 @@ test("the check across pages holds them to one description of each thing", () =>
 		new RegExp(`^/es/ and / write ${id} in another order$`),
 	);
 	assert.match(after("es/", (graph) => graph.splice(graph.indexOf(software(graph)), 1)), new RegExp(`^/es/ has no node ${id}$`));
-	assert.match(after("", (_, graphs) => graphs.delete("")), /^\/ has no node /);
+	const four = [
+		"https://docs.jmrp.io/arcane-mcp/#website",
+		"https://github.com/jmrplens/arcane-mcp#software",
+		"https://github.com/jmrplens/arcane-mcp#source-code",
+		person["@id"],
+	];
+	assert.equal(after("", (_, graphs) => graphs.delete("")), four.map((node) => `/ has no node ${node}`).join("\n"));
+	assert.match(after("es/", (graph) => Object.assign(software(graph), { name: "n", keywords: "k" })), /: name, keywords$/);
 	assert.match(after("safety/", (graph) => (software(graph).name = "arcane-mcp")), new RegExp(`^/safety/ and / differ on ${id}: name$`));
 });

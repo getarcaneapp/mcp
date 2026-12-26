@@ -12,28 +12,36 @@
 //
 // A path the file does not have stops the build.
 import stats from "../data/stats.json" with { type: "json" };
+import { isSpanish } from "./files.mjs";
 import { outsideCode } from "./markdown.mjs";
 
 const isoDate = /^\d{4}-\d{2}-\d{2}$/;
 const token = /%%([a-z][a-zA-Z0-9.]*)%%/g;
 
+/** How each language of the site writes its numbers and its dates. */
+const WRITTEN = {
+	en: { numbers: "en-US", dates: "en-GB" },
+	es: { numbers: "es-ES", dates: "es-ES" },
+};
+
 /**
  * One figure, written as the locale writes numbers and dates.
  * @param {string} path
  * @param {string} locale "en" or "es"
+ * @param {object} figures what the path starts at
  * @returns {string}
  */
-export function figure(path, locale) {
+export function figure(path, locale, figures = stats) {
 	/** @type {unknown} */
-	let value = stats;
+	let value = figures;
 	for (const key of path.split(".")) {
 		value = Object(value) === value && Object.hasOwn(value, key) ? value[key] : undefined;
 	}
-	const spanish = locale === "es";
-	if (typeof value === "number") return value.toLocaleString(spanish ? "es-ES" : "en-US");
+	const { numbers, dates } = WRITTEN[locale];
+	if (typeof value === "number") return value.toLocaleString(numbers);
 	if (typeof value !== "string") throw new Error(`stats.json has no figure ${path}`);
 	if (!isoDate.test(value)) return value;
-	return new Date(value).toLocaleDateString(spanish ? "es-ES" : "en-GB", {
+	return new Date(value).toLocaleDateString(dates, {
 		day: "numeric",
 		month: "long",
 		year: "numeric",
@@ -59,8 +67,7 @@ export const fillMarkdown = (markdown, locale) =>
 /** The remark plugin: the same, on the tree a page is built from. */
 export function remarkFigures() {
 	return (tree, file) => {
-		const path = (file.history?.[0] ?? "").replaceAll("\\", "/");
-		const locale = path.includes("/docs/es/") ? "es" : "en";
+		const locale = isSpanish(file) ? "es" : "en";
 		(function visit(node) {
 			if (node.type === "text") node.value = fillText(node.value, locale);
 			node.children?.forEach(visit);

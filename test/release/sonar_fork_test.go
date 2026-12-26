@@ -102,11 +102,12 @@ func forkJobs(pins map[string]string) map[string]forkJob {
 				}},
 				{
 					ID: "check", Name: "Check the pull request, its tree and its coverage",
-					Run: `scripts/sonar-fork.sh check "$RUNNER_TEMP/checked/coverage.out"`,
+					Run: `scripts/sonar-fork.sh check "$RUNNER_TEMP/checked"`,
 					Env: map[string]string{"GH_TOKEN": "${{ github.token }}"},
 				},
 				{Uses: pins["actions/upload-artifact"], If: "steps.check.outputs.number != ''", With: map[string]string{
-					"name": "sonar-fork-coverage", "path": "${{ runner.temp }}/checked/coverage.out",
+					"name": "sonar-fork-coverage",
+					"path": "${{ runner.temp }}/checked/coverage.out\n${{ runner.temp }}/checked/lcov.info\n",
 					// GitHub lets a job wait 30 days for an approval.
 					"if-no-files-found": "error", "retention-days": "31",
 				}},
@@ -154,6 +155,7 @@ func forkJobs(pins map[string]string) map[string]forkJob {
 							// Without this one the scanner reads the fork's file.
 							"-Dproject.settings=${{ github.workspace }}/sonar-project.properties",
 							"-Dsonar.go.coverage.reportPaths=${{ runner.temp }}/sonar-coverage/coverage.out",
+							"-Dsonar.javascript.lcov.reportPaths=${{ runner.temp }}/sonar-coverage/lcov.info",
 							// Without these the scan could count as main's.
 							"-Dsonar.pullrequest.key=${{ needs.prepare.outputs.number }}",
 							"-Dsonar.pullrequest.branch=pr-${{ needs.prepare.outputs.number }}",
@@ -299,9 +301,9 @@ func TestSonarForkProblems_EachRuleBroken_Named(t *testing.T) {
 		{"the token beside the fork's artifact", "      pull-requests: read\n", "      pull-requests: read\n      id-token: write\n", "prepare permissions"},
 		{"a write beside the fork's artifact", "      pull-requests: read\n", "      pull-requests: write\n", "prepare permissions"},
 		{"the fork's script", "          ref: ${{ github.sha }}\n          sparse-checkout: scripts/sonar-fork.sh\n", "          ref: ${{ needs.prepare.outputs.sha }}\n          sparse-checkout: scripts/sonar-fork.sh\n", "prepare step 1"},
-		{"a branch name in the shell", `"$RUNNER_TEMP/checked/coverage.out"`, `"${{ github.event.workflow_run.head_branch }}"`, `it holds the expression "github.event.workflow_run.head_branch"`},
+		{"a branch name in the shell", `"$RUNNER_TEMP/checked"`, `"${{ github.event.workflow_run.head_branch }}"`, `it holds the expression "github.event.workflow_run.head_branch"`},
 		{"an unchecked number", "      number: ${{ steps.check.outputs.number }}\n", "      number: ${{ github.event.workflow_run.pull_requests[0].number }}\n", "prepare outputs"},
-		{"an upload of the raw artifact", "/checked/coverage.out\n          if-no-files-found", "\n          if-no-files-found", "prepare step 3"},
+		{"an upload of the raw artifact", "/checked/lcov.info\n          if-no-files-found", "/lcov.info\n          if-no-files-found", "prepare step 3"},
 		{"a scan that does not wait", "    needs: [prepare]\n", "", "sonarcloud needs"},
 		{"a scan without a pull request", " && needs.prepare.outputs.number != ''", "", "sonarcloud condition"},
 		{"no approval", gate, "", "sonarcloud environment"},
@@ -328,6 +330,7 @@ func TestSonarForkProblems_EachRuleBroken_Named(t *testing.T) {
 		{"an action of the fork's", auth, "      - uses: ./fork/action\n" + auth, "sonarcloud number of steps"},
 		{"an exported token", "export-env: false", "export-env: true", "sonarcloud step 5"},
 		{"the fork's own settings file", settings, "", "sonarcloud step 6"},
+		{"a coverage file of the tree", "=${{ runner.temp }}/sonar-coverage/lcov.info", "=lcov.info", "sonarcloud step 6"},
 		{"a scan that counts as main's", "            -Dsonar.pullrequest.key=${{ needs.prepare.outputs.number }}\n", "", "sonarcloud step 6"},
 		{"a check on another commit", "            -Dsonar.scm.revision=${{ needs.prepare.outputs.sha }}\n", "", "sonarcloud step 6"},
 		{"a branch name in the arguments", "branch=pr-${{ needs.prepare.outputs.number }}", "branch=${{ github.event.workflow_run.head_branch }}", `it holds the expression "github.event.workflow_run.head_branch"`},
@@ -402,6 +405,8 @@ const (
 	forkBranches = `{"total_count": 1, "branch_policies": [{"id": 1, "name": "main", "type": "branch"}]}`
 	forkTree     = `{"truncated": false, "tree": [{"path": "go.mod", "mode": "100644"}, {"path": "cmd", "mode": "040000"}]}`
 	forkProfile  = "mode: set\ngithub.com/jmrplens/arcane-mcp/v3/cmd/arcane-mcp/main.go:10.13,12.2 1 0\ngithub.com/jmrplens/arcane-mcp/v3/internal/x/y_z.go:1.1,2.3 14 1\n"
+	forkLcov     = "TN:\nSF:npm/arcane-mcp/cli.js\nFN:40,find\nFNDA:15,find\nFNF:1\nFNH:1\nBRDA:1,0,0,3\nBRF:1\nBRH:1\nDA:1,3\nLH:1\nLF:1\nend_of_record\n" +
+		"TN:\nSF:site/src/pages/[...path].md.ts\nFN:3,astro:build:done\nFN:4,<instance_members_initializer>\nDA:1,0\nend_of_record\n"
 )
 
 // zipMember is a file of an archive, in its order.
@@ -431,13 +436,14 @@ func zipOf(t *testing.T, members ...zipMember) string {
 type forkRun struct {
 	output, outputs, calls string   // what it printed, GITHUB_OUTPUT, its calls of gh
 	summary                string   // GITHUB_STEP_SUMMARY
-	profile                string   // the coverage file, "" when it wrote none
+	profile, lcov          string   // the coverage files, "" when it wrote none
 	left                   []string // every other file it left, by path
 	passed                 bool
 }
 
-// sonarForkScript returns the script with its two limits lowered to 1 MiB and
-// 4 MiB, and skips the test where it cannot run.
+// sonarForkScript returns the script with its limits lowered, to 1 MiB for the
+// archive and the lcov report and 4 MiB for the profile, and skips the test
+// where it cannot run.
 func sonarForkScript(t *testing.T) string {
 	t.Helper()
 	if runtime.GOOS != "linux" {
@@ -453,7 +459,9 @@ func sonarForkScript(t *testing.T) string {
 		t.Fatal(err)
 	}
 	text := string(script)
-	for limit, lowered := range map[string]string{"max_archive=67108864": "max_archive=1048576", "max_profile=536870912": "max_profile=4194304"} {
+	for limit, lowered := range map[string]string{
+		"max_archive=67108864": "max_archive=1048576", "max_profile=536870912": "max_profile=4194304", "max_lcov=8388608": "max_lcov=1048576",
+	} {
 		if strings.Count(text, "\n"+limit+"\n") != 1 {
 			t.Fatalf("scripts/sonar-fork.sh does not set %s", limit)
 		}
@@ -502,7 +510,7 @@ func contents(t *testing.T, dir string) map[string]string {
 // in their place ("" removes one).
 func checkFork(t *testing.T, others map[string]string) forkRun {
 	t.Helper()
-	return runSonarFork(t, others, "check", "out/coverage.out")
+	return runSonarFork(t, others, "check", "out")
 }
 
 // runSonarFork is checkFork with the script's arguments given.
@@ -512,8 +520,9 @@ func runSonarFork(t *testing.T, others map[string]string, args ...string) forkRu
 	files := map[string]string{
 		"bin/gh": stubGH, "sonar-fork.sh": sonarForkScript(t), "tmp/keep": "x",
 		"event.json": forkEvent, "pulls.json": "[" + forkPull + "]", "tree.json": forkTree,
-		"artifacts.json": `{"artifacts": [{"id": 5, "name": "sonar-coverage", "expired": false}]}`,
-		"coverage.zip":   zipOf(t, zipMember{"coverage.out", forkProfile}), "environment.json": forkGate, "branches.json": forkBranches,
+		"artifacts.json":   `{"artifacts": [{"id": 5, "name": "sonar-coverage", "expired": false}]}`,
+		"coverage.zip":     zipOf(t, zipMember{"coverage.out", forkProfile}, zipMember{"lcov.info", forkLcov}),
+		"environment.json": forkGate, "branches.json": forkBranches,
 	}
 	maps.Copy(files, others)
 	maps.DeleteFunc(files, func(_, body string) bool { return body == "" })
@@ -529,7 +538,10 @@ func runSonarFork(t *testing.T, others map[string]string, args ...string) forkRu
 		t.Fatal(runErr)
 	}
 	after := contents(t, dir)
-	got := forkRun{output: string(out), outputs: after["outputs"], calls: after["calls"], summary: after["summary"], profile: after["out/coverage.out"], passed: runErr == nil}
+	got := forkRun{
+		output: string(out), outputs: after["outputs"], calls: after["calls"], summary: after["summary"],
+		profile: after["out/coverage.out"], lcov: after["out/lcov.info"], passed: runErr == nil,
+	}
 	for name := range files {
 		delete(after, name)
 	}
@@ -562,12 +574,13 @@ func TestSonarForkScript_GoodRun_Resolved(t *testing.T) {
 			"[" + forkPull + "]"}}, // the next page
 		{"a forged number and paths out of the archive", map[string]string{"coverage.zip": zipOf(
 			t, zipMember{"../escaped", "x"}, zipMember{"number", "1"}, zipMember{"/tmp/x/coverage.out", "x"}, zipMember{"coverage.out", forkProfile},
+			zipMember{"x/lcov.info", "x"}, zipMember{"lcov.info", forkLcov},
 		)}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			got := checkFork(t, tt.others)
-			if !got.passed || got.outputs != "number=7\nsha="+forkSHA+"\n" || got.profile != forkProfile {
-				t.Errorf("passed %v, outputs %q, coverage %q:\n%s", got.passed, got.outputs, got.profile, got.output)
+			if !got.passed || got.outputs != "number=7\nsha="+forkSHA+"\n" || got.profile != forkProfile || got.lcov != forkLcov {
+				t.Errorf("passed %v, outputs %q, coverage %q and %q:\n%s", got.passed, got.outputs, got.profile, got.lcov, got.output)
 			}
 			// What the owner approves: the pull request, the exact commit and
 			// its diff at that commit, and not a word of the fork's.
@@ -575,7 +588,7 @@ func TestSonarForkScript_GoodRun_Resolved(t *testing.T) {
 			if facts != forkSummary || strings.Contains(advice, "pwned") {
 				t.Errorf("the summary is\n%s\nwant it to start with\n%s", got.summary, forkSummary)
 			}
-			if !slices.Equal(got.left, []string{"out/coverage.out"}) {
+			if !slices.Equal(got.left, []string{"out/coverage.out", "out/lcov.info"}) {
 				t.Errorf("it left %q", got.left)
 			}
 			if strings.Contains(got.output, "::") {
@@ -724,7 +737,7 @@ func TestSonarForkScript_Confirm_OnlyTheApprovedCommit(t *testing.T) {
 // TestSonarForkScript_OtherArguments_Refused: a call that says neither what to
 // do nor on what does nothing.
 func TestSonarForkScript_OtherArguments_Refused(t *testing.T) {
-	for _, args := range [][]string{nil, {"check"}, {"confirm", ""}, {"out/coverage.out"}, {"checks", "out/coverage.out"}} {
+	for _, args := range [][]string{nil, {"check"}, {"confirm", ""}, {"out"}, {"checks", "out"}} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			got := runSonarFork(t, nil, args...)
 			if got.passed || got.outputs+got.summary+got.calls != "" || len(got.left) != 0 || !strings.Contains(got.output, "::error::usage: sonar-fork.sh") {
@@ -738,12 +751,24 @@ func TestSonarForkScript_OtherArguments_Refused(t *testing.T) {
 // token's job nothing to start from.
 func TestSonarForkScript_Refusals(t *testing.T) {
 	coverage := func(body string) map[string]string {
-		return map[string]string{"coverage.zip": zipOf(t, zipMember{"coverage.out", body})}
+		return map[string]string{"coverage.zip": zipOf(t, zipMember{"coverage.out", body}, zipMember{"lcov.info", forkLcov})}
+	}
+	lcov := func(body string) map[string]string {
+		return map[string]string{"coverage.zip": zipOf(t, zipMember{"coverage.out", forkProfile}, zipMember{"lcov.info", body})}
+	}
+	// A good report with one of its lines changed.
+	record := func(old, changed string) map[string]string {
+		if strings.Count(forkLcov, old) != 1 {
+			t.Fatalf("the report has %q %d times, want once", old, strings.Count(forkLcov, old))
+		}
+		return lcov(strings.Replace(forkLcov, old, changed, 1))
 	}
 	line := strings.SplitAfter(forkProfile, "\n")[1]
 	const (
 		notCoverage = "lines that are not coverage of this module"
 		notProfile  = "not a Go coverage profile"
+		notLines    = "lines that are not coverage of this repository"
+		notLcov     = "not an lcov report"
 		badEvent    = "names no workflow run of a fork's commit"
 		links       = "symbolic links or submodules in the tree"
 	)
@@ -786,6 +811,27 @@ func TestSonarForkScript_Refusals(t *testing.T) {
 		// grep -q would stop at the first line and the pipe would then fail,
 		// which reads as "no such line".
 		{"a first line of many", coverage("mode: set\n::warning::injected\n" + strings.Repeat(line, 40000)), notCoverage},
+		{"an archive without the lcov report", map[string]string{"coverage.zip": zipOf(t, zipMember{"coverage.out", forkProfile})}, "(none, if the branch needs an update from main) cannot be read"},
+		{"an lcov bomb", lcov(strings.Repeat("\x00", 4<<20)), "is larger than 1048576 bytes"},
+		{"an empty lcov report", lcov(""), notLcov},
+		{"an lcov report of something else", lcov("SF:site/a.js\n" + forkLcov), notLcov},
+		{"an lcov report cut short", lcov(strings.TrimSuffix(forkLcov, "end_of_record\n")), notLcov},
+		{"an lcov first line with a zero byte", lcov("TN:\x00" + strings.TrimPrefix(forkLcov, "TN:")), notLcov},
+		{"a workflow command in the lcov report", record("FNF:1\n", "FNF:1\n::warning::injected\n"), notLines},
+		{"a test's name", record("TN:\nSF:npm", "TN:x\nSF:npm"), notLcov},
+		{"a zero byte in the lcov report", record("FNF:1\n", "FNF:1\n\x00\n"), notLines},
+		{"a control character in a function's name", record("15,find", "15,fi\x1bnd"), notLines},
+		{"a source out of the tree", record("SF:npm/", "SF:npm/../../"), notLines},
+		{"a source by its whole path", record("SF:npm/", "SF:/npm/"), notLines},
+		{"a source of another directory", record("SF:npm/", "SF:cmd/"), notLines},
+		{"a hidden source", record("arcane-mcp/cli.js", ".x/cli.js"), notLines},
+		{"a source in brackets that is no route", record("[...path]", "[../path]"), notLines},
+		{"a source that is no script", record("cli.js", "cli.go"), notLines},
+		{"a negative count", record("DA:1,3\nLH", "DA:1,-3\nLH"), notLines},
+		{"a count no parser holds", record("DA:1,3\nLH", "DA:1,9999999999\nLH"), notLines},
+		{"a count with a tail", record("DA:1,3\nLH", "DA:1,3,x\nLH"), notLines},
+		{"a branch without its count", record("BRDA:1,0,0,3", "BRDA:1,0,0"), notLines},
+		{"a first lcov line of many", lcov("TN:\n::warning::injected\n" + strings.Repeat("DA:1,1\n", 40000) + "end_of_record\n"), notLines},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			got := checkFork(t, tt.others)

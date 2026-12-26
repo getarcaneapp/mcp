@@ -19,27 +19,7 @@ import { Icon } from "@astrojs/starlight/components";
 </am-theme-toggle>
 
 <script>
-	class ThemeToggle extends HTMLElement {
-		constructor() {
-			super();
-			this.querySelector("button")?.addEventListener("click", () => {
-				const root = document.documentElement;
-				const next = root.dataset.theme === "light" ? "dark" : "light";
-				root.dataset.theme = next;
-				try {
-					localStorage.setItem("starlight-theme", next);
-				} catch {
-					// Storage is blocked: the theme still holds for this page.
-				}
-				document
-					.querySelectorAll<HTMLSelectElement>("starlight-theme-select select")
-					.forEach((select) => {
-						select.value = next;
-					});
-			});
-		}
-	}
-	customElements.define("am-theme-toggle", ThemeToggle);
+	import "../client/theme-toggle.ts";
 </script>
 
 <style>
