@@ -16,7 +16,6 @@ import (
 	"crypto/pbkdf2"
 	"crypto/sha256"
 	"crypto/sha512"
-	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -44,13 +43,13 @@ type Options struct {
 	// and the session only for operations that refuse API keys.
 	Username string
 	Password string
-	// InsecureSkipVerify disables TLS certificate verification.
-	InsecureSkipVerify bool
+	// Trust is which TLS certificates are accepted from Arcane.
+	Trust Trust
 	// Timeout bounds one request without a streaming body. Zero means 60s.
 	Timeout time.Duration
 	// UserAgent is sent with every request.
 	UserAgent string
-	// HTTPClient replaces the default transport (tests).
+	// HTTPClient replaces the default transport, and with it Trust.
 	HTTPClient *http.Client
 }
 
@@ -89,11 +88,7 @@ func New(opts Options) (*Client, error) {
 	}
 	hc := opts.HTTPClient
 	if hc == nil {
-		tr := defaultTransport()
-		if opts.InsecureSkipVerify {
-			tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec // explicit operator opt-in for self-signed Arcane servers
-		}
-		hc = &http.Client{Transport: tr}
+		hc = &http.Client{Transport: opts.Trust.Transport()}
 	}
 	if hc.CheckRedirect == nil {
 		// A copy, so a client the caller shares is not changed.

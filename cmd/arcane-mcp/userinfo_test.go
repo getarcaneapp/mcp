@@ -58,7 +58,7 @@ func TestRealMain_UserinfoInArcaneURL_NotShown(t *testing.T) {
 func TestReadiness_UserinfoInArcaneURL_NotLogged(t *testing.T) {
 	logs := &syncBuffer{}
 	setLogger(t, logs)
-	code, body := probe(t, newReadiness("http://s3cret@127.0.0.1:1", false, make(chan struct{})))
+	code, body := probe(t, newReadiness("http://s3cret@127.0.0.1:1", systemTrust, make(chan struct{})))
 	if code != http.StatusServiceUnavailable || body != "not ready: arcane is unreachable\n" {
 		t.Errorf("%d %q", code, body)
 	}

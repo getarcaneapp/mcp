@@ -36,7 +36,8 @@ A per-system bundle declares only its own system, so Claude Desktop refuses it o
 | Tool surface | `ARCANE_MCP_TOOL_SURFACE` | `dynamic` |
 | Read-only mode | `ARCANE_MCP_READ_ONLY` | off |
 | Safe mode | `ARCANE_MCP_SAFE_MODE` | off |
-| Skip TLS verification | `ARCANE_SKIP_TLS_VERIFY` | off |
+| CA certificate file (the absolute path of a PEM file, for an Arcane with a [private or self-signed certificate](/arcane-mcp/configuration/#a-private-or-self-signed-certificate)) | `ARCANE_CA_CERT` | empty |
+| Skip TLS verification (discouraged: use the CA certificate file) | `ARCANE_SKIP_TLS_VERIFY` | off |
 | Log level | `ARCANE_MCP_LOG_LEVEL` | `info` |
 | Icons | `ARCANE_MCP_ICONS` | on |
 | Output schemas | `ARCANE_MCP_OUTPUT_SCHEMAS` | on |

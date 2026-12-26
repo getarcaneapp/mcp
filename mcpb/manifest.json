@@ -32,6 +32,7 @@
         "ARCANE_MCP_TOOL_SURFACE": "${user_config.tool_surface}",
         "ARCANE_MCP_READ_ONLY": "${user_config.read_only}",
         "ARCANE_MCP_SAFE_MODE": "${user_config.safe_mode}",
+        "ARCANE_CA_CERT": "${user_config.ca_cert}",
         "ARCANE_SKIP_TLS_VERIFY": "${user_config.skip_tls_verify}",
         "ARCANE_MCP_LOG_LEVEL": "${user_config.log_level}",
         "ARCANE_MCP_ICONS": "${user_config.icons}",
@@ -125,10 +126,17 @@
       "default": false,
       "required": false
     },
+    "ca_cert": {
+      "type": "string",
+      "title": "CA certificate file",
+      "description": "Full path of a PEM file with the certificate to trust when Arcane has a self-signed certificate or one from a private CA. Leave empty otherwise.",
+      "default": "",
+      "required": false
+    },
     "skip_tls_verify": {
       "type": "boolean",
       "title": "Skip TLS verification",
-      "description": "Accept a self-signed certificate on your Arcane server. Leave off unless you need it.",
+      "description": "Discouraged: accept any certificate from your Arcane server. For a self-signed certificate or a private CA, use the CA certificate file instead.",
       "default": false,
       "required": false
     },

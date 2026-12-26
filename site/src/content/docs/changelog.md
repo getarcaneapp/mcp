@@ -37,6 +37,11 @@ This page is for the people who install and run arcane-mcp. It describes each re
 - **Clearer refusals**: an unknown repository ID in `git_repository.test`, `branches` and `browse_files` answers 404. A backup policy ID that is unknown or sent twice and an uploaded backup that is not a valid archive answer 400.
 - **Your profile**: `auth.profile_update` takes the layout of the web interface's sidebar (`sidebarLayout`) and dashboard widgets that show a plugin.
 
+### Private and self-signed certificates
+
+- **`ARCANE_CA_CERT`** (`--ca-cert`) names a PEM file with the certificates to trust for Arcane, besides the system's. It lets you connect to an Arcane with a self-signed certificate or your own certificate authority without turning verification off, on Linux, macOS and Windows. See [A private or self-signed certificate](/arcane-mcp/configuration/#a-private-or-self-signed-certificate), and [Docker](/arcane-mcp/install/docker/#an-arcane-with-a-private-certificate) to mount the file.
+- **`ARCANE_SKIP_TLS_VERIFY` is discouraged.** It still works, and the server now warns at startup when it is on. The server refuses to start with both settings.
+
 ### Better help and hints
 
 - The help says whose permissions a webhook runs with: the current ones of the user or API key that created it, or that last changed the targets of a project or GitOps webhook. When that key is deleted or expires, or that user is deleted, disabled or left without the permission, `webhook.trigger` still answers accepted but the action does not run. Then set the targets of a project or GitOps webhook again with `webhook.update`, and delete any other webhook and create it again, with a key that lasts.

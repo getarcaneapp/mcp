@@ -52,6 +52,38 @@ El cliente arranca el contenedor en cada sesión y habla con él por la entrada 
 
 La entrada Docker de cada cliente está en [Configuración de clientes](/arcane-mcp/es/install/clients/).
 
+## Un Arcane con un certificado privado
+
+Cuando el certificado de Arcane es autofirmado o lo emite tu propia CA, monta el fichero del certificado en el contenedor e indica en `ARCANE_CA_CERT` su ruta **dentro del contenedor**:
+
+```json
+{
+  "mcpServers": {
+    "arcane": {
+      "command": "docker",
+      "args": [
+        "run", "-i", "--rm",
+        "-v", "/home/me/certs/arcane-ca.pem:/certs/arcane-ca.pem:ro",
+        "-e", "ARCANE_CA_CERT=/certs/arcane-ca.pem",
+        "-e", "ARCANE_URL", "-e", "ARCANE_API_KEY",
+        "ghcr.io/jmrplens/arcane-mcp:X.Y.Z"
+      ],
+      "env": {
+        "ARCANE_URL": "https://arcane.lan",
+        "ARCANE_API_KEY": "<tu clave de API de Arcane>"
+      }
+    }
+  }
+}
+```
+
+Un servicio HTTP lleva los mismos `-v` y `-e`, y un servicio de Compose lo mismo en `volumes` y `environment`.
+
+- El contenedor se ejecuta como el usuario `65532`, así que cualquiera tiene que poder leer el fichero (`chmod 644`). Un certificado no es un secreto. No montes nunca su clave privada: el servidor no arranca con un fichero que contenga una.
+- Si la ruta del anfitrión está mal, `docker run -v` crea ahí un directorio vacío en lugar de fallar, y el servidor se detiene con `ARCANE_CA_CERT: … cannot be read: is a directory`. Borra ese directorio y corrige la ruta.
+
+Lo que puede contener el fichero está en [Un certificado privado o autofirmado](/arcane-mcp/es/configuration/#un-certificado-privado-o-autofirmado).
+
 ## Ejecutarlo como servicio HTTP
 
 Con `ARCANE_MCP_HTTP_ADDR` definida, el contenedor sirve Streamable HTTP en `/mcp` en lugar de stdio, para varios clientes a la vez:

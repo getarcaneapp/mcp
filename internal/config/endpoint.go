@@ -173,7 +173,8 @@ func (c *Config) validateNoEndpoint() []error {
 }
 
 // NetworkPolicy is the destination policy of client-named Arcane instances:
-// ARCANE_MCP_HTTP_ARCANE_NETWORKS, or public when unset.
+// ARCANE_MCP_HTTP_ARCANE_NETWORKS, or public when unset. Its connections
+// trust ARCANE_CA_CERT as every other to Arcane does.
 func (c *Config) NetworkPolicy() (*arcane.DestinationPolicy, error) {
 	networks := c.HTTPArcaneNetworks
 	if len(networks) == 0 {
@@ -183,7 +184,7 @@ func (c *Config) NetworkPolicy() (*arcane.DestinationPolicy, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w", err)
 	}
-	return p, nil
+	return p.WithRoots(c.ArcaneRoots), nil
 }
 
 // credentialWarnings are the startup warnings about credentials that are

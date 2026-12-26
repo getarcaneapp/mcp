@@ -42,7 +42,7 @@ ARCANE_API_KEY, or ARCANE_USERNAME and ARCANE_PASSWORD, are required in stdio mo
 - `ARCANE_URL is required` aunque un `.env` la contiene: un `.env` en el directorio de trabajo nunca se carga. La línea anterior al error lo dice, `ignoring the .env file in the working directory`, con la ruta del fichero y las claves que quería definir. Pásalas a `~/.arcane-mcp.env`, o nombra el fichero por ruta absoluta en `ARCANE_MCP_ENV_FILE` (consulta [Ficheros de configuración](/arcane-mcp/es/configuration/#ficheros-de-configuración)). Un fichero nombrado que no se puede leer se registra como `env file named by ARCANE_MCP_ENV_FILE could not be read`, con el motivo.
 - Salvo para leer en segundo plano la versión de Arcane (consulta [La versión de Arcane y la del catálogo difieren](#la-versión-de-arcane-y-la-del-catálogo-difieren)), lo que nunca lo detiene ni lo retrasa, el servidor no contacta con Arcane al arrancar. Un Arcane inalcanzable o una clave errónea aparecen en la primera llamada, no aquí.
 
-Algunos problemas son solo avisos, que se registran al arrancar mientras el servidor sigue adelante: una entrada de `ARCANE_MCP_EXCLUDE_TOOLS` que no coincide con nada, un `LOG_LEVEL` obsoleto, un servidor HTTP sin token (`HTTP without ARCANE_MCP_HTTP_TOKEN: anyone who reaches the address can use the server, so keep it on a trusted network`, que por TCP más allá de loopback y sin `ARCANE_MCP_HTTP_ALLOWED_HOSTS` añade el riesgo de DNS rebinding), un puerto TCP al que llegan otras máquinas y que sirve HTTP sin cifrar, en cualquier modo de autenticación (`the HTTP listener serves plain HTTP on an address other machines can reach, …`, salvo que `ARCANE_MCP_HTTP_ALLOW_PLAINTEXT` esté definida: `true` lo registra en INFO y `false` se niega a arrancar) y, por stdio, los ajustes solo HTTP que stdio ignora (`stdio mode ignores HTTP-only settings, …`, que los nombra).
+Algunos problemas son solo avisos, que se registran al arrancar mientras el servidor sigue adelante: una entrada de `ARCANE_MCP_EXCLUDE_TOOLS` que no coincide con nada, un `LOG_LEVEL` obsoleto, la verificación desactivada (`ARCANE_SKIP_TLS_VERIFY is on, which is discouraged: …`), un fichero de certificados indicado con una ruta relativa (`ARCANE_CA_CERT is a relative path, …`), un servidor HTTP sin token (`HTTP without ARCANE_MCP_HTTP_TOKEN: anyone who reaches the address can use the server, so keep it on a trusted network`, que por TCP más allá de loopback y sin `ARCANE_MCP_HTTP_ALLOWED_HOSTS` añade el riesgo de DNS rebinding), un puerto TCP al que llegan otras máquinas y que sirve HTTP sin cifrar, en cualquier modo de autenticación (`the HTTP listener serves plain HTTP on an address other machines can reach, …`, salvo que `ARCANE_MCP_HTTP_ALLOW_PLAINTEXT` esté definida: `true` lo registra en INFO y `false` se niega a arrancar) y, por stdio, los ajustes solo HTTP que stdio ignora (`stdio mode ignores HTTP-only settings, …`, que los nombra).
 
 ## No se llega a Arcane
 
@@ -68,9 +68,23 @@ container.list failed: arcane: GET /agents/0/containers: Get "https://arcane.lan
 
 El certificado de Arcane no está firmado por una autoridad en la que confíe el servidor (una CA privada o un certificado autofirmado). El error termina con una línea `Hint:` que dice que la petición no se envió y enlaza a esta sección. Los otros finales habituales son `x509: certificate is valid for …, not …` (el nombre de `ARCANE_URL` no está en el certificado) y `x509: certificate relies on legacy Common Name field, use SANs instead` (el certificado no tiene nombres alternativos del sujeto).
 
-- **Confía en la autoridad.** En Linux y en la imagen de contenedor, apunta `SSL_CERT_FILE` a un fichero PEM con el certificado de tu CA (móntalo en el contenedor). En macOS y Windows, añade la CA al almacén de confianza del sistema.
-- **Corrige el nombre.** Usa en `ARCANE_URL` el nombre de host para el que se emitió el certificado.
-- **Último recurso:** `ARCANE_SKIP_TLS_VERIFY=true` desactiva la verificación, para todas las instancias. Cualquiera que esté en el camino de red puede entonces leer la clave de API; úsalo solo en una red de confianza.
+- **Confía en el certificado.** Define `ARCANE_CA_CERT` con la ruta absoluta de un fichero PEM que contenga el certificado de tu CA, o el del propio Arcane si es autofirmado (consulta [Un certificado privado o autofirmado](/arcane-mcp/es/configuration/#un-certificado-privado-o-autofirmado)). Funciona igual en Linux, macOS y Windows; en un contenedor, [monta el fichero](/arcane-mcp/es/install/docker/#un-arcane-con-un-certificado-privado). Añadir la CA al almacén de confianza del sistema también sirve.
+- **Corrige el nombre.** Usa en `ARCANE_URL` el nombre de host para el que se emitió el certificado. `ARCANE_CA_CERT` no ayuda en este caso: un certificado de confianza también tiene que ser para ese nombre. Uno sin nombres alternativos del sujeto hay que volver a emitirlo con ellos.
+- **Renuévalo.** `x509: certificate has expired or is not yet valid` significa lo que dice, o que el reloj de la máquina donde se ejecuta el servidor está mal.
+- **No recomendado:** `ARCANE_SKIP_TLS_VERIFY=true` desactiva la verificación, para todas las instancias, y el servidor avisa de ello al arrancar. Cualquiera que esté en el camino de red puede entonces hacerse pasar por Arcane y leer la clave de API.
+
+### El servidor se detiene por `ARCANE_CA_CERT`
+
+El mensaje dice qué le pasa al fichero:
+
+| Mensaje | Qué hacer |
+| --- | --- |
+| `cannot be read: no such file or directory`, `permission denied` o `is a directory` (en Windows el texto es otro) | Corrige la ruta, o deja que lea el fichero el usuario que ejecuta el servidor. En un contenedor es la ruta de dentro, y hay que montar el fichero. `is a directory` en Docker significa que la ruta del anfitrión estaba mal |
+| `it has no certificate in PEM form` | El fichero es otra cosa, o un certificado en formato binario (DER, a menudo `.der` o `.cer`). Conviértelo: `openssl x509 -inform der -in arcane.cer -out arcane.pem` |
+| `it holds a private key` | Copia solo los bloques `CERTIFICATE` en un fichero nuevo y usa ese |
+| `is not a certificate`, `its certificate 1 cannot be read: x509: …`, `cannot be read: the file is damaged` | El fichero se encontró, pero tiene otro tipo de bloque, un certificado dañado o le falta una parte. Copia o exporta el certificado otra vez |
+| `is the path of a PEM file, not the text in it` | Guarda el certificado en un fichero y define su ruta |
+| `cannot be used together` | Quita `ARCANE_SKIP_TLS_VERIFY` (o `--skip-tls-verify`) |
 
 ## Arcane no llega a Docker ni al agente
 

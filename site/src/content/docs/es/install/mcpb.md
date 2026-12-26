@@ -36,7 +36,8 @@ Un paquete por sistema declara solo su propio sistema, así que Claude Desktop l
 | Tool surface | `ARCANE_MCP_TOOL_SURFACE` | `dynamic` |
 | Read-only mode | `ARCANE_MCP_READ_ONLY` | desactivado |
 | Safe mode | `ARCANE_MCP_SAFE_MODE` | desactivado |
-| Skip TLS verification | `ARCANE_SKIP_TLS_VERIFY` | desactivado |
+| CA certificate file (la ruta absoluta de un fichero PEM, para un Arcane con un [certificado privado o autofirmado](/arcane-mcp/es/configuration/#un-certificado-privado-o-autofirmado)) | `ARCANE_CA_CERT` | vacío |
+| Skip TLS verification (desaconsejado: usa el fichero de certificado) | `ARCANE_SKIP_TLS_VERIFY` | desactivado |
 | Log level | `ARCANE_MCP_LOG_LEVEL` | `info` |
 | Icons | `ARCANE_MCP_ICONS` | activado |
 | Output schemas | `ARCANE_MCP_OUTPUT_SCHEMAS` | activado |

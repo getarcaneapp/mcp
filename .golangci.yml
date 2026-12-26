@@ -230,6 +230,13 @@ linters:
       - linters:
           - gocritic
         text: 'sprintfQuotedString: use %#q instead of "`%s`"'
+      # ARCANE_SKIP_TLS_VERIFY asks for connections to Arcane that accept
+      # any certificate, and InsecureSkipVerify is the only way Go has to do
+      # it. This file holds that one TLS configuration and nothing else.
+      - path: ^internal/arcane/insecure\.go$
+        linters:
+          - gosec
+        text: G402
 
 formatters:
   enable:

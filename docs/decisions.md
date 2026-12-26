@@ -439,3 +439,19 @@ CI, never from a local run, so anybody can compare it with the run it names.
 The first record comes from the private repository, so its run cannot be
 opened; the next adopted record will name a public run. A release waits for
 the live suite over stdio and over HTTP.
+
+## D60: Which certificates of Arcane are trusted
+
+`ARCANE_CA_CERT` names a PEM file whose certificates are trusted for Arcane
+besides the system's, on every connection the server makes to it, the Arcane
+that a client names in endpoint mode included. The name and the expiry are
+still checked, and there is no setting for another server name: the
+certificate has to be for the host in `ARCANE_URL`.
+
+The file is read once, at startup. One that cannot be read, has no
+certificate, is damaged or holds anything else, a private key above all, stops
+the server, because a file that is partly used fails later and in a less clear
+way. `ARCANE_SKIP_TLS_VERIFY` still works, with a warning at startup, but not
+together with `ARCANE_CA_CERT`: either one winning in silence would be wrong.
+The TLS configuration of every connection to Arcane comes from one function,
+`arcane.Trust.Transport`.

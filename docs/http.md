@@ -294,7 +294,9 @@ it, each request naming its own Arcane in `X-Arcane-URL` and bringing its key
 client's Arcane something of the operator's: `ARCANE_MCP_HTTP_AUTH=token`
 named explicitly, `ARCANE_MCP_HTTP_TOKEN`, `ARCANE_API_KEY`, the login,
 `ARCANE_SKIP_TLS_VERIFY`, `ARCANE_MCP_INSTANCE` and a `name=id`
-environment list (`validateEndpoint`).
+environment list (`validateEndpoint`). `ARCANE_CA_CERT` is allowed: it holds
+no secret, and `NetworkPolicy` hands its certificates to the destination
+guard, so the key check and the pinned transports trust them (D60).
 
 - **Destination guard** (`internal/arcane/destination.go`, a port of
   gitlab-mcp-server's ADR-0022): `DestinationPolicy` from

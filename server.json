@@ -80,8 +80,13 @@
           "format": "boolean"
         },
         {
+          "name": "ARCANE_CA_CERT",
+          "description": "Path of a PEM file with the certificates to trust for Arcane besides the system's: a private CA's, or Arcane's own self-signed one. Inside a container, the path where the file is mounted",
+          "isRequired": false
+        },
+        {
           "name": "ARCANE_SKIP_TLS_VERIFY",
-          "description": "Skip TLS certificate verification (self-signed Arcane certificates only)",
+          "description": "Discouraged: turn TLS certificate verification off. Set ARCANE_CA_CERT instead for a self-signed certificate or a private CA",
           "isRequired": false,
           "default": "false",
           "format": "boolean"
@@ -167,8 +172,13 @@
           "format": "boolean"
         },
         {
+          "name": "ARCANE_CA_CERT",
+          "description": "Path of a PEM file with the certificates to trust for Arcane besides the system's: a private CA's, or Arcane's own self-signed one. Inside a container, the path where the file is mounted",
+          "isRequired": false
+        },
+        {
           "name": "ARCANE_SKIP_TLS_VERIFY",
-          "description": "Skip TLS certificate verification (self-signed Arcane certificates only)",
+          "description": "Discouraged: turn TLS certificate verification off. Set ARCANE_CA_CERT instead for a self-signed certificate or a private CA",
           "isRequired": false,
           "default": "false",
           "format": "boolean"
@@ -254,8 +264,13 @@
           "format": "boolean"
         },
         {
+          "name": "ARCANE_CA_CERT",
+          "description": "Path of a PEM file with the certificates to trust for Arcane besides the system's: a private CA's, or Arcane's own self-signed one. Inside a container, the path where the file is mounted",
+          "isRequired": false
+        },
+        {
           "name": "ARCANE_SKIP_TLS_VERIFY",
-          "description": "Skip TLS certificate verification (self-signed Arcane certificates only)",
+          "description": "Discouraged: turn TLS certificate verification off. Set ARCANE_CA_CERT instead for a self-signed certificate or a private CA",
           "isRequired": false,
           "default": "false",
           "format": "boolean"
@@ -339,8 +354,13 @@
           "format": "boolean"
         },
         {
+          "name": "ARCANE_CA_CERT",
+          "description": "Path of a PEM file with the certificates to trust for Arcane besides the system's: a private CA's, or Arcane's own self-signed one. Inside a container, the path where the file is mounted",
+          "isRequired": false
+        },
+        {
           "name": "ARCANE_SKIP_TLS_VERIFY",
-          "description": "Skip TLS certificate verification (self-signed Arcane certificates only)",
+          "description": "Discouraged: turn TLS certificate verification off. Set ARCANE_CA_CERT instead for a self-signed certificate or a private CA",
           "isRequired": false,
           "default": "false",
           "format": "boolean"
@@ -461,8 +481,13 @@
           "format": "boolean"
         },
         {
+          "name": "ARCANE_CA_CERT",
+          "description": "Path of a PEM file with the certificates to trust for Arcane besides the system's: a private CA's, or Arcane's own self-signed one. Inside a container, the path where the file is mounted",
+          "isRequired": false
+        },
+        {
           "name": "ARCANE_SKIP_TLS_VERIFY",
-          "description": "Skip TLS certificate verification (self-signed Arcane certificates only)",
+          "description": "Discouraged: turn TLS certificate verification off. Set ARCANE_CA_CERT instead for a self-signed certificate or a private CA",
           "isRequired": false,
           "default": "false",
           "format": "boolean"
@@ -585,8 +610,13 @@
           "format": "boolean"
         },
         {
+          "name": "ARCANE_CA_CERT",
+          "description": "Path of a PEM file with the certificates to trust for Arcane besides the system's: a private CA's, or Arcane's own self-signed one. Inside a container, the path where the file is mounted",
+          "isRequired": false
+        },
+        {
           "name": "ARCANE_SKIP_TLS_VERIFY",
-          "description": "Skip TLS certificate verification (self-signed Arcane certificates only)",
+          "description": "Discouraged: turn TLS certificate verification off. Set ARCANE_CA_CERT instead for a self-signed certificate or a private CA",
           "isRequired": false,
           "default": "false",
           "format": "boolean"
@@ -709,8 +739,13 @@
           "format": "boolean"
         },
         {
+          "name": "ARCANE_CA_CERT",
+          "description": "Path of a PEM file with the certificates to trust for Arcane besides the system's: a private CA's, or Arcane's own self-signed one. Inside a container, the path where the file is mounted",
+          "isRequired": false
+        },
+        {
           "name": "ARCANE_SKIP_TLS_VERIFY",
-          "description": "Skip TLS certificate verification (self-signed Arcane certificates only)",
+          "description": "Discouraged: turn TLS certificate verification off. Set ARCANE_CA_CERT instead for a self-signed certificate or a private CA",
           "isRequired": false,
           "default": "false",
           "format": "boolean"
@@ -834,8 +869,13 @@
           "format": "boolean"
         },
         {
+          "name": "ARCANE_CA_CERT",
+          "description": "Path of a PEM file with the certificates to trust for Arcane besides the system's: a private CA's, or Arcane's own self-signed one. Inside a container, the path where the file is mounted",
+          "isRequired": false
+        },
+        {
           "name": "ARCANE_SKIP_TLS_VERIFY",
-          "description": "Skip TLS certificate verification (self-signed Arcane certificates only)",
+          "description": "Discouraged: turn TLS certificate verification off. Set ARCANE_CA_CERT instead for a self-signed certificate or a private CA",
           "isRequired": false,
           "default": "false",
           "format": "boolean"

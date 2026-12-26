@@ -37,6 +37,11 @@ Esta página es para quien instala y ejecuta arcane-mcp. Describe cada versión 
 - **Rechazos más claros**: un ID de repositorio desconocido en `git_repository.test`, `branches` y `browse_files` responde 404. Un ID de política de copia desconocido o repetido y una copia subida que no es un archivo comprimido válido responden 400.
 - **Tu perfil**: `auth.profile_update` admite la disposición de la barra lateral de la interfaz web (`sidebarLayout`) y los widgets del panel que muestran un plugin.
 
+### Certificados privados y autofirmados
+
+- **`ARCANE_CA_CERT`** (`--ca-cert`) nombra un fichero PEM con los certificados en los que confiar para Arcane, además de los del sistema. Permite conectar con un Arcane que tiene un certificado autofirmado o de tu propia autoridad de certificación sin desactivar la verificación, en Linux, macOS y Windows. Consulta [Un certificado privado o autofirmado](/arcane-mcp/es/configuration/#un-certificado-privado-o-autofirmado), y [Docker](/arcane-mcp/es/install/docker/#un-arcane-con-un-certificado-privado) para montar el fichero.
+- **`ARCANE_SKIP_TLS_VERIFY` está desaconsejado.** Sigue funcionando, y el servidor avisa ahora al arrancar cuando está activado. El servidor no arranca con los dos ajustes.
+
 ### Mejor ayuda y mejores pistas
 
 - La ayuda dice con qué permisos se ejecuta un webhook: los actuales del usuario o de la clave de API que lo creó, o que cambió por última vez los objetivos de un webhook de proyectos o de GitOps. Cuando esa clave se borra o caduca, o ese usuario se borra, se desactiva o se queda sin el permiso, `webhook.trigger` sigue respondiendo que lo acepta, pero la acción no se ejecuta. En ese caso, vuelve a fijar los objetivos de un webhook de proyectos o de GitOps con `webhook.update`, y borra cualquier otro webhook y créalo de nuevo, con una clave que dure.

@@ -57,6 +57,8 @@
         "-e",
         "ARCANE_MCP_SAFE_MODE",
         "-e",
+        "ARCANE_CA_CERT",
+        "-e",
         "ARCANE_SKIP_TLS_VERIFY",
         "-e",
         "ARCANE_MCP_LOG_LEVEL",

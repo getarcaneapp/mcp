@@ -42,7 +42,7 @@ ARCANE_API_KEY, or ARCANE_USERNAME and ARCANE_PASSWORD, are required in stdio mo
 - `ARCANE_URL is required` although a `.env` holds it: a `.env` in the working directory is never loaded. The line before the error says so, `ignoring the .env file in the working directory`, with the file's path and the keys it wanted to set. Move them to `~/.arcane-mcp.env`, or name the file by absolute path in `ARCANE_MCP_ENV_FILE` (see [Configuration files](/arcane-mcp/configuration/#configuration-files)). A named file that cannot be read is logged as `env file named by ARCANE_MCP_ENV_FILE could not be read`, with the reason.
 - Apart from reading Arcane's version in the background (see [Arcane's version differs from the catalog's](#arcanes-version-differs-from-the-catalogs)), which never stops or delays it, the server does not contact Arcane at startup. An unreachable Arcane or a wrong key shows up on the first call, not here.
 
-Some problems are only warnings, logged at startup while the server goes on: an `ARCANE_MCP_EXCLUDE_TOOLS` entry that matches nothing, a deprecated `LOG_LEVEL`, an HTTP listener without a token (`HTTP without ARCANE_MCP_HTTP_TOKEN: anyone who reaches the address can use the server, so keep it on a trusted network`, which on TCP beyond loopback without `ARCANE_MCP_HTTP_ALLOWED_HOSTS` adds the DNS-rebinding risk), a TCP listener other machines can reach that serves plain HTTP, in any authentication mode (`the HTTP listener serves plain HTTP on an address other machines can reach, …`, unless `ARCANE_MCP_HTTP_ALLOW_PLAINTEXT` is set: `true` logs it at INFO, `false` refuses to start), and, on stdio, HTTP-only settings that stdio ignores (`stdio mode ignores HTTP-only settings, …`, naming them).
+Some problems are only warnings, logged at startup while the server goes on: an `ARCANE_MCP_EXCLUDE_TOOLS` entry that matches nothing, a deprecated `LOG_LEVEL`, verification turned off (`ARCANE_SKIP_TLS_VERIFY is on, which is discouraged: …`), a certificate file named by a relative path (`ARCANE_CA_CERT is a relative path, …`), an HTTP listener without a token (`HTTP without ARCANE_MCP_HTTP_TOKEN: anyone who reaches the address can use the server, so keep it on a trusted network`, which on TCP beyond loopback without `ARCANE_MCP_HTTP_ALLOWED_HOSTS` adds the DNS-rebinding risk), a TCP listener other machines can reach that serves plain HTTP, in any authentication mode (`the HTTP listener serves plain HTTP on an address other machines can reach, …`, unless `ARCANE_MCP_HTTP_ALLOW_PLAINTEXT` is set: `true` logs it at INFO, `false` refuses to start), and, on stdio, HTTP-only settings that stdio ignores (`stdio mode ignores HTTP-only settings, …`, naming them).
 
 ## Arcane cannot be reached
 
@@ -68,9 +68,23 @@ container.list failed: arcane: GET /agents/0/containers: Get "https://arcane.lan
 
 Arcane's certificate is not signed by an authority the server trusts (a private CA or a self-signed certificate). The error ends with a `Hint:` line that says the request was not sent and links to this section. The other common endings are `x509: certificate is valid for …, not …` (the name in `ARCANE_URL` is not in the certificate) and `x509: certificate relies on legacy Common Name field, use SANs instead` (the certificate has no subject alternative names).
 
-- **Trust the authority.** On Linux and in the container image, point `SSL_CERT_FILE` at a PEM file with your CA's certificate (mount it into the container). On macOS and Windows, add the CA to the system's trust store.
-- **Fix the name.** Use the host name the certificate was issued for in `ARCANE_URL`.
-- **Last resort:** `ARCANE_SKIP_TLS_VERIFY=true` turns verification off, for every instance. Anyone on the network path can then read the API key; use it only on a network you trust.
+- **Trust the certificate.** Set `ARCANE_CA_CERT` to the absolute path of a PEM file with your CA's certificate, or with Arcane's own when it is self-signed (see [A private or self-signed certificate](/arcane-mcp/configuration/#a-private-or-self-signed-certificate)). It works the same on Linux, macOS and Windows; in a container, [mount the file](/arcane-mcp/install/docker/#an-arcane-with-a-private-certificate). Adding the CA to the system's trust store works too.
+- **Fix the name.** Use the host name the certificate was issued for in `ARCANE_URL`. `ARCANE_CA_CERT` does not help here: a trusted certificate must still be for that name. One with no subject alternative names has to be issued again with them.
+- **Renew it.** `x509: certificate has expired or is not yet valid` means what it says, or that the clock of the machine where the server runs is wrong.
+- **Not recommended:** `ARCANE_SKIP_TLS_VERIFY=true` turns verification off, for every instance, and the server warns about it at startup. Anyone on the network path can then pose as Arcane and read the API key.
+
+### The server stops because of `ARCANE_CA_CERT`
+
+The message says what is wrong with the file:
+
+| Message | What to do |
+| --- | --- |
+| `cannot be read: no such file or directory`, `permission denied` or `is a directory` (Windows words them differently) | Correct the path, or let the user that runs the server read the file. In a container it is the path inside it, and the file has to be mounted. `is a directory` in Docker means that the path on the host was wrong |
+| `it has no certificate in PEM form` | The file is something else, or a certificate in binary form (DER, often `.der` or `.cer`). Convert it: `openssl x509 -inform der -in arcane.cer -out arcane.pem` |
+| `it holds a private key` | Copy only the `CERTIFICATE` blocks to a new file and use that one |
+| `is not a certificate`, `its certificate 1 cannot be read: x509: …`, `cannot be read: the file is damaged` | The file was found, but it has another kind of block, a damaged certificate, or a part missing. Copy or export the certificate again |
+| `is the path of a PEM file, not the text in it` | Save the certificate to a file and set its path |
+| `cannot be used together` | Unset `ARCANE_SKIP_TLS_VERIFY` (or remove `--skip-tls-verify`) |
 
 ## Arcane cannot reach Docker or the agent
 

@@ -11,6 +11,8 @@ Never write the API key into a file that is committed to a repository. Put it in
 
 Ask whether the assistant may change things in Arcane. If not, also set `ARCANE_MCP_READ_ONLY=true` (only read-only actions are served); `ARCANE_MCP_SAFE_MODE=true` instead turns every change into a preview. Destructive actions need `confirm: true`, or the user's answer in a client with MCP elicitation.
 
+If their Arcane has a self-signed certificate or one from a private authority, also set `ARCANE_CA_CERT` to the absolute path of a PEM file with that certificate, or with the authority's. With Docker, mount the file (`-v /path/on/the/host/ca.pem:/certs/ca.pem:ro`) and set `ARCANE_CA_CERT=/certs/ca.pem`. Do not turn verification off with `ARCANE_SKIP_TLS_VERIFY`.
+
 ## 2. Choose how to run it
 
 Use the first one the user's machine already has:

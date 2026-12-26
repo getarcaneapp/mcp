@@ -501,8 +501,12 @@ func checkUserConfig(t *testing.T, name string, v envVar, typ string, def any, r
 		t.Errorf("%s: extension type %s, server.json format %q", name, typ, v.Format)
 	}
 	if v.Default == nil {
-		if def != nil {
-			t.Errorf("%s: the extension has a default, server.json none", name)
+		// The host fills ${user_config.x} from what the user typed or from
+		// the default, and passes the placeholder on as text when it has
+		// neither: an optional setting needs a default, the empty one that
+		// the server reads as unset.
+		if (def == nil) != required || (def != nil && def != "") {
+			t.Errorf("%s: default %#v in the extension, none in server.json: want none for a required setting, \"\" for an optional one", name, def)
 		}
 		return
 	}

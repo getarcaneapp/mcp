@@ -52,6 +52,38 @@ The client starts the container for each session and talks to it over standard i
 
 Every client's Docker entry is on [Client setup](/arcane-mcp/install/clients/).
 
+## An Arcane with a private certificate
+
+When Arcane's certificate is self-signed or comes from your own CA, mount the certificate file into the container and name its path **inside the container** in `ARCANE_CA_CERT`:
+
+```json
+{
+  "mcpServers": {
+    "arcane": {
+      "command": "docker",
+      "args": [
+        "run", "-i", "--rm",
+        "-v", "/home/me/certs/arcane-ca.pem:/certs/arcane-ca.pem:ro",
+        "-e", "ARCANE_CA_CERT=/certs/arcane-ca.pem",
+        "-e", "ARCANE_URL", "-e", "ARCANE_API_KEY",
+        "ghcr.io/jmrplens/arcane-mcp:X.Y.Z"
+      ],
+      "env": {
+        "ARCANE_URL": "https://arcane.lan",
+        "ARCANE_API_KEY": "<your Arcane API key>"
+      }
+    }
+  }
+}
+```
+
+An HTTP service takes the same `-v` and `-e`, and a Compose service the same under `volumes` and `environment`.
+
+- The container runs as user `65532`, so the file must be readable by everyone (`chmod 644`). A certificate is not a secret. Never mount its private key: the server refuses to start with a file that holds one.
+- If the path on the host is wrong, `docker run -v` creates an empty directory there instead of failing, and the server stops with `ARCANE_CA_CERT: … cannot be read: is a directory`. Remove that directory and correct the path.
+
+What the file may hold is in [A private or self-signed certificate](/arcane-mcp/configuration/#a-private-or-self-signed-certificate).
+
 ## Run it as an HTTP service
 
 With `ARCANE_MCP_HTTP_ADDR` set, the container serves Streamable HTTP on `/mcp` instead of stdio, for several clients at once:

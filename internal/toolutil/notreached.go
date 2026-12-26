@@ -87,7 +87,7 @@ func notReachedHint(err error, source CredentialSource) string {
 	case dialFailed:
 		what = "the server could not connect to Arcane, so the request never reached it. Check that " + url + " has the scheme, host and port Arcane listens on, as seen from where this server runs (in a container, localhost is the container itself), and that Arcane is running."
 	case certRefused:
-		what = "Arcane's TLS certificate was not accepted (signed by an authority this server does not trust, or issued for another name), so the request was not sent. Trust the authority, or use the name the certificate was issued for in " + url + "."
+		what = "Arcane's TLS certificate was not accepted (signed by an authority this server does not trust, or issued for another name), so the request was not sent. Have this server trust it (ARCANE_CA_CERT, a PEM file with the certificate or its CA's), or use the name the certificate was issued for in " + url + "."
 		doc = certificateDoc
 	case plainHTTP:
 		what = url + " is https, but Arcane answers plain HTTP on that port, so the request was not sent. Use http:// in it, or serve Arcane over TLS."

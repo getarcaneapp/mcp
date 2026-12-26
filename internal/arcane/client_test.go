@@ -222,7 +222,7 @@ func TestNew_BaseURLWithAPISuffix_Stripped(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.in, func(t *testing.T) {
-			c := mustClient(t, arcane.Options{BaseURL: tt.in, APIKey: "k", InsecureSkipVerify: true})
+			c := mustClient(t, arcane.Options{BaseURL: tt.in, APIKey: "k", Trust: arcane.Trust{SkipVerify: true}})
 			if got := c.BaseURL(); got != tt.want {
 				t.Fatalf("BaseURL() = %q, want %q", got, tt.want)
 			}
@@ -243,7 +243,7 @@ func TestNew_DefaultTransportReplaced_UsesOwnTransport(t *testing.T) {
 	http.DefaultTransport = replaced
 	t.Cleanup(func() { http.DefaultTransport = orig })
 
-	c := mustClient(t, arcane.Options{BaseURL: srv.URL, APIKey: "k", InsecureSkipVerify: true})
+	c := mustClient(t, arcane.Options{BaseURL: srv.URL, APIKey: "k", Trust: arcane.Trust{SkipVerify: true}})
 	resp, err := c.Do(context.Background(), arcane.Request{Path: "/x"})
 	if err != nil {
 		t.Fatalf("Do: %v", err)

@@ -96,7 +96,7 @@ func TestDispatch_ArcaneNotReached_Hints(t *testing.T) {
 		{"no such host", failingDialDeps(t, noHost, ""), []string{"no such host", hintName, section}},
 		{"proxy unreachable", failingDialDeps(t, refused, "http://proxy.lan:3128"), []string{"proxyconnect", hintProxy, section}},
 		{"proxy name unresolved", failingDialDeps(t, noHost, "http://proxy.lan:3128"), []string{"proxyconnect", hintProxy}},
-		{"untrusted certificate", &toolutil.Deps{Client: untrusted, EnvironmentID: "0"}, []string{"x509", hintCert, wiring.WebsiteURL + "operations/troubleshooting/#certificate-errors"}},
+		{"untrusted certificate", &toolutil.Deps{Client: untrusted, EnvironmentID: "0"}, []string{"x509", hintCert, "ARCANE_CA_CERT", wiring.WebsiteURL + "operations/troubleshooting/#certificate-errors"}},
 		{"plain HTTP on an https URL", &toolutil.Deps{Client: mismatched, EnvironmentID: "0"}, []string{"server gave HTTP response to HTTPS client", hintPlain, section}},
 	}
 	for _, tt := range tests {

@@ -5,7 +5,6 @@ package main
 
 import (
 	"context"
-	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -66,8 +65,8 @@ type readiness struct {
 	err     error
 }
 
-func newReadiness(arcaneURL string, skipTLSVerify bool, stopping <-chan struct{}) *readiness {
-	client := publicArcaneClient(skipTLSVerify)
+func newReadiness(arcaneURL string, trust arcane.Trust, stopping <-chan struct{}) *readiness {
+	client := publicArcaneClient(trust)
 	return &readiness{
 		base:     arcaneURL,
 		client:   client,
@@ -81,17 +80,8 @@ func newReadiness(arcaneURL string, skipTLSVerify bool, stopping <-chan struct{}
 // (Arcane's health and version routes): it adds none, gives up after
 // readinessTimeout, and does not follow a redirect to another origin, as
 // for every client that talks to Arcane.
-func publicArcaneClient(skipTLSVerify bool) *http.Client {
-	tr, ok := http.DefaultTransport.(*http.Transport)
-	if ok {
-		tr = tr.Clone()
-	} else {
-		tr = &http.Transport{Proxy: http.ProxyFromEnvironment}
-	}
-	if skipTLSVerify {
-		tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec // explicit operator opt-in for self-signed Arcane servers
-	}
-	return &http.Client{Transport: tr, Timeout: readinessTimeout, CheckRedirect: arcane.SameOriginRedirect}
+func publicArcaneClient(trust arcane.Trust) *http.Client {
+	return &http.Client{Transport: trust.Transport(), Timeout: readinessTimeout, CheckRedirect: arcane.SameOriginRedirect}
 }
 
 // ServeHTTP implements http.Handler.
@@ -197,15 +187,15 @@ type readinessSet struct {
 
 // newReadinessSet returns the /readyz handler of instances: the single
 // check, unchanged, for one; a readinessSet for several.
-func newReadinessSet(instances []config.Instance, skipTLSVerify bool, stopping <-chan struct{}) readyzHandler {
+func newReadinessSet(instances []config.Instance, trust arcane.Trust, stopping <-chan struct{}) readyzHandler {
 	if len(instances) == 1 {
-		rd := newReadiness(instances[0].URL, skipTLSVerify, stopping)
+		rd := newReadiness(instances[0].URL, trust, stopping)
 		rd.version.name = instances[0].Name
 		return rd
 	}
 	set := &readinessSet{stopping: stopping}
 	for _, in := range instances {
-		rd := newReadiness(in.URL, skipTLSVerify, stopping)
+		rd := newReadiness(in.URL, trust, stopping)
 		rd.version.name = in.Name
 		set.names = append(set.names, in.Name)
 		set.checks = append(set.checks, rd)
@@ -426,8 +416,8 @@ type versionState struct {
 }
 
 // newVersionWatch is the watch of the instance name at arcaneURL.
-func newVersionWatch(name, arcaneURL string, skipTLSVerify bool) *versionWatch {
-	return newVersionWatchWith(name, arcaneURL, publicArcaneClient(skipTLSVerify))
+func newVersionWatch(name, arcaneURL string, trust arcane.Trust) *versionWatch {
+	return newVersionWatchWith(name, arcaneURL, publicArcaneClient(trust))
 }
 
 func newVersionWatchWith(name, base string, client *http.Client) *versionWatch {

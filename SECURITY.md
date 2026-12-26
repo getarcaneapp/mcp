@@ -335,8 +335,13 @@ configuration that would quietly weaken a guard must not start.
   to start it (D52).
 - An `ARCANE_ENVIRONMENT_ID` with a dot segment stops the server (D51). A
   stdio server ignores HTTP-only settings and names them in a warning.
-- TLS verification is on unless `ARCANE_SKIP_TLS_VERIFY` is set. The HTTPS
-  listener requires TLS 1.2 at least (D32).
+- TLS verification is on unless `ARCANE_SKIP_TLS_VERIFY` is set, which is
+  discouraged and gets a startup warning. `ARCANE_CA_CERT` names a PEM file
+  whose certificates are trusted for Arcane besides the system's, with the
+  name and the expiry still checked. The server refuses to start with both
+  settings, or with a file that cannot be read, has no certificate or holds a
+  private key (D60). Connections to Arcane and the HTTPS listener (D32)
+  require TLS 1.2 at least.
 
 **6. Supply chain and release.** What users install must be what this
 repository built.

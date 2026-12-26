@@ -116,7 +116,7 @@ func TestReadinessSet_ReportsEachInstance(t *testing.T) {
 	home, _ := fakeHealth(t, &okStatus)
 	lab, _ := fakeHealth(t, &downStatus)
 	stopping := make(chan struct{})
-	rs := newReadinessSet([]config.Instance{{Name: "home", URL: home.URL}, {Name: "lab", URL: lab.URL}}, false, stopping)
+	rs := newReadinessSet([]config.Instance{{Name: "home", URL: home.URL}, {Name: "lab", URL: lab.URL}}, systemTrust, stopping)
 	if code, body := probe(t, rs); code != http.StatusOK || body != "ready\nhome: ok\nlab: ok\n" {
 		t.Fatalf("both up: %d %q", code, body)
 	}
@@ -139,7 +139,7 @@ func TestReadinessSet_ReportsEachInstance(t *testing.T) {
 	if code, body := probe(t, rs); code != http.StatusServiceUnavailable || body != "not ready: shutting down\n" {
 		t.Fatalf("stopping: %d %q", code, body)
 	}
-	if _, single := newReadinessSet([]config.Instance{{URL: home.URL}}, false, stopping).(*readiness); !single {
+	if _, single := newReadinessSet([]config.Instance{{URL: home.URL}}, systemTrust, stopping).(*readiness); !single {
 		t.Fatal("one instance does not get the single check")
 	}
 }
@@ -246,7 +246,7 @@ func TestReadiness_RedirectToAnotherHost_NotFollowed(t *testing.T) {
 		http.Redirect(w, r, other.URL+r.URL.Path, http.StatusFound)
 	}))
 	t.Cleanup(redirect.Close)
-	code, body := probe(t, newReadiness(redirect.URL, false, make(chan struct{})))
+	code, body := probe(t, newReadiness(redirect.URL, systemTrust, make(chan struct{})))
 	if code != http.StatusServiceUnavailable || body != "not ready: arcane health check redirected to another host\n" || calls.Load() != 0 {
 		t.Fatalf("%d %q, other host asked %d times", code, body, calls.Load())
 	}

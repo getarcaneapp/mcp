@@ -96,8 +96,9 @@ type Config struct {
 	APIKey        string
 	Username      string
 	Password      string
-	SkipTLSVerify bool
 	EnvironmentID string
+	// TrustConfig: which TLS certificates are accepted from Arcane.
+	TrustConfig
 
 	Surface          string
 	ReadOnly         bool
@@ -194,7 +195,8 @@ var Variables = []Variable{
 	{"ARCANE_USERNAME", "", "Arcane username, for a logged-in session"},
 	{"ARCANE_PASSWORD", "", "Arcane password, for a logged-in session"},
 	{"ARCANE_ENVIRONMENT_ID", DefaultEnvironmentID, "default environment ID"},
-	{"ARCANE_SKIP_TLS_VERIFY", "false", "skip TLS verification (on/off)"},
+	{caCertVariable, "", "path of a PEM file with certificates to trust for Arcane besides the system's: a private CA's, or Arcane's own self-signed one"},
+	{"ARCANE_SKIP_TLS_VERIFY", "false", "discouraged: skip TLS verification (on/off); set " + caCertVariable + " instead"},
 	{"ARCANE_MCP_TOOL_SURFACE", SurfaceDynamic, "dynamic, meta or individual"},
 	{"ARCANE_MCP_READ_ONLY", "false", "expose only read-only actions (on/off)"},
 	{"ARCANE_MCP_SAFE_MODE", "false", "preview mutating actions instead of running them (on/off)"},
@@ -291,11 +293,13 @@ func load(args []string) (*Config, error) {
 			c.Warnings = append(c.Warnings, w)
 		}
 	}
+	c.readCACert()
 	if verr := c.Validate(); verr != nil {
 		return nil, verr
 	}
 	c.applyInstances()
 	c.Warnings = append(c.Warnings, c.credentialWarnings()...)
+	c.Warnings = append(c.Warnings, c.trustWarnings()...)
 	return c, nil
 }
 
@@ -348,6 +352,7 @@ func fromEnvironment() (*Config, envErrors) {
 		APIKey:           env("ARCANE_API_KEY", ""),
 		Username:         env("ARCANE_USERNAME", ""),
 		Password:         env("ARCANE_PASSWORD", ""),
+		CACert:           env(caCertVariable, ""),
 		SkipTLSVerify:    sw("ARCANE_SKIP_TLS_VERIFY"),
 		EnvironmentID:    env("ARCANE_ENVIRONMENT_ID", DefaultEnvironmentID),
 		Surface:          env("ARCANE_MCP_TOOL_SURFACE", SurfaceDynamic),
@@ -495,7 +500,7 @@ func flagSet(c *Config) (fs *flag.FlagSet, lists listFlags) {
 	fs.DurationVar(&c.ActionTimeout, "action-timeout", c.ActionTimeout, "overall deadline of one action, streams and downloads included (ARCANE_MCP_ACTION_TIMEOUT)")
 	fs.BoolVar(&c.AuditLog, "audit-log", c.AuditLog, "one info log record per tool call (ARCANE_MCP_AUDIT_LOG)")
 	fs.BoolVar(&c.AuditLogArgNames, "audit-log-arg-names", c.AuditLogArgNames, "add argument names, never values, to the audit records (ARCANE_MCP_AUDIT_LOG_ARG_NAMES)")
-	fs.BoolVar(&c.SkipTLSVerify, "skip-tls-verify", c.SkipTLSVerify, "skip TLS verification (ARCANE_SKIP_TLS_VERIFY)")
+	bindTrustFlags(fs, &c.TrustConfig)
 	fs.StringVar(&c.HTTPAddr, "http", c.HTTPAddr, "serve Streamable HTTP on this address instead of stdio (ARCANE_MCP_HTTP_ADDR)")
 	fs.IntVar(&c.HTTPMaxAPIKeys, "http-max-api-keys", c.HTTPMaxAPIKeys, "distinct Arcane API keys served at once (ARCANE_MCP_HTTP_MAX_API_KEYS)")
 	fs.DurationVar(&c.HTTPAPIKeyIdleTimeout, "http-api-key-idle-timeout", c.HTTPAPIKeyIdleTimeout, "reclaim a key's server this long after its last session ended, 0 only when room is needed (ARCANE_MCP_HTTP_API_KEY_IDLE_TIMEOUT)")
@@ -557,6 +562,7 @@ func (c *Config) Validate() error {
 		errs = append(errs, errors.New("ARCANE_URL is required"))
 	}
 	errs = append(errs, c.validateInstances()...)
+	errs = append(errs, c.validateTrust()...)
 	if c.HTTPAddr == "" && c.APIKey == "" && (c.Username == "" || c.Password == "") {
 		errs = append(errs, errors.New("ARCANE_API_KEY, or ARCANE_USERNAME and ARCANE_PASSWORD, are required in stdio mode"))
 	}

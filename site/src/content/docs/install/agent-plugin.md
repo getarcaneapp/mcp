@@ -35,6 +35,8 @@ When neither variable arrives, the server refuses to start and names what is mis
 
 Both forms also forward the optional settings, such as `ARCANE_MCP_READ_ONLY`, `ARCANE_MCP_SAFE_MODE` and `ARCANE_MCP_TOOL_SURFACE`, when they are set in the environment the client runs in; an unset one is not passed and the server uses its default. [Configuration](/arcane-mcp/configuration/) describes each. To run a binary instead of the image, use the client's own entry rather than the plugin.
 
+The plugin mounts no file into its container, so it cannot use `ARCANE_CA_CERT`: with that variable set, the server stops because the path is not there. For an Arcane with a private or self-signed certificate, use the client's own entry with the mount that [Docker](/arcane-mcp/install/docker/#an-arcane-with-a-private-certificate) shows.
+
 ## Update and remove
 
 The plugin runs the image tag `latest`, and `docker run` downloads an image only when it is missing, so refresh it yourself after a release:

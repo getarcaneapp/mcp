@@ -12,7 +12,7 @@ arcane-mcp reads its configuration from four places. In increasing order of prec
 
 A dotenv file never overrides a variable already set. A `.env` in the working directory is **never loaded**, only reported at startup: see [Configuration files](#configuration-files).
 
-The server refuses to start, with every problem listed, when `ARCANE_URL` is missing or is not an `http` or `https` URL with a host (one without a scheme, such as `arcane.lan:3552`, is told the scheme to add), the tool surface is not one of the three, a value cannot be read (an on/off switch, a number or a duration; on stdio only the settings stdio reads count, see [Notes](#notes)), a limit or timeout is out of range, a trusted origin is malformed, a stray argument follows the flags, or — in stdio mode — there is neither an API key nor a username and password. `arcane-mcp --help` lists every flag and variable with its default.
+The server refuses to start, with every problem listed, when `ARCANE_URL` is missing or is not an `http` or `https` URL with a host (one without a scheme, such as `arcane.lan:3552`, is told the scheme to add), the tool surface is not one of the three, a value cannot be read (an on/off switch, a number or a duration; on stdio only the settings stdio reads count, see [Notes](#notes)), a limit or timeout is out of range, a trusted origin is malformed, the file of `ARCANE_CA_CERT` cannot be used, a stray argument follows the flags, or — in stdio mode — there is neither an API key nor a username and password. `arcane-mcp --help` lists every flag and variable with its default.
 
 ## Reference
 
@@ -23,7 +23,8 @@ The server refuses to start, with every problem listed, when `ARCANE_URL` is mis
 | `ARCANE_USERNAME`, `ARCANE_PASSWORD` | — | — | Session login instead of, or in addition to, an API key. Arcane accepts only a logged-in session for a few account operations (passkeys, MFA); with both configured, those use the session and everything else the key |
 | `ARCANE_ENVIRONMENT_ID` | `--environment` | `0` | Environment used when an action's `environmentId` is omitted (`0` is Arcane's local Docker). With several instances, one value for all or `name=id,...` per instance (unlisted ones get `0`). Each is one environment ID: a comma-separated list stops the server at startup |
 | `ARCANE_MCP_INSTANCE` | `--instance` | — | With several instances in `ARCANE_URL`, the one a stdio server serves (required then); over HTTP clients pick with `X-Arcane-URL`, so setting it stops the server |
-| `ARCANE_SKIP_TLS_VERIFY` | `--skip-tls-verify` | `false` | Accept self-signed certificates |
+| `ARCANE_CA_CERT` | `--ca-cert` | — | Absolute path of a PEM file with one or more certificates to trust for Arcane, besides the system's: your private CA's, or Arcane's own self-signed one (see [A private or self-signed certificate](#a-private-or-self-signed-certificate)) |
+| `ARCANE_SKIP_TLS_VERIFY` | `--skip-tls-verify` | `false` | Discouraged: accept any certificate from Arcane, with a warning at startup. Use `ARCANE_CA_CERT` instead; the server refuses to start with both |
 | `ARCANE_MCP_TOOL_SURFACE` | `--tool-surface` | `dynamic` | `dynamic`, `meta` or `individual` |
 | `ARCANE_MCP_READ_ONLY` | `--read-only` | `false` | Expose only read-only actions |
 | `ARCANE_MCP_SAFE_MODE` | `--safe-mode` | `false` | Answer mutating calls with a preview |
@@ -139,6 +140,23 @@ The file is still looked for. One that exists and is not empty is logged at WARN
 
 These startup lines are logged whatever `ARCANE_MCP_LOG_LEVEL` says (that setting is one such a file would like to change), and before the error when the start then fails. `--help` reads no file.
 
+## A private or self-signed certificate
+
+When Arcane's certificate is self-signed or comes from your own certificate authority, name it in `ARCANE_CA_CERT` and the connection stays verified, on Linux, macOS and Windows alike:
+
+```bash title="~/.arcane-mcp.env"
+ARCANE_URL=https://arcane.lan
+ARCANE_CA_CERT=/home/me/certs/arcane-ca.pem
+```
+
+- **What to put in the file.** The certificate of the CA that signed Arcane's, or Arcane's own certificate when it is self-signed, in PEM form (text that starts with `-----BEGIN CERTIFICATE-----`). One file can hold several, for instance one for each Arcane instance. Copy it from the machine that serves Arcane, or from the reverse proxy in front of it.
+- **What it changes.** The certificates are trusted besides the system's, and only on the connections to Arcane: API requests, live streams, the login, `/readyz`, the version check and, in [endpoint mode](#endpoint-mode), the Arcane that each client names. If those connections go through an outbound proxy with an `https://` URL, the certificates are trusted for the proxy too.
+- **What is still checked.** The certificate must be for the host name or the IP address in `ARCANE_URL`, and it must not have expired. If it is for another name, use that name in `ARCANE_URL` or issue the certificate again.
+- **What stops the server.** A file that cannot be read, that has no certificate, that is damaged, that holds anything besides certificates, or that holds a private key: this setting never needs one. So does `ARCANE_SKIP_TLS_VERIFY=true` next to it, because one asks for the check and the other turns it off.
+- **When it is read.** Once, at startup: restart the server after you change the file. A relative path works, with a warning, because it depends on the directory the client starts the server in.
+
+In a container the file has to be mounted: see [Docker](/arcane-mcp/install/docker/#an-arcane-with-a-private-certificate).
+
 ## HTTP mode
 
 `--http` (or `ARCANE_MCP_HTTP_ADDR`) serves [Streamable HTTP](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports#streamable-http) at `/mcp`, plus two probes that never ask for the token:
@@ -186,7 +204,7 @@ The key is checked with `GET /api/auth/me` against that URL before anything is b
 
 What a client's URL may reach is the operator's choice, `ARCANE_MCP_HTTP_ARCANE_NETWORKS`: `public` by default (an Arcane on the internet); a homelab endpoint lists its ranges (`192.168.1.0/24`) or `private`, and `loopback` allows the server's own machine. Every connection is checked after the name is resolved, redirect hops and WebSockets included, and outbound proxies (`HTTPS_PROXY`) are not used in this mode, so the check sees every address. Cloud metadata addresses (`169.254.169.254` and its kin) and link-local addresses are never reached. A URL on an address the list does not allow gets `403`, and one where nothing answers like Arcane gets `503`. **Every key check counts against the client address's [auth-failure budget](#http-authentication) when it starts**, accepted or not (10 a minute by default), lasts at most 3 seconds, and one address has at most two in flight (`429` past that), so probing which addresses answer is slow and bounded, and a host that never answers cannot hold the checks of others. One client address holds at most `ARCANE_MCP_HTTP_MAX_API_KEYS_PER_CLIENT` keys' servers at once (10 by default; `429` past it), so one client cannot fill `ARCANE_MCP_HTTP_MAX_API_KEYS` with keys its own fake Arcane accepts. These limits are per client address, so behind a reverse proxy set `ARCANE_MCP_HTTP_TRUSTED_PROXIES` and `ARCANE_MCP_HTTP_TRUSTED_PROXY_HEADER`, or every client shares the proxy's (the server warns at startup on a loopback listener or a unix socket without them).
 
-The server refuses to start in endpoint mode with `ARCANE_MCP_HTTP_AUTH=token`, `ARCANE_MCP_HTTP_TOKEN`, `ARCANE_API_KEY`, `ARCANE_USERNAME` or `ARCANE_PASSWORD` (nothing of the operator's may reach an Arcane a client chose), `ARCANE_SKIP_TLS_VERIFY`, `ARCANE_MCP_INSTANCE` or a `name=id` list in `ARCANE_ENVIRONMENT_ID`. It logs one WARN line at startup saying that it is an open endpoint anyone who reaches it can use with any Arcane they name, which networks it reaches, and that setting `ARCANE_URL` serves one Arcane instead: endpoint mode is entered by leaving `ARCANE_URL` out, so a variable that went missing shows up there. `/readyz` checks nothing outside the process, and the [server card](#server-card) lists both headers as required. Put TLS in front (or `ARCANE_MCP_HTTP_TLS_CERT`): every request carries an Arcane key. See [HTTP deployment](/arcane-mcp/operations/http-deployment/#a-shared-endpoint-for-everyones-own-arcane) for a recipe and [Security](/arcane-mcp/operations/security/#endpoint-mode) for what it exposes.
+The server refuses to start in endpoint mode with `ARCANE_MCP_HTTP_AUTH=token`, `ARCANE_MCP_HTTP_TOKEN`, `ARCANE_API_KEY`, `ARCANE_USERNAME` or `ARCANE_PASSWORD` (nothing of the operator's may reach an Arcane a client chose), `ARCANE_SKIP_TLS_VERIFY`, `ARCANE_MCP_INSTANCE` or a `name=id` list in `ARCANE_ENVIRONMENT_ID`. `ARCANE_CA_CERT` does work here: its certificates are trusted for every Arcane that a client names. The server logs one WARN line at startup saying that it is an open endpoint anyone who reaches it can use with any Arcane they name, which networks it reaches, and that setting `ARCANE_URL` serves one Arcane instead: endpoint mode is entered by leaving `ARCANE_URL` out, so a variable that went missing shows up there. `/readyz` checks nothing outside the process, and the [server card](#server-card) lists both headers as required. Put TLS in front (or `ARCANE_MCP_HTTP_TLS_CERT`): every request carries an Arcane key. See [HTTP deployment](/arcane-mcp/operations/http-deployment/#a-shared-endpoint-for-everyones-own-arcane) for a recipe and [Security](/arcane-mcp/operations/security/#endpoint-mode) for what it exposes.
 
 ## HTTP authentication
 

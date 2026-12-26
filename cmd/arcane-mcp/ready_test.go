@@ -54,7 +54,7 @@ func TestReadiness_FollowsArcaneAndShutdown(t *testing.T) {
 	arcane, calls := fakeHealth(t, &status)
 	stopping := make(chan struct{})
 	// The configured URL may carry the /api suffix and a slash.
-	rd := newReadiness(arcane.URL+"/api/", false, stopping)
+	rd := newReadiness(arcane.URL+"/api/", systemTrust, stopping)
 	now := time.Unix(1_700_000_000, 0)
 	rd.now = func() time.Time { return now }
 
@@ -86,7 +86,7 @@ func TestReadiness_FollowsArcaneAndShutdown(t *testing.T) {
 func TestReadiness_ArcaneUnreachable_NoURLInTheAnswer(t *testing.T) {
 	var logs bytes.Buffer
 	setLogger(t, &logs)
-	rd := newReadiness("http://user:secret@127.0.0.1:1", true, make(chan struct{}))
+	rd := newReadiness("http://user:secret@127.0.0.1:1", anyCertificate, make(chan struct{}))
 	code, body := probe(t, rd)
 	if code != http.StatusServiceUnavailable || body != "not ready: arcane is unreachable\n" {
 		t.Fatalf("%d %q", code, body)
@@ -94,7 +94,7 @@ func TestReadiness_ArcaneUnreachable_NoURLInTheAnswer(t *testing.T) {
 	if !strings.Contains(logs.String(), "readiness: Arcane health check failed") {
 		t.Fatalf("not logged: %s", logs.String())
 	}
-	bad := newReadiness("http://bad host", false, make(chan struct{}))
+	bad := newReadiness("http://bad host", systemTrust, make(chan struct{}))
 	if code, _ = probe(t, bad); code != http.StatusServiceUnavailable {
 		t.Fatalf("a URL that cannot be built: %d", code)
 	}
@@ -104,7 +104,7 @@ func TestReadiness_ProbeGivingUp_DoesNotPoisonTheCache(t *testing.T) {
 	var status atomic.Int32
 	status.Store(http.StatusOK)
 	arcane, _ := fakeHealth(t, &status)
-	rd := newReadiness(arcane.URL, false, make(chan struct{}))
+	rd := newReadiness(arcane.URL, systemTrust, make(chan struct{}))
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if err := rd.check(ctx); err != nil {
@@ -203,7 +203,7 @@ func TestReadiness_JSON_Versions(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newFakeVersioned(t, tt.version)
-			rd := newReadiness(f.srv.URL, false, make(chan struct{}))
+			rd := newReadiness(f.srv.URL, systemTrust, make(chan struct{}))
 			// Whatever the version, the server is ready.
 			code, body := probeJSON(t, rd, "application/json")
 			if code != http.StatusOK || body["status"] != "ready" {
@@ -228,7 +228,7 @@ func TestReadiness_JSON_Versions(t *testing.T) {
 
 func TestReadiness_PlainForm_NeverReadsTheVersion(t *testing.T) {
 	f := newFakeVersioned(t, otherMinor())
-	rd := newReadiness(f.srv.URL, false, make(chan struct{}))
+	rd := newReadiness(f.srv.URL, systemTrust, make(chan struct{}))
 	// An Accept list (what MCP clients send) keeps the plain answer.
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/readyz", http.NoBody)
@@ -246,7 +246,7 @@ func TestReadiness_JSON_NotReady(t *testing.T) {
 	f := newFakeVersioned(t, otherMinor())
 	f.health.Store(http.StatusInternalServerError)
 	stopping := make(chan struct{})
-	rd := newReadiness(f.srv.URL, false, stopping)
+	rd := newReadiness(f.srv.URL, systemTrust, stopping)
 	code, body := probeJSON(t, rd, "")
 	if code != http.StatusServiceUnavailable || body["status"] != "not ready" || body["reason"] != "arcane health check answered 500" {
 		t.Fatalf("%d %v", code, body)
@@ -270,7 +270,7 @@ func TestVersionWatch_CachesAndLogsOncePerVersion(t *testing.T) {
 	var logs syncBuffer
 	setLogger(t, &logs)
 	f := newFakeVersioned(t, otherMinor())
-	vw := newVersionWatch("home", f.srv.URL+"/api", false)
+	vw := newVersionWatch("home", f.srv.URL+"/api", systemTrust)
 	now := time.Unix(1_700_000_000, 0)
 	vw.now = func() time.Time { return now }
 
@@ -333,7 +333,7 @@ func TestVersionWatch_DevelopmentBuildAndUnnamedInstance(t *testing.T) {
 	var logs syncBuffer
 	setLogger(t, &logs)
 	f := newFakeVersioned(t, "next")
-	vw := newVersionWatch("", f.srv.URL, false)
+	vw := newVersionWatch("", f.srv.URL, systemTrust)
 	if st := vw.get(t.Context()); st.ArcaneVersion != "next" || st.VersionMatch != nil {
 		t.Fatalf("state %+v", st)
 	}
@@ -341,7 +341,7 @@ func TestVersionWatch_DevelopmentBuildAndUnnamedInstance(t *testing.T) {
 		t.Fatalf("log:\n%s", logs.String())
 	}
 	// A catalog that is not a release compares with nothing.
-	vw2 := newVersionWatch("", f.srv.URL, false)
+	vw2 := newVersionWatch("", f.srv.URL, systemTrust)
 	vw2.catalog = vw2.version // the zero Version: unknown
 	f.version.Store(sameMinor())
 	if st := vw2.get(t.Context()); st.VersionMatch != nil {
@@ -353,7 +353,7 @@ func TestReadVersionsInBackground(t *testing.T) {
 	var logs syncBuffer
 	setLogger(t, &logs)
 	f := newFakeVersioned(t, otherMinor())
-	vw := newVersionWatch("lab", f.srv.URL, false)
+	vw := newVersionWatch("lab", f.srv.URL, systemTrust)
 	stop := readVersionsInBackground(t.Context(), []*versionWatch{vw})
 	deadline := time.Now().Add(5 * time.Second)
 	for vw.cached().ArcaneVersion == "" {
@@ -382,7 +382,7 @@ func TestReadVersionsInBackground_StopCancelsAHangingRead(t *testing.T) {
 		<-r.Context().Done()
 	}))
 	t.Cleanup(srv.Close)
-	vw := newVersionWatch("", srv.URL, false)
+	vw := newVersionWatch("", srv.URL, systemTrust)
 	stop := readVersionsInBackground(t.Context(), []*versionWatch{vw})
 	<-entered
 	start := time.Now()
@@ -438,7 +438,7 @@ func forgetHealth(set *readinessSet) {
 func newSet(t *testing.T, stopping chan struct{}) (set *readinessSet, home, lab *fakeVersioned) {
 	t.Helper()
 	home, lab = newFakeVersioned(t, otherMinor()), newFakeVersioned(t, sameMinor())
-	h := newReadinessSet([]config.Instance{{Name: "home", URL: home.srv.URL}, {Name: "lab", URL: lab.srv.URL}}, false, stopping)
+	h := newReadinessSet([]config.Instance{{Name: "home", URL: home.srv.URL}, {Name: "lab", URL: lab.srv.URL}}, systemTrust, stopping)
 	set, ok := h.(*readinessSet)
 	if !ok || len(h.versionWatches()) != 2 {
 		t.Fatalf("%T with %d watches", h, len(h.versionWatches()))
@@ -614,7 +614,7 @@ func TestVersionWatch_Read_DeadlineIsAFailureCancelIsNothing(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newFakeVersioned(t, sameMinor())
-			vw := newVersionWatch("", f.srv.URL, false)
+			vw := newVersionWatch("", f.srv.URL, systemTrust)
 			now := time.Unix(1000, 0)
 			vw.now = func() time.Time { return now }
 			ctx, cancel := tt.ctx()

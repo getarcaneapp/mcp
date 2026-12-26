@@ -7,7 +7,6 @@ package main
 
 import (
 	"context"
-	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -123,7 +122,7 @@ func run(ctx context.Context, cfg *config.Config, stdio mcp.Transport) error {
 	if err != nil {
 		return err
 	}
-	watch := newVersionWatch(served.Name, served.URL, cfg.SkipTLSVerify)
+	watch := newVersionWatch(served.Name, served.URL, cfg.Trust())
 	deps.Version = watch
 	server, err := wiring.NewServer(cat, deps, withInstance(opts, served.Name))
 	if err != nil {
@@ -226,14 +225,14 @@ func newDeps(cfg *config.Config, inst config.Instance, apiKey string, overHTTP b
 		username, password = "", ""
 	}
 	client, err := arcane.New(arcane.Options{
-		BaseURL:            inst.URL,
-		APIKey:             apiKey,
-		Username:           username,
-		Password:           password,
-		InsecureSkipVerify: cfg.SkipTLSVerify,
-		HTTPClient:         hc,
-		Timeout:            cfg.Timeout,
-		UserAgent:          "arcane-mcp/" + version.Version,
+		BaseURL:    inst.URL,
+		APIKey:     apiKey,
+		Username:   username,
+		Password:   password,
+		Trust:      cfg.Trust(),
+		HTTPClient: hc,
+		Timeout:    cfg.Timeout,
+		UserAgent:  "arcane-mcp/" + version.Version,
 	})
 	if err != nil {
 		return nil, err
@@ -465,7 +464,7 @@ func httpHandler(cfg *config.Config, cat *actioncatalog.Catalog, opts wiring.Opt
 	}
 	ready := ep.ready
 	if !cfg.HTTPEndpoint {
-		ready = newReadinessSet(instances, cfg.SkipTLSVerify, stopping)
+		ready = newReadinessSet(instances, cfg.Trust(), stopping)
 	}
 	watches := make(map[string]*versionWatch, len(instances))
 	for i, vw := range ready.versionWatches() {
@@ -614,7 +613,7 @@ type endpointParts struct {
 // watch); otherwise the configured transport.
 func (ep endpointParts) baseTransport(cfg *config.Config, name, key string) (http.RoundTripper, netip.Addr, error) {
 	if !cfg.HTTPEndpoint {
-		return arcaneTransport(cfg), netip.Addr{}, nil
+		return cfg.Trust().Transport(), netip.Addr{}, nil
 	}
 	pinned, err := ep.pinned(name, key)
 	if err != nil {
@@ -703,21 +702,6 @@ func authMode(cfg *config.Config) string {
 	return cfg.HTTPAuth
 }
 
-// arcaneTransport is a transport to Arcane with the configured TLS
-// verification.
-func arcaneTransport(cfg *config.Config) *http.Transport {
-	tr, ok := http.DefaultTransport.(*http.Transport)
-	if ok {
-		tr = tr.Clone()
-	} else {
-		tr = &http.Transport{Proxy: http.ProxyFromEnvironment}
-	}
-	if cfg.SkipTLSVerify {
-		tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec // explicit operator opt-in for self-signed Arcane servers
-	}
-	return tr
-}
-
 // forgetOnUnauthorized calls forget when Arcane answers 401 to a request
 // made with key (not to one with another key of its own, such as
 // environment.pair's).
@@ -766,7 +750,7 @@ func keyVerifier(cfg *config.Config, guarded *http.Transport, pins *pinStore) fu
 	for _, in := range instancesOf(cfg) {
 		urls[in.Name] = in.URL
 	}
-	tr := arcaneTransport(cfg)
+	tr := cfg.Trust().Transport()
 	if guarded != nil {
 		tr = guarded
 	}

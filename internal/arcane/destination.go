@@ -20,6 +20,7 @@ package arcane
 
 import (
 	"context"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"net"
@@ -175,6 +176,17 @@ type DestinationPolicy struct {
 	// lookup resolves a name; nil is the system resolver. A test sets it
 	// (WithLookup) to rebind a name at will.
 	lookup func(ctx context.Context, host string) ([]netip.Addr, error)
+	// roots are Trust.Roots of every transport (WithRoots).
+	roots *x509.CertPool
+}
+
+// WithRoots returns a copy of p whose transports trust roots (nil: the
+// system's). There is no way to turn the verification off here: the
+// certificates are those of the clients' own Arcane instances.
+func (p *DestinationPolicy) WithRoots(roots *x509.CertPool) *DestinationPolicy {
+	c := *p
+	c.roots = roots
+	return &c
 }
 
 // WithLookup returns a copy of p that resolves names with lookup instead of
@@ -320,7 +332,7 @@ func (p *DestinationPolicy) PinnedTransport(pinned []netip.Addr) *http.Transport
 
 // transport is Transport, or PinnedTransport when pinned is not nil.
 func (p *DestinationPolicy) transport(pinned []netip.Addr) *http.Transport {
-	tr := defaultTransport()
+	tr := Trust{Roots: p.roots}.Transport()
 	tr.Proxy = nil
 	// Every caller bounds a dial with its own deadline (the key check's,
 	// the request timeout, the action deadline); these are net/http's
