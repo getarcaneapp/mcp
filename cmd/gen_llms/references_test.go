@@ -40,27 +40,30 @@ func TestReferences_Committed(t *testing.T) {
 			t.Errorf("full lacks %s", s.ID)
 		}
 	}
-	for _, want := range []string{
+	checkHolds(t, "medium", medium, []string{
 		"# arcane-mcp: medium reference\n\n> Version ", "### arcane_find_action\n", "## Resources\n", "`arcane://tools/{id}`: ", "## Prompts\n",
 		"- `diagnose_container`(containerId*, environmentId, symptom): ",
 		"see [Projects](https://docs.jmrp.io/arcane-mcp/reference/tools/project/)",
 		"- `container.delete` (writes, idempotent, destructive): ",
 		"\nA destructive action runs only once confirmed: `confirm: true` at the top level of `arcane_execute_action`",
-	} {
-		if !strings.Contains(medium, want) {
-			t.Errorf("medium lacks %q", want)
-		}
-	}
+	})
 	if strings.Contains(medium, "Input schema:") || strings.Contains(medium, "](/arcane-mcp/") {
 		t.Error("medium carries schemas or a relative link")
 	}
-	for _, want := range []string{"\nInput schema: `{", "\nOutput schema: `{", "- Behavior: read-only, idempotent\n", "- Tools: `arcane_execute_action` with `\"action\": \"container.list\"`, `arcane_container` with `\"action\": \"list\"`, `arcane_container_list`\n"} {
-		if !strings.Contains(full, want) {
-			t.Errorf("full lacks %q", want)
-		}
-	}
+	checkHolds(t, "full", full, []string{"\nInput schema: `{", "\nOutput schema: `{", "- Behavior: read-only, idempotent\n", "- Tools: `arcane_execute_action` with `\"action\": \"container.list\"`, `arcane_container` with `\"action\": \"list\"`, `arcane_container_list`\n"})
 	if !strings.Contains(index, "(https://docs.jmrp.io/arcane-mcp/llms-medium.txt)") || !strings.Contains(index, "(https://docs.jmrp.io/arcane-mcp/llms-full.txt)") {
 		t.Error("llms.txt does not link the references")
+	}
+}
+
+// checkHolds reports each of wants that text, the reference called name, does
+// not hold.
+func checkHolds(t *testing.T, name, text string, wants []string) {
+	t.Helper()
+	for _, want := range wants {
+		if !strings.Contains(text, want) {
+			t.Errorf("%s lacks %q", name, want)
+		}
 	}
 }
 

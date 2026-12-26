@@ -194,10 +194,10 @@ func write(t *testing.T, path, data string) {
 	}
 }
 
-// TestRealMain_Modes runs the command on a copy of the repository's
-// baseline: check passes, a stale file fails, update rewrites it.
-func TestRealMain_Modes(t *testing.T) {
-	_, dir, run := repoCopy(t)
+// checkCommittedBaseline runs the modes that only read on the repository's
+// own baseline: the check, the summary and one domain.
+func checkCommittedBaseline(t *testing.T, run func(args ...string) (int, string)) {
+	t.Helper()
 	if code, out := run("-check"); code != 0 || !strings.Contains(out, "no new gaps") {
 		t.Fatalf("check of the repository's baseline: %d %s", code, out)
 	}
@@ -207,6 +207,13 @@ func TestRealMain_Modes(t *testing.T) {
 	if code, out := run("-domain", "passkey"); code != 0 || out != "passkey: no open items\n" {
 		t.Fatalf("passkey: %d %q", code, out)
 	}
+}
+
+// TestRealMain_Modes runs the command on a copy of the repository's
+// baseline: check passes, a stale file fails, update rewrites it.
+func TestRealMain_Modes(t *testing.T) {
+	_, dir, run := repoCopy(t)
+	checkCommittedBaseline(t, run)
 	passkey := filepath.Join(dir, "passkey.json")
 	write(t, passkey, `{"note":"n","actions":{"passkey.rename":["example"]}}`)
 	if code, out := run("-check"); code != 1 || !strings.Contains(out, "passkey.rename: example is done or gone: run make discovery-baseline DOMAIN=passkey") {

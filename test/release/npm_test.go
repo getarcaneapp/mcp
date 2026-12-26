@@ -199,11 +199,7 @@ func TestPublishNPM_Workflow_ContractTrustedPublishingAndRehearsal(t *testing.T)
 	if len(call.On.WorkflowCall.Inputs) != len(channelInputs) || len(call.On.WorkflowCall.Secrets) != 0 {
 		t.Errorf("inputs %v secrets %v: the contract inputs and no secret (OIDC)", call.On.WorkflowCall.Inputs, call.On.WorkflowCall.Secrets)
 	}
-	for name, typ := range channelInputs {
-		if in := call.On.WorkflowCall.Inputs[name]; in.Type != typ {
-			t.Errorf("input %s type %q, want %s", name, in.Type, typ)
-		}
-	}
+	checkInputTypes(t, call)
 	var wf workflow
 	load(t, ".github/workflows/publish-npm.yml", &wf)
 	job := wf.Jobs["npm"]

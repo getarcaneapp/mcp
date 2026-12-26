@@ -37,6 +37,25 @@ var (
 	golangImage = regexp.MustCompile(`\bgolang:(1\.\d+(?:\.\d+)?)`)
 )
 
+// stepGoFindings returns what setupGoFindings says of a mapping of the
+// workflow, when it is an actions/setup-go step.
+func stepGoFindings(name string, mapping *yaml.Node) []string {
+	var uses string
+	var with *yaml.Node
+	for i := 0; i+1 < len(mapping.Content); i += 2 {
+		switch mapping.Content[i].Value {
+		case "uses":
+			uses = mapping.Content[i+1].Value
+		case "with":
+			with = mapping.Content[i+1]
+		}
+	}
+	if !strings.HasPrefix(uses, "actions/setup-go@") {
+		return nil
+	}
+	return setupGoFindings(name, mapping.Line, with)
+}
+
 // workflowGoFindings returns why a workflow pins Go elsewhere than go.mod
 // (want): every actions/setup-go step must read go-version-file: go.mod,
 // no step may set go-version, and a toolchain name written in the file
@@ -50,19 +69,7 @@ func workflowGoFindings(name string, data []byte, want string) ([]string, error)
 	var visit func(n *yaml.Node)
 	visit = func(n *yaml.Node) {
 		if n.Kind == yaml.MappingNode {
-			var uses string
-			var with *yaml.Node
-			for i := 0; i+1 < len(n.Content); i += 2 {
-				switch n.Content[i].Value {
-				case "uses":
-					uses = n.Content[i+1].Value
-				case "with":
-					with = n.Content[i+1]
-				}
-			}
-			if strings.HasPrefix(uses, "actions/setup-go@") {
-				findings = append(findings, setupGoFindings(name, n.Line, with)...)
-			}
+			findings = append(findings, stepGoFindings(name, n)...)
 		}
 		for _, c := range n.Content {
 			visit(c)

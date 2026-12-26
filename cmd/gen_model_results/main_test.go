@@ -193,6 +193,24 @@ func TestRun_RealRunIsPublishedAndChecked(t *testing.T) {
 	if args := doc.Rows[0].Columns.Arguments; args.Num != args.Den || args.Den == 0 {
 		t.Errorf("the perfect shard got arguments wrong: %v", args)
 	}
+	checkPerfectRunPages(t, root)
+	if checkCode, checkOut, checkErr := runWith(options{root: root, check: true}); checkCode != exitOK {
+		t.Errorf("check: %d %s %s", checkCode, checkOut, checkErr)
+	}
+	// A second fold of the same run is a duplicate, unless replaced.
+	if _, out, _ = runWith(options{root: root, shards: shards}); !strings.Contains(out, "refused [duplicate-row]") {
+		t.Errorf("a second fold was not refused: %s", out)
+	}
+	if _, out, _ = runWith(options{root: root, shards: shards, replace: true}); !strings.Contains(out, "replaced the published row") {
+		t.Errorf("-replace did not replace: %s", out)
+	}
+	checkStalePageRepaired(t, root)
+}
+
+// checkPerfectRunPages holds both pages of root to the perfect run of two
+// surfaces, each language with its own percentages.
+func checkPerfectRunPages(t *testing.T, root string) {
+	t.Helper()
 	cases := len(modelcorpus.IDs())
 	page, _ := os.ReadFile(filepath.Join(root, pages[0].Path))
 	for _, want := range []string{"### Dynamic surface", "### Meta surface", "`anthropic:m`", fmt.Sprintf("100.0%% (%d/%d)", cases, cases), "### Per case"} {
@@ -204,29 +222,24 @@ func TestRun_RealRunIsPublishedAndChecked(t *testing.T) {
 	if !strings.Contains(string(es), fmt.Sprintf("100,0 %% (%d/%d)", cases, cases)) {
 		t.Errorf("the Spanish page does not write Spanish percentages")
 	}
-	if checkCode, checkOut, checkErr := runWith(options{root: root, check: true}); checkCode != exitOK {
-		t.Errorf("check: %d %s %s", checkCode, checkOut, checkErr)
-	}
-	// A second fold of the same run is a duplicate, unless replaced.
-	if _, out, _ = runWith(options{root: root, shards: shards}); !strings.Contains(out, "refused [duplicate-row]") {
-		t.Errorf("a second fold was not refused: %s", out)
-	}
-	if _, out, _ = runWith(options{root: root, shards: shards, replace: true}); !strings.Contains(out, "replaced the published row") {
-		t.Errorf("-replace did not replace: %s", out)
-	}
-	// A hand edit of the page is stale.
+}
+
+// checkStalePageRepaired edits a page of root by hand: the check refuses it as
+// stale, and render repairs it.
+func checkStalePageRepaired(t *testing.T, root string) {
+	t.Helper()
 	path := filepath.Join(root, pages[0].Path)
 	body, _ := os.ReadFile(path)
-	if err = os.WriteFile(path, []byte(strings.Replace(string(body), "100.0%", "99.0%", 1)), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(strings.Replace(string(body), "100.0%", "99.0%", 1)), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if checkCode, _, checkErr := runWith(options{root: root, check: true}); checkCode != exitFindings || !strings.Contains(checkErr, "does not match") {
 		t.Errorf("a stale page passed: %d %s", checkCode, checkErr)
 	}
-	if code, _, _ = runWith(options{root: root, render: true}); code != exitOK {
+	if code, _, _ := runWith(options{root: root, render: true}); code != exitOK {
 		t.Error("render failed")
 	}
-	if code, _, _ = runWith(options{root: root, check: true}); code != exitOK {
+	if code, _, _ := runWith(options{root: root, check: true}); code != exitOK {
 		t.Error("render did not repair the page")
 	}
 }
@@ -408,6 +421,23 @@ func TestRules_EachRuleRefusesWhatItNames(t *testing.T) {
 	}
 }
 
+// incompleteProvenance is what the rule incomplete-provenance refuses s with,
+// or nil when it lets it pass.
+func incompleteProvenance(s modelrecord.Shard, info modelscore.ActionInfo) *refusal {
+	var found *refusal
+	for _, c := range candidates([]modelrecord.Shard{s}, info) {
+		for _, r := range rules {
+			if r.Name != "incomplete-provenance" {
+				continue
+			}
+			if why := r.refuse(c); why != "" {
+				found = &refusal{Rule: r.Name, Reason: why}
+			}
+		}
+	}
+	return found
+}
+
 // TestRules_IncompleteProvenance_NamesEachMissingField: every field of a
 // shard's provenance is checked on its own, and the refusal names it.
 func TestRules_IncompleteProvenance_NamesEachMissingField(t *testing.T) {
@@ -437,16 +467,7 @@ func TestRules_IncompleteProvenance_NamesEachMissingField(t *testing.T) {
 		t.Run(tt.field, func(t *testing.T) {
 			s := perfectShard("anthropic", "dynamic")
 			tt.clear(&s.Provenance)
-			var found *refusal
-			for _, c := range candidates([]modelrecord.Shard{s}, info) {
-				for _, r := range rules {
-					if r.Name == "incomplete-provenance" {
-						if why := r.refuse(c); why != "" {
-							found = &refusal{Rule: r.Name, Reason: why}
-						}
-					}
-				}
-			}
+			found := incompleteProvenance(s, info)
 			if found == nil || found.Reason != "the shard does not say "+tt.field {
 				t.Errorf("refusal = %v, want one naming only %s", found, tt.field)
 			}
@@ -567,6 +588,19 @@ func TestRender_Pieces(t *testing.T) {
 			t.Errorf("note %+v says nothing", n)
 		}
 	}
+	checkOneRowRendered(t)
+	if surfaceOrder("nonsense") != 3 {
+		t.Error("surfaceOrder of an unknown surface")
+	}
+	if (rowKey{Spec: "a", Surface: "individual", Slice: 128}).String() == (rowKey{Spec: "a", Surface: "individual"}).String() {
+		t.Error("a row key ignores the slice")
+	}
+}
+
+// checkOneRowRendered renders a row of one case, with a pipe in a note, in both
+// languages.
+func checkOneRowRendered(t *testing.T) {
+	t.Helper()
 	r := row{
 		Key: rowKey{Spec: "x:y", Surface: "dynamic"}, Provenance: provenance{Dirty: true, Commit: "c"},
 		Cases: []caseResult{{Case: "R-01", Kind: "read", Attempts: 1, Notes: []modelscore.Note{{Code: modelscore.NoteArgWrong, Step: 1, Arg: "a", Value: "x|y"}}}},
@@ -579,12 +613,6 @@ func TestRender_Pieces(t *testing.T) {
 		if !strings.Contains(out, l.measured(r.Provenance)) {
 			t.Error("render lacks the provenance")
 		}
-	}
-	if surfaceOrder("nonsense") != 3 {
-		t.Error("surfaceOrder of an unknown surface")
-	}
-	if (rowKey{Spec: "a", Surface: "individual", Slice: 128}).String() == (rowKey{Spec: "a", Surface: "individual"}).String() {
-		t.Error("a row key ignores the slice")
 	}
 }
 

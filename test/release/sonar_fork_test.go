@@ -177,6 +177,25 @@ func forkJobs(pins map[string]string) map[string]forkJob {
 	}
 }
 
+// sharedPins is how sonar.yml pins each action it uses. An action it uses more
+// than once is given to same, which reports pins that differ.
+func sharedPins(sonar workflow, same func(what string, got, want any)) map[string]string {
+	pins := map[string]string{}
+	for _, job := range sonar.Jobs {
+		for _, s := range job.Steps {
+			m := pinnedAction.FindStringSubmatch(s.Uses)
+			if m == nil {
+				continue
+			}
+			if pins[m[1]] != "" {
+				same("sonar.yml's pins of "+m[1], s.Uses, pins[m[1]])
+			}
+			pins[m[1]] = s.Uses
+		}
+	}
+	return pins
+}
+
 // sonarForkProblems says where a sonar-fork.yml is not the one that keeps a
 // fork's code away from the token. sonar is sonar.yml, whose name starts it
 // and whose pins it shares.
@@ -201,19 +220,7 @@ func sonarForkProblems(text, sonar string) []string {
 			problems = append(problems, fmt.Sprintf("%s: %q, want %q", what, fmt.Sprint(got), fmt.Sprint(want)))
 		}
 	}
-	pins := map[string]string{}
-	for _, job := range upstream.Jobs {
-		for _, s := range job.Steps {
-			m := pinnedAction.FindStringSubmatch(s.Uses)
-			if m == nil {
-				continue
-			}
-			if pins[m[1]] != "" {
-				same("sonar.yml's pins of "+m[1], s.Uses, pins[m[1]])
-			}
-			pins[m[1]] = s.Uses
-		}
-	}
+	pins := sharedPins(upstream, same)
 
 	for _, m := range expression.FindAllStringSubmatch(strings.Replace(text, "\n  group: "+forkGroup+"\n", "\n", 1), -1) {
 		if !slices.Contains(forkExpressions, m[1]) {

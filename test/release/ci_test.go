@@ -184,12 +184,19 @@ func TestCIVerdict_Script_DecidesByResultAndEvent(t *testing.T) {
 				if passed != c.passes || strings.Contains(out, "::error::") == c.passes {
 					t.Errorf("passed %v, want %v:\n%s", passed, c.passes, out)
 				}
-				for name, result := range c.others {
-					if !strings.Contains(out, name+": "+result+"\n") {
-						t.Errorf("the output does not say %s: %s:\n%s", name, result, out)
-					}
-				}
+				checkResultsSaid(t, out, c.others)
 			})
+		}
+	}
+}
+
+// checkResultsSaid holds the verdict's output to a line for each job of
+// results, with how it ended.
+func checkResultsSaid(t *testing.T, out string, results map[string]string) {
+	t.Helper()
+	for name, result := range results {
+		if !strings.Contains(out, name+": "+result+"\n") {
+			t.Errorf("the output does not say %s: %s:\n%s", name, result, out)
 		}
 	}
 }
@@ -388,17 +395,25 @@ func setupProblems(job ciJob) []string {
 		if value != "${{ secrets."+name+" }}" {
 			problems = append(problems, "it reads a secret under another name: "+value)
 		}
-		for i, s := range job.Steps {
-			if s.If != "env."+name+" != ''" && !strings.HasPrefix(s.Uses, "actions/checkout@") {
-				problems = append(problems, fmt.Sprintf("step %d runs without the secret %s", i, name))
-			}
-		}
+		problems = append(problems, unguardedSteps(job.Steps, name)...)
 	}
 	for i, s := range job.Steps {
 		for _, value := range s.Env {
 			if secretRef.MatchString(value) && value != "${{ secrets.GITHUB_TOKEN }}" {
 				problems = append(problems, fmt.Sprintf("step %d reads %s itself, which no condition can test", i, value))
 			}
+		}
+	}
+	return problems
+}
+
+// unguardedSteps says which steps of a job run without waiting for its secret,
+// the checkout aside.
+func unguardedSteps(steps []ciStep, secret string) []string {
+	var problems []string
+	for i, s := range steps {
+		if s.If != "env."+secret+" != ''" && !strings.HasPrefix(s.Uses, "actions/checkout@") {
+			problems = append(problems, fmt.Sprintf("step %d runs without the secret %s", i, secret))
 		}
 	}
 	return problems
@@ -420,9 +435,7 @@ func TestWorkflows_PushToMain_NeedsNoSetup(t *testing.T) {
 			t.Errorf("%s does not hold its jobs to a read token by default", name)
 		}
 		for id, job := range wf.Jobs {
-			for _, problem := range setupProblems(job) {
-				t.Errorf("%s: job %s: %s", name, id, problem)
-			}
+			checkNeedsNoSetup(t, name, id, job)
 			if variableSet.MatchString(job.If) {
 				waiting = append(waiting, name+" "+id)
 			}
@@ -432,6 +445,15 @@ func TestWorkflows_PushToMain_NeedsNoSetup(t *testing.T) {
 	want := []string{"codeql.yml analyze", "pages.yml deploy", "scorecard.yml analysis", "scorecard.yml code-scanning"}
 	if !slices.Equal(waiting, want) {
 		t.Errorf("jobs waiting for a repository variable: %q, want %q", waiting, want)
+	}
+}
+
+// checkNeedsNoSetup reports what the job id of a workflow needs that a new
+// repository does not have.
+func checkNeedsNoSetup(t *testing.T, workflow, id string, job ciJob) {
+	t.Helper()
+	for _, problem := range setupProblems(job) {
+		t.Errorf("%s: job %s: %s", workflow, id, problem)
 	}
 }
 

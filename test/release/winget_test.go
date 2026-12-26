@@ -220,17 +220,30 @@ func TestWingetManifests_MissingInstaller_Refused(t *testing.T) {
 	}
 }
 
+// checkWingetSubmitJob checks the job that opens the pull requests to
+// winget-pkgs and marks in found what its steps do.
+func checkWingetSubmitJob(t *testing.T, wf workflow, found map[string]bool) {
+	t.Helper()
+	submit := wf.Jobs["submit"]
+	if submit.Env["KOMAC_CREATED_WITH"] != "arcane-mcp release workflow" ||
+		submit.Env["KOMAC_CREATED_WITH_URL"] != "https://github.com/jmrplens/arcane-mcp/blob/main/.github/workflows/release.yml" {
+		t.Errorf("submit env %v: the pull requests must name arcane-mcp's release workflow", submit.Env)
+	}
+	if len(submit.Permissions) != 0 || !slices.Contains(submit.Needs, "manifests") {
+		t.Errorf("submit: permissions %v needs %v; it reads public data only and follows the validation", submit.Permissions, submit.Needs)
+	}
+	for _, s := range submit.Steps {
+		checkWingetSubmitStep(t, s, found)
+	}
+}
+
 func TestPublishWinget_Workflow_ValidatesThenSubmitsWithKomac(t *testing.T) {
 	var call callable
 	load(t, ".github/workflows/publish-winget.yml", &call)
 	if len(call.On.WorkflowCall.Inputs) != len(channelInputs) {
 		t.Errorf("inputs %v: the contract inputs", call.On.WorkflowCall.Inputs)
 	}
-	for name, typ := range channelInputs {
-		if in := call.On.WorkflowCall.Inputs[name]; in.Type != typ {
-			t.Errorf("input %s type %q, want %s", name, in.Type, typ)
-		}
-	}
+	checkInputTypes(t, call)
 	if s, ok := call.On.WorkflowCall.Secrets["WINGET_TOKEN"]; !ok || s.Required || len(call.On.WorkflowCall.Secrets) != 1 {
 		t.Errorf("secrets %v: WINGET_TOKEN alone, optional (the job warns without it)", call.On.WorkflowCall.Secrets)
 	}
@@ -248,17 +261,7 @@ func TestPublishWinget_Workflow_ValidatesThenSubmitsWithKomac(t *testing.T) {
 	for _, s := range wf.Jobs["manifests"].Steps {
 		checkWingetManifestsStep(s, found)
 	}
-	submit := wf.Jobs["submit"]
-	if submit.Env["KOMAC_CREATED_WITH"] != "arcane-mcp release workflow" ||
-		submit.Env["KOMAC_CREATED_WITH_URL"] != "https://github.com/jmrplens/arcane-mcp/blob/main/.github/workflows/release.yml" {
-		t.Errorf("submit env %v: the pull requests must name arcane-mcp's release workflow", submit.Env)
-	}
-	if len(submit.Permissions) != 0 || !slices.Contains(submit.Needs, "manifests") {
-		t.Errorf("submit: permissions %v needs %v; it reads public data only and follows the validation", submit.Permissions, submit.Needs)
-	}
-	for _, s := range submit.Steps {
-		checkWingetSubmitStep(t, s, found)
-	}
+	checkWingetSubmitJob(t, wf, found)
 	for _, want := range []string{"verified", "rendered", "validated", "komac pinned", "first version", "synced", "submitted", "dry run"} {
 		if !found[want] {
 			t.Errorf("publish-winget: %q missing or wrong", want)

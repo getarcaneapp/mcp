@@ -161,20 +161,33 @@ func TestHealthHandler_PlainAndJSON(t *testing.T) {
 		if code != http.StatusOK || ct != "application/json" || !strings.Contains(body, `"configDigest":"`+digest+`"`) || !strings.Contains(body, `"draining":false`) {
 			t.Fatalf("json: %d %q %q", code, ct, body)
 		}
-		for _, secret := range []string{"secret", "nas.internal"} {
-			if strings.Contains(body, secret) {
-				t.Fatalf("the answer names %q: %s", secret, body)
-			}
-		}
+		checkNamesNoSecret(t, body)
 	}
 	close(draining)
 	if _, _, body := get("/healthz?format=json", nil); !strings.Contains(body, `"draining":true`) {
 		t.Fatalf("draining: %q", body)
 	}
+	checkDigestFollowsSettings(t, cfg, digest)
+}
+
+// checkNamesNoSecret holds a health answer to naming neither a secret nor the
+// host of an instance.
+func checkNamesNoSecret(t *testing.T, body string) {
+	t.Helper()
+	for _, secret := range []string{"secret", "nas.internal"} {
+		if strings.Contains(body, secret) {
+			t.Fatalf("the answer names %q: %s", secret, body)
+		}
+	}
+}
+
+// checkDigestFollowsSettings holds cfg's digest to its length and to change
+// with the settings, not with the secrets.
+func checkDigestFollowsSettings(t *testing.T, cfg *config.Config, digest string) {
+	t.Helper()
 	if len(digest) != 12 {
 		t.Fatalf("digest %q", digest)
 	}
-	// The digest follows the settings, not the secrets.
 	other := *cfg
 	other.APIKey, other.HTTPToken, other.Password = "arc_other", "tok_other", "pw_other"
 	if configDigest(&other) != digest {

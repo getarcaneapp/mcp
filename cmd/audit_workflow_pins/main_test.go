@@ -484,6 +484,27 @@ func TestStepImage_Forms(t *testing.T) {
 	}
 }
 
+// checkedRunTimeCode checks that every run-time code finding of rep names the
+// job build and its credential, and returns each as "file:line pattern".
+func checkedRunTimeCode(t *testing.T, rep report) []string {
+	t.Helper()
+	var got []string
+	for _, f := range rep.findings {
+		if f.rule != ruleRunTimeCode {
+			continue
+		}
+		tail := f.msg[strings.LastIndex(f.msg, "(")+1 : len(f.msg)-1]
+		if strings.Contains(f.msg, "runs GoReleaser") {
+			tail = "cannot be judged"
+		}
+		got = append(got, fmt.Sprintf("%s:%d %s", filepath.Base(f.file), f.line, tail))
+		if !strings.Contains(f.msg, "job build holds contents: write") {
+			t.Errorf("finding %q does not name the job and its credential", f.msg)
+		}
+	}
+	return got
+}
+
 func TestGoReleaser_CommandsOfACredentialedStep(t *testing.T) {
 	step := func(with string) string {
 		return `permissions: {}
@@ -541,20 +562,7 @@ after:
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			rep := audit(t, step(c.with), scripts, policy{})
-			var got []string
-			for _, f := range rep.findings {
-				if f.rule != ruleRunTimeCode {
-					continue
-				}
-				tail := f.msg[strings.LastIndex(f.msg, "(")+1 : len(f.msg)-1]
-				if strings.Contains(f.msg, "runs GoReleaser") {
-					tail = "cannot be judged"
-				}
-				got = append(got, fmt.Sprintf("%s:%d %s", filepath.Base(f.file), f.line, tail))
-				if !strings.Contains(f.msg, "job build holds contents: write") {
-					t.Errorf("finding %q does not name the job and its credential", f.msg)
-				}
-			}
+			got := checkedRunTimeCode(t, rep)
 			want := slices.Clone(c.want)
 			for i, w := range want {
 				file, rest, _ := strings.Cut(w, ":")
@@ -1086,9 +1094,14 @@ func TestRuleEdges_LinesAndMatches(t *testing.T) {
 			t.Errorf("%q: findings %v, want %d", c.run, got, c.want)
 		}
 	}
+	checkUnreadableScripts(t)
+}
 
-	// Scripts that cannot be read: each is reported on the line that names
-	// it, two on one line both, in a run block and in a script.
+// checkUnreadableScripts audits scripts that cannot be read: each is reported
+// on the line that names it, two on one line both, in a run block and in a
+// script.
+func checkUnreadableScripts(t *testing.T) {
+	t.Helper()
 	work := `permissions: {}
 jobs:
   j:

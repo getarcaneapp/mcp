@@ -296,11 +296,7 @@ func TestPublishPyPI_Workflow_BuildsValidatesAndNeverUploads(t *testing.T) {
 	if len(call.On.WorkflowCall.Inputs) != len(channelInputs) || len(call.On.WorkflowCall.Secrets) != 0 {
 		t.Errorf("inputs %v secrets %v: the contract inputs and no secret", call.On.WorkflowCall.Inputs, call.On.WorkflowCall.Secrets)
 	}
-	for name, typ := range channelInputs {
-		if in := call.On.WorkflowCall.Inputs[name]; in.Type != typ {
-			t.Errorf("input %s type %q, want %s", name, in.Type, typ)
-		}
-	}
+	checkInputTypes(t, call)
 	var wf workflow
 	load(t, ".github/workflows/publish-pypi.yml", &wf)
 	if len(wf.Jobs) != 1 {
@@ -445,6 +441,36 @@ func TestCI_PyPIUploadTools_InstalledOnEveryRun(t *testing.T) {
 	}
 }
 
+// wheelDir is a new directory with a wheel of each of names.
+func wheelDir(t *testing.T, names ...string) string {
+	t.Helper()
+	dir := t.TempDir()
+	for _, n := range names {
+		if err := os.WriteFile(filepath.Join(dir, n), []byte("wheel"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+// runUploadPyPI runs scripts/upload-pypi.sh with env added and returns its
+// output and exit code.
+func runUploadPyPI(t *testing.T, bash string, env []string, args ...string) (output string, code int) {
+	t.Helper()
+	script := filepath.Join(root, "scripts", "upload-pypi.sh")
+	cmd := exec.CommandContext(t.Context(), bash, append([]string{script}, args...)...)
+	// No identity unless a case gives one, and no requirements file, so a
+	// case that got past the checks would fail at the install, not upload.
+	cmd.Env = append([]string{"PATH=" + os.Getenv("PATH"), "HOME=" + t.TempDir(), "UPLOAD_PYPI_REQUIREMENTS=/nonexistent"}, env...)
+	b, err := cmd.CombinedOutput()
+	if exit, ok := errors.AsType[*exec.ExitError](err); ok {
+		code = exit.ExitCode()
+	} else if err != nil {
+		t.Fatal(err)
+	}
+	return string(b), code
+}
+
 // TestUploadPyPI_Script_RefusesBeforeAnyTool holds scripts/upload-pypi.sh's
 // checks that run before it installs anything: the wheel directory must hold
 // exactly the six wheels of the version, and an upload needs the job's OIDC
@@ -454,36 +480,11 @@ func TestUploadPyPI_Script_RefusesBeforeAnyTool(t *testing.T) {
 	if err != nil {
 		t.Skip("bash is not on PATH")
 	}
-	script := filepath.Join(root, "scripts", "upload-pypi.sh")
 	const version = "1.2.3"
 	tags := []string{"a", "b", "c", "d", "e", "f"}
-	wheels := func(t *testing.T, names ...string) string {
-		t.Helper()
-		dir := t.TempDir()
-		for _, n := range names {
-			if writeErr := os.WriteFile(filepath.Join(dir, n), []byte("wheel"), 0o600); writeErr != nil {
-				t.Fatal(writeErr)
-			}
-		}
-		return dir
-	}
 	six := make([]string, 0, len(tags))
 	for _, tag := range tags {
 		six = append(six, "jmrplens_arcane_mcp-"+version+"-py3-none-"+tag+".whl")
-	}
-	run := func(env []string, args ...string) (string, int) {
-		cmd := exec.CommandContext(t.Context(), bash, append([]string{script}, args...)...)
-		// No identity unless a case gives one, and no requirements file, so a
-		// case that got past the checks would fail at the install, not upload.
-		cmd.Env = append([]string{"PATH=" + os.Getenv("PATH"), "HOME=" + t.TempDir(), "UPLOAD_PYPI_REQUIREMENTS=/nonexistent"}, env...)
-		b, runErr := cmd.CombinedOutput()
-		code := 0
-		if exit, ok := errors.AsType[*exec.ExitError](runErr); ok {
-			code = exit.ExitCode()
-		} else if runErr != nil {
-			t.Fatal(runErr)
-		}
-		return string(b), code
 	}
 	identity := []string{"ACTIONS_ID_TOKEN_REQUEST_URL=https://example.invalid/token", "ACTIONS_ID_TOKEN_REQUEST_TOKEN=request-credential-h6"}
 	for _, c := range []struct {
@@ -494,21 +495,21 @@ func TestUploadPyPI_Script_RefusesBeforeAnyTool(t *testing.T) {
 		out  string
 	}{
 		{"no arguments", nil, nil, 1, "Usage"},
-		{"unknown option", nil, []string{wheels(t, six...), version, "--force"}, 2, "unknown option"},
-		{"not a version", nil, []string{wheels(t, six...), "1.2.3-rc1", "--dry-run"}, 2, "not X.Y.Z"},
-		{"no identity", nil, []string{wheels(t, six...), version}, 1, "id-token: write"},
-		{"half an identity", identity[:1], []string{wheels(t, six...), version}, 1, "id-token: write"},
+		{"unknown option", nil, []string{wheelDir(t, six...), version, "--force"}, 2, "unknown option"},
+		{"not a version", nil, []string{wheelDir(t, six...), "1.2.3-rc1", "--dry-run"}, 2, "not X.Y.Z"},
+		{"no identity", nil, []string{wheelDir(t, six...), version}, 1, "id-token: write"},
+		{"half an identity", identity[:1], []string{wheelDir(t, six...), version}, 1, "id-token: write"},
 		{"no directory", nil, []string{filepath.Join(t.TempDir(), "none"), version, "--dry-run"}, 1, "not a directory"},
-		{"five wheels", nil, []string{wheels(t, six[:5]...), version, "--dry-run"}, 1, "holds 5 wheels"},
-		{"another version", nil, []string{wheels(t, append(six[:5:5], "jmrplens_arcane_mcp-1.2.4-py3-none-f.whl")...), version, "--dry-run"}, 1, "not a wheel of 1.2.3"},
+		{"five wheels", nil, []string{wheelDir(t, six[:5]...), version, "--dry-run"}, 1, "holds 5 wheels"},
+		{"another version", nil, []string{wheelDir(t, append(six[:5:5], "jmrplens_arcane_mcp-1.2.4-py3-none-f.whl")...), version, "--dry-run"}, 1, "not a wheel of 1.2.3"},
 		// arcane-mcp on PyPI is an unrelated project: a wheel of that name
 		// would upload into it, or fail there, never into ours.
-		{"the unprefixed name", nil, []string{wheels(t, append(six[:5:5], "arcane_mcp-1.2.3-py3-none-f.whl")...), version, "--dry-run"}, 1, "arcane_mcp-1.2.3-py3-none-f.whl, which is not a wheel of 1.2.3"},
-		{"a stray file", nil, []string{wheels(t, append(slices.Clone(six), "notes.txt")...), version, "--dry-run"}, 1, "notes.txt"},
-		{"a hidden file", nil, []string{wheels(t, append(slices.Clone(six), ".attestation")...), version, "--dry-run"}, 1, ".attestation"},
-		{"six wheels reach the install", identity, []string{wheels(t, six...), version}, 1, "/nonexistent"},
+		{"the unprefixed name", nil, []string{wheelDir(t, append(six[:5:5], "arcane_mcp-1.2.3-py3-none-f.whl")...), version, "--dry-run"}, 1, "arcane_mcp-1.2.3-py3-none-f.whl, which is not a wheel of 1.2.3"},
+		{"a stray file", nil, []string{wheelDir(t, append(slices.Clone(six), "notes.txt")...), version, "--dry-run"}, 1, "notes.txt"},
+		{"a hidden file", nil, []string{wheelDir(t, append(slices.Clone(six), ".attestation")...), version, "--dry-run"}, 1, ".attestation"},
+		{"six wheels reach the install", identity, []string{wheelDir(t, six...), version}, 1, "/nonexistent"},
 		{"the tools alone fail with their lock", nil, []string{"--install-only"}, 1, "/nonexistent"},
-		{"the tools alone take nothing else", identity, []string{"--install-only", wheels(t, six...), version}, 2, "Usage"},
+		{"the tools alone take nothing else", identity, []string{"--install-only", wheelDir(t, six...), version}, 2, "Usage"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			if c.out == "/nonexistent" && runtime.GOOS == "windows" {
@@ -516,7 +517,7 @@ func TestUploadPyPI_Script_RefusesBeforeAnyTool(t *testing.T) {
 				// the upload runs on the Linux runner only.
 				t.Skip("the release uploads to PyPI from Linux only")
 			}
-			out, code := run(c.env, c.args...)
+			out, code := runUploadPyPI(t, bash, c.env, c.args...)
 			if code != c.code || !strings.Contains(out, c.out) {
 				t.Errorf("exit %d, output %q; want %d and %q", code, out, c.code, c.out)
 			}
@@ -525,12 +526,18 @@ func TestUploadPyPI_Script_RefusesBeforeAnyTool(t *testing.T) {
 			}
 		})
 	}
-	// A symlink is not a regular file.
-	dir := wheels(t, six[:5]...)
-	if linkErr := os.Symlink(filepath.Join(dir, six[0]), filepath.Join(dir, six[5])); linkErr != nil {
-		t.Skip("no symlinks here:", linkErr)
+	checkSymlinkedWheelRefused(t, bash, version, six)
+}
+
+// checkSymlinkedWheelRefused uploads six wheels, the last a symlink to the
+// first: a symlink is not a regular file.
+func checkSymlinkedWheelRefused(t *testing.T, bash, version string, six []string) {
+	t.Helper()
+	dir := wheelDir(t, six[:5]...)
+	if err := os.Symlink(filepath.Join(dir, six[0]), filepath.Join(dir, six[5])); err != nil {
+		t.Skip("no symlinks here:", err)
 	}
-	if out, code := run(nil, dir, version, "--dry-run"); code != 1 || !strings.Contains(out, "not a regular file") {
+	if out, code := runUploadPyPI(t, bash, nil, dir, version, "--dry-run"); code != 1 || !strings.Contains(out, "not a regular file") {
 		t.Errorf("a symlinked wheel: exit %d, output %q", code, out)
 	}
 }

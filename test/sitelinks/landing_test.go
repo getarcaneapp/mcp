@@ -57,19 +57,26 @@ func TestLanding_Links(t *testing.T) {
 			t.Errorf("%s: found %d links; the scan no longer recognizes them", tt.file, len(links))
 		}
 		for _, m := range links {
-			page, fragment := m[1], m[2]
-			if strings.HasPrefix(page, "es/") != (tt.prefix == "es/") {
-				t.Errorf("%s links to %s, a page of the other language", tt.file, m[0])
-				continue
-			}
-			file := pageFile(page)
-			if file == "" || !strings.HasSuffix(page, "/") {
-				t.Errorf("%s links to %s, which is no page of the site", tt.file, m[0])
-				continue
-			}
-			if fragment != "" && !pageAnchors(t, file)[fragment] {
-				t.Errorf("%s links to %s, but %s has no heading with that anchor", tt.file, m[0], file)
-			}
+			checkLandingLink(t, tt.file, tt.prefix, m)
 		}
+	}
+}
+
+// checkLandingLink holds one link of a landing page's text, a match of
+// landingLink, to a page of the locale of prefix and a heading on it.
+func checkLandingLink(t *testing.T, from, prefix string, link []string) {
+	t.Helper()
+	page, fragment := link[1], link[2]
+	if strings.HasPrefix(page, "es/") != (prefix == "es/") {
+		t.Errorf("%s links to %s, a page of the other language", from, link[0])
+		return
+	}
+	file := pageFile(page)
+	if file == "" || !strings.HasSuffix(page, "/") {
+		t.Errorf("%s links to %s, which is no page of the site", from, link[0])
+		return
+	}
+	if fragment != "" && !pageAnchors(t, file)[fragment] {
+		t.Errorf("%s links to %s, but %s has no heading with that anchor", from, link[0], file)
 	}
 }

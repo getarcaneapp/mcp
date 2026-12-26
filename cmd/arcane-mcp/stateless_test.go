@@ -56,23 +56,30 @@ func TestHTTPHandler_Stateless_PerRequestKeysBehindTheToken(t *testing.T) {
 		})
 	}
 	for _, key := range []string{"client-a", "", "client-b"} {
-		h := http.Header{"Authorization": {"Bearer secret"}}
-		if key != "" {
-			h.Set(wiring.CallerHeader, key)
-		}
-		cs, err := connectHTTP(t, srv.URL, h)
-		if err != nil {
-			t.Fatalf("connect: %v", err)
-		}
-		if cs.ID() != "" {
-			t.Errorf("a stateless client got session %q", cs.ID())
-		}
-		if res := callList(t, cs); res.IsError {
-			t.Fatalf("call failed: %+v", res.Content)
-		}
+		checkStatelessClient(t, srv.URL, key)
 	}
 	if got := strings.Join(arcane.seen(), ","); got != "client-a,operator,client-b" {
 		t.Fatalf("Arcane saw keys %s", got)
+	}
+}
+
+// checkStatelessClient connects an SDK client behind the token, with key as
+// its own unless it is "", and makes one call without a session.
+func checkStatelessClient(t *testing.T, url, key string) {
+	t.Helper()
+	h := http.Header{"Authorization": {"Bearer secret"}}
+	if key != "" {
+		h.Set(wiring.CallerHeader, key)
+	}
+	cs, err := connectHTTP(t, url, h)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	if cs.ID() != "" {
+		t.Errorf("a stateless client got session %q", cs.ID())
+	}
+	if res := callList(t, cs); res.IsError {
+		t.Fatalf("call failed: %+v", res.Content)
 	}
 }
 

@@ -27,19 +27,22 @@ var (
 	decisionHeading  = regexp.MustCompile(`(?m)^## D([1-9]\d?): \S`)
 )
 
+// inWord says whether text has a letter, a digit or an underscore at i, which
+// may lie outside it.
+func inWord(text []byte, i int) bool {
+	if i < 0 || i >= len(text) {
+		return false
+	}
+	c := text[i]
+	return c == '_' || '0' <= c && c <= '9' || 'a' <= c && c <= 'z' || 'A' <= c && c <= 'Z'
+}
+
 // citedDecisions are the numbers text cites, sorted, a range (D36-D38) with
 // every number in it.
 func citedDecisions(text []byte) []int {
-	inWord := func(i int) bool {
-		if i < 0 || i >= len(text) {
-			return false
-		}
-		c := text[i]
-		return c == '_' || '0' <= c && c <= '9' || 'a' <= c && c <= 'z' || 'A' <= c && c <= 'Z'
-	}
 	var out []int
 	for _, m := range decisionCitation.FindAllSubmatchIndex(text, -1) {
-		if inWord(m[0]-1) || inWord(m[1]) {
+		if inWord(text, m[0]-1) || inWord(text, m[1]) {
 			continue
 		}
 		first, _ := strconv.Atoi(string(text[m[2]:m[3]]))

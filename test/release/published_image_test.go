@@ -158,11 +158,7 @@ func TestScanPublishedImage_Verdicts(t *testing.T) {
 			if passed != c.passes {
 				t.Errorf("passed %v, want %v:\n%s", passed, c.passes, out)
 			}
-			for _, want := range append(c.summary, "### Published image: example.test/x:latest") {
-				if !strings.Contains(summary, want) || !strings.Contains(out, want) {
-					t.Errorf("the summary or the log does not say %q:\n%s\n%s", want, summary, out)
-				}
-			}
+			checkSummaryAndLogSay(t, summary, out, append(c.summary, "### Published image: example.test/x:latest"))
 			if got := strings.Count(calls, "image --image-src remote "); got != c.scans {
 				t.Errorf("%d scans of the registry's image, want %d:\n%s", got, c.scans, calls)
 			}
@@ -170,5 +166,16 @@ func TestScanPublishedImage_Verdicts(t *testing.T) {
 				t.Errorf("the findings are listed: %v\n%s", table, out)
 			}
 		})
+	}
+}
+
+// checkSummaryAndLogSay holds the job's summary and its log to say each of
+// wants, both.
+func checkSummaryAndLogSay(t *testing.T, summary, log string, wants []string) {
+	t.Helper()
+	for _, want := range wants {
+		if !strings.Contains(summary, want) || !strings.Contains(log, want) {
+			t.Errorf("the summary or the log does not say %q:\n%s\n%s", want, summary, log)
+		}
 	}
 }

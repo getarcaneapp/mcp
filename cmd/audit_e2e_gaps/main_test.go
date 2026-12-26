@@ -127,15 +127,21 @@ func TestRealMain_Outcomes(t *testing.T) {
 			if code := realMain(tt.args, &out, &errb); code != tt.wantCode {
 				t.Fatalf("code = %d, want %d\nstdout:%s\nstderr:%s", code, tt.wantCode, out.String(), errb.String())
 			}
-			for _, w := range tt.wantOut {
-				if !strings.Contains(out.String(), w) {
-					t.Errorf("stdout lacks %q:\n%s", w, out.String())
-				}
-			}
+			checkStdoutHolds(t, out.String(), tt.wantOut)
 			if tt.wantErr != "" && !strings.Contains(errb.String(), tt.wantErr) {
 				t.Errorf("stderr = %q, want %q", errb.String(), tt.wantErr)
 			}
 		})
+	}
+}
+
+// checkStdoutHolds reports each of wants that stdout does not hold.
+func checkStdoutHolds(t *testing.T, stdout string, wants []string) {
+	t.Helper()
+	for _, w := range wants {
+		if !strings.Contains(stdout, w) {
+			t.Errorf("stdout lacks %q:\n%s", w, stdout)
+		}
 	}
 }
 

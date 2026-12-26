@@ -133,14 +133,21 @@ func TestFetchWithRetry_Answers_RetryWhatDeployPropagationExplains(t *testing.T)
 			if len(asked) != len(tc.responses) {
 				t.Errorf("fetched %d times, want %d", len(asked), len(tc.responses))
 			}
-			if len(waits) != tc.wantWaits {
-				t.Errorf("waited %d times, want %d", len(waits), tc.wantWaits)
-			}
-			for _, each := range waits {
-				if each != 7*time.Second {
-					t.Errorf("waited %v, want the 7s delay", each)
-				}
-			}
+			checkWaits(t, waits, tc.wantWaits)
 		})
+	}
+}
+
+// checkWaits holds the waits between attempts to their number and to the 7s
+// delay each.
+func checkWaits(t *testing.T, waits []time.Duration, want int) {
+	t.Helper()
+	if len(waits) != want {
+		t.Errorf("waited %d times, want %d", len(waits), want)
+	}
+	for _, each := range waits {
+		if each != 7*time.Second {
+			t.Errorf("waited %v, want the 7s delay", each)
+		}
 	}
 }

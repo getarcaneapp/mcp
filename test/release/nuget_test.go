@@ -270,17 +270,36 @@ func readZipEntry(t *testing.T, path, name string) []byte {
 	return b
 }
 
+// checkNuGetDigestsOutput holds publish-nuget.yml to handing its caller the
+// digests of the packages it validated.
+func checkNuGetDigestsOutput(t *testing.T) {
+	t.Helper()
+	var outputs struct {
+		On struct {
+			WorkflowCall struct {
+				Outputs map[string]struct {
+					Value string `yaml:"value"`
+				} `yaml:"outputs"`
+			} `yaml:"workflow_call"`
+		} `yaml:"on"`
+		Jobs map[string]struct {
+			Outputs map[string]string `yaml:"outputs"`
+		} `yaml:"jobs"`
+	}
+	load(t, ".github/workflows/publish-nuget.yml", &outputs)
+	if outputs.On.WorkflowCall.Outputs["packages_sha256"].Value != "${{ jobs.nuget.outputs.packages_sha256 }}" ||
+		outputs.Jobs["nuget"].Outputs["packages_sha256"] != "${{ steps.digests.outputs.sha256 }}" {
+		t.Errorf("publish-nuget.yml must output packages_sha256 from the digests step: %+v", outputs)
+	}
+}
+
 func TestPublishNuGet_Workflow_BuildsValidatesAndNeverPushes(t *testing.T) {
 	var call callable
 	load(t, ".github/workflows/publish-nuget.yml", &call)
 	if len(call.On.WorkflowCall.Inputs) != len(channelInputs) || len(call.On.WorkflowCall.Secrets) != 0 {
 		t.Errorf("inputs %v secrets %v: the contract inputs and no secret", call.On.WorkflowCall.Inputs, call.On.WorkflowCall.Secrets)
 	}
-	for name, typ := range channelInputs {
-		if in := call.On.WorkflowCall.Inputs[name]; in.Type != typ {
-			t.Errorf("input %s type %q, want %s", name, in.Type, typ)
-		}
-	}
+	checkInputTypes(t, call)
 	var wf workflow
 	load(t, ".github/workflows/publish-nuget.yml", &wf)
 	if len(wf.Jobs) != 1 {
@@ -299,23 +318,7 @@ func TestPublishNuGet_Workflow_BuildsValidatesAndNeverPushes(t *testing.T) {
 			t.Errorf("publish-nuget: step %q missing or wrong (signature checked outside a rehearsal, both SDKs held to their SHA-512s, built into dist/nuget at the checked-out commit, validated with --smoke against the assets with each SDK, the validated packages' digests recorded as an output, handed on as nuget-packages)", want)
 		}
 	}
-	var outputs struct {
-		On struct {
-			WorkflowCall struct {
-				Outputs map[string]struct {
-					Value string `yaml:"value"`
-				} `yaml:"outputs"`
-			} `yaml:"workflow_call"`
-		} `yaml:"on"`
-		Jobs map[string]struct {
-			Outputs map[string]string `yaml:"outputs"`
-		} `yaml:"jobs"`
-	}
-	load(t, ".github/workflows/publish-nuget.yml", &outputs)
-	if outputs.On.WorkflowCall.Outputs["packages_sha256"].Value != "${{ jobs.nuget.outputs.packages_sha256 }}" ||
-		outputs.Jobs["nuget"].Outputs["packages_sha256"] != "${{ steps.digests.outputs.sha256 }}" {
-		t.Errorf("publish-nuget.yml must output packages_sha256 from the digests step: %+v", outputs)
-	}
+	checkNuGetDigestsOutput(t)
 	var release workflow
 	load(t, ".github/workflows/release.yml", &release)
 	if wf.Env["COSIGN_VERSION"] != release.Env["COSIGN_VERSION"] {

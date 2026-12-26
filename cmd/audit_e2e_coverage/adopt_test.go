@@ -84,22 +84,9 @@ func (f *fakeGitHub) serveAPI(w http.ResponseWriter, r *http.Request) {
 		strings.HasSuffix(r.URL.Path, "/artifacts") && f.fail["artifacts"]:
 		http.Error(w, `{"message":"Server Error"}`, http.StatusInternalServerError)
 	case strings.HasSuffix(r.URL.Path, "/actions/workflows/e2e.yml/runs"):
-		var out []ghRun
-		for _, run := range f.runs {
-			if run.HeadSHA == r.URL.Query().Get("head_sha") && run.Status == r.URL.Query().Get("status") {
-				out = append(out, run)
-			}
-		}
-		writeJSON(w, map[string]any{"workflow_runs": out})
+		f.serveRuns(w, r)
 	case strings.HasSuffix(r.URL.Path, "/artifacts"):
-		_, _ = fmt.Sscanf(r.URL.Path, "/repos/jmrplens/arcane-mcp/actions/runs/%d/artifacts", &id)
-		var out []ghArtifact
-		for _, a := range f.artifacts[id] {
-			if f.allNames || a.Name == r.URL.Query().Get("name") {
-				out = append(out, a)
-			}
-		}
-		writeJSON(w, map[string]any{"artifacts": out})
+		f.serveArtifacts(w, r)
 	case r.URL.Path == "/short":
 		w.Header().Set("Content-Length", "100")
 		_, _ = w.Write([]byte("short"))
@@ -118,6 +105,31 @@ func (f *fakeGitHub) serveAPI(w http.ResponseWriter, r *http.Request) {
 	default:
 		f.serveRun(w, r)
 	}
+}
+
+// serveRuns lists the runs of e2e.yml with the commit and status asked for.
+func (f *fakeGitHub) serveRuns(w http.ResponseWriter, r *http.Request) {
+	var out []ghRun
+	for _, run := range f.runs {
+		if run.HeadSHA == r.URL.Query().Get("head_sha") && run.Status == r.URL.Query().Get("status") {
+			out = append(out, run)
+		}
+	}
+	writeJSON(w, map[string]any{"workflow_runs": out})
+}
+
+// serveArtifacts lists a run's artifacts of the name asked for, or all of them
+// when the fake ignores the name.
+func (f *fakeGitHub) serveArtifacts(w http.ResponseWriter, r *http.Request) {
+	var id int64
+	_, _ = fmt.Sscanf(r.URL.Path, "/repos/jmrplens/arcane-mcp/actions/runs/%d/artifacts", &id)
+	var out []ghArtifact
+	for _, a := range f.artifacts[id] {
+		if f.allNames || a.Name == r.URL.Query().Get("name") {
+			out = append(out, a)
+		}
+	}
+	writeJSON(w, map[string]any{"artifacts": out})
 }
 
 // serveRun answers GET /repos/{repo}/actions/runs/{id}.

@@ -46,6 +46,47 @@ type probeResult struct {
 	Detail     string         `json:"detail,omitempty"`
 }
 
+// probe asks the model of spec for one turn, and in full for a second one that
+// answers its tool call, and writes what came back to res as it goes, so res
+// says how far it got however the test ends.
+func (res *probeResult) probe(t *testing.T, spec provider.Spec, req provider.Request, full bool) {
+	t.Helper()
+	key, base := credentials(os.Getenv, spec)
+	adapter, err := provider.New(provider.Config{Spec: spec, APIKey: key, BaseURL: base})
+	if err != nil {
+		t.Skipf("%s cannot be built: %v", spec.Raw, err)
+	}
+	first, err := adapter.Call(t.Context(), req)
+	res.Usage = first.Usage
+	if err != nil {
+		res.FirstTurn, res.Detail = "refused", first.Detail
+		t.Errorf("the first turn was refused: %v", err)
+		return
+	}
+	res.FirstTurn = "accepted"
+	if len(first.Calls) == 0 {
+		res.Detail = "no tool call came back: " + modelTextHead(first.Text)
+		t.Logf("%s answered in text: %s", spec.Raw, res.Detail)
+		return
+	}
+	res.ToolCall = first.Calls[0].Name + " " + string(first.Calls[0].Arguments)
+	if !full {
+		return
+	}
+	req.Messages = append(req.Messages,
+		provider.Message{Role: provider.RoleAssistant, Text: first.Text, Calls: first.Calls, Echo: first.Echo},
+		provider.Message{Role: provider.RoleTool, Results: []provider.ToolResult{{
+			CallID: first.Calls[0].ID, Name: first.Calls[0].Name, Content: "Found 0 action(s); the host has no containers.",
+		}}})
+	second, err := adapter.Call(t.Context(), req)
+	if err != nil {
+		res.SecondTurn, res.Detail = "refused", second.Detail
+		t.Errorf("the second turn was refused: %v", err)
+		return
+	}
+	res.SecondTurn = "accepted"
+}
+
 func TestProviderContract(t *testing.T) {
 	mode := strings.ToLower(strings.TrimSpace(os.Getenv(SettingProbe)))
 	switch mode {
@@ -79,47 +120,10 @@ func TestProviderContract(t *testing.T) {
 		t.Run(spec.Raw, func(t *testing.T) {
 			res := probeResult{Spec: spec.Raw, FirstTurn: "not asked", SecondTurn: "not asked"}
 			defer func() { results = append(results, res) }()
-			key, base := credentials(os.Getenv, spec)
-			adapter, newErr := provider.New(provider.Config{Spec: spec, APIKey: key, BaseURL: base})
-			if newErr != nil {
-				t.Skipf("%s cannot be built: %v", spec.Raw, newErr)
-			}
-			msgs := []provider.Message{{Role: provider.RoleUser, Text: probePrompt}}
-			first, newErr := adapter.Call(t.Context(), provider.Request{
-				Tools: sess.tools, System: contract, Messages: msgs,
+			res.probe(t, spec, provider.Request{
+				Tools: sess.tools, System: contract, Messages: []provider.Message{{Role: provider.RoleUser, Text: probePrompt}},
 				Replay: provider.Replay{Case: "R-01", Surface: "dynamic", Facts: commonFacts("probe")},
-			})
-			res.Usage = first.Usage
-			if newErr != nil {
-				res.FirstTurn, res.Detail = "refused", first.Detail
-				t.Errorf("the first turn was refused: %v", newErr)
-				return
-			}
-			res.FirstTurn = "accepted"
-			if len(first.Calls) == 0 {
-				res.Detail = "no tool call came back: " + modelTextHead(first.Text)
-				t.Logf("%s answered in text: %s", spec.Raw, res.Detail)
-				return
-			}
-			res.ToolCall = first.Calls[0].Name + " " + string(first.Calls[0].Arguments)
-			if mode != "full" {
-				return
-			}
-			msgs = append(msgs,
-				provider.Message{Role: provider.RoleAssistant, Text: first.Text, Calls: first.Calls, Echo: first.Echo},
-				provider.Message{Role: provider.RoleTool, Results: []provider.ToolResult{{
-					CallID: first.Calls[0].ID, Name: first.Calls[0].Name, Content: "Found 0 action(s); the host has no containers.",
-				}}})
-			second, newErr := adapter.Call(t.Context(), provider.Request{
-				Tools: sess.tools, System: contract, Messages: msgs,
-				Replay: provider.Replay{Case: "R-01", Surface: "dynamic", Facts: commonFacts("probe")},
-			})
-			if newErr != nil {
-				res.SecondTurn, res.Detail = "refused", second.Detail
-				t.Errorf("the second turn was refused: %v", newErr)
-				return
-			}
-			res.SecondTurn = "accepted"
+			}, mode == "full")
 		})
 	}
 	report, err := json.MarshalIndent(map[string]any{"runOn": time.Now().UTC().Format(time.DateOnly), "mode": mode, "results": results}, "", "  ")

@@ -190,39 +190,46 @@ func TestCatalogVersion_IsARelease(t *testing.T) {
 	}
 }
 
+// readyVersionCase is an Arcane version and the versionMatch a ready answer
+// gives for it.
+type readyVersionCase struct {
+	name, version string
+	wantMatch     any
+}
+
+// probe asks a readiness probe before an Arcane of the case's version.
+func (tt readyVersionCase) probe(t *testing.T) {
+	f := newFakeVersioned(t, tt.version)
+	rd := newReadiness(f.srv.URL, systemTrust, make(chan struct{}))
+	// Whatever the version, the server is ready.
+	code, body := probeJSON(t, rd, "application/json")
+	if code != http.StatusOK || body["status"] != "ready" {
+		t.Fatalf("%d %v", code, body)
+	}
+	if body["catalogVersion"] != catalogVersion.String() || body["versionMatch"] != tt.wantMatch {
+		t.Fatalf("versions %v", body)
+	}
+	// The exact version is never shown to an unauthenticated probe.
+	if _, ok := body["arcaneVersion"]; ok {
+		t.Fatalf("the answer names Arcane's version: %v", body)
+	}
+	if _, ok := body["versionMatch"]; !ok {
+		t.Fatal("versionMatch is missing, want it null when unknown")
+	}
+	if _, ok := body["reason"]; ok {
+		t.Fatalf("a ready answer has a reason: %v", body)
+	}
+}
+
 func TestReadiness_JSON_Versions(t *testing.T) {
-	tests := []struct {
-		name, version string
-		wantMatch     any
-	}{
+	tests := []readyVersionCase{
 		{name: "same minor", version: sameMinor(), wantMatch: true},
 		{name: "other minor", version: otherMinor(), wantMatch: false},
 		{name: "development build", version: "next", wantMatch: nil},
 		{name: "version route fails", version: "500", wantMatch: nil},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			f := newFakeVersioned(t, tt.version)
-			rd := newReadiness(f.srv.URL, systemTrust, make(chan struct{}))
-			// Whatever the version, the server is ready.
-			code, body := probeJSON(t, rd, "application/json")
-			if code != http.StatusOK || body["status"] != "ready" {
-				t.Fatalf("%d %v", code, body)
-			}
-			if body["catalogVersion"] != catalogVersion.String() || body["versionMatch"] != tt.wantMatch {
-				t.Fatalf("versions %v", body)
-			}
-			// The exact version is never shown to an unauthenticated probe.
-			if _, ok := body["arcaneVersion"]; ok {
-				t.Fatalf("the answer names Arcane's version: %v", body)
-			}
-			if _, ok := body["versionMatch"]; !ok {
-				t.Fatal("versionMatch is missing, want it null when unknown")
-			}
-			if _, ok := body["reason"]; ok {
-				t.Fatalf("a ready answer has a reason: %v", body)
-			}
-		})
+		t.Run(tt.name, tt.probe)
 	}
 }
 
@@ -288,15 +295,7 @@ func TestVersionWatch_CachesAndLogsOncePerVersion(t *testing.T) {
 	if f.versionCalls.Load() != 2 {
 		t.Fatalf("a stale version was not read again: %d", f.versionCalls.Load())
 	}
-	if n := strings.Count(logs.String(), "Arcane version differs"); n != 1 {
-		t.Fatalf("warned %d times:\n%s", n, logs.String())
-	}
-	if !strings.Contains(logs.String(), "instance=home") || !strings.Contains(logs.String(), "catalogVersion="+catalogVersion.String()) {
-		t.Fatalf("warning lacks the instance or the versions:\n%s", logs.String())
-	}
-	if strings.Contains(logs.String(), f.srv.URL) {
-		t.Fatalf("the log names the URL:\n%s", logs.String())
-	}
+	checkVersionWarnedOnce(t, logs.String(), f.srv.URL)
 	// An upgrade to the catalog's minor is logged once, as a match.
 	f.version.Store(sameMinor())
 	now = now.Add(versionCacheFor)
@@ -306,26 +305,48 @@ func TestVersionWatch_CachesAndLogsOncePerVersion(t *testing.T) {
 	if !strings.Contains(logs.String(), "Arcane version matches the catalog") {
 		t.Fatalf("match not logged:\n%s", logs.String())
 	}
-	// A failed read forgets the version and is retried sooner.
+	checkFailedVersionRead(t, f, vw, func(d time.Duration) { now = now.Add(d) })
+	// The same version after a failure is not logged again.
+	if n := strings.Count(logs.String(), "Arcane version matches the catalog"); n != 1 {
+		t.Fatalf("match logged %d times:\n%s", n, logs.String())
+	}
+}
+
+// checkVersionWarnedOnce holds logs to one warning about another Arcane
+// version, with the instance and the catalog's version and without url.
+func checkVersionWarnedOnce(t *testing.T, logs, url string) {
+	t.Helper()
+	if n := strings.Count(logs, "Arcane version differs"); n != 1 {
+		t.Fatalf("warned %d times:\n%s", n, logs)
+	}
+	if !strings.Contains(logs, "instance=home") || !strings.Contains(logs, "catalogVersion="+catalogVersion.String()) {
+		t.Fatalf("warning lacks the instance or the versions:\n%s", logs)
+	}
+	if strings.Contains(logs, url) {
+		t.Fatalf("the log names the URL:\n%s", logs)
+	}
+}
+
+// checkFailedVersionRead makes f fail to say its version once vw's cache is
+// stale: the read forgets the version and is retried sooner. advance moves
+// vw's clock. It leaves f on the catalog's minor, read again.
+func checkFailedVersionRead(t *testing.T, f *fakeVersioned, vw *versionWatch, advance func(time.Duration)) {
+	t.Helper()
 	f.version.Store("503")
-	now = now.Add(versionCacheFor)
+	advance(versionCacheFor)
 	if st := vw.get(t.Context()); st.ArcaneVersion != "" || st.VersionMatch != nil {
 		t.Fatalf("after a failed read %+v", st)
 	}
 	calls := f.versionCalls.Load()
-	now = now.Add(versionRetryAfter - time.Second)
+	advance(versionRetryAfter - time.Second)
 	vw.get(t.Context())
 	if f.versionCalls.Load() != calls {
 		t.Fatal("a failed read was retried before versionRetryAfter")
 	}
 	f.version.Store(sameMinor())
-	now = now.Add(time.Second)
+	advance(time.Second)
 	if st := vw.get(t.Context()); st.ArcaneVersion != sameMinor() {
 		t.Fatalf("not retried after versionRetryAfter: %+v", st)
-	}
-	// The same version after a failure is not logged again.
-	if n := strings.Count(logs.String(), "Arcane version matches the catalog"); n != 1 {
-		t.Fatalf("match logged %d times:\n%s", n, logs.String())
 	}
 }
 

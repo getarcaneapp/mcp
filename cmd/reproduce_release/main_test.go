@@ -481,6 +481,20 @@ func TestReadRecipe_MissingFields(t *testing.T) {
 	}
 }
 
+// checkFatHeaderWords holds the words of a universal header of two slices to
+// want, all but the two subtypes.
+func checkFatHeaderWords(t *testing.T, word func(int) uint32, want []uint32) {
+	t.Helper()
+	for i, w := range want {
+		if i == 3 || i == 8 {
+			continue // subtypes: whatever the toolchain writes, checked by the caller
+		}
+		if word(i) != w {
+			t.Errorf("header word %d = %d, want %d", i, word(i), w)
+		}
+	}
+}
+
 // TestAssembleFat_Layout holds the universal binary to the layout GoReleaser
 // writes, independently of assembleFat: the header words, each slice at the
 // next multiple of 2^14 (a slice whose end falls exactly on one included),
@@ -520,14 +534,7 @@ func TestAssembleFat_Layout(t *testing.T) {
 		uint32(macho.CpuArm64), 0, uint32(first), uint32(len(slices["arm64"])), 14,
 		uint32(macho.CpuAmd64), 3, uint32(second), uint32(len(slices["amd64"])), 14,
 	}
-	for i, w := range want {
-		if i == 3 || i == 8 {
-			continue // subtypes: whatever the toolchain writes, checked below
-		}
-		if word(i) != w {
-			t.Errorf("header word %d = %d, want %d", i, word(i), w)
-		}
-	}
+	checkFatHeaderWords(t, word, want)
 	for i, arch := range []string{"arm64", "amd64"} {
 		f, parseErr := macho.NewFile(bytes.NewReader(slices[arch]))
 		if parseErr != nil {
@@ -545,35 +552,41 @@ func TestAssembleFat_Layout(t *testing.T) {
 	}
 }
 
-func TestFatOrder_Bounds(t *testing.T) {
-	header := func(n uint32, cpus ...macho.Cpu) []byte {
-		b := binary.BigEndian.AppendUint32(nil, macho.MagicFat)
-		b = binary.BigEndian.AppendUint32(b, n)
-		for _, c := range cpus {
-			for _, w := range []uint32{uint32(c), 0, 0, 0, 0} {
-				b = binary.BigEndian.AppendUint32(b, w)
-			}
+// fatHeader is a universal header that announces n slices and describes cpus,
+// with zeros for their other words.
+func fatHeader(n uint32, cpus ...macho.Cpu) []byte {
+	b := binary.BigEndian.AppendUint32(nil, macho.MagicFat)
+	b = binary.BigEndian.AppendUint32(b, n)
+	for _, c := range cpus {
+		for _, w := range []uint32{uint32(c), 0, 0, 0, 0} {
+			b = binary.BigEndian.AppendUint32(b, w)
 		}
-		return b
 	}
-	if order, err := fatOrder(header(1, macho.CpuAmd64)); err != nil || len(order) != 1 {
+	return b
+}
+
+// checkFatOrderRefuses holds fatOrder to refusing data, which what describes,
+// with an error that says want.
+func checkFatOrderRefuses(t *testing.T, what string, data []byte, want string) {
+	t.Helper()
+	if _, err := fatOrder(data); err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("%s: %v", what, err)
+	}
+}
+
+func TestFatOrder_Bounds(t *testing.T) {
+	if order, err := fatOrder(fatHeader(1, macho.CpuAmd64)); err != nil || len(order) != 1 {
 		t.Errorf("one slice, exactly as long as its header: %v %v", order, err)
 	}
-	if order, err := fatOrder(header(4, macho.CpuAmd64, macho.CpuArm64, macho.CpuAmd64, macho.CpuArm64)); err != nil || len(order) != 4 {
+	if order, err := fatOrder(fatHeader(4, macho.CpuAmd64, macho.CpuArm64, macho.CpuAmd64, macho.CpuArm64)); err != nil || len(order) != 4 {
 		t.Errorf("four slices: %v %v", order, err)
 	}
 	// Two slices announced, one and a word written: 32 bytes, short of 48.
-	partial := append(header(2, macho.CpuAmd64), binary.BigEndian.AppendUint32(nil, uint32(macho.CpuArm64))...)
-	if _, err := fatOrder(partial); err == nil || !strings.Contains(err.Error(), "a universal header of 2 slices") {
-		t.Errorf("a header shorter than its slices: %v", err)
-	}
-	if _, err := fatOrder(header(0)); err == nil || !strings.Contains(err.Error(), "a universal header of 0 slices") {
-		t.Errorf("no slice: %v", err)
-	}
+	partial := append(fatHeader(2, macho.CpuAmd64), binary.BigEndian.AppendUint32(nil, uint32(macho.CpuArm64))...)
+	checkFatOrderRefuses(t, "a header shorter than its slices", partial, "a universal header of 2 slices")
+	checkFatOrderRefuses(t, "no slice", fatHeader(0), "a universal header of 0 slices")
 	for _, short := range [][]byte{nil, {0xca, 0xfe, 0xba}, {0xca, 0xfe, 0xba, 0xbe}} {
-		if _, err := fatOrder(short); err == nil || !strings.Contains(err.Error(), "not a universal Mach-O binary") {
-			t.Errorf("%x: %v", short, err)
-		}
+		checkFatOrderRefuses(t, hex.EncodeToString(short), short, "not a universal Mach-O binary")
 	}
 	if err := sameToolchain([]byte("text"), filepath.Dir(os.Args[0]), filepath.Base(os.Args[0])); err != nil {
 		t.Errorf("a rebuilt file that is not a Go binary is left to the comparison: %v", err)

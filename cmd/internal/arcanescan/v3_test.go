@@ -250,6 +250,26 @@ func TestScan_V3Shapes(t *testing.T) {
 	}
 }
 
+// checkTunnelRoutes holds the tunnel, which the fixture registers twice, to
+// two routes with the same path.
+func checkTunnelRoutes(t *testing.T, routes []Route) {
+	t.Helper()
+	var tunnels []Route
+	for _, r := range routes {
+		if r.Path == "/tunnel/connect" {
+			tunnels = append(tunnels, r)
+		}
+	}
+	if len(tunnels) != 2 {
+		t.Fatalf("/tunnel/connect: %d routes, want the table's registration under the shared middleware and under the Echo instance's /api group", len(tunnels))
+	}
+	for _, r := range tunnels {
+		if r.Path != "/tunnel/connect" {
+			t.Errorf("tunnel route at %s (the /api prefix of e.Group is dropped)", r.Path)
+		}
+	}
+}
+
 // The Echo table's routes and the v3 in-handler sites.
 func TestScan_V3EchoTableAndSites(t *testing.T) {
 	res, err := Scan(writeTree(t, v3Fixture))
@@ -265,20 +285,7 @@ func TestScan_V3EchoTableAndSites(t *testing.T) {
 	if !slices.Equal(diag.Auth.Permissions, []string{"things:read"}) || len(diag.Auth.Conditions) != 1 || len(diag.Auth.Other) != 0 {
 		t.Errorf("a table route with conditions and a rate limit: %+v", diag)
 	}
-	var tunnels []Route
-	for _, r := range res.Routes {
-		if r.Path == "/tunnel/connect" {
-			tunnels = append(tunnels, r)
-		}
-	}
-	if len(tunnels) != 2 {
-		t.Fatalf("/tunnel/connect: %d routes, want the table's registration under the shared middleware and under the Echo instance's /api group", len(tunnels))
-	}
-	for _, r := range tunnels {
-		if r.Path != "/tunnel/connect" {
-			t.Errorf("tunnel route at %s (the /api prefix of e.Group is dropped)", r.Path)
-		}
-	}
+	checkTunnelRoutes(t, res.Routes)
 	var sites []string
 	for _, st := range res.Sites {
 		sites = append(sites, st.Expr)

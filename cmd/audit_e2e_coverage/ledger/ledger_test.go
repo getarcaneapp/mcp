@@ -110,13 +110,32 @@ func TestUnit_Decode_Confirming(t *testing.T) {
 	}
 }
 
+// decodeCase is one ledger file: the error Decode must give for it, or the
+// check its ledger must pass.
+type decodeCase struct {
+	name    string
+	raw     string
+	wantErr string
+	check   func(*testing.T, *Ledger)
+}
+
+// decode runs the case.
+func (tt decodeCase) decode(t *testing.T) {
+	l, err := Decode([]byte(tt.raw))
+	if tt.wantErr != "" {
+		if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+			t.Fatalf("err = %v, want %q", err, tt.wantErr)
+		}
+		return
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	tt.check(t, l)
+}
+
 func TestUnit_Decode_Versions(t *testing.T) {
-	tests := []struct {
-		name    string
-		raw     string
-		wantErr string
-		check   func(*testing.T, *Ledger)
-	}{
+	tests := []decodeCase{
 		{"version 1", `{"a.b":{"dynamic":{"calls":2,"successes":1}}}`, "", func(t *testing.T, l *Ledger) {
 			t.Helper()
 			if l.Successes("a.b", "dynamic") != 1 || len(l.Runs) != 0 {
@@ -144,19 +163,7 @@ func TestUnit_Decode_Versions(t *testing.T) {
 		{"not json", `[`, "decode ledger", nil},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			l, err := Decode([]byte(tt.raw))
-			if tt.wantErr != "" {
-				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
-					t.Fatalf("err = %v, want %q", err, tt.wantErr)
-				}
-				return
-			}
-			if err != nil {
-				t.Fatal(err)
-			}
-			tt.check(t, l)
-		})
+		t.Run(tt.name, tt.decode)
 	}
 }
 

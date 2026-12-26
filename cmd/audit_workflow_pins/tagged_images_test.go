@@ -97,18 +97,25 @@ jobs:
 				pol.taggedImages[c.declared] = "a reason"
 			}
 			rep := audit(t, wf, nil, pol)
-			if len(rep.findings) != len(c.want) {
-				t.Fatalf("findings %v, want %q", rep.findings, c.want)
-			}
-			var text strings.Builder
-			for _, f := range rep.findings {
-				text.WriteString(f.String() + "\n")
-			}
-			for _, want := range c.want {
-				if !strings.Contains(text.String(), want) {
-					t.Errorf("findings\n%s\nlack %q", text.String(), want)
-				}
-			}
+			checkFindings(t, rep.findings, c.want)
 		})
+	}
+}
+
+// checkFindings holds findings to as many as want, and each text of want to
+// be in one of them.
+func checkFindings(t *testing.T, findings []finding, want []string) {
+	t.Helper()
+	if len(findings) != len(want) {
+		t.Fatalf("findings %v, want %q", findings, want)
+	}
+	var text strings.Builder
+	for _, f := range findings {
+		text.WriteString(f.String() + "\n")
+	}
+	for _, w := range want {
+		if !strings.Contains(text.String(), w) {
+			t.Errorf("findings\n%s\nlack %q", text.String(), w)
+		}
 	}
 }

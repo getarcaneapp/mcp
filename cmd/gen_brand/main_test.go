@@ -133,24 +133,29 @@ func TestAssets_AreWellFormedSVG(t *testing.T) {
 		if a.pixels != nil {
 			continue // a PNG; raster_test.go covers it
 		}
-		t.Run(a.path, func(t *testing.T) {
-			root := svgRoot(t, a.content)
-			if root == nil || root.Name.Local != "svg" {
-				t.Fatal("root element is not <svg>")
-			}
-			attrs := map[string]string{}
-			for _, at := range root.Attr {
-				attrs[at.Name.Local] = at.Value
-			}
-			for _, k := range []string{"viewBox", "role", "aria-label"} {
-				if attrs[k] == "" {
-					t.Errorf("<svg> lacks %s", k)
-				}
-			}
-			if !strings.HasSuffix(a.content, "</svg>\n") {
-				t.Error("file does not end with </svg> and a newline")
-			}
-		})
+		t.Run(a.path, func(t *testing.T) { checkAccessibleSVG(t, a.content) })
+	}
+}
+
+// checkAccessibleSVG parses an asset as XML and holds it to an <svg> root with
+// a viewBox, a role and a label, closed at the end of the file.
+func checkAccessibleSVG(t *testing.T, content string) {
+	t.Helper()
+	root := svgRoot(t, content)
+	if root == nil || root.Name.Local != "svg" {
+		t.Fatal("root element is not <svg>")
+	}
+	attrs := map[string]string{}
+	for _, at := range root.Attr {
+		attrs[at.Name.Local] = at.Value
+	}
+	for _, k := range []string{"viewBox", "role", "aria-label"} {
+		if attrs[k] == "" {
+			t.Errorf("<svg> lacks %s", k)
+		}
+	}
+	if !strings.HasSuffix(content, "</svg>\n") {
+		t.Error("file does not end with </svg> and a newline")
 	}
 }
 
@@ -440,15 +445,22 @@ func TestCards_BackgroundStaysOutOfKeepAreas(t *testing.T) {
 				t.Errorf("only %d traces", strings.Count(traces, "<path"))
 			}
 			for _, p := range backgroundPoints(traces, slots) {
-				if p.X < 0 || p.X > c.W || p.Y < 0 || p.Y > c.H {
-					t.Errorf("point %v leaves the card", p)
-				}
-				for _, k := range c.Keep {
-					if k.contains(p) {
-						t.Errorf("point %v enters keep area %+v", p, k)
-					}
-				}
+				checkBackgroundPoint(t, c, p)
 			}
 		})
+	}
+}
+
+// checkBackgroundPoint holds a point of the background to the card and out of
+// its keep areas.
+func checkBackgroundPoint(t *testing.T, c card, p point) {
+	t.Helper()
+	if p.X < 0 || p.X > c.W || p.Y < 0 || p.Y > c.H {
+		t.Errorf("point %v leaves the card", p)
+	}
+	for _, k := range c.Keep {
+		if k.contains(p) {
+			t.Errorf("point %v enters keep area %+v", p, k)
+		}
 	}
 }

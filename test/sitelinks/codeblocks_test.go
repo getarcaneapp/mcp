@@ -77,27 +77,34 @@ func withoutComments(b codeBlock) []string {
 	var quote byte // the quote that is open, or 0
 	out := make([]string, 0, len(b.body))
 	for _, line := range b.body {
-		before := byte(' ')
-		for i := 0; i < len(line); i++ {
-			c := line[i]
-			switch {
-			case c == escape && quote != '\'':
-				i++ // the next character opens and closes nothing
-			case quote != 0:
-				if c == quote {
-					quote = 0
-				}
-			// In a configuration file the apostrophe of "don't" is a letter.
-			case (c == '"' || c == '\'') && (shell || !isWord(before)):
-				quote = c
-			case c == '#' && (before == ' ' || before == '\t'):
-				line = line[:i]
-			}
-			before = c
-		}
+		line, quote = withoutComment(line, quote, escape, shell)
 		out = append(out, line)
 	}
 	return out
+}
+
+// withoutComment removes the comment of a line that starts inside quote, or
+// outside quotes when it is 0, and returns the quote open at its end.
+func withoutComment(line string, quote, escape byte, shell bool) (code string, open byte) {
+	before := byte(' ')
+	for i := 0; i < len(line); i++ {
+		c := line[i]
+		switch {
+		case c == escape && quote != '\'':
+			i++ // the next character opens and closes nothing
+		case quote != 0:
+			if c == quote {
+				quote = 0
+			}
+		// In a configuration file the apostrophe of "don't" is a letter.
+		case (c == '"' || c == '\'') && (shell || !isWord(before)):
+			quote = c
+		case c == '#' && (before == ' ' || before == '\t'):
+			return line[:i], quote
+		}
+		before = c
+	}
+	return line, quote
 }
 
 func isWord(c byte) bool {
@@ -125,35 +132,41 @@ func withoutProse(b codeBlock) []string {
 }
 
 // codeProblem says how the blocks of a page and of its twin differ, or "".
-// A text block is a diagram or a message to a model: its words are
-// translated, so only its number of lines is held.
 func codeProblem(english, spanish []codeBlock) string {
 	if len(english) != len(spanish) {
 		return "a different number of code blocks"
 	}
 	for i, en := range english {
-		es := spanish[i]
-		if en.info != es.info {
-			return "code block opened by ```" + en.info + " in English and ```" + es.info + " in Spanish"
+		if problem := blockProblem(en, spanish[i]); problem != "" {
+			return problem
 		}
-		if en.info == "text" {
-			if len(en.body) != len(es.body) {
-				return "a text block with a different number of lines: " + en.body[0]
-			}
-			continue
-		}
-		a, b := withoutProse(en), withoutProse(es)
-		if slices.Equal(a, b) {
-			continue
-		}
-		for j := range min(len(a), len(b)) {
-			if a[j] != b[j] {
-				return "code that differs: " + a[j] + " | " + b[j]
-			}
-		}
-		return "code with a different number of lines, in a block of " + en.info
 	}
 	return ""
+}
+
+// blockProblem says how a block and its twin differ, or "". A text block is a
+// diagram or a message to a model: its words are translated, so only its
+// number of lines is held.
+func blockProblem(en, es codeBlock) string {
+	if en.info != es.info {
+		return "code block opened by ```" + en.info + " in English and ```" + es.info + " in Spanish"
+	}
+	if en.info == "text" {
+		if len(en.body) != len(es.body) {
+			return "a text block with a different number of lines: " + en.body[0]
+		}
+		return ""
+	}
+	a, b := withoutProse(en), withoutProse(es)
+	if slices.Equal(a, b) {
+		return ""
+	}
+	for j := range min(len(a), len(b)) {
+		if a[j] != b[j] {
+			return "code that differs: " + a[j] + " | " + b[j]
+		}
+	}
+	return "code with a different number of lines, in a block of " + en.info
 }
 
 // TestSite_CodeIsTheSameInBothLanguages: a command or a configuration that is

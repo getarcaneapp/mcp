@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"image/png"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -156,24 +157,34 @@ func TestServerJSON_Packages_FollowTheRegistryRules(t *testing.T) {
 			registries[where]++
 		case "npm", "pypi", "nuget":
 			counts[kind]++
-			want := registryPackages[kind]
-			if p.RuntimeHint != want.hint || p.RegistryBase != want.base {
-				t.Errorf("%s package runtimeHint %q registryBaseUrl %q, want %q and %q", kind, p.RuntimeHint, p.RegistryBase, want.hint, want.base)
-			}
+			checkInstaller(t, kind, p.RuntimeHint, p.RegistryBase)
 		}
 	}
-	for kind := range registryPackages {
-		if counts[kind] != 1 {
-			t.Errorf("the %s package is declared %d times, want once", kind, counts[kind])
-		}
-	}
-	for _, os := range []string{"darwin", "windows", "linux"} {
-		if oses[os] != 1 {
-			t.Errorf("the %s bundle is declared %d times, want once", os, oses[os])
-		}
-	}
+	checkDeclaredOnce(t, "package", counts, slices.Sorted(maps.Keys(registryPackages)))
+	checkDeclaredOnce(t, "bundle", oses, []string{"darwin", "windows", "linux"})
 	if registries["ghcr.io"] != 1 || (!stamped && registries["docker.io"] != 1) {
 		t.Errorf("image entries %v: ghcr.io always, docker.io in the template", registries)
+	}
+}
+
+// checkInstaller holds a package-manager entry to the runtime hint and the
+// registryBaseUrl of its kind in registryPackages.
+func checkInstaller(t *testing.T, kind, runtimeHint, registryBase string) {
+	t.Helper()
+	want := registryPackages[kind]
+	if runtimeHint != want.hint || registryBase != want.base {
+		t.Errorf("%s package runtimeHint %q registryBaseUrl %q, want %q and %q", kind, runtimeHint, registryBase, want.hint, want.base)
+	}
+}
+
+// checkDeclaredOnce holds each of names, a package or a bundle as what says,
+// to one entry in counts.
+func checkDeclaredOnce(t *testing.T, what string, counts map[string]int, names []string) {
+	t.Helper()
+	for _, name := range names {
+		if counts[name] != 1 {
+			t.Errorf("the %s %s is declared %d times, want once", name, what, counts[name])
+		}
 	}
 }
 
@@ -702,8 +713,16 @@ func TestReleaseWorkflow_Registry_BundlesAttachedBeforePublishAndRegistryAfterTh
 			t.Errorf("publish-registry is not given %s", name)
 		}
 	}
-	var built, attached, attested bool
-	for _, s := range wf.Jobs["build"].Steps {
+	built, attached, attested := bundleSteps(wf.Jobs["build"].Steps)
+	if !built || !attached || !attested {
+		t.Errorf("build job: bundles built %v, attached to the draft outside a rehearsal %v, attested %v", built, attached, attested)
+	}
+}
+
+// bundleSteps says whether the steps build the .mcpb bundles and, outside a
+// rehearsal only, attach them to the draft release and attest them.
+func bundleSteps(steps []step) (built, attached, attested bool) {
+	for _, s := range steps {
 		built = built || strings.Contains(s.Run, "scripts/build-mcpb.sh")
 		if strings.Contains(s.Run, "gh release upload") && strings.Contains(s.Run, "dist/assets/*.mcpb") {
 			attached = s.If == "env.REHEARSAL != 'true'"
@@ -712,9 +731,7 @@ func TestReleaseWorkflow_Registry_BundlesAttachedBeforePublishAndRegistryAfterTh
 			attested = s.If == "env.REHEARSAL != 'true'"
 		}
 	}
-	if !built || !attached || !attested {
-		t.Errorf("build job: bundles built %v, attached to the draft outside a rehearsal %v, attested %v", built, attached, attested)
-	}
+	return built, attached, attested
 }
 
 // TestPrivacyPage_Text_IsPRIVACYmd keeps the site's English privacy page the

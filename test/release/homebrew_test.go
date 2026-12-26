@@ -308,11 +308,7 @@ func TestPublishHomebrew_Workflow_NewestOnlyKeyOnlyWhenReal(t *testing.T) {
 	if len(call.On.WorkflowCall.Inputs) != len(channelInputs) {
 		t.Errorf("inputs %v: the contract inputs", call.On.WorkflowCall.Inputs)
 	}
-	for name, typ := range channelInputs {
-		if in := call.On.WorkflowCall.Inputs[name]; in.Type != typ {
-			t.Errorf("input %s type %q, want %s", name, in.Type, typ)
-		}
-	}
+	checkInputTypes(t, call)
 	if s, ok := call.On.WorkflowCall.Secrets["TAP_DEPLOY_KEY_B64"]; !ok || s.Required || len(call.On.WorkflowCall.Secrets) != 1 {
 		t.Errorf("secrets %v: TAP_DEPLOY_KEY_B64 alone, optional (the job warns without it)", call.On.WorkflowCall.Secrets)
 	}

@@ -91,6 +91,31 @@ func summary(n int) string {
 	return fmt.Sprintf(cleanSummary, n)
 }
 
+// checkHeadersWritten looks at the a.go and the executable run.sh that -fix
+// wrote the header into: their content, and the mode of the script.
+func checkHeadersWritten(t *testing.T, dir string) {
+	t.Helper()
+	if got := readTree(t, dir, "a.go"); got != fileheader.Go+"package a\n" {
+		t.Errorf("a.go = %q", got)
+	}
+	if got, want := readTree(t, dir, "run.sh"), "#!/bin/sh\n"+hashC+hashL+"\necho a\n"; got != want {
+		t.Errorf("run.sh = %q, want %q", got, want)
+	}
+	info, err := os.Stat(filepath.Join(dir, "run.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Windows keeps no permission bits: os.Chmod only sets or clears
+	// the read-only attribute, and a writable file stats as 0666.
+	want := os.FileMode(0o750)
+	if runtime.GOOS == "windows" {
+		want = 0o666
+	}
+	if info.Mode().Perm() != want {
+		t.Errorf("run.sh mode = %v, want %v kept", info.Mode().Perm(), want)
+	}
+}
+
 // TestRunMain_Repositories_JudgeEverySourceFile verifies a run end to end over
 // real repositories: a clean tree passes, a planted file without the header
 // fails with how to fix it, a file carrying another notice fails at its line,
@@ -189,28 +214,7 @@ func TestRunMain_Repositories_JudgeEverySourceFile(t *testing.T) {
 				return dir, []string{"-fix"}
 			},
 			wantStdout: []string{"a.go: header written\n", "run.sh: header written\n", summary(2) + ", 2 of them written by this run\n"},
-			verify: func(t *testing.T, dir string) {
-				t.Helper()
-				if got := readTree(t, dir, "a.go"); got != fileheader.Go+"package a\n" {
-					t.Errorf("a.go = %q", got)
-				}
-				if got, want := readTree(t, dir, "run.sh"), "#!/bin/sh\n"+hashC+hashL+"\necho a\n"; got != want {
-					t.Errorf("run.sh = %q, want %q", got, want)
-				}
-				info, err := os.Stat(filepath.Join(dir, "run.sh"))
-				if err != nil {
-					t.Fatal(err)
-				}
-				// Windows keeps no permission bits: os.Chmod only sets or clears
-				// the read-only attribute, and a writable file stats as 0666.
-				want := os.FileMode(0o750)
-				if runtime.GOOS == "windows" {
-					want = 0o666
-				}
-				if info.Mode().Perm() != want {
-					t.Errorf("run.sh mode = %v, want %v kept", info.Mode().Perm(), want)
-				}
-			},
+			verify:     checkHeadersWritten,
 		},
 		{
 			name: "fix leaves a file carrying another notice",

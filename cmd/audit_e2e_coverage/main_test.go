@@ -589,18 +589,20 @@ func TestUnit_CheckRecord_Findings(t *testing.T) {
 				at = tt.now
 			}
 			v := checkRecord(rec, cat, decl, tt.static, at)
-			findings, notes := strings.Join(v.Findings, "\n"), strings.Join(v.Notes, "\n")
-			for _, w := range tt.wantFindings {
-				if !strings.Contains(findings, w) {
-					t.Errorf("findings lack %q:\n%s", w, findings)
-				}
-			}
-			for _, w := range tt.wantNotes {
-				if !strings.Contains(notes, w) {
-					t.Errorf("notes lack %q:\n%s", w, notes)
-				}
-			}
+			checkHolds(t, "findings lack", strings.Join(v.Findings, "\n"), tt.wantFindings)
+			checkHolds(t, "notes lack", strings.Join(v.Notes, "\n"), tt.wantNotes)
 		})
+	}
+}
+
+// checkHolds reports each of wants that text does not hold, in a message that
+// opens with lacks ("page lacks").
+func checkHolds(t *testing.T, lacks, text string, wants []string) {
+	t.Helper()
+	for _, w := range wants {
+		if !strings.Contains(text, w) {
+			t.Errorf("%s %q:\n%s", lacks, w, text)
+		}
 	}
 }
 
@@ -640,6 +642,19 @@ func TestUnit_RenderPage_DomainGoneFromCatalog(t *testing.T) {
 	}
 }
 
+// checkEmptyRecordPage renders a record of nothing: its lists and its run say
+// so.
+func checkEmptyRecordPage(t *testing.T) {
+	t.Helper()
+	empty := &record{Actions: map[string]*actionRecord{}}
+	empty.Summary = summarize(empty)
+	page := string(renderPage(pageLocales[0], empty, *testdataCatalog()))
+	if !strings.Contains(page, "## Actions not asserted on every surface\n\nNone.") || !strings.Contains(page, "## Skipped subtests\n\nNone.") ||
+		!strings.Contains(page, "| Transport | not recorded |\n| Host | not recorded |") {
+		t.Errorf("empty record page:\n%s", page)
+	}
+}
+
 func TestUnit_RenderPage_BothLanguages(t *testing.T) {
 	rec, _ := foldedRecord(t)
 	rec.Run.Dirty, rec.Run.Invocations = true, 2
@@ -666,11 +681,7 @@ func TestUnit_RenderPage_BothLanguages(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.loc.path, func(t *testing.T) {
 			page := string(renderPage(tt.loc, rec, *testdataCatalog()))
-			for _, w := range tt.want {
-				if !strings.Contains(page, w) {
-					t.Errorf("page lacks %q:\n%s", w, page)
-				}
-			}
+			checkHolds(t, "page lacks", page, tt.want)
 			spanish := tt.loc.base != basePath
 			for _, l := range strings.Split(page, "](/arcane-mcp/")[1:] {
 				if strings.HasPrefix(l, "es/") != spanish {
@@ -679,13 +690,7 @@ func TestUnit_RenderPage_BothLanguages(t *testing.T) {
 			}
 		})
 	}
-	empty := &record{Actions: map[string]*actionRecord{}}
-	empty.Summary = summarize(empty)
-	page := string(renderPage(pageLocales[0], empty, *testdataCatalog()))
-	if !strings.Contains(page, "## Actions not asserted on every surface\n\nNone.") || !strings.Contains(page, "## Skipped subtests\n\nNone.") ||
-		!strings.Contains(page, "| Transport | not recorded |\n| Host | not recorded |") {
-		t.Errorf("empty record page:\n%s", page)
-	}
+	checkEmptyRecordPage(t)
 	loc := pageLocales[1]
 	if got := loc.transport("inproc"); got != "inproc: el servidor construido dentro del proceso de test, no el binario" {
 		t.Errorf("inproc = %q", got)
@@ -1229,20 +1234,25 @@ func TestUnit_CheckRecord_Exact(t *testing.T) {
 		for id := range rec.Actions {
 			static.References[id] = []string{"x"}
 		}
-		v := checkRecord(rec, *testdataCatalog(), decl, static, now)
-		gone := 0
-		for _, n := range v.Notes {
-			if strings.HasPrefix(n, "record-test-gone") {
-				gone++
-				if n != "record-test-gone: the record names TestAlpha, which the suite no longer has" {
-					t.Errorf("note = %q", n)
-				}
+		checkOneTestGone(t, checkRecord(rec, *testdataCatalog(), decl, static, now).Notes)
+	})
+}
+
+// checkOneTestGone holds notes to a single record-test-gone, about TestAlpha.
+func checkOneTestGone(t *testing.T, notes []string) {
+	t.Helper()
+	gone := 0
+	for _, n := range notes {
+		if strings.HasPrefix(n, "record-test-gone") {
+			gone++
+			if n != "record-test-gone: the record names TestAlpha, which the suite no longer has" {
+				t.Errorf("note = %q", n)
 			}
 		}
-		if gone != 1 {
-			t.Errorf("record-test-gone notes = %d, want 1: %v", gone, v.Notes)
-		}
-	})
+	}
+	if gone != 1 {
+		t.Errorf("record-test-gone notes = %d, want 1: %v", gone, notes)
+	}
 }
 
 func TestUnit_SummaryEqual(t *testing.T) {

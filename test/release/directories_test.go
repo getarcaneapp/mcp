@@ -256,12 +256,9 @@ func TestClaudeMarketplace_Plugins_IsThisRepositorysOne(t *testing.T) {
 	}
 }
 
-// LobeHub's artifacts and deployment options name the packages server.json
-// declares, and each option starts one of them asking for the two required
-// settings.
-func TestLobeHubManifest_Deployments_NameThePublishedPackages(t *testing.T) {
-	var sj serverJSON
-	readJSON(t, "server.json", &sj)
+// publishedNames is the name of the package server.json declares in each kind
+// of registry, without a tag or digest. The image is the one on ghcr.io.
+func publishedNames(sj serverJSON) map[string]string {
 	published := map[string]string{}
 	for _, p := range sj.Packages {
 		id, _, _ := strings.Cut(p.Identifier, "@sha256:")
@@ -273,6 +270,16 @@ func TestLobeHubManifest_Deployments_NameThePublishedPackages(t *testing.T) {
 		}
 		published[p.RegistryType] = id
 	}
+	return published
+}
+
+// LobeHub's artifacts and deployment options name the packages server.json
+// declares, and each option starts one of them asking for the two required
+// settings.
+func TestLobeHubManifest_Deployments_NameThePublishedPackages(t *testing.T) {
+	var sj serverJSON
+	readJSON(t, "server.json", &sj)
+	published := publishedNames(sj)
 	var lhm struct {
 		Category  string                       `json:"category"`
 		Artifacts map[string]map[string]string `json:"artifacts"`

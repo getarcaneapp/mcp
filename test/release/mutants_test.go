@@ -246,13 +246,19 @@ func TestCoverageMutants_Memory_HeldToTheCeiling(t *testing.T) {
 				if got := run.calls[script.mutant]; !slices.Equal(got, want) {
 					t.Errorf("mutants ran under %q, want %q\n%s", got, want, run.output)
 				}
-				// gremlins' baseline runs no mutant and keeps the caller's limit.
-				capped := func(limit string) bool { return limit != tt.inherited }
-				if script.mutant == "gremlins" && slices.ContainsFunc(run.calls["go test"], capped) {
-					t.Errorf("the baseline ran under %q, want %q", run.calls["go test"], tt.inherited)
-				}
+				checkBaselineLimit(t, script.mutant, run, tt.inherited)
 			})
 		}
+	}
+}
+
+// checkBaselineLimit holds the baseline of gremlins, the only runner of mutants
+// that has one, to the caller's limit: it runs no mutant.
+func checkBaselineLimit(t *testing.T, mutant string, run mutantRun, inherited string) {
+	t.Helper()
+	capped := func(limit string) bool { return limit != inherited }
+	if mutant == "gremlins" && slices.ContainsFunc(run.calls["go test"], capped) {
+		t.Errorf("the baseline ran under %q, want %q", run.calls["go test"], inherited)
 	}
 }
 

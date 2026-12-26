@@ -153,16 +153,7 @@ func TestEndpoint_TwoClientsTwoArcanes_NothingCrosses(t *testing.T) {
 	if _, err = connectHTTP(t, srv.URL, crossed); err == nil {
 		t.Fatal("alice's key connected on bob's Arcane")
 	}
-	for _, r := range a.requests() {
-		if strings.HasSuffix(r, " "+b.key) {
-			t.Errorf("alice's Arcane saw bob's key: %q", r)
-		}
-	}
-	for _, r := range b.requests() {
-		if strings.HasSuffix(r, " "+a.key) && r != "/api/auth/me "+a.key {
-			t.Errorf("bob's Arcane served alice's key: %q", r)
-		}
-	}
+	checkKeysNotCrossed(t, a, b)
 	out := logs.String()
 	for _, want := range []string{"instance=" + a.srv.URL, "instance=" + b.srv.URL, "key=" + toolutil.KeyFingerprint(a.key), "key=" + toolutil.KeyFingerprint(b.key)} {
 		if !strings.Contains(out, want) {
@@ -171,6 +162,22 @@ func TestEndpoint_TwoClientsTwoArcanes_NothingCrosses(t *testing.T) {
 	}
 	if strings.Contains(out, a.key) || strings.Contains(out, b.key) || strings.Contains(out, "/api/ ") {
 		t.Errorf("the log carries a key or a client's path:\n%s", out)
+	}
+}
+
+// checkKeysNotCrossed reads what each Arcane was asked: alice's never saw
+// bob's key, and bob's saw alice's only to check and refuse it.
+func checkKeysNotCrossed(t *testing.T, alice, bob *clientArcane) {
+	t.Helper()
+	for _, r := range alice.requests() {
+		if strings.HasSuffix(r, " "+bob.key) {
+			t.Errorf("alice's Arcane saw bob's key: %q", r)
+		}
+	}
+	for _, r := range bob.requests() {
+		if strings.HasSuffix(r, " "+alice.key) && r != "/api/auth/me "+alice.key {
+			t.Errorf("bob's Arcane served alice's key: %q", r)
+		}
 	}
 }
 

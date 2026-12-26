@@ -38,6 +38,17 @@ type callable struct {
 	} `yaml:"on"`
 }
 
+// checkInputTypes holds the inputs of a channel's workflow to the types of the
+// contract.
+func checkInputTypes(t *testing.T, call callable) {
+	t.Helper()
+	for name, typ := range channelInputs {
+		if in := call.On.WorkflowCall.Inputs[name]; in.Type != typ {
+			t.Errorf("input %s type %q, want %s", name, in.Type, typ)
+		}
+	}
+}
+
 func TestPublishImage_Inputs_FollowTheChannelContract(t *testing.T) {
 	var wf callable
 	load(t, ".github/workflows/publish-image.yml", &wf)
@@ -125,6 +136,21 @@ func checkImageBuildSteps(t *testing.T, wf workflow) {
 // latestOnlyIfNewest is the Tags step's guard.
 var latestOnlyIfNewest = regexp.MustCompile(`if \[ "\$NEWEST" = "true" \]; then\s+echo "\$\{repo\}:\$\{VERSION%\.\*\}"\s+echo "\$\{repo\}:latest"`)
 
+// checkMultiArchPush checks the step that builds both platforms: it pushes
+// outside a rehearsal only, with the attestations and the server's name.
+func checkMultiArchPush(t *testing.T, s step) {
+	t.Helper()
+	if s.With["push"] != "${{ !inputs.rehearsal }}" {
+		t.Errorf("the multi-arch build pushes when %q", s.With["push"])
+	}
+	if s.With["provenance"] == "" || s.With["sbom"] != "true" {
+		t.Error("the index lacks BuildKit's provenance and SBOM attestations")
+	}
+	if !strings.Contains(s.With["annotations"], "index:io.modelcontextprotocol.server.name=io.github.jmrplens/arcane-mcp") {
+		t.Error("the index lacks the MCP server name annotation")
+	}
+}
+
 // checkImageStep checks one build step and says whether it is the
 // multi-arch push and whether it smoke-tests both platforms.
 func checkImageStep(t *testing.T, s step) (push, smoke bool) {
@@ -136,15 +162,7 @@ func checkImageStep(t *testing.T, s step) (push, smoke bool) {
 		}
 	case strings.HasPrefix(s.Uses, "docker/build-push-action@") && s.With["platforms"] == "linux/amd64,linux/arm64":
 		push = true
-		if s.With["push"] != "${{ !inputs.rehearsal }}" {
-			t.Errorf("the multi-arch build pushes when %q", s.With["push"])
-		}
-		if s.With["provenance"] == "" || s.With["sbom"] != "true" {
-			t.Error("the index lacks BuildKit's provenance and SBOM attestations")
-		}
-		if !strings.Contains(s.With["annotations"], "index:io.modelcontextprotocol.server.name=io.github.jmrplens/arcane-mcp") {
-			t.Error("the index lacks the MCP server name annotation")
-		}
+		checkMultiArchPush(t, s)
 	case strings.HasPrefix(s.Uses, "peter-evans/dockerhub-description@"):
 		if !strings.Contains(s.If, "!inputs.rehearsal") || !strings.Contains(s.If, "inputs.newest") {
 			t.Error("the Docker Hub description moves in a rehearsal or on a backport")

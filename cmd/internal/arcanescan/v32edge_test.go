@@ -205,6 +205,28 @@ func v32EdgeFixture() map[string]string {
 	return files
 }
 
+// sitesUnder is the set of res's sites, by expression, in the files whose path
+// starts with prefix.
+func sitesUnder(res *Result, prefix string) map[string]bool {
+	out := map[string]bool{}
+	for _, st := range res.Sites {
+		if strings.HasPrefix(st.Source, prefix) {
+			out[st.Expr] = true
+		}
+	}
+	return out
+}
+
+// checkSitesFound reports each of want that got does not hold.
+func checkSitesFound(t *testing.T, got map[string]bool, want []string) {
+	t.Helper()
+	for _, s := range want {
+		if !got[s] {
+			t.Errorf("site %s not found in %v", s, got)
+		}
+	}
+}
+
 // TestScan_V32HelperEdges: every argument form a helper takes its
 // permission through makes it a helper (its own check is no site), a
 // caller that chooses the permission is a site, a helper called with fewer
@@ -215,13 +237,8 @@ func TestScan_V32HelperEdges(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Scan: %v", err)
 	}
-	got := map[string]bool{}
-	for _, st := range res.Sites {
-		if strings.HasPrefix(st.Source, "backend/internal/edge/") {
-			got[st.Expr] = true
-		}
-	}
-	sites := []string{
+	got := sitesUnder(res, "backend/internal/edge/")
+	checkSitesFound(t, got, []string{
 		`middleware.RequireSyncPermission(ctx, middleware.SyncInput{EnvID: env, Permission: authz.PermSyncRun})`,
 		`ps.Allows(perm.a.b.c.d.e.f.g.h.i.j.k.l.m.n, "0")`,
 		`ps.Allows(perm, "0")`,
@@ -238,12 +255,7 @@ func TestScan_V32HelperEdges(t *testing.T) {
 		`p9.Allows(authz.PermExport, "0")`,
 		`h.ps.Allows(authz.PermExport, "0")`,
 		`middleware.RequirePermissions(ctx, "0", map[string]string{"k": perm})`,
-	}
-	for _, s := range sites {
-		if !got[s] {
-			t.Errorf("site %s not found in %v", s, got)
-		}
-	}
+	})
 	for _, no := range []string{
 		`ps.Allows((perm), "0")`, `ps.Allows(*perm, "0")`, `ps.Allows(perms[0], "0")`, `ps.Allows(x.Permission, "0")`,
 		`ps.Allows(a, "0")`, `ps.AllowsRoute(b, "0")`,

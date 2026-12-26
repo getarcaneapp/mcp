@@ -590,15 +590,7 @@ func TestFixtures_EveryKindProducesWhatTheCorpusPromises(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", kind, err)
 		}
-		declared := declaredFacts(kinds)
-		for f := range declared {
-			if w.facts[f] == "" {
-				t.Errorf("%s does not produce %s", kind, f)
-			}
-		}
-		if len(w.facts) != len(declared) {
-			t.Errorf("%s produces facts the corpus does not declare: %v", kind, w.facts)
-		}
+		checkDeclaredFacts(t, kind, w.facts, declaredFacts(kinds))
 		if len(w.teardown) != len(kinds) {
 			t.Errorf("%s registers %d teardown steps for %d fixtures", kind, len(w.teardown), len(kinds))
 		}
@@ -610,6 +602,20 @@ func TestFixtures_EveryKindProducesWhatTheCorpusPromises(t *testing.T) {
 	}
 	if _, err := buildWorld(context.Background(), (&recorder{}).exec, "x", []modelcorpus.FixtureKind{"nonsense"}); err == nil {
 		t.Error("an unknown fixture kind was built")
+	}
+}
+
+// checkDeclaredFacts holds the facts a world of kind produced to those the
+// corpus declares, every one and no other.
+func checkDeclaredFacts(t *testing.T, kind modelcorpus.FixtureKind, facts map[string]string, declared map[string]bool) {
+	t.Helper()
+	for f := range declared {
+		if facts[f] == "" {
+			t.Errorf("%s does not produce %s", kind, f)
+		}
+	}
+	if len(facts) != len(declared) {
+		t.Errorf("%s produces facts the corpus does not declare: %v", kind, facts)
 	}
 }
 

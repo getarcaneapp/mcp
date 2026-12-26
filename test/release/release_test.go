@@ -58,14 +58,39 @@ func runOrderWith(t *testing.T, tag, version, tags, changelogEN, changelogES, re
 	return out.String(), errOut.String(), err == nil
 }
 
+// orderCase is a tag, the VERSION file and the tags of the remote, and what
+// the release order decides for them.
+type orderCase struct {
+	name, tag, version, tags string
+	ok                       bool
+	newest                   string
+	stderr                   string
+}
+
+// check runs the script on the case.
+func (c orderCase) check(t *testing.T) {
+	out, errOut, ok := runOrder(t, c.tag, c.version, c.tags)
+	if ok != c.ok {
+		t.Fatalf("ok = %v, want %v; stdout %q stderr %q", ok, c.ok, out, errOut)
+	}
+	if !strings.Contains(errOut, c.stderr) {
+		t.Errorf("stderr %q lacks %q", errOut, c.stderr)
+	}
+	if !c.ok {
+		if out != "" {
+			t.Errorf("a refusal printed outputs: %q", out)
+		}
+		return
+	}
+	want := "release_tag=" + c.tag + "\nversion=" + strings.TrimPrefix(c.tag, "v") + "\nnewest=" + c.newest + "\n"
+	if out != want {
+		t.Errorf("stdout = %q, want %q", out, want)
+	}
+}
+
 func TestReleaseOrder_Cases_DecideStableAndNewest(t *testing.T) {
 	ls := "abc\trefs/tags/v0.9.0\nabd\trefs/tags/v0.10.0-rc.1\n"
-	cases := []struct {
-		name, tag, version, tags string
-		ok                       bool
-		newest                   string
-		stderr                   string
-	}{
+	cases := []orderCase{
 		{"first release", "v0.1.0", "0.1.0\n", "", true, "true", ""},
 		{"tag already in the list", "v0.1.0", "0.1.0", "v0.1.0\n", true, "true", ""},
 		{"newer than every stable tag", "v0.10.0", "0.10.0", ls + "v0.2.0\n", true, "true", ""},
@@ -79,35 +104,48 @@ func TestReleaseOrder_Cases_DecideStableAndNewest(t *testing.T) {
 		{"VERSION empty", "v0.2.0", "", "", false, "", "says nothing"},
 	}
 	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			out, errOut, ok := runOrder(t, c.tag, c.version, c.tags)
-			if ok != c.ok {
-				t.Fatalf("ok = %v, want %v; stdout %q stderr %q", ok, c.ok, out, errOut)
-			}
-			if !strings.Contains(errOut, c.stderr) {
-				t.Errorf("stderr %q lacks %q", errOut, c.stderr)
-			}
-			if !c.ok {
-				if out != "" {
-					t.Errorf("a refusal printed outputs: %q", out)
-				}
-				return
-			}
-			want := "release_tag=" + c.tag + "\nversion=" + strings.TrimPrefix(c.tag, "v") + "\nnewest=" + c.newest + "\n"
-			if out != want {
-				t.Errorf("stdout = %q, want %q", out, want)
-			}
-		})
+		t.Run(c.name, c.check)
+	}
+}
+
+// changelogCase is the changelog of each language, and what the release order
+// says of a release of v0.2.0 with them.
+type changelogCase struct {
+	name, en, es string
+	ok           bool
+	stderr       string
+}
+
+// release runs the script on the case for a tag.
+func (c changelogCase) release(t *testing.T) {
+	out, errOut, ok := runOrderWith(t, "v0.2.0", "0.2.0", "", c.en, c.es, "false")
+	if ok != c.ok {
+		t.Fatalf("ok = %v, want %v; stdout %q stderr %q", ok, c.ok, out, errOut)
+	}
+	if !strings.Contains(errOut, c.stderr) {
+		t.Errorf("stderr %q lacks %q", errOut, c.stderr)
+	}
+	if !c.ok && (out != "" || !strings.Contains(errOut, "::error::")) {
+		t.Errorf("a refusal printed outputs %q or no ::error:: in %q", out, errOut)
+	}
+}
+
+// rehearse runs the script on the case for a rehearsal, which meets the same
+// problem as a warning and goes on.
+func (c changelogCase) rehearse(t *testing.T) {
+	const want = "release_tag=v0.2.0\nversion=0.2.0\nnewest=true\n"
+	out, errOut, ok := runOrderWith(t, "v0.2.0", "0.2.0", "", c.en, c.es, "true")
+	if !ok || out != want || !strings.Contains(errOut, c.stderr) {
+		t.Fatalf("ok %v, stdout %q, stderr %q (want %q in it)", ok, out, errOut, c.stderr)
+	}
+	if gotWarning := strings.Contains(errOut, "::warning::"); gotWarning == c.ok || strings.Contains(errOut, "::error::") {
+		t.Errorf("stderr %q: a warning exactly when a tag would be refused, never an error", errOut)
 	}
 }
 
 func TestReleaseOrder_ChangelogSection_RequiredInEnglishAndSpanish(t *testing.T) {
 	with := "# Changelog\n\n## Unreleased\n\n## v0.2.0 (2026-11-20)\n\nText.\n"
-	cases := []struct {
-		name, en, es string
-		ok           bool
-		stderr       string
-	}{
+	cases := []changelogCase{
 		{"both pages have the section", with, with, true, ""},
 		{"a bare heading and CRLF", "## v0.2.0\r\n", "intro\r\n## v0.2.0 (2026-11-20)\r\n", true, ""},
 		{"English page lacks it", "## Unreleased\n", with, false, `CHANGELOG_EN.md has no "## v0.2.0" section`},
@@ -119,30 +157,9 @@ func TestReleaseOrder_ChangelogSection_RequiredInEnglishAndSpanish(t *testing.T)
 		{"a longer version is not it", "## v0.2.0.1\n## v0.2.0-rc.1\n", with, false, "has no"},
 		{"not a level-two heading", "### v0.2.0\n v0.2.0\n", with, false, "has no"},
 	}
-	want := "release_tag=v0.2.0\nversion=0.2.0\nnewest=true\n"
 	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			out, errOut, ok := runOrderWith(t, "v0.2.0", "0.2.0", "", c.en, c.es, "false")
-			if ok != c.ok {
-				t.Fatalf("ok = %v, want %v; stdout %q stderr %q", ok, c.ok, out, errOut)
-			}
-			if !strings.Contains(errOut, c.stderr) {
-				t.Errorf("stderr %q lacks %q", errOut, c.stderr)
-			}
-			if !c.ok && (out != "" || !strings.Contains(errOut, "::error::")) {
-				t.Errorf("a refusal printed outputs %q or no ::error:: in %q", out, errOut)
-			}
-		})
-		// A rehearsal meets the same problem as a warning and goes on.
-		t.Run(c.name+" rehearsed", func(t *testing.T) {
-			out, errOut, ok := runOrderWith(t, "v0.2.0", "0.2.0", "", c.en, c.es, "true")
-			if !ok || out != want || !strings.Contains(errOut, c.stderr) {
-				t.Fatalf("ok %v, stdout %q, stderr %q (want %q in it)", ok, out, errOut, c.stderr)
-			}
-			if gotWarning := strings.Contains(errOut, "::warning::"); gotWarning == c.ok || strings.Contains(errOut, "::error::") {
-				t.Errorf("stderr %q: a warning exactly when a tag would be refused, never an error", errOut)
-			}
-		})
+		t.Run(c.name, c.release)
+		t.Run(c.name+" rehearsed", c.rehearse)
 	}
 }
 
@@ -335,25 +352,34 @@ func TestReleaseWorkflow_Build_GatedAndRehearsable(t *testing.T) {
 	}
 	var goreleaser, attest bool
 	for _, s := range build.Steps {
-		if strings.HasPrefix(s.Uses, "goreleaser/goreleaser-action@") {
-			goreleaser = true
-			if !strings.Contains(s.With["args"], "--snapshot --skip=publish,sign") {
-				t.Error("a rehearsal must be a snapshot that skips publish and sign")
-			}
-			if strings.Count(s.With["args"], "--parallelism=1") != 2 {
-				t.Error("both modes must build one target at a time (reproducible universal binary)")
-			}
-		}
-		if strings.HasPrefix(s.Uses, "actions/attest-build-provenance@") {
-			attest = true
-			if s.If != "env.REHEARSAL != 'true'" {
-				t.Error("attestations must not run in a rehearsal")
-			}
-		}
+		isGoReleaser, isAttest := checkReleaseBuildStep(t, s)
+		goreleaser, attest = goreleaser || isGoReleaser, attest || isAttest
 	}
 	if !goreleaser || !attest {
 		t.Error("build lacks GoReleaser or the provenance attestation")
 	}
+}
+
+// checkReleaseBuildStep checks one step of the build job and says whether it
+// runs GoReleaser and whether it attests the provenance.
+func checkReleaseBuildStep(t *testing.T, s step) (goreleaser, attest bool) {
+	t.Helper()
+	if strings.HasPrefix(s.Uses, "goreleaser/goreleaser-action@") {
+		goreleaser = true
+		if !strings.Contains(s.With["args"], "--snapshot --skip=publish,sign") {
+			t.Error("a rehearsal must be a snapshot that skips publish and sign")
+		}
+		if strings.Count(s.With["args"], "--parallelism=1") != 2 {
+			t.Error("both modes must build one target at a time (reproducible universal binary)")
+		}
+	}
+	if strings.HasPrefix(s.Uses, "actions/attest-build-provenance@") {
+		attest = true
+		if s.If != "env.REHEARSAL != 'true'" {
+			t.Error("attestations must not run in a rehearsal")
+		}
+	}
+	return goreleaser, attest
 }
 
 func TestReleaseWorkflow_Jobs_PublishLastAndNeverInRehearsal(t *testing.T) {

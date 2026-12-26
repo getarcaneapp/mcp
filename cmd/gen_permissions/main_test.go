@@ -450,19 +450,7 @@ func TestRealMain_WritesThenChecksAgainstACheckout(t *testing.T) {
 	if !strings.Contains(stdout, "permissions.yaml: 8 actions, 2 permissions, from Arcane v2.17.3") {
 		t.Errorf("stdout %q", stdout)
 	}
-	written, err := os.ReadFile(filepath.Join(root, "api", "permissions.yaml"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, want := range []string{
-		"  thing.logs: {access: permission, permissions: [things:read], credentials: [api_key, environment_token, session], routes: [ws-thing-logs], sources: [backend/api/ws/handler.go:7]}\n",
-		"  auth.me: {access: authenticated, credentials: [session], routes: [me], sources: [backend/internal/thing/module.go:13]}\n",
-		"  thing.identity: {access: permission, permissions: [things:read], global: [things:read], credentials: [api_key, session], routes: [thing-identity], sources: [backend/internal/thing/module.go:14]}\n",
-	} {
-		if !strings.Contains(string(written), want) {
-			t.Errorf("missing %q in\n%s", want, written)
-		}
-	}
+	checkWrittenPermissions(t, root)
 	if !strings.Contains(stdout, tablePath+": 8 actions, 1 notes") {
 		t.Errorf("stdout %q", stdout)
 	}
@@ -480,9 +468,35 @@ func TestRealMain_WritesThenChecksAgainstACheckout(t *testing.T) {
 	if code, stdout, _ = runMain(t, "-root", root, "-arcane", arcane); code != 0 || stdout != "" {
 		t.Errorf("a second write: exit %d, stdout %q (nothing to change)", code, stdout)
 	}
+	checkChangesReported(t, root, arcane)
+}
 
+// checkWrittenPermissions holds root's api/permissions.yaml to what the
+// checkout's routes ask for: a WebSocket route, one for any session and one
+// with a global permission.
+func checkWrittenPermissions(t *testing.T, root string) {
+	t.Helper()
+	written, err := os.ReadFile(filepath.Join(root, "api", "permissions.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"  thing.logs: {access: permission, permissions: [things:read], credentials: [api_key, environment_token, session], routes: [ws-thing-logs], sources: [backend/api/ws/handler.go:7]}\n",
+		"  auth.me: {access: authenticated, credentials: [session], routes: [me], sources: [backend/internal/thing/module.go:13]}\n",
+		"  thing.identity: {access: permission, permissions: [things:read], global: [things:read], credentials: [api_key, session], routes: [thing-identity], sources: [backend/internal/thing/module.go:14]}\n",
+	} {
+		if !strings.Contains(string(written), want) {
+			t.Errorf("missing %q in\n%s", want, written)
+		}
+	}
+}
+
+// checkChangesReported runs -check on root, written from the checkout arcane,
+// after something moved: it fails and says what changed.
+func checkChangesReported(t *testing.T, root, arcane string) {
+	t.Helper()
 	// A newer release at the same source: -check reports the change.
-	code, stdout, stderr = runMain(t, "-root", root, "-arcane", arcane, "-check", "-version", "v2.18.0")
+	code, stdout, stderr := runMain(t, "-root", root, "-arcane", arcane, "-check", "-version", "v2.18.0")
 	if code != 1 || !strings.Contains(stdout, "release: v2.17.3 -> v2.18.0") || !strings.Contains(stderr, "differs from Arcane v2.18.0's source") {
 		t.Errorf("check at another release: exit %d\n%s\n%s", code, stdout, stderr)
 	}

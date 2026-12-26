@@ -86,21 +86,11 @@ func Shadowed(api huma.API) {
 func TestScan_Shapes(t *testing.T) {
 	res := scanFixture(t, shapes)
 	routes, ops := byPath(res), byOperation(res)
-	echoCases := map[string]string{
+	checkClasses(t, routes, map[string]string{
 		"GET /signed/plain": ClassAuthenticated, // signed in, no permission: not public
 		"GET /late/y":       ClassPublic,        // a Use after the registration does not apply to it
 		"GET /varpath":      ClassPublic,        // a path held by a var declaration
-	}
-	for key, class := range echoCases {
-		r, ok := routes[key]
-		if !ok {
-			t.Errorf("%s: not found", key)
-			continue
-		}
-		if r.Auth.Class() != class {
-			t.Errorf("%s: %s, want %s", key, r.Auth.Class(), class)
-		}
-	}
+	})
 	if r := routes["GET /one"]; r.Auth.Class() != ClassPublic || !slices.Equal(r.Auth.Other, []string{"limiter"}) {
 		t.Errorf("GET /one (a one-argument middleware that is no permission): %+v", r.Auth)
 	}
@@ -127,6 +117,21 @@ func TestScan_Shapes(t *testing.T) {
 	}
 	if _, ok := ops["base"]; ok {
 		t.Error("an operation that is only built registered")
+	}
+}
+
+// checkClasses holds each route of want, by method and path, to its class.
+func checkClasses(t *testing.T, routes map[string]Route, want map[string]string) {
+	t.Helper()
+	for key, class := range want {
+		r, ok := routes[key]
+		if !ok {
+			t.Errorf("%s: not found", key)
+			continue
+		}
+		if r.Auth.Class() != class {
+			t.Errorf("%s: %s, want %s", key, r.Auth.Class(), class)
+		}
 	}
 }
 
@@ -158,6 +163,18 @@ func TestScan_RoutesInOrder(t *testing.T) {
 	if !slices.Equal(dup, []string{"backend/internal/shapes/echo.go:22", "backend/internal/shapes/echo.go:23"}) {
 		t.Errorf("GET /dup at %v", dup)
 	}
+}
+
+// handlerWithTypes is a checkout whose backend is the one file x.go, with the
+// fixture's types module beside it.
+func handlerWithTypes(file string) map[string]string {
+	files := map[string]string{"backend/go.mod": backendMod, "backend/api/x.go": file}
+	for k, v := range fixture {
+		if strings.HasPrefix(k, "types/") {
+			files[k] = v
+		}
+	}
+	return files
 }
 
 // What the scan cannot read is refused, never guessed.
@@ -247,13 +264,7 @@ func R(api huma.API) {
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
-			files := map[string]string{"backend/go.mod": backendMod, "backend/api/x.go": c.file}
-			for k, v := range fixture {
-				if strings.HasPrefix(k, "types/") {
-					files[k] = v
-				}
-			}
-			root := writeTree(t, files)
+			root := writeTree(t, handlerWithTypes(c.file))
 			_, err := Scan(root)
 			if err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Errorf("err = %v, want %q", err, c.want)

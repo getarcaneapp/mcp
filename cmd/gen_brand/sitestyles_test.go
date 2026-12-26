@@ -82,12 +82,7 @@ func TestSiteStyles_Contrast(t *testing.T) {
 			{"--sl-color-accent", []string{page, nav}, 3}, // focus rings
 		} {
 			for _, bg := range c.on {
-				if theme[c.fg] == "" || theme[bg] == "" {
-					t.Fatalf("%s: brand.css sets no %s or no %s", name, c.fg, bg)
-				}
-				if got := contrast(theme[c.fg], theme[bg]); got < c.min {
-					t.Errorf("%s: %s on %s is %.2f:1, want at least %.1f:1", name, c.fg, bg, got, c.min)
-				}
+				checkContrast(t, name, theme, c.fg, bg, c.min)
 			}
 		}
 	}
@@ -97,6 +92,18 @@ func TestSiteStyles_Contrast(t *testing.T) {
 		if own[name] == "" {
 			t.Errorf("%s has no value of its own in the light theme", name)
 		}
+	}
+}
+
+// checkContrast holds the token fg on the token bg, in the theme called name,
+// to a contrast of at least least:1.
+func checkContrast(t *testing.T, name string, theme map[string]string, fg, bg string, least float64) {
+	t.Helper()
+	if theme[fg] == "" || theme[bg] == "" {
+		t.Fatalf("%s: brand.css sets no %s or no %s", name, fg, bg)
+	}
+	if got := contrast(theme[fg], theme[bg]); got < least {
+		t.Errorf("%s: %s on %s is %.2f:1, want at least %.1f:1", name, fg, bg, got, least)
 	}
 }
 
