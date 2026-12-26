@@ -161,19 +161,21 @@ func (o RenderOptions) relatedLine(id string) string {
 // safeModeNote marks a next step that safe mode would only preview.
 const safeModeNote = "safe mode: preview only"
 
-// previewOnly reports an action safe mode answers with a preview.
+// previewOnly reports an action safe mode answers with a preview: one that
+// changes state, as every destructive one does (ActionSpec.Validate).
 func (o RenderOptions) previewOnly(target *ActionSpec) bool {
-	return o.SafeMode && target != nil && (target.Mutating || target.Destructive)
+	return o.SafeMode && target.Mutating
 }
 
 // sentenceNote is the safe-mode mark of a NextSteps sentence that names an
-// action safe mode would only preview, or "".
+// action safe mode would only preview, or "". Every action the sentence names
+// is served (rewriteRefs).
 func (o RenderOptions) sentenceNote(sentence string) string {
-	if !o.SafeMode || o.Lookup == nil {
+	if o.Lookup == nil {
 		return ""
 	}
 	for _, m := range actionRef.FindAllStringSubmatch(sentence, -1) {
-		if target, ok := o.Lookup(m[1]); ok && o.previewOnly(target) {
+		if target, _ := o.Lookup(m[1]); o.previewOnly(target) {
 			return " (" + safeModeNote + ")"
 		}
 	}

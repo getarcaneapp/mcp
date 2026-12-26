@@ -83,9 +83,10 @@ func linkSegment(value string) string {
 	return url.PathEscape(value)
 }
 
-// withResourceLink appends the call's resource_link, if any, to res.
+// withResourceLink appends the call's resource_link, if any, to res, a
+// successful result as Finish writes it.
 func withResourceLink(res *mcp.CallToolResult, spec *ActionSpec, deps *Deps, args map[string]any) *mcp.CallToolResult {
-	if link := resourceLinkFor(spec, deps, args); link != nil && res != nil && !res.IsError {
+	if link := resourceLinkFor(spec, deps, args); link != nil {
 		res.Content = append(res.Content, link)
 	}
 	return res

@@ -16,19 +16,29 @@ import (
 // for hand-written actions. The struct's jsonschema tags are the
 // descriptions; a schema that cannot be reflected is a programming error.
 func SchemaFor[T any]() map[string]any {
+	var m map[string]any
 	sch, err := jsonschema.For[T](&jsonschema.ForOptions{})
+	if err == nil {
+		m, err = recode[map[string]any]("schema", sch)
+	}
 	if err != nil {
 		panic(fmt.Sprintf("toolutil: reflect schema of %v: %v", reflect.TypeFor[T](), err))
 	}
-	raw, err := json.Marshal(sch)
-	if err != nil {
-		panic(fmt.Sprintf("toolutil: encode schema of %v: %v", reflect.TypeFor[T](), err))
-	}
-	var m map[string]any
-	if err = json.Unmarshal(raw, &m); err != nil {
-		panic(fmt.Sprintf("toolutil: decode schema of %v: %v", reflect.TypeFor[T](), err))
-	}
 	return m
+}
+
+// recode reads v as a T through its JSON encoding. what names v in the
+// error.
+func recode[T any](what string, v any) (T, error) {
+	var out T
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return out, fmt.Errorf("encode %s: %w", what, err)
+	}
+	if err = json.Unmarshal(raw, &out); err != nil {
+		return out, fmt.Errorf("decode %s: %w", what, err)
+	}
+	return out, nil
 }
 
 // SchemaProperties returns the "properties" object of an object schema,
@@ -46,15 +56,7 @@ func SchemaProperties(schema map[string]any) map[string]any {
 // DecodeArgs decodes validated arguments into a hand-written action's input
 // struct.
 func DecodeArgs[T any](args map[string]any) (T, error) {
-	var out T
-	raw, err := json.Marshal(args)
-	if err != nil {
-		return out, fmt.Errorf("encode params: %w", err)
-	}
-	if err = json.Unmarshal(raw, &out); err != nil {
-		return out, fmt.Errorf("decode params: %w", err)
-	}
-	return out, nil
+	return recode[T]("params", args)
 }
 
 // Environment returns id, or the configured default when id is empty.

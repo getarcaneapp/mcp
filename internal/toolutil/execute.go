@@ -273,14 +273,15 @@ type formField struct {
 	value   any
 }
 
+// encodeMultipart encodes a form in memory. The multipart writer fails only
+// when what it writes to does, and a bytes.Buffer never fails, so only the
+// caller's files can be wrong.
 func encodeMultipart(fields []formField) (body []byte, contentType string, err error) {
 	var buf bytes.Buffer
 	w := multipart.NewWriter(&buf)
 	for _, f := range fields {
 		if !f.binding.File {
-			if err = w.WriteField(f.binding.Wire, scalarString(f.value)); err != nil {
-				return nil, "", fmt.Errorf("encode form field %q: %w", f.binding.Wire, err)
-			}
+			_ = w.WriteField(f.binding.Wire, scalarString(f.value))
 			continue
 		}
 		err = writeFiles(w, f)
@@ -288,14 +289,12 @@ func encodeMultipart(fields []formField) (body []byte, contentType string, err e
 			return nil, "", err
 		}
 	}
-	if err = w.Close(); err != nil {
-		return nil, "", fmt.Errorf("encode multipart body: %w", err)
-	}
+	_ = w.Close()
 	return buf.Bytes(), w.FormDataContentType(), nil
 }
 
 // writeFiles writes the file part, or for an array binding the file parts,
-// of one form field.
+// of one form field to w, which writes to memory (encodeMultipart).
 func writeFiles(w *multipart.Writer, f formField) error {
 	files := []any{f.value}
 	if f.binding.Array {
@@ -325,13 +324,8 @@ func writeFiles(w *multipart.Writer, f formField) error {
 		// percent-encoded first (headerFileName).
 		h.Set("Content-Disposition", multipart.FileContentDisposition(f.binding.Wire, headerFileName(name)))
 		h.Set("Content-Type", "application/octet-stream")
-		part, err := w.CreatePart(h)
-		if err != nil {
-			return fmt.Errorf("encode file %q: %w", name, err)
-		}
-		if _, err = part.Write(data); err != nil {
-			return fmt.Errorf("encode file %q: %w", name, err)
-		}
+		part, _ := w.CreatePart(h)
+		_, _ = part.Write(data)
 	}
 	return nil
 }

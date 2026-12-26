@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 	"unicode/utf8"
 
@@ -146,18 +147,6 @@ func TestProgress_RateLimitAndFinal(t *testing.T) {
 			want: []float64{1, 3, 4, 5}, total: 5, message: "second done",
 		},
 		{
-			// Generous margins: Windows' clock advances in steps of up to
-			// 15.6 ms, and a loaded runner may pause a goroutine.
-			name: "an update is sent once the interval has passed", interval: 100 * time.Millisecond,
-			run: func(ctx context.Context, p *toolutil.Progress) {
-				p.Update(ctx, 1, 0, "a")
-				p.Update(ctx, 2, 0, "within the interval")
-				time.Sleep(250 * time.Millisecond)
-				p.Update(ctx, 3, 0, "after the interval")
-			},
-			want: []float64{1, 3}, total: 0, message: "after the interval",
-		},
-		{
 			name: "default interval when none is given", interval: 0,
 			run: func(ctx context.Context, p *toolutil.Progress) {
 				p.Update(ctx, 1, 0, "a")
@@ -181,6 +170,37 @@ func TestProgress_RateLimitAndFinal(t *testing.T) {
 			if !near(last.Total, tt.total) || last.Message != tt.message {
 				t.Errorf("last = %+v, want total %v message %q", last, tt.total, tt.message)
 			}
+		})
+	}
+}
+
+// TestProgress_IntervalToTheNanosecond: an update an instant before the
+// interval ends is dropped, the one at its end is sent, and the next interval
+// counts from that one. The clock is the test's (synctest), so the instants
+// are exact on every system.
+func TestProgress_IntervalToTheNanosecond(t *testing.T) {
+	for name, interval := range map[string]time.Duration{"given": 100 * time.Millisecond, "default": 0} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				wait := interval
+				if wait == 0 {
+					wait = 500 * time.Millisecond
+				}
+				n := &notes{}
+				p := toolutil.NewProgress(n, 42, interval)
+				ctx := t.Context()
+				p.Update(ctx, 1, 0, "first")
+				for i := range 2 {
+					time.Sleep(wait - time.Nanosecond)
+					p.Update(ctx, float64(10*i+2), 0, "an instant early")
+					time.Sleep(time.Nanosecond)
+					p.Update(ctx, float64(10*i+3), 0, "on time")
+				}
+				if got, want := n.messages(), []string{"first", "on time", "on time"}; !slices.Equal(got, want) {
+					t.Fatalf("messages = %q, want %q", got, want)
+				}
+				checkSeries(t, n.all(), []float64{1, 3, 13})
+			})
 		})
 	}
 }

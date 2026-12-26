@@ -234,16 +234,22 @@ var fullRecordBodies = map[string]string{
 	"sync-s3-destinations": "the S3 destination sync reads id, createdAt and updatedAt",
 }
 
+// addProperty adds an input property, refusing a name that has one already.
 func (b *schemaBuilder) addProperty(name string, schema map[string]any, required bool) error {
-	if _, dup := b.props[name]; dup {
+	if b.declared(name) {
 		return fmt.Errorf("input property %q declared twice", name)
 	}
+	b.setProperty(name, schema, required)
+	return nil
+}
+
+// setProperty adds an input property whose name is known to be free.
+func (b *schemaBuilder) setProperty(name string, schema map[string]any, required bool) {
 	b.props[name] = b.rewriteRefs(schema)
 	b.order = append(b.order, name)
 	if required {
 		b.required = append(b.required, name)
 	}
-	return nil
 }
 
 // addBody adds the request body's properties and returns their bindings.
@@ -279,9 +285,9 @@ func (b *schemaBuilder) addJSONBody(schema map[string]any, required bool) ([]Bin
 		// input property of its own, so its served form follows the root
 		// rule: a readOnly that reaches it only through its $ref or an allOf
 		// branch would tell a client to omit a field Arcane requires.
-		if err := b.addProperty(name, b.rootCopy(ps), required && bodyRequired[name] && ps[b.drop] != true); err != nil {
-			return nil, err
-		}
+		// No name is declared twice: one that a parameter has made the body
+		// whole above, and the names of an object differ.
+		b.setProperty(name, b.rootCopy(ps), required && bodyRequired[name] && ps[b.drop] != true)
 		bindings = append(bindings, Binding{Property: name, In: InBody, Wire: name})
 	}
 	return bindings, nil
@@ -543,14 +549,14 @@ func (b *schemaBuilder) dropRequired(out, src map[string]any) {
 			gone[name] = true
 		}
 	}
-	req, ok := out["required"].([]any)
-	if !ok || len(gone) == 0 {
+	req := asStrings(out["required"])
+	if len(req) == 0 || len(gone) == 0 {
 		return
 	}
 	kept := make([]any, 0, len(req))
-	for _, r := range req {
-		if name, isString := r.(string); !isString || !gone[name] {
-			kept = append(kept, r)
+	for _, name := range req {
+		if !gone[name] {
+			kept = append(kept, name)
 		}
 	}
 	if len(kept) == 0 {

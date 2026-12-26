@@ -23,13 +23,10 @@ const (
 // StreamWindow returns the collection window for a requested number of
 // seconds, applying the default and the cap.
 func StreamWindow(seconds int) time.Duration {
-	switch {
-	case seconds <= 0:
+	if seconds <= 0 {
 		seconds = DefaultStreamSeconds
-	case seconds > MaxStreamSeconds:
-		seconds = MaxStreamSeconds
 	}
-	return time.Duration(seconds) * time.Second
+	return time.Duration(min(seconds, MaxStreamSeconds)) * time.Second
 }
 
 // WSMessage is one received WebSocket message.

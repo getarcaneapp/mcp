@@ -74,13 +74,11 @@ func addRequestPreview(preview map[string]any, req arcane.Request) (bodyNote str
 	if !strings.Contains(req.ContentType, "json") {
 		return fmt.Sprintf("%s, %d bytes (not shown)", req.ContentType, len(req.Body))
 	}
-	body := string(req.Body)
+	// BuildRequest encoded the body, so it decodes. One that did not would
+	// show as null, never as it is: a credential could be in it.
 	var decoded any
-	if json.Unmarshal(req.Body, &decoded) == nil {
-		if redacted, err := json.Marshal(hideCredentials(decoded)); err == nil {
-			body = string(redacted)
-		}
-	}
+	_ = json.Unmarshal(req.Body, &decoded)
+	body := JSONText(hideCredentials(decoded), "")
 	if len(body) > maxPreviewBody {
 		body = body[:maxPreviewBody] + "..."
 	}
@@ -147,7 +145,7 @@ func renderPreview(spec *ActionSpec, preview map[string]any, bodyNote string) st
 	if bodyNote != "" {
 		b.WriteString("- **Body**: " + EscapeInline(bodyNote) + "\n")
 	}
-	if params, ok := preview["params"].(map[string]any); ok && len(params) > 0 {
+	if params, _ := preview["params"].(map[string]any); len(params) > 0 {
 		b.WriteString("\n### Parameters\n\n")
 		writeFenced(&b, "json", indentedJSON(params))
 	}

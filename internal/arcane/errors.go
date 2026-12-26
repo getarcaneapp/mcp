@@ -85,12 +85,11 @@ func StatusOf(err error) int {
 
 const maxErrorBody = 4096
 
+// newAPIError reads the error resp answers. resp comes from an HTTP client,
+// so its body is never nil.
 func newAPIError(method, path string, resp *http.Response) *APIError {
 	e := &APIError{Method: method, Path: path, Status: resp.StatusCode}
-	var raw []byte
-	if resp.Body != nil {
-		raw, _ = io.ReadAll(io.LimitReader(resp.Body, maxErrorBody))
-	}
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBody))
 	var problem struct {
 		Title   string          `json:"title"`
 		Detail  string          `json:"detail"`

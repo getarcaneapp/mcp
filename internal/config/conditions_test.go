@@ -9,6 +9,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -117,6 +118,69 @@ func TestLoad_Stdio_ChosenInstanceWithoutKey(t *testing.T) {
 				t.Errorf("err = %v: without any key the message is the missing credential, not the instance's", err)
 			}
 		})
+	}
+}
+
+// TestLoad_OnlyCommas_Refused: a template whose variables are all empty
+// (ARCANE_API_KEY=${HOME_KEY},${LAB_KEY}) leaves the commas. They are no URL,
+// no key and no environment, so the server does not start with them, on
+// either transport.
+func TestLoad_OnlyCommas_Refused(t *testing.T) {
+	const (
+		noURL = "ARCANE_URL has no URL in it, only commas or spaces"
+		noKey = "ARCANE_API_KEY has no key in it, only commas or spaces"
+		noEnv = "ARCANE_ENVIRONMENT_ID has a comma"
+		two   = "home=http://nas:3552, lab=https://lab.example.com/"
+	)
+	for _, tt := range []struct {
+		name, url, key, env string
+		args                []string
+		want                []string
+		notWant             string
+	}{
+		{"URL", ",", "k", "0", nil, []string{noURL}, "ARCANE_URL is required"},
+		{"URL with spaces", ", ,", "k", "0", nil, []string{noURL}, ""},
+		{"URL of one space as a flag", "http://a", "k", "0", []string{"--arcane-url", " "}, []string{noURL}, ""},
+		{"key", "http://a", ",", "0", nil, []string{noKey}, "are required in stdio mode"},
+		{"key with spaces", "http://a", ", ,", "0", nil, []string{noKey}, ""},
+		{"key of a named instance", "home=http://nas:3552", ",", "0", nil, []string{noKey}, ""},
+		{"key of several instances", two, ",,", "0", nil, []string{noKey}, "give each instance its key"},
+		{"URL and key", ",", ",", "0", nil, []string{noURL, noKey}, ""},
+		{"key without a URL", "", ",", "0", nil, []string{noKey}, ""},
+		{"environment", "http://a", "k", ",", nil, []string{noEnv}, ""},
+		{"environment of a named instance", "home=http://nas:3552", "home=k", ",", nil, []string{`ARCANE_ENVIRONMENT_ID for the instance "home" has a comma`}, ""},
+	} {
+		for _, transport := range [][]string{nil, {"--http", ":8080"}} {
+			t.Run(tt.name+strings.Join(transport, " "), func(t *testing.T) {
+				isolate(t, map[string]string{"ARCANE_URL": tt.url, "ARCANE_API_KEY": tt.key, "ARCANE_ENVIRONMENT_ID": tt.env}, "")
+				_, err := config.Load(append(slices.Clone(tt.args), transport...))
+				checkErrors(t, err, tt.want)
+				if tt.notWant != "" && strings.Contains(err.Error(), tt.notWant) {
+					t.Errorf("err = %v, want it without %q", err, tt.notWant)
+				}
+			})
+		}
+	}
+}
+
+// TestLoad_OnlyCommas_OtherListsAreEmpty: a list setting with nothing between
+// its commas is an empty list, as when it is unset.
+func TestLoad_OnlyCommas_OtherListsAreEmpty(t *testing.T) {
+	isolate(t, map[string]string{
+		"ARCANE_URL": "http://a", "ARCANE_API_KEY": "k", "ARCANE_MCP_EXCLUDE_TOOLS": ",", "ARCANE_MCP_HTTP_TRUSTED_ORIGINS": ", ,",
+		"ARCANE_MCP_HTTP_ALLOWED_HOSTS": ",,", "ARCANE_MCP_HTTP_TRUSTED_PROXIES": ",", "ARCANE_MCP_HTTP_ARCANE_NETWORKS": ",",
+	}, "")
+	c, err := config.Load([]string{"--http", ":8080"})
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	for name, list := range map[string][]string{
+		"Exclude": c.Exclude, "HTTPTrustedOrigins": c.HTTPTrustedOrigins, "HTTPAllowedHosts": c.HTTPAllowedHosts,
+		"HTTPTrustedProxies": c.HTTPTrustedProxies, "HTTPArcaneNetworks": c.HTTPArcaneNetworks,
+	} {
+		if len(list) != 0 {
+			t.Errorf("%s = %q, want none", name, list)
+		}
 	}
 }
 

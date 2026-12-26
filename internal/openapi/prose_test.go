@@ -46,6 +46,7 @@ func TestNoSemicolons(t *testing.T) {
 		{"non-value word", "Layout of the editor; tree view", []string{"auto"}, "Layout of the editor. Tree view"},
 		{"identifier keeps its spelling", "Large file; downloadUrl serves it", nil, "Large file, downloadUrl serves it"},
 		{"snake case identifier", "Mapped; env_var wins", nil, "Mapped, env_var wins"},
+		{"identifier with a digit", "Older API; v2 replaces it", nil, "Older API, v2 replaces it"},
 		{"no space after", "a;b", nil, "a,b"},
 		{"at the end", "trailing; ", nil, "trailing. "},
 		{"newline after", "one;\ntwo", nil, "one.\nTwo"},

@@ -4,7 +4,6 @@
 package toolutil
 
 import (
-	"encoding/json"
 	"fmt"
 	"strings"
 	"sync"
@@ -16,10 +15,9 @@ var resolvedCache sync.Map // *ActionSpec → *jsonschema.Resolved
 
 // Resolved returns spec's input schema compiled for validation.
 func (s *ActionSpec) Resolved() (*jsonschema.Resolved, error) {
-	if cached, ok := resolvedCache.Load(s); ok {
-		if r, isResolved := cached.(*jsonschema.Resolved); isResolved {
-			return r, nil
-		}
+	cached, _ := resolvedCache.Load(s)
+	if r, ok := cached.(*jsonschema.Resolved); ok {
+		return r, nil
 	}
 	sch, err := SchemaFromMap(s.InputSchema)
 	if err != nil {
@@ -35,13 +33,9 @@ func (s *ActionSpec) Resolved() (*jsonschema.Resolved, error) {
 
 // SchemaFromMap converts a decoded JSON Schema into a jsonschema.Schema.
 func SchemaFromMap(m map[string]any) (*jsonschema.Schema, error) {
-	raw, err := json.Marshal(m)
+	sch, err := recode[jsonschema.Schema]("schema", m)
 	if err != nil {
-		return nil, fmt.Errorf("encode schema: %w", err)
-	}
-	var sch jsonschema.Schema
-	if err = json.Unmarshal(raw, &sch); err != nil {
-		return nil, fmt.Errorf("decode schema: %w", err)
+		return nil, err
 	}
 	return &sch, nil
 }
@@ -106,13 +100,5 @@ func RequiredParams(schema map[string]any) []string {
 // normalizeJSON round-trips v through JSON so numbers are float64 and every
 // container is map[string]any / []any, the shapes the validator expects.
 func normalizeJSON(v map[string]any) (map[string]any, error) {
-	raw, err := json.Marshal(v)
-	if err != nil {
-		return nil, fmt.Errorf("encode params: %w", err)
-	}
-	var out map[string]any
-	if err = json.Unmarshal(raw, &out); err != nil {
-		return nil, fmt.Errorf("decode params: %w", err)
-	}
-	return out, nil
+	return recode[map[string]any]("params", v)
 }

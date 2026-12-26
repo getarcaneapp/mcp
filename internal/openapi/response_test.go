@@ -89,6 +89,9 @@ func TestOutputSchema_ShapesWhatUnwrapReturns(t *testing.T) {
 		{"plain object without properties (a map)", `{"type": "object", "additionalProperties": {"type": "string"}}`, ""},
 		{"plain array", `{"type": ["array", "null"], "items": {"type": "string"}}`, "items"},
 		{"plain string", `{"type": "string"}`, "value"},
+		{"plain number", `{"type": "number"}`, "value"},
+		{"plain boolean", `{"type": "boolean"}`, "value"},
+		{"properties without a type", `{"properties": {"$schema": {"type": "string"}, "a": {"type": "string"}, "b": {}}}`, "a,b"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := props(t, responseDoc(t, json200(tc.schema)).OutputSchema())
@@ -188,6 +191,28 @@ func TestOutputSchema_EmptyComposites(t *testing.T) {
 				t.Fatalf("%s %s = %s, want %s", tc.prop, tc.key, raw, tc.want)
 			}
 		})
+	}
+}
+
+// TestOutputSchema_BooleanSchemas: a boolean schema is relaxed too. true
+// admits anything and stays, wherever it is; false as additionalProperties
+// goes, so an object of unknown members is open either way.
+func TestOutputSchema_BooleanSchemas(t *testing.T) {
+	s := responseDoc(t, json200(`{"type": "object", "properties": {
+		"open": {"type": "object", "additionalProperties": true},
+		"closed": {"type": "object", "additionalProperties": false},
+		"parts": {"type": "object", "properties": {"any": true}},
+		"some": {"anyOf": [true]}}}`)).OutputSchema()
+	raw, err := json.Marshal(props(t, s))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"closed":{"type":["object","null"]},` +
+		`"open":{"additionalProperties":true,"type":["object","null"]},` +
+		`"parts":{"properties":{"any":true},"type":["object","null"]},` +
+		`"some":{"anyOf":[true,{"type":"null"}]}}`
+	if string(raw) != want {
+		t.Fatalf("properties\n%s\nwant\n%s", raw, want)
 	}
 }
 

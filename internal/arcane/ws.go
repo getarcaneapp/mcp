@@ -39,7 +39,8 @@ func (c *Client) DialWebSocket(ctx context.Context, path string, query url.Value
 			hdr.Set("Authorization", "Bearer "+token)
 			sent = token
 		} else {
-			if c.apiKey == "" || session {
+			// Without a login there is an API key (New).
+			if session {
 				return nil, nil, fmt.Errorf("arcane: %s needs a logged-in session: configure ARCANE_USERNAME and ARCANE_PASSWORD", path)
 			}
 			hdr.Set("X-API-Key", c.apiKey)

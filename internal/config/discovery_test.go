@@ -67,6 +67,8 @@ func TestLoad_ServerCardSettings(t *testing.T) {
 		{"unreadable burst", map[string]string{"ARCANE_MCP_HTTP_DISCOVERY_RATE_LIMIT_BURST": "lots"}, nil, config.DiscoveryConfig{}, false, "ARCANE_MCP_HTTP_DISCOVERY_RATE_LIMIT_BURST"},
 		{"negative rate", map[string]string{"ARCANE_MCP_HTTP_DISCOVERY_RATE_LIMIT_RPS": "-1"}, nil, config.DiscoveryConfig{}, false, "from 0 (no limit) to 1000"},
 		{"rate past the maximum", map[string]string{"ARCANE_MCP_HTTP_DISCOVERY_RATE_LIMIT_RPS": "1001"}, nil, config.DiscoveryConfig{}, false, "from 0 (no limit) to 1000"},
+		{"a rate that is no number", nil, []string{"--http-discovery-rate-limit-rps", "NaN"}, config.DiscoveryConfig{}, false, "from 0 (no limit) to 1000"},
+		{"an infinite rate", nil, []string{"--http-discovery-rate-limit-rps", "Inf"}, config.DiscoveryConfig{}, false, "from 0 (no limit) to 1000"},
 		{"negative burst", map[string]string{"ARCANE_MCP_HTTP_DISCOVERY_RATE_LIMIT_BURST": "-1"}, nil, config.DiscoveryConfig{}, false, "from 0 (no limit) to 10000"},
 		{"burst past the maximum", map[string]string{"ARCANE_MCP_HTTP_DISCOVERY_RATE_LIMIT_BURST": "10001"}, nil, config.DiscoveryConfig{}, false, "from 0 (no limit) to 10000"},
 		{

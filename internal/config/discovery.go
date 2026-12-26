@@ -94,7 +94,7 @@ func bindDiscoveryFlags(fs *flag.FlagSet, c *DiscoveryConfig) {
 func (c *Config) validateDiscovery() []error {
 	var errs []error
 	rps := c.HTTPDiscoveryRateLimitRPS
-	if rps < 0 || rps > MaxHTTPDiscoveryRateLimitRPS || math.IsNaN(rps) || math.IsInf(rps, 0) {
+	if rps < 0 || rps > MaxHTTPDiscoveryRateLimitRPS || math.IsNaN(rps) {
 		errs = append(errs, fmt.Errorf("ARCANE_MCP_HTTP_DISCOVERY_RATE_LIMIT_RPS must be a number from 0 (no limit) to %d", MaxHTTPDiscoveryRateLimitRPS))
 	}
 	if b := c.HTTPDiscoveryRateLimitBurst; b < 0 || b > MaxHTTPDiscoveryRateLimitBurst {

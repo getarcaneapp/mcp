@@ -40,7 +40,7 @@ func fieldErrorLines(spec *ActionSpec, details []arcane.ProblemDetail) string {
 		arg := argumentFor(spec, d.Location)
 		b.WriteString("\n- ")
 		switch {
-		case arg != "" && d.Location != "" && arg != d.Location:
+		case arg != "" && arg != d.Location: // an argument comes from a location
 			fmt.Fprintf(&b, "%s (%s): ", arg, d.Location)
 		case arg != "":
 			b.WriteString(arg + ": ")
@@ -65,7 +65,7 @@ func fieldErrorLines(spec *ActionSpec, details []arcane.ProblemDetail) string {
 // body argument to that argument plus the rest. It returns "" when nothing
 // matches (a handler action, an unknown location).
 func argumentFor(spec *ActionSpec, location string) string {
-	if spec == nil || spec.Operation == nil || location == "" {
+	if spec.Operation == nil || location == "" {
 		return ""
 	}
 	where, rest, _ := strings.Cut(location, ".")
@@ -81,7 +81,7 @@ func argumentFor(spec *ActionSpec, location string) string {
 			if head == bnd.Wire {
 				return bnd.Property + tail
 			}
-		case bnd.In == where && bnd.In != openapi.InBody && rest == bnd.Wire:
+		case bnd.In == where && rest == bnd.Wire:
 			return bnd.Property
 		}
 	}

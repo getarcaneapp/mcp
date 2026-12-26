@@ -277,11 +277,11 @@ func load(args []string) (*Config, error) {
 	}
 	actionTimeoutSet := env("ARCANE_MCP_ACTION_TIMEOUT", "") != ""
 	fs.Visit(func(f *flag.Flag) { actionTimeoutSet = actionTimeoutSet || f.Name == "action-timeout" })
-	if !actionTimeoutSet && c.ActionTimeout < c.Timeout {
+	if !actionTimeoutSet {
 		// The default deadline never makes a configuration that started
 		// before ARCANE_MCP_ACTION_TIMEOUT existed fail: it grows to the
 		// per-request timeout. Only an explicit shorter value is refused.
-		c.ActionTimeout = c.Timeout
+		c.ActionTimeout = max(c.ActionTimeout, c.Timeout)
 	}
 	c.Exclude = splitList(*lists.exclude)
 	c.HTTPTrustedOrigins = splitList(*lists.origins)
@@ -1036,12 +1036,9 @@ func (c *Config) validateTrustedProxies() []error {
 	return errs
 }
 
-// validHeaderName reports whether s is an HTTP field name (an RFC 9110
-// token).
+// validHeaderName reports whether s, which is not empty, is an HTTP field
+// name (an RFC 9110 token).
 func validHeaderName(s string) bool {
-	if s == "" {
-		return false
-	}
 	for _, r := range s {
 		if r > unicode.MaxASCII || (!unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune("!#$%&'*+-.^_`|~", r)) {
 			return false
@@ -1135,11 +1132,17 @@ func ValidInstanceName(s string) bool {
 // names and URLs must be distinct; every URL must be an http or https URL
 // with a host. When raw may hold a secret (secretSign) no error quotes any of
 // it, and one about a list says which entry it means: a comma in the password
-// splits it over two entries, the first without an "@" of its own.
+// splits it over two entries, the first without an "@" of its own. A list
+// with nothing between its commas (a template whose variables are empty) is
+// an error, not ARCANE_URL unset: that would start an HTTP server in endpoint
+// mode.
 func parseInstances(raw string) ([]Instance, []error) {
 	var out []Instance
 	var errs []error
 	entries := splitList(raw)
+	if raw != "" && len(entries) == 0 {
+		return nil, []error{errors.New("ARCANE_URL has no URL in it, " + onlyCommas)}
+	}
 	list := instanceList{several: len(entries) > 1, names: map[string]bool{}, urls: map[string]bool{}}
 	if sign := secretSign(raw); sign != "" {
 		list.notQuoted = "(not quoted: ARCANE_URL has " + sign + ", so it may hold a password or a key)"
@@ -1410,18 +1413,26 @@ func perInstance(setting, raw string, instances []Instance) (values map[string]s
 	return values, true, errs
 }
 
+// onlyCommas is what a setting holds that lists nothing.
+const onlyCommas = "only commas or spaces"
+
 // resolveInstances returns the instances of the configuration, with their
 // keys and default environments, and the errors that stop the server.
 func (c *Config) resolveInstances() ([]Instance, []error) {
 	instances, errs := parseInstances(c.ArcaneURL)
+	noKey := len(splitList(c.APIKey)) == 0
+	if noKey && c.APIKey != "" {
+		// Said whatever ARCANE_URL holds: a template with empty variables
+		// leaves only commas in both.
+		errs = append(errs, errors.New("ARCANE_API_KEY has no key in it, "+onlyCommas))
+	}
 	if len(instances) == 0 {
 		return nil, errs
 	}
 	keys, keyList, kerrs := perInstance("ARCANE_API_KEY", c.APIKey, instances)
 	envs, envList, eerrs := perInstance("ARCANE_ENVIRONMENT_ID", c.EnvironmentID, instances)
 	errs = append(append(errs, kerrs...), eerrs...)
-	multi := len(instances) > 1
-	if multi && !keyList && c.APIKey != "" {
+	if len(instances) > 1 && !noKey && !keyList {
 		// A key belongs to one Arcane: sent to the others it would leak.
 		errs = append(errs, errors.New("ARCANE_API_KEY: with several instances in ARCANE_URL, give each instance its key as name=key (a single key would be sent to every instance)"))
 	}
@@ -1746,7 +1757,7 @@ func IsUnixSocket(addr string) (path string, ok bool) {
 	if p, found := strings.CutPrefix(addr, "unix:"); found {
 		return p, true
 	}
-	if strings.ContainsRune(addr, '/') || strings.ContainsRune(addr, filepath.Separator) {
+	if strings.Contains(filepath.ToSlash(addr), "/") {
 		return addr, true
 	}
 	return "", false

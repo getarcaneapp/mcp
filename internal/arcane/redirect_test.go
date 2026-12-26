@@ -80,6 +80,29 @@ func TestClient_RedirectToAnotherHost_RefusedWithoutTheKey(t *testing.T) {
 	}
 }
 
+// TestClient_CallersRedirectPolicy_Kept: a client that brings its own
+// redirect policy keeps it, here one stricter than SameOriginRedirect, which
+// would follow a redirect within the origin.
+func TestClient_CallersRedirectPolicy_Kept(t *testing.T) {
+	var hits []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits = append(hits, r.URL.Path)
+		http.Redirect(w, r, "/api/new", http.StatusFound)
+	}))
+	errNone := errors.New("no redirects here")
+	c := mustClient(t, arcane.Options{BaseURL: srv.URL, APIKey: "k", HTTPClient: &http.Client{
+		CheckRedirect: func(*http.Request, []*http.Request) error { return errNone },
+	}})
+	err := doErr(c, arcane.Request{Path: "/old"})
+	if !errors.Is(err, errNone) {
+		t.Errorf("err = %v, want the caller's refusal", err)
+	}
+	srv.Close() // so hits is no longer written to
+	if len(hits) != 1 || hits[0] != "/api/old" {
+		t.Errorf("the server saw %q, want the first request alone", hits)
+	}
+}
+
 func TestClient_RedirectWithinTheOrigin_FollowedWithTheKey(t *testing.T) {
 	k := newKeyCatcher(t)
 	mux := http.NewServeMux()

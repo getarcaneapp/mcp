@@ -32,6 +32,7 @@ var checkCases = []struct {
 	{"type ok", `{"type": "object", "properties": {"a": {"type": ["string", "null"]}}}`, `{"a": null}`, nil},
 	{"wrong type", `{"type": "object", "properties": {"a": {"type": "string"}}}`, `{"a": 1}`, []string{"/a string integer"}},
 	{"number admits integers", `{"type": "object", "properties": {"a": {"type": "number"}}}`, `{"a": 3}`, nil},
+	{"number refuses a string", `{"type": "object", "properties": {"a": {"type": "number"}}}`, `{"a": "3"}`, []string{"/a number string"}},
 	{"integer refuses fractions", `{"type": "object", "properties": {"a": {"type": "integer"}}}`, `{"a": 1.5}`, []string{"/a integer number"}},
 	{"integer admits 2.0", `{"type": "object", "properties": {"a": {"type": "integer"}}}`, `{"a": 2.0}`, nil},
 	{
@@ -143,6 +144,25 @@ func TestConform_NullsTheMisfitsOfACopy(t *testing.T) {
 	}
 	if root, _ := openapi.Conform(map[string]any{"type": "object"}, func() {}); len(root) != 0 {
 		t.Fatalf("an unencodable value: %v", root)
+	}
+}
+
+// TestCheck_NumbersAsArcaneWritesThem: numbers are judged by their text, so
+// one past int64 is an integer, one past float64 only a number, and an enum
+// member is met by its own spelling alone.
+func TestCheck_NumbersAsArcaneWritesThem(t *testing.T) {
+	schema := map[string]any{"type": "integer", "enum": []any{json.Number("9007199254740993"), 7}}
+	for value, want := range map[json.Number][]string{
+		"9007199254740993":     nil,
+		"7":                    nil,
+		"9007199254740992":     {" one of the enum values integer"},
+		"92233720368547758080": {" one of the enum values integer"},
+		"1e999":                {" integer number"},
+		"-1e999":               {" integer number"},
+	} {
+		if got := violationLines(openapi.Check(schema, value)); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: got %q, want %q", value, got, want)
+		}
 	}
 }
 

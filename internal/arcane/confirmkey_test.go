@@ -48,3 +48,39 @@ func TestClient_ConfirmKey_NotFromAWeakCredential(t *testing.T) {
 		}
 	}
 }
+
+// TestClient_ProcessConfirmKey: the key is an HMAC under the process's key of
+// the server's URL, however it is spelled, and of every part of the
+// credential, each in its place. The value was computed with Python's hmac.
+func TestClient_ProcessConfirmKey(t *testing.T) {
+	process := []byte("a key of this process")
+	key := func(opts arcane.Options) string {
+		return hex.EncodeToString(mustClient(t, opts).ProcessConfirmKey(process))
+	}
+	base := arcane.Options{BaseURL: "http://arcane.example.com", APIKey: "static", Username: "u", Password: "p"}
+	const want = "b63a63fb4baae8c512105c0a1f05c87aa0ccc57dc6b4df80d1d23c920cacdce4"
+	if got := key(base); got != want {
+		t.Fatalf("ProcessConfirmKey = %s, want %s", got, want)
+	}
+	spelled := base
+	spelled.BaseURL += "/api/"
+	if got := key(spelled); got != want {
+		t.Errorf("the same server spelled another way has another key: %s", got)
+	}
+	if got := hex.EncodeToString(mustClient(t, base).ProcessConfirmKey([]byte("another process"))); got == want {
+		t.Error("another process has the same key")
+	}
+	for name, change := range map[string]func(*arcane.Options){
+		"server":   func(o *arcane.Options) { o.BaseURL = "http://other.example.com" },
+		"API key":  func(o *arcane.Options) { o.APIKey = "other" },
+		"username": func(o *arcane.Options) { o.Username = "v" },
+		"password": func(o *arcane.Options) { o.Password = "q" },
+		"swapped":  func(o *arcane.Options) { o.Username, o.Password = o.Password, o.Username },
+	} {
+		changed := base
+		change(&changed)
+		if key(changed) == want {
+			t.Errorf("another %s has the same key", name)
+		}
+	}
+}

@@ -656,17 +656,18 @@ func (c DestructiveCondition) uncomparable(v any, propMap map[string]any) bool {
 }
 
 // sameValue compares two scalar argument values: strings trimmed and
-// case-folded, numbers numerically, booleans exactly.
+// case-folded, numbers numerically, booleans exactly. Values of two kinds are
+// never the same.
 func sameValue(a, b any) bool {
 	as, aIsString := a.(string)
 	bs, bIsString := b.(string)
-	if aIsString || bIsString {
-		return aIsString && bIsString && strings.EqualFold(strings.TrimSpace(as), strings.TrimSpace(bs))
+	if aIsString && bIsString {
+		return strings.EqualFold(strings.TrimSpace(as), strings.TrimSpace(bs))
 	}
 	af, aNum := number(a)
 	bf, bNum := number(b)
-	if aNum || bNum {
-		return aNum && bNum && af == bf
+	if aNum && bNum {
+		return af == bf
 	}
 	return a == b
 }

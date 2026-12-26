@@ -188,9 +188,6 @@ var constraintKeywords = []string{
 // output schemas). Subschemas under properties, additionalProperties,
 // patternProperties, items, prefixItems and the combinators are relaxed too.
 func relaxSchema(schema map[string]any) map[string]any {
-	if schema == nil {
-		return nil
-	}
 	out := maps.Clone(schema)
 	for _, k := range constraintKeywords {
 		delete(out, k)

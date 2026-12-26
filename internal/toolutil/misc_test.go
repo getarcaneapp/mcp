@@ -5,6 +5,7 @@ package toolutil_test
 
 import (
 	"context"
+	"encoding/json"
 	"math"
 	"strings"
 	"testing"
@@ -172,6 +173,7 @@ func TestValidateArgs_SchemaChecks(t *testing.T) {
 		{"wrong type", map[string]any{"imageId": 5}, "invalid params"},
 		{"unknown property", map[string]any{"imageId": "x", "nope": 1}, "Accepted: environmentId, imageId."},
 		{"unencodable", map[string]any{"imageId": make(chan int)}, "encode params"},
+		{"a number past float64", map[string]any{"imageId": json.Number("1e999")}, "decode params: json: cannot unmarshal number 1e999"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

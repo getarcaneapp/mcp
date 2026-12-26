@@ -364,9 +364,7 @@ func (c *Client) URL(path string, query url.Values) string {
 			u.Path = p
 		}
 	}
-	if len(query) > 0 {
-		u.RawQuery = query.Encode()
-	}
+	u.RawQuery = query.Encode() // the base URL has none (parseBase)
 	return u.String()
 }
 
@@ -380,7 +378,9 @@ func (c *Client) authorize(ctx context.Context, hr *http.Request, req Request, r
 		return nil
 	}
 	if !c.usesSession(req) {
-		if c.apiKey == "" || req.Session {
+		// Without a login there is an API key (New), so only an operation
+		// that refuses API keys has nothing to authenticate with.
+		if req.Session {
 			return errors.New("arcane: this operation accepts only a logged-in session: configure ARCANE_USERNAME and ARCANE_PASSWORD")
 		}
 		hr.Header.Set("X-API-Key", c.apiKey)
@@ -405,7 +405,9 @@ func (c *Client) sessionToken(ctx context.Context, renew bool, stale string) (st
 	// Concurrent requests that all hit the same expiry renew once: whoever
 	// failed with a token another request has already replaced reuses the
 	// new one rather than spending a (possibly rotating) refresh token again.
-	if renew && stale != "" && c.accessToken != "" && c.accessToken != stale {
+	// A refused request carried a token, so there is one here too: a token
+	// is replaced, never cleared.
+	if renew && stale != "" && c.accessToken != stale {
 		return c.accessToken, nil
 	}
 	if renew && c.refreshToken != "" {
@@ -429,36 +431,26 @@ type authEnvelope struct {
 }
 
 func (c *Client) loginLocked(ctx context.Context) error {
-	payload, err := json.Marshal(map[string]string{"username": c.username, "password": c.password})
-	if err != nil {
-		return fmt.Errorf("arcane: encode login: %w", err)
-	}
-	return c.tokenCall(ctx, "/auth/login", payload)
+	return c.tokenCall(ctx, "/auth/login", map[string]string{"username": c.username, "password": c.password})
 }
 
 func (c *Client) refreshLocked(ctx context.Context) error {
-	payload, err := json.Marshal(map[string]string{"refreshToken": c.refreshToken})
-	if err != nil {
-		return fmt.Errorf("arcane: encode refresh: %w", err)
-	}
-	return c.tokenCall(ctx, "/auth/refresh", payload)
+	return c.tokenCall(ctx, "/auth/refresh", map[string]string{"refreshToken": c.refreshToken})
 }
 
-func (c *Client) tokenCall(ctx context.Context, path string, payload []byte) error {
+// tokenCall posts fields to one of the routes that issue a session's tokens,
+// which take no credential of their own, and keeps the tokens it answers.
+func (c *Client) tokenCall(ctx context.Context, path string, fields map[string]string) error {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
-	u, err := c.checkedURL(path, nil)
+	payload, _ := json.Marshal(fields) //nolint:errchkjson // a map of strings always encodes
+	hr, err := c.build(ctx, Request{
+		Method: http.MethodPost, Path: path, Body: payload, ContentType: "application/json",
+		Header: http.Header{"Accept": {"application/json"}}, Anonymous: true,
+	}, false)
 	if err != nil {
 		return err
 	}
-	hr, err := http.NewRequestWithContext(ctx, http.MethodPost, u, bytes.NewReader(payload))
-	if err != nil {
-		return fmt.Errorf("arcane: build %s: %w", path, err)
-	}
-	hr.Header.Set("Content-Type", "application/json")
-	hr.Header.Set("Accept", "application/json")
-	hr.Header.Set("User-Agent", c.userAgent)
-	setBasic(hr.Header, c.basic)
 	resp, err := c.http.Do(hr)
 	if err != nil {
 		return fmt.Errorf("arcane: POST %s: %w", path, err)

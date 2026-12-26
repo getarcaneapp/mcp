@@ -435,6 +435,35 @@ func TestDo_SessionLogin_TokenReused(t *testing.T) {
 	}
 }
 
+// TestDo_TokenRequests_NoCredentialOfTheirOwn: the login and the refresh are
+// JSON POSTs that carry their credential in the body only.
+func TestDo_TokenRequests_NoCredentialOfTheirOwn(t *testing.T) {
+	f := newFake(t)
+	f.next = []string{"t1", "t2"}
+	f.valid = "t2"
+	c := mustClient(t, arcane.Options{BaseURL: f.srv.URL, Username: "u", Password: "p", UserAgent: "arcane-mcp/test"})
+	doOK(t, c, arcane.Request{Path: "/a"})
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.requests) != 4 {
+		t.Fatalf("%d requests, want login, refused, refresh and replayed", len(f.requests))
+	}
+	for i, path := range map[int]string{0: "/api/auth/login", 2: "/api/auth/refresh"} {
+		r := f.requests[i]
+		if r.Method != http.MethodPost || r.Path != path {
+			t.Errorf("request %d = %s %s, want POST %s", i, r.Method, r.Path, path)
+		}
+		for name, want := range map[string]string{
+			"Content-Type": "application/json", "Accept": "application/json", "User-Agent": "arcane-mcp/test",
+			"Authorization": "", "X-API-Key": "",
+		} {
+			if got := r.Header.Get(name); got != want {
+				t.Errorf("%s: %s = %q, want %q", path, name, got, want)
+			}
+		}
+	}
+}
+
 func TestDo_Session401_RefreshesAndReplaysSameBody(t *testing.T) {
 	f := newFake(t)
 	f.next = []string{"t1", "t2"}
@@ -786,6 +815,49 @@ func TestDo_Timeout_AppliesOnlyToNonStreaming(t *testing.T) {
 	data, err := io.ReadAll(resp.Body)
 	if err != nil || string(data) != "done" {
 		t.Fatalf("streaming body = %q, %v", data, err)
+	}
+}
+
+// TestLogin_NeverAnswered_EndsAtTheTimeout: a stream and a WebSocket have no
+// time limit of their own, but the login they start with has the client's: an
+// Arcane that never answers it must not hold them, and every other request
+// that waits for the token, for as long as the caller waits.
+func TestLogin_NeverAnswered_EndsAtTheTimeout(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		// The body is read so that the server sees the client leave.
+		_, _ = io.Copy(io.Discard, r.Body)
+		<-r.Context().Done()
+	}))
+	t.Cleanup(srv.Close)
+	for name, call := range map[string]func(context.Context, *arcane.Client) error{
+		"stream": func(ctx context.Context, c *arcane.Client) error {
+			resp, err := c.Do(ctx, arcane.Request{Path: "/x", Stream: true})
+			if err == nil {
+				_ = resp.Body.Close()
+			}
+			return err
+		},
+		"websocket": func(ctx context.Context, c *arcane.Client) error {
+			conn, err := c.DialWebSocket(ctx, "/ws/x", nil, false)
+			if err == nil {
+				_ = conn.CloseNow()
+			}
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := mustClient(t, arcane.Options{BaseURL: srv.URL, Username: "u", Password: "p", Timeout: 20 * time.Millisecond})
+			// The context has no deadline. Canceling it is a hang guard, and
+			// gives another error than the one expected.
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			guard := time.AfterFunc(30*time.Second, cancel)
+			defer guard.Stop()
+			err := call(ctx, c)
+			if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "POST /auth/login") {
+				t.Fatalf("err = %v, want the login's deadline exceeded", err)
+			}
+		})
 	}
 }
 

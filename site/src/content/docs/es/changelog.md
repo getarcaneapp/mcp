@@ -42,6 +42,10 @@ Esta página es para quien instala y ejecuta arcane-mcp. Describe cada versión 
 - **`ARCANE_CA_CERT`** (`--ca-cert`) nombra un fichero PEM con los certificados en los que confiar para Arcane, además de los del sistema. Permite conectar con un Arcane que tiene un certificado autofirmado o de tu propia autoridad de certificación sin desactivar la verificación, en Linux, macOS y Windows. Consulta [Un certificado privado o autofirmado](/arcane-mcp/es/configuration/#un-certificado-privado-o-autofirmado), y [Docker](/arcane-mcp/es/install/docker/#un-arcane-con-un-certificado-privado) para montar el fichero.
 - **`ARCANE_SKIP_TLS_VERIFY` está desaconsejado.** Sigue funcionando, y el servidor avisa ahora al arrancar cuando está activado. El servidor no arranca con los dos ajustes.
 
+### Configuración
+
+- **`ARCANE_URL` o `ARCANE_API_KEY` solo con comas se rechaza.** El servidor ya no arranca con un valor así, que es el que da una plantilla cuando sus variables están vacías. Antes podía arrancar por HTTP sin ningún Arcane con el que hablar, o enviar la coma como clave de API.
+
 ### Mejor ayuda y mejores pistas
 
 - La ayuda dice con qué permisos se ejecuta un webhook: los actuales del usuario o de la clave de API que lo creó, o que cambió por última vez los objetivos de un webhook de proyectos o de GitOps. Cuando esa clave se borra o caduca, o ese usuario se borra, se desactiva o se queda sin el permiso, `webhook.trigger` sigue respondiendo que lo acepta, pero la acción no se ejecuta. En ese caso, vuelve a fijar los objetivos de un webhook de proyectos o de GitOps con `webhook.update`, y borra cualquier otro webhook y créalo de nuevo, con una clave que dure.

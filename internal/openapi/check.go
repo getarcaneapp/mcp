@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"reflect"
 	"slices"
 	"sort"
 	"strconv"
@@ -243,7 +244,7 @@ func typeAllowed(types []string, v any) bool {
 // jsonType is the JSON Schema type of a normalized value; integral numbers
 // are "integer".
 func jsonType(v any) string {
-	switch t := v.(type) {
+	switch v.(type) {
 	case nil:
 		return "null"
 	case bool:
@@ -254,16 +255,17 @@ func jsonType(v any) string {
 		return "object"
 	case []any:
 		return "array"
-	case json.Number:
-		if _, err := t.Int64(); err == nil {
-			return "integer"
-		}
-		if f, err := t.Float64(); err == nil && f == math.Trunc(f) && !math.IsInf(f, 0) {
-			return "integer"
-		}
-		return "number"
 	}
-	return "unknown"
+	// A number is all that is left of decoded JSON (normalize).
+	n, _ := v.(json.Number)
+	if _, err := n.Int64(); err == nil {
+		return "integer"
+	}
+	// A number past float64 is an error here, never an infinity.
+	if f, err := n.Float64(); err == nil && f == math.Trunc(f) {
+		return "integer"
+	}
+	return "number"
 }
 
 func inEnum(enum []any, v any) bool {
@@ -275,23 +277,21 @@ func inEnum(enum []any, v any) bool {
 	return false
 }
 
-func sameJSON(a, b any) bool {
-	ja, errA := json.Marshal(normalize(a))
-	jb, errB := json.Marshal(b)
-	return errA == nil && errB == nil && bytes.Equal(ja, jb)
-}
+// sameJSON reports whether a value of the schema, a, is the normalized value
+// b.
+func sameJSON(a, b any) bool { return reflect.DeepEqual(normalize(a), b) }
 
 // normalize returns v as freshly decoded JSON (numbers as json.Number), a
-// copy the caller may edit.
+// copy the caller may edit; nil when v has no JSON encoding.
 func normalize(v any) any {
-	data, err := json.Marshal(v)
-	if err != nil {
-		return nil
-	}
-	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.UseNumber()
 	var out any
-	if dec.Decode(&out) != nil {
+	data, err := json.Marshal(v)
+	if err == nil {
+		dec := json.NewDecoder(bytes.NewReader(data))
+		dec.UseNumber()
+		err = dec.Decode(&out)
+	}
+	if err != nil {
 		return nil
 	}
 	return out

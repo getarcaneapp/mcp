@@ -22,7 +22,7 @@ func TestTokenCall_DotSegmentPath_RefusedBeforeSending(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
-	if err = c.tokenCall(context.Background(), "/auth/%2e%2e/login", []byte(`{}`)); !errors.Is(err, ErrDotSegment) {
+	if err = c.tokenCall(context.Background(), "/auth/%2e%2e/login", nil); !errors.Is(err, ErrDotSegment) {
 		t.Fatalf("err = %v, want ErrDotSegment", err)
 	}
 	if hits.Load() != 0 {

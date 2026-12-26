@@ -4,6 +4,7 @@
 package openapi
 
 import (
+	"encoding/json"
 	"fmt"
 	"testing"
 
@@ -83,6 +84,38 @@ func TestOutputOverrides_AcceptWhatArcaneSends(t *testing.T) {
 }
 
 func json512() any { return 536870912 }
+
+// TestOutputOverrides_ComponentsOfOtherShapes: a document whose components
+// have an overridden name and another shape is served as it is written, and
+// the properties that are there are widened. The format goes with the other
+// constraints an output schema drops.
+func TestOutputOverrides_ComponentsOfOtherShapes(t *testing.T) {
+	s, err := Parse([]byte(`{
+	  "paths": {"/x": {"get": {"operationId": "x", "responses": {"200": {"content": {"application/json": {"schema": {
+	    "type": "object", "properties": {
+	      "hook": {"$ref": "#/components/schemas/PreStartHook"},
+	      "service": {"$ref": "#/components/schemas/ServiceConfig"}}}}}}}}}},
+	  "components": {"schemas": {
+	    "PreStartHook": {"type": "string"},
+	    "ServiceConfig": {"type": "object", "properties": {
+	      "image": {"type": "string"}, "mem_limit": {"type": "integer", "format": "int64"}, "shm_size": true}}
+	  }}
+	}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	op, _ := s.Operation("x")
+	defs, err := json.Marshal(op.OutputSchema()["$defs"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"PreStartHook":{"type":["string","null"]},` +
+		`"ServiceConfig":{"properties":{"image":{"type":["string","null"]},` +
+		`"mem_limit":{"type":["integer","string","null"]},"shm_size":true},"type":["object","null"]}}`
+	if string(defs) != want {
+		t.Fatalf("$defs\n%s\nwant\n%s", defs, want)
+	}
+}
 
 // The multi-environment members are recognized by name and text only: an
 // environments or failedEnvironments of another meaning stays an input.

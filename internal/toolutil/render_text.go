@@ -213,9 +213,9 @@ func inlineText(s string, cell bool) string {
 	return esc
 }
 
-// isToken reports a non-empty text without spaces.
+// isToken reports whether s, which is not empty, has no spaces.
 func isToken(s string) bool {
-	return s != "" && !strings.ContainsAny(s, " \t")
+	return !strings.ContainsAny(s, " \t")
 }
 
 // codeSpan writes s as a code span with a fence longer than any backtick run

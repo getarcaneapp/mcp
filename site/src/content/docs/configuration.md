@@ -12,7 +12,7 @@ arcane-mcp reads its configuration from four places. In increasing order of prec
 
 A dotenv file never overrides a variable already set. A `.env` in the working directory is **never loaded**, only reported at startup: see [Configuration files](#configuration-files).
 
-The server refuses to start, with every problem listed, when `ARCANE_URL` is missing or is not an `http` or `https` URL with a host (one without a scheme, such as `arcane.lan:3552`, is told the scheme to add), the tool surface is not one of the three, a value cannot be read (an on/off switch, a number or a duration; on stdio only the settings stdio reads count, see [Notes](#notes)), a limit or timeout is out of range, a trusted origin is malformed, the file of `ARCANE_CA_CERT` cannot be used, a stray argument follows the flags, or — in stdio mode — there is neither an API key nor a username and password. `arcane-mcp --help` lists every flag and variable with its default.
+The server refuses to start, with every problem listed, when `ARCANE_URL` is missing or is not an `http` or `https` URL with a host (one without a scheme, such as `arcane.lan:3552`, is told the scheme to add), `ARCANE_URL` or `ARCANE_API_KEY` has only commas or spaces, the tool surface is not one of the three, a value cannot be read (an on/off switch, a number or a duration; on stdio only the settings stdio reads count, see [Notes](#notes)), a limit or timeout is out of range, a trusted origin is malformed, the file of `ARCANE_CA_CERT` cannot be used, a stray argument follows the flags, or — in stdio mode — there is neither an API key nor a username and password. `arcane-mcp --help` lists every flag and variable with its default.
 
 ## Reference
 
@@ -82,6 +82,7 @@ Behaviour that a habit from other servers, or a quick reading of the table, may 
 
 - An `ARCANE_API_KEY` that does not start with `arc_` or has fewer than 12 characters is named in one warning at startup on stdio. The server starts anyway and Arcane decides, so a key Arcane accepts is never refused for its shape. Over HTTP, no client key is checked for its shape: Arcane is asked.
 - A variable set to an empty or blank value counts as unset, for every setting: it gets the default, and a [dotenv file](#configuration-files) the server reads can fill it. Desktop extensions and registry clients send an empty value for a field the user cleared, so an empty `ARCANE_MCP_TOOL_SURFACE` is the default surface and an empty `ARCANE_ENVIRONMENT_ID` is environment `0`.
+- With only commas in `ARCANE_URL`, `ARCANE_API_KEY` or `ARCANE_ENVIRONMENT_ID`, the server refuses to start. Any other list with only commas is an empty list and does what the unset setting does: `ARCANE_MCP_HTTP_ALLOWED_HOSTS=,` allows any host.
 - The container image has a `HEALTHCHECK` (`arcane-mcp --probe`, see [Listener, probes and shutdown](#listener-probes-and-shutdown)); a stdio container probes healthy.
 - `--help` (`-h`) exits with status 0, and works even when the environment holds a value the server would refuse.
 - A malformed number or duration (`ARCANE_MCP_TIMEOUT=60`, `ARCANE_MCP_MAX_DOWNLOAD_BYTES=4MB`) stops the server at startup with status 2 instead of falling back to the default. `ARCANE_MCP_TIMEOUT` must also be positive.

@@ -10,7 +10,8 @@ import "maps"
 // document declares. Input schemas keep the declared type.
 type outputOverride struct {
 	Component, Property string
-	// Types replaces the property's type (relaxSchema adds null).
+	// Types replaces the property's type (relaxSchema adds null and drops
+	// the format).
 	Types []any
 	// Reason says why, with the evidence.
 	Reason string
@@ -83,7 +84,6 @@ func (s *Spec) outputComponents() map[string]any {
 			s.copiedComponents[o.Component] = true
 		}
 		prop["type"] = append([]any{}, o.Types...)
-		delete(prop, "format")
 	}
 	s.outComponents = out
 	return out
