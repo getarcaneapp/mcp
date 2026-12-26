@@ -8,9 +8,12 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/jmrplens/arcane-mcp/v3/internal/testutil/faultfixture"
+	"github.com/jmrplens/arcane-mcp/v3/internal/testutil/modelcorpus"
 	"github.com/jmrplens/arcane-mcp/v3/internal/tools"
 	"github.com/jmrplens/arcane-mcp/v3/internal/tools/actioncatalog"
 	"github.com/jmrplens/arcane-mcp/v3/internal/toolutil"
@@ -126,6 +129,27 @@ func TestBreadth_UnknownAction(t *testing.T) {
 	}
 }
 
+// The key names actions by their canonical ID. A surface's own name for one
+// resolves in the catalog too, and is refused as an unknown action is.
+func TestCountActions_OnlyCanonicalIDs(t *testing.T) {
+	cat, err := tools.BuildCatalog(actioncatalog.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const tool = "arcane_user_list"
+	if s, ok := cat.Lookup(tool); !ok || s.ID != "user.list" {
+		t.Fatalf("%s does not name user.list: %v", tool, ok)
+	}
+	b := &breadth{actions: map[string]bool{}, domains: map[string]*domainCount{}}
+	unknown := b.countActions(cat, "X-1", []modelcorpus.Action{"user.list", tool, "user.fly"})
+	if want := []string{"X-1 names " + tool, "X-1 names user.fly"}; !slices.Equal(unknown, want) {
+		t.Errorf("unknown %q, want %q", unknown, want)
+	}
+	if len(b.actions) != 1 || !b.actions["user.list"] || !b.domains["user"].cases["X-1"] {
+		t.Errorf("counted %v", b.actions)
+	}
+}
+
 func TestReplaceBlock(t *testing.T) {
 	got, err := replaceBlock("a"+blockBegin+"old"+blockEnd+"b", "new\n\n")
 	if err != nil || got != "a"+blockBegin+"\nnew\n"+blockEnd+"b" {
@@ -142,12 +166,41 @@ func TestReplaceBlock(t *testing.T) {
 }
 
 func TestMain_Exits(t *testing.T) {
-	var got int
-	exit = func(code int) { got = code }
-	defer func() { exit = os.Exit }()
+	got, args := -1, os.Args
+	osExit = func(code int) { got = code }
 	os.Args = []string{"gen_model_corpus", "-root", t.TempDir(), "-check"}
+	t.Cleanup(func() { osExit, os.Args = os.Exit, args })
 	main()
 	if got != 1 {
 		t.Errorf("main over an empty root exited %d", got)
+	}
+}
+
+// The command line: the exit status, and what is said on each stream.
+func TestRunMain_ExitStatusAndMessages(t *testing.T) {
+	root := filepath.Join("..", "..")
+	for _, tt := range []struct {
+		name           string
+		fault          func(*testing.T)
+		args           []string
+		code           int
+		stdout, stderr string
+	}{
+		{"help", nil, []string{"-h"}, 0, "", "repository root"},
+		{"an unknown flag", nil, []string{"-nope"}, 2, "", "flag provided but not defined: -nope"},
+		{"the repository is current", nil, []string{"-check", "-root", root}, 0, "gen_model_corpus: ", ""},
+		{"a catalog that does not build", faultfixture.Catalog, []string{"-check", "-root", root}, 1, "", "gen_model_corpus: " + faultfixture.CatalogError},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if tt.fault != nil {
+				tt.fault(t)
+			}
+			var stdout, stderr bytes.Buffer
+			code := runMain(tt.args, &stdout, &stderr)
+			if code != tt.code || !strings.HasPrefix(stdout.String(), tt.stdout) || (tt.stdout == "") != (stdout.Len() == 0) ||
+				!strings.Contains(stderr.String(), tt.stderr) || (tt.stderr == "") != (stderr.Len() == 0) {
+				t.Errorf("exit %d, stdout %q, stderr %q", code, stdout.String(), stderr.String())
+			}
+		})
 	}
 }

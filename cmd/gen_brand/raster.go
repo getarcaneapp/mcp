@@ -39,10 +39,7 @@ func mul(a, b float64) float64 { return float64(a * b) }
 
 // rounded returns v as the SVG writes it.
 func rounded(v float64) float64 {
-	f, err := strconv.ParseFloat(num(v), 64)
-	if err != nil {
-		panic(err) // num always writes a number
-	}
+	f, _ := strconv.ParseFloat(num(v), 64) // num always writes a number
 	return f
 }
 
@@ -258,7 +255,7 @@ func encode(img image.Image) []byte {
 	var buf bytes.Buffer
 	enc := png.Encoder{CompressionLevel: png.BestCompression}
 	if err := enc.Encode(&buf, img); err != nil {
-		panic(err) // writing to memory cannot fail
+		panic(err) // only for an image without pixels: writing to memory cannot fail
 	}
 	return buf.Bytes()
 }

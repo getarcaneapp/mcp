@@ -362,6 +362,63 @@ func TestRect_Contains_ItsEdges(t *testing.T) {
 	}
 }
 
+// No trace starts on a stretch of the edge a keep-out area covers, and the
+// rest of that edge still has its traces.
+func TestCard_Traces_NoneStartsInAKeepArea(t *testing.T) {
+	starts := func(c card) map[string]int {
+		n := map[string]int{}
+		for seed := range uint64(50) {
+			for _, m := range traceStart.FindAllStringSubmatch(c.traces(&rng{seed}), -1) {
+				n[m[1]]++
+			}
+		}
+		return n
+	}
+	c := card{W: 10 * gridStep, H: 5 * gridStep, TraceLeft: true}
+	open := starts(c)
+	c.Keep = []rect{{X: 0, Y: 0, W: gridStep, H: 2 * gridStep}}
+	kept := starts(c)
+	// Rows 0 to 2 lie within half a step of the area, 3 and 4 do not.
+	for y, blocked := range map[string]bool{pt(point{0, 12}): true, pt(point{0, 36}): true, pt(point{0, 60}): true, pt(point{0, 84}): false, pt(point{0, 108}): false} {
+		if open[y] == 0 || (kept[y] == 0) != blocked {
+			t.Errorf("start %s: %d traces without the area, %d with it, blocked %v", y, open[y], kept[y], blocked)
+		}
+	}
+}
+
+// traceStart is where a trace's path starts.
+var traceStart = regexp.MustCompile(`<path d="M ([^"]*?) L`)
+
+// A trace jogs to the next lane when that lane's node beside it is taken,
+// but not when the node ahead is too: the jog would cross the one between
+// those two.
+func TestTraceGrid_Next_JogsAreRefusedOnlyWhereTheyCross(t *testing.T) {
+	cur, ahead := gridNode{3, 2}, gridNode{4, 2}
+	beside := map[gridNode]bool{{3, 1}: true, {3, 3}: true}
+	crossing := map[gridNode]bool{{3, 1}: true, {3, 3}: true, ahead: true}
+	next := func(used map[gridNode]bool, seed uint64, straight int) gridNode {
+		g := &traceGrid{cols: 8, rows: 5, used: used}
+		return g.next(&rng{seed}, cur, 1, straight)
+	}
+	seen := map[gridNode]bool{}
+	for seed := range uint64(200) {
+		free := next(nil, seed, 2)
+		seen[free] = true
+		if got := next(beside, seed, 2); got != free {
+			t.Errorf("seed %d: beside a taken lane %v, want %v", seed, got, free)
+		}
+		if got := next(crossing, seed, 2); got != ahead {
+			t.Errorf("seed %d: across a jog %v, want %v", seed, got, ahead)
+		}
+		if got := next(nil, seed, 1); got != ahead {
+			t.Errorf("seed %d: after one straight step %v, want %v", seed, got, ahead)
+		}
+	}
+	if len(seen) != 3 || !seen[ahead] || !seen[gridNode{4, 1}] || !seen[gridNode{4, 3}] {
+		t.Errorf("next nodes %v, want straight on and both jogs", seen)
+	}
+}
+
 // TestTraceGrid_Blocked: each way off the grid, a taken node, and none of
 // the grid's own corners.
 func TestTraceGrid_Blocked(t *testing.T) {

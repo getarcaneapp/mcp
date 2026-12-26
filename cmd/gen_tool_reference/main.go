@@ -48,8 +48,12 @@ import (
 // basePath/es/... (see locale.base).
 const basePath = "/arcane-mcp"
 
+// osExit is a seam over os.Exit, so a test can observe the exit code main
+// passes on without ending the test process.
+var osExit = os.Exit
+
 func main() {
-	os.Exit(realMain(os.Args[1:], os.Stdout, os.Stderr))
+	osExit(realMain(os.Args[1:], os.Stdout, os.Stderr))
 }
 
 // realMain is main without the process, returning the exit code.
@@ -423,11 +427,8 @@ func routesByAction() (map[string][]route, error) {
 		id := inv.Mappings[op.ID].ID()
 		out[id] = append(out[id], route{method: op.Method, path: "/api" + op.Path})
 	}
-	for _, er := range inv.Extra {
-		if _, ok := inv.Allow[er.ID]; ok {
-			continue
-		}
-		if id := er.ActionID(); id != "" {
+	for id, extra := range inv.ExtraActions() {
+		for _, er := range extra {
 			out[id] = append(out[id], route{method: er.Method, path: "/api" + er.Path, websocket: er.Kind == "websocket"})
 		}
 	}

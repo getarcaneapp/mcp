@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/jmrplens/arcane-mcp/v3/internal/inventory"
+	"github.com/jmrplens/arcane-mcp/v3/internal/testutil/faultfixture"
 	"github.com/jmrplens/arcane-mcp/v3/internal/tools"
 	"github.com/jmrplens/arcane-mcp/v3/internal/tools/actioncatalog"
 	"github.com/jmrplens/arcane-mcp/v3/internal/toolutil"
@@ -187,6 +188,52 @@ func TestReadRecord_Refusals(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(outFile))); err == nil {
 			t.Errorf("%s: the file was written", name)
 		}
+	}
+}
+
+// Figures that cannot be read from the code stop the run before the file is
+// written: an inventory that does not load, a catalog that does not build, a
+// server that cannot be listed.
+func TestRun_CodeThatCannotBeRead_NothingWritten(t *testing.T) {
+	ended := func(t *testing.T) context.Context {
+		t.Helper()
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		return ctx
+	}
+	for _, tt := range []struct {
+		name  string
+		fault func(*testing.T)
+		ctx   func(*testing.T) context.Context
+		want  string
+	}{
+		{"inventory", faultfixture.Inventory, (*testing.T).Context, faultfixture.InventoryError},
+		{"catalog", faultfixture.Catalog, (*testing.T).Context, faultfixture.CatalogError},
+		{"listing", func(*testing.T) {}, ended, "dynamic: "},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.fault(t)
+			root := tree(t, goodRecord)
+			var out bytes.Buffer
+			if err := run(tt.ctx(t), root, false, &out); err == nil || !strings.HasPrefix(err.Error(), tt.want) || out.Len() != 0 {
+				t.Errorf("run = %v, want %q, output %q", err, tt.want, out.String())
+			}
+			if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(outFile))); err == nil {
+				t.Error("the file was written")
+			}
+		})
+	}
+}
+
+// TestMain_PassesTheExitCodeOn reaches main through the exit seam.
+func TestMain_PassesTheExitCodeOn(t *testing.T) {
+	code, args := -1, os.Args
+	osExit = func(c int) { code = c }
+	os.Args = []string{"gen_site_stats", "-check", "-root", t.TempDir()}
+	t.Cleanup(func() { osExit, os.Args = os.Exit, args })
+	main()
+	if code != 1 {
+		t.Errorf("-check over an empty root: exit %d, want 1", code)
 	}
 }
 

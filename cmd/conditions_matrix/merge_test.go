@@ -200,6 +200,10 @@ func TestReadParts_Refusals(t *testing.T) {
 	if _, err := readParts(filepath.Join(dir, "one", resultFile)); err == nil {
 		t.Error("a file in the directory's place holds no parts, and is no error")
 	}
+	// No system opens a name with a NUL, and that is not a missing directory.
+	if got, err := readParts("a\x00b"); err == nil || !strings.HasPrefix(err.Error(), "read the parts: ") || got != nil {
+		t.Errorf("a directory that cannot be opened: %v, %v", got, err)
+	}
 	write(t, filepath.Join(dir, "two", resultFile), partResult{ID: "001"})
 	if _, err := readParts(dir); err == nil || !strings.Contains(err.Error(), `a second result of part "001"`) {
 		t.Errorf("a part twice: %v", err)

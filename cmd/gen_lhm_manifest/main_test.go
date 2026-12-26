@@ -11,6 +11,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/jmrplens/arcane-mcp/v3/cmd/internal/served"
+	"github.com/jmrplens/arcane-mcp/v3/internal/testutil/faultfixture"
 )
 
 // committed reads the repository's manifest.
@@ -103,8 +108,49 @@ func TestRun_BadManifest_NothingWritten(t *testing.T) {
 func TestGenerate_CancelledContext_ReportsTheConnection(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, _, err := generate(ctx, committed(t)); err == nil || !strings.Contains(err.Error(), "connect the") {
+	if _, _, err := generate(ctx, committed(t)); err == nil || !strings.HasPrefix(err.Error(), "dynamic: ") {
 		t.Fatalf("generate on a cancelled context = %v", err)
+	}
+}
+
+// The lists are written by name, whatever order the server gives them in,
+// in place of what the manifest said before.
+func TestSetSurface_SortedByName_ReplacesTheOldLists(t *testing.T) {
+	m := manifest{Tools: []tool{{Name: "old"}}, Prompts: []prompt{{Name: "old"}}, Resources: []resource{{Name: "old"}}}
+	m.setSurface(served.Listing{
+		Tools:     []*mcp.Tool{{Name: "b"}, {Name: "a", Title: "A", Description: "first"}},
+		Prompts:   []*mcp.Prompt{{Name: "d"}, {Name: "c", Title: "C", Description: "first"}},
+		Resources: []*mcp.Resource{{Name: "f", URI: "x://f"}, {Name: "e", URI: "x://e", Title: "E", Description: "first", MIMEType: "text/plain"}},
+	})
+	got, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `"tools":[{"name":"a","title":"A","description":"first"},{"name":"b"}],` +
+		`"prompts":[{"name":"c","title":"C","description":"first"},{"name":"d"}],` +
+		`"resources":[{"uri":"x://e","name":"e","title":"E","description":"first","mimeType":"text/plain"},{"uri":"x://f","name":"f"}]}`
+	if !strings.HasSuffix(string(got), want) {
+		t.Errorf("manifest %s\nwant suffix %s", got, want)
+	}
+}
+
+func TestCLI_CatalogThatDoesNotBuild_ExitsOne(t *testing.T) {
+	faultfixture.Catalog(t)
+	var stdout, stderr bytes.Buffer
+	if code := cli([]string{"-check", "-root", filepath.Join("..", "..")}, &stdout, &stderr); code != 1 || !strings.Contains(stderr.String(), faultfixture.CatalogError) || stdout.Len() != 0 {
+		t.Errorf("exit %d, stdout %q, stderr %q", code, stdout.String(), stderr.String())
+	}
+}
+
+// TestMain_PassesTheExitCodeOn reaches main through the exit seam.
+func TestMain_PassesTheExitCodeOn(t *testing.T) {
+	code, args := -1, os.Args
+	osExit = func(c int) { code = c }
+	os.Args = []string{"gen_lhm_manifest", "-root", t.TempDir()}
+	t.Cleanup(func() { osExit, os.Args = os.Exit, args })
+	main()
+	if code != 1 {
+		t.Errorf("a root without the manifest: exit %d, want 1", code)
 	}
 }
 

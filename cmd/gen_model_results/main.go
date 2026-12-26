@@ -62,21 +62,35 @@ type options struct {
 	dryRun  bool
 }
 
-var exit = os.Exit
+// osExit is a seam over os.Exit, so a test can observe the exit code main
+// passes on without ending the test process.
+var osExit = os.Exit
 
 func main() {
-	var o options
-	flag.StringVar(&o.root, "root", ".", "repository root")
-	flag.StringVar(&o.shards, "shards", "", "fold the shards in this directory into the record")
-	flag.BoolVar(&o.replace, "replace", false, "with -shards: replace rows the record already publishes under the same key")
-	flag.BoolVar(&o.render, "render", false, "redraw the results block of both pages from the record")
-	flag.BoolVar(&o.check, "check", false, "verify the record and the pages drawn from it, writing nothing")
-	flag.BoolVar(&o.dryRun, "dry-run", false, "with -shards: fold and render into "+dryRunDir+", admitting fake-provider rows and a dirty tree, touching nothing committed")
-	flag.Parse()
-	exit(run(o, os.Stdout, os.Stderr))
+	osExit(runMain(os.Args[1:], os.Stdout, os.Stderr))
 }
 
-// run is main with its inputs handed in.
+// runMain parses the command line and runs what it asks for.
+func runMain(args []string, stdout, stderr io.Writer) int {
+	var o options
+	flags := flag.NewFlagSet("gen_model_results", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	flags.StringVar(&o.root, "root", ".", "repository root")
+	flags.StringVar(&o.shards, "shards", "", "fold the shards in this directory into the record")
+	flags.BoolVar(&o.replace, "replace", false, "with -shards: replace rows the record already publishes under the same key")
+	flags.BoolVar(&o.render, "render", false, "redraw the results block of both pages from the record")
+	flags.BoolVar(&o.check, "check", false, "verify the record and the pages drawn from it, writing nothing")
+	flags.BoolVar(&o.dryRun, "dry-run", false, "with -shards: fold and render into "+dryRunDir+", admitting fake-provider rows and a dirty tree, touching nothing committed")
+	if err := flags.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return exitOK
+		}
+		return exitUsage
+	}
+	return run(o, stdout, stderr)
+}
+
+// run does what the flags ask for.
 func run(o options, stdout, stderr io.Writer) int {
 	switch {
 	case o.check && (o.shards != "" || o.render || o.replace || o.dryRun):
@@ -128,7 +142,8 @@ func runWrite(o options, stdout io.Writer) error {
 		_, _ = fmt.Fprintf(stdout, logLead+"rehearsing into %s (git-ignored); the committed record and pages are not touched\n", dryRunDir)
 	}
 	if o.shards != "" {
-		err = fold(&doc, o, stdout)
+		var record []byte
+		record, err = fold(&doc, o, stdout)
 		if err != nil {
 			return err
 		}
@@ -138,7 +153,7 @@ func runWrite(o options, stdout io.Writer) error {
 			// empty record would only add a file that says nothing.
 			_, _ = fmt.Fprintf(stdout, logLead+"nothing to publish, so %s is not created\n", recordPath)
 		default:
-			err = writeRecord(written, doc)
+			err = writeFile(written, recordPath, record)
 			if err != nil {
 				return err
 			}
@@ -152,22 +167,25 @@ func runWrite(o options, stdout io.Writer) error {
 		}
 	}
 	if o.dryRun {
-		return bannerDryRun(written, stdout)
+		for _, p := range pages {
+			_, _ = fmt.Fprintf(stdout, logLead+"rehearsed %s\n", filepath.Join(dryRunDir, p.Path))
+		}
 	}
 	return nil
 }
 
 // fold reads the shards, judges the rows they would publish and merges the
-// survivors. A fold in which nothing survives is not an error: it is what a
-// fake run is for, and saying so row by row is more use than a status.
-func fold(doc *document, o options, stdout io.Writer) error {
+// survivors into doc, which it returns as the record's file holds it. A fold
+// in which nothing survives is not an error: it is what a fake run is for,
+// and saying so row by row is more use than a status.
+func fold(doc *document, o options, stdout io.Writer) ([]byte, error) {
 	shards, err := modelrecord.Read(o.shards)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	info, err := actionInfo()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	claimed := map[string]bool{}
 	for _, r := range doc.Rows {
@@ -183,7 +201,7 @@ func fold(doc *document, o options, stdout io.Writer) error {
 	for _, k := range merge(doc, rows) {
 		_, _ = fmt.Fprintln(stdout, logLead+"replaced the published row "+k)
 	}
-	return nil
+	return doc.marshal()
 }
 
 // readRecord reads the committed record, reporting whether there is one. A
@@ -200,16 +218,13 @@ func readRecord(root string) (document, bool, error) {
 	return doc, err == nil, err
 }
 
-func writeRecord(root string, doc document) error {
-	body, err := doc.marshal()
-	if err != nil {
-		return err
+// writeFile writes the file rel below root, making its directory first.
+func writeFile(root, rel string, body []byte) error {
+	if err := os.MkdirAll(filepath.Dir(filepath.Join(root, rel)), 0o750); err != nil {
+		return fmt.Errorf("make the directory of %s: %w", rel, err)
 	}
-	if err = os.MkdirAll(filepath.Dir(filepath.Join(root, recordPath)), 0o750); err != nil {
-		return fmt.Errorf("make the record's directory: %w", err)
-	}
-	if err = treefile.Write(root, recordPath, body); err != nil {
-		return fmt.Errorf("write %s: %w", recordPath, err)
+	if err := treefile.Write(root, rel, body); err != nil {
+		return fmt.Errorf("write %s: %w", rel, err)
 	}
 	return nil
 }
@@ -304,47 +319,23 @@ func runCheck(root string, stdout, stderr io.Writer) int {
 	return exitOK
 }
 
-// prepareDryRun builds the throwaway tree: a copy of the record, if there
-// is one, and of both pages, so the rehearsal draws the blocks the
-// repository actually carries. An earlier rehearsal is removed first.
+// prepareDryRun builds the throwaway tree: a copy of both pages, so the
+// rehearsal draws the blocks the repository actually carries, each marked
+// as a rehearsal. An earlier rehearsal is removed first. The record is not
+// copied: the fold a dry run always makes writes it.
 func prepareDryRun(root string) (string, error) {
 	scratch := filepath.Join(root, dryRunDir)
 	if err := os.RemoveAll(scratch); err != nil {
 		return "", fmt.Errorf("clear %s: %w", dryRunDir, err)
 	}
-	paths := []string{recordPath}
 	for _, p := range pages {
-		paths = append(paths, p.Path)
-	}
-	for _, rel := range paths {
-		body, err := treefile.Read(root, rel)
-		if errors.Is(err, os.ErrNotExist) && rel == recordPath {
-			continue
-		}
+		body, err := treefile.Read(root, p.Path)
 		if err != nil {
-			return "", fmt.Errorf("read %s to rehearse it: %w", rel, err)
+			return "", fmt.Errorf("read %s to rehearse it: %w", p.Path, err)
 		}
-		if err = os.MkdirAll(filepath.Dir(filepath.Join(scratch, rel)), 0o750); err != nil {
-			return "", fmt.Errorf("make the dry-run directory: %w", err)
-		}
-		if err = treefile.Write(scratch, rel, body); err != nil {
-			return "", fmt.Errorf("copy %s: %w", rel, err)
+		if writeErr := writeFile(scratch, p.Path, []byte(withBanner(string(body), p.Lang.banner))); writeErr != nil {
+			return "", writeErr
 		}
 	}
 	return scratch, nil
-}
-
-// bannerDryRun marks every rehearsed page as a rehearsal.
-func bannerDryRun(scratch string, stdout io.Writer) error {
-	for _, p := range pages {
-		body, err := treefile.Read(scratch, p.Path)
-		if err != nil {
-			return fmt.Errorf("read the rehearsed %s: %w", p.Path, err)
-		}
-		if err = treefile.Write(scratch, p.Path, []byte(withBanner(string(body), p.Lang.banner))); err != nil {
-			return fmt.Errorf("mark the rehearsed %s: %w", p.Path, err)
-		}
-		_, _ = fmt.Fprintf(stdout, logLead+"rehearsed %s\n", filepath.Join(dryRunDir, p.Path))
-	}
-	return nil
 }

@@ -38,6 +38,7 @@ import (
 	"strings"
 
 	"github.com/jmrplens/arcane-mcp/v3/api"
+	"github.com/jmrplens/arcane-mcp/v3/cmd/internal/genfile"
 	"github.com/jmrplens/arcane-mcp/v3/cmd/internal/served"
 	"github.com/jmrplens/arcane-mcp/v3/internal/config"
 	"github.com/jmrplens/arcane-mcp/v3/internal/inventory"
@@ -125,19 +126,26 @@ func collect(ctx context.Context, cat *actioncatalog.Catalog, inv *inventory.Inv
 		{config.SurfaceMeta, &s.Tools.Meta, &s.Tokens.Meta},
 		{config.SurfaceIndividual, &s.Tools.Individual, &s.Tokens.Individual},
 	} {
-		l, err := served.List(ctx, cat, surface.name)
+		l, tokens, err := measure(ctx, cat, surface.name)
 		if err != nil {
 			return stats{}, err
 		}
-		definitions, err := served.ModelDefinitions(l.Tools)
-		if err != nil {
-			return stats{}, fmt.Errorf("%s: %w", surface.name, err)
-		}
-		*surface.tools, *surface.tokens = len(l.Tools), roundTokens(served.EstimateTokens(string(definitions)))
+		*surface.tools, *surface.tokens = len(l.Tools), tokens
 		// The same on every surface.
 		s.Prompts, s.Resources = len(l.Prompts), len(l.Resources)+len(l.Templates)
 	}
 	return s, nil
+}
+
+// measure is what a server lists on surface and the rounded tokens of its
+// tool definitions.
+func measure(ctx context.Context, cat *actioncatalog.Catalog, surface string) (served.Listing, int, error) {
+	l, err := served.List(ctx, cat, surface)
+	if err != nil {
+		return served.Listing{}, 0, err
+	}
+	definitions, err := served.ModelDefinitions(l.Tools)
+	return l, roundTokens(served.EstimateTokens(string(definitions))), err
 }
 
 // roundTokens rounds an estimate to what it can claim: the nearest 50 below
@@ -183,29 +191,33 @@ func readRecord(root string) (e2e, error) {
 	return r, nil
 }
 
-func run(ctx context.Context, root string, check bool, stdout io.Writer) error {
+// generate is the file, from the code and the record below root.
+func generate(ctx context.Context, root string) ([]byte, error) {
 	record, err := readRecord(root)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	inv, err := inventory.Load()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	cat, err := tools.BuildCatalog(actioncatalog.Options{})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	s, err := collect(ctx, cat, inv)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	s.E2E = record
-	content, err := json.MarshalIndent(s, "", "  ")
+	return genfile.JSON(outFile, s, "  ")
+}
+
+func run(ctx context.Context, root string, check bool, stdout io.Writer) error {
+	content, err := generate(ctx, root)
 	if err != nil {
-		return fmt.Errorf("encode %s: %w", outFile, err)
+		return err
 	}
-	content = append(content, '\n')
 	path := filepath.FromSlash(outFile)
 	if check {
 		current, readErr := treefile.Read(root, path)
@@ -240,4 +252,8 @@ func cli(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-func main() { os.Exit(cli(os.Args[1:], os.Stdout, os.Stderr)) }
+// osExit is a seam over os.Exit, so a test can observe the exit code main
+// passes on without ending the test process.
+var osExit = os.Exit
+
+func main() { osExit(cli(os.Args[1:], os.Stdout, os.Stderr)) }

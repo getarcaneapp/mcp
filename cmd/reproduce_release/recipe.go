@@ -46,7 +46,7 @@ func readRecipe(path string) (recipe, error) {
 		return recipe{}, fmt.Errorf("the GoReleaser configuration: %w", err)
 	}
 	var cfg struct {
-		Builds []map[string]any `yaml:"builds"`
+		Builds []yaml.Node `yaml:"builds"`
 	}
 	if parseErr := yaml.Unmarshal(data, &cfg); parseErr != nil {
 		return recipe{}, fmt.Errorf("%s: %w", path, parseErr)
@@ -54,18 +54,18 @@ func readRecipe(path string) (recipe, error) {
 	if len(cfg.Builds) != 1 {
 		return recipe{}, fmt.Errorf("%s declares %d builds; this command reproduces exactly one", path, len(cfg.Builds))
 	}
+	var set map[string]any
+	if decodeErr := cfg.Builds[0].Decode(&set); decodeErr != nil {
+		return recipe{}, fmt.Errorf("%s: the build: %w", path, decodeErr)
+	}
 	known := []string{"id", "main", "binary", "env", "flags", "ldflags", "goos", "goarch", "mod_timestamp"}
-	for key := range cfg.Builds[0] {
+	for key := range set {
 		if !slices.Contains(known, key) {
 			return recipe{}, fmt.Errorf("%s: the build sets %q, which this command does not reproduce: teach cmd/reproduce_release first", path, key)
 		}
 	}
-	raw, err := yaml.Marshal(cfg.Builds[0])
-	if err != nil {
-		return recipe{}, fmt.Errorf("%s: %w", path, err)
-	}
 	var rc recipe
-	if decodeErr := yaml.Unmarshal(raw, &rc); decodeErr != nil {
+	if decodeErr := cfg.Builds[0].Decode(&rc); decodeErr != nil {
 		return recipe{}, fmt.Errorf("%s: the build: %w", path, decodeErr)
 	}
 	if rc.Main == "" || rc.Binary == "" || len(rc.Goos) == 0 || len(rc.Goarch) == 0 {

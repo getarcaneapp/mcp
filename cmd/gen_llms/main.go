@@ -81,7 +81,11 @@ var docPages = []page{
 	{"development/release/", "Releases", "every distribution channel, release verification, and the release process"},
 }
 
-func main() { os.Exit(cli(os.Args[1:], os.Stdout, os.Stderr)) }
+// osExit is a seam over os.Exit, so a test can observe the exit code main
+// passes on without ending the test process.
+var osExit = os.Exit
+
+func main() { osExit(cli(os.Args[1:], os.Stdout, os.Stderr)) }
 
 func cli(args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("gen_llms", flag.ContinueOnError)
@@ -94,19 +98,19 @@ func cli(args []string, stdout, stderr io.Writer) int {
 		}
 		return 2
 	}
-	if err := run(*root, *check, stdout); err != nil {
+	if err := run(context.Background(), *root, *check, stdout); err != nil {
 		_, _ = fmt.Fprintln(stderr, "gen_llms:", err)
 		return 1
 	}
 	return 0
 }
 
-func run(root string, check bool, stdout io.Writer) error {
+func run(ctx context.Context, root string, check bool, stdout io.Writer) error {
 	cat, err := tools.BuildCatalog(actioncatalog.Options{})
 	if err != nil {
 		return err
 	}
-	files, err := renderAll(root, cat)
+	files, err := renderAll(ctx, root, cat)
 	if err != nil {
 		return err
 	}
@@ -140,12 +144,12 @@ type generated struct {
 
 // renderAll builds llms-medium.txt, llms-full.txt and llms.txt, which links
 // the other two with their sizes, and holds each to printable ASCII.
-func renderAll(root string, cat *actioncatalog.Catalog) ([]generated, error) {
+func renderAll(ctx context.Context, root string, cat *actioncatalog.Catalog) ([]generated, error) {
 	overviews, err := domaindocs.Load(overviewFiles, cat)
 	if err != nil {
 		return nil, err
 	}
-	l, err := served.List(context.Background(), cat, config.SurfaceDynamic)
+	l, err := served.List(ctx, cat, config.SurfaceDynamic)
 	if err != nil {
 		return nil, err
 	}

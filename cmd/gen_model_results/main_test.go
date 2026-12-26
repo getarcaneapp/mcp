@@ -6,6 +6,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jmrplens/arcane-mcp/v3/internal/testutil/faultfixture"
 	"github.com/jmrplens/arcane-mcp/v3/internal/testutil/modelcorpus"
 	"github.com/jmrplens/arcane-mcp/v3/internal/testutil/modelcorpus/modelrecord"
 	"github.com/jmrplens/arcane-mcp/v3/internal/testutil/modelcorpus/modelscore"
@@ -33,6 +35,24 @@ func tree(t *testing.T) string {
 		}
 	}
 	return root
+}
+
+// recordFile is doc as the record's file holds it.
+func recordFile(t *testing.T, doc document) []byte {
+	t.Helper()
+	body, err := doc.marshal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return body
+}
+
+// writeRecord makes doc the committed record of root.
+func writeRecord(t *testing.T, root string, doc document) {
+	t.Helper()
+	if err := writeFile(root, recordPath, recordFile(t, doc)); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // facts are values for every fact a case may name.
@@ -307,9 +327,7 @@ func TestRun_CheckFindsABadRecord(t *testing.T) {
 		{Key: rowKey{Spec: "fake:perfect", Surface: "dynamic", CorpusDigest: "sha256:old"}, Provenance: provenance{Provider: "fake"}},
 		{Key: rowKey{Spec: "a:b", Surface: "meta", CorpusDigest: "sha256:old"}, Provenance: provenance{Provider: "a", Dirty: true}},
 	}}
-	if err := writeRecord(root, doc); err != nil {
-		t.Fatal(err)
-	}
+	writeRecord(t, root, doc)
 	if code, _, _ := runWith(options{root: root, render: true}); code != exitOK {
 		t.Fatal("render failed")
 	}
@@ -667,12 +685,12 @@ func TestRecord_MarshalIsSorted(t *testing.T) {
 	doc := document{Rows: []row{
 		{Key: rowKey{Spec: "b", Surface: "meta"}}, {Key: rowKey{Spec: "a", Surface: "meta"}}, {Key: rowKey{Spec: "z", Surface: "dynamic"}},
 	}}
-	body, err := doc.marshal()
-	if err != nil {
-		t.Fatal(err)
+	body := recordFile(t, doc)
+	if !bytes.HasSuffix(body, []byte("\n}\n")) {
+		t.Errorf("the record does not end with one newline: %q", body)
 	}
 	var back document
-	if err = json.Unmarshal(body, &back); err != nil {
+	if err := json.Unmarshal(body, &back); err != nil {
 		t.Fatal(err)
 	}
 	if back.Rows[0].Key.Spec != "z" || back.Rows[1].Key.Spec != "a" || back.Note != recordNote {
@@ -690,12 +708,12 @@ func TestRecord_MarshalKeepsTies(t *testing.T) {
 		{Key: rowKey{Spec: "b", Surface: "y"}},
 		{Key: rowKey{Spec: "a", Surface: "x"}},
 	}}
-	body, err := doc.marshal()
-	if err != nil {
-		t.Fatal(err)
+	body := recordFile(t, doc)
+	if !bytes.HasSuffix(body, []byte("\n}\n")) {
+		t.Errorf("the record does not end with one newline: %q", body)
 	}
 	var back document
-	if err = json.Unmarshal(body, &back); err != nil {
+	if err := json.Unmarshal(body, &back); err != nil {
 		t.Fatal(err)
 	}
 	var got []string
@@ -719,9 +737,7 @@ func TestRun_RenderSaysWhenNothingIsPublished(t *testing.T) {
 	if code, out, _ := runWith(options{root: root, render: true}); code != exitOK || !strings.Contains(out, note) {
 		t.Errorf("empty record: exit %d, %q", code, out)
 	}
-	if err := writeRecord(root, document{Rows: []row{{Key: rowKey{Spec: "a:b", Surface: "meta"}}}}); err != nil {
-		t.Fatal(err)
-	}
+	writeRecord(t, root, document{Rows: []row{{Key: rowKey{Spec: "a:b", Surface: "meta"}}}})
 	if code, out, _ := runWith(options{root: root, render: true}); code != exitOK || strings.Contains(out, note) {
 		t.Errorf("one row: exit %d, %q", code, out)
 	}
@@ -734,7 +750,8 @@ func TestRun_DryRunNeedsEachPageAndAReadableRecord(t *testing.T) {
 	if err := os.Remove(filepath.Join(root, pages[0].Path)); err != nil {
 		t.Fatal(err)
 	}
-	_, _, errOut := runWith(options{root: root, shards: writeShards(t, perfectShard("fake", "meta")), dryRun: true})
+	shards := writeShards(t, perfectShard("fake", "meta"))
+	_, _, errOut := runWith(options{root: root, shards: shards, dryRun: true})
 	if !strings.Contains(errOut, "read "+pages[0].Path+" to rehearse it") {
 		t.Errorf("a missing page: %q", errOut)
 	}
@@ -742,21 +759,213 @@ func TestRun_DryRunNeedsEachPageAndAReadableRecord(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(root, recordPath), 0o750); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := prepareDryRun(root); err == nil || !strings.Contains(err.Error(), "read "+recordPath+" to rehearse it") {
-		t.Errorf("a record that is a directory: %v", err)
+	code, _, errOut := runWith(options{root: root, shards: shards, dryRun: true})
+	if code != exitUsage || !strings.HasPrefix(errOut, logLead+"read "+recordPath+": ") {
+		t.Errorf("a record that is a directory: exit %d, %q", code, errOut)
 	}
-	if _, err := prepareDryRun(tree(t)); err != nil {
-		t.Errorf("no record yet: %v", err)
+}
+
+// A rehearsal over a committed record shows what the record would become:
+// the rows it has and the new one. The committed record stays as it was.
+func TestRun_DryRunOverACommittedRecord(t *testing.T) {
+	root := tree(t)
+	if code, _, errOut := runWith(options{root: root, shards: writeShards(t, perfectShard("anthropic", "dynamic"))}); code != exitOK {
+		t.Fatalf("publish: exit %d: %s", code, errOut)
+	}
+	before, err := os.ReadFile(filepath.Join(root, recordPath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code, out, errOut := runWith(options{root: root, shards: writeShards(t, perfectShard("fake", "meta")), dryRun: true}); code != exitOK || !strings.Contains(out, "(2 row(s))") {
+		t.Fatalf("rehearse: exit %d: %s%s", code, out, errOut)
+	}
+	rehearsed, committed, err := readRecord(filepath.Join(root, dryRunDir))
+	if err != nil || !committed || len(rehearsed.Rows) != 2 || rehearsed.Rows[0].Key.Spec != "anthropic:m" || rehearsed.Rows[1].Key.Spec != "fake:m" {
+		t.Errorf("rehearsed record: %v, %v, %d rows", err, committed, len(rehearsed.Rows))
+	}
+	if after, readErr := os.ReadFile(filepath.Join(root, recordPath)); readErr != nil || !bytes.Equal(before, after) {
+		t.Errorf("the committed record changed (%v)", readErr)
+	}
+}
+
+// A case is short of attempts only on a surface it runs on, and one whose
+// attempts were cut by the token budget is named once however it is short.
+func TestIncompleteRun_CasesNamedOnce(t *testing.T) {
+	stimuli := []modelcorpus.Stimulus{{ID: "A"}, {ID: "B", Surfaces: modelcorpus.Restrict{Only: []modelcorpus.Surface{modelcorpus.SurfaceMeta}}}, {ID: "C"}}
+	counts := map[string]int{"A": 1, "C": 2}
+	for surface, want := range map[modelcorpus.Surface][]string{modelcorpus.SurfaceDynamic: {"A"}, modelcorpus.SurfaceMeta: {"A", "B"}} {
+		if got := unattempted(stimuli, surface, counts, 2); !slices.Equal(got, want) {
+			t.Errorf("%s: %v, want %v", surface, got, want)
+		}
+	}
+	info, err := actionInfo()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := perfectShard("anthropic", "dynamic")
+	s.Provenance.Repeat = 2
+	cut := s.Attempts[0].Case
+	for _, a := range s.Attempts[1:] {
+		a.Repeat = 2
+		s.Attempts = append(s.Attempts, a)
+	}
+	s.Attempts[0].EndedBy = modelrecord.EndedTokenBudget
+	_, refusals := judge(candidates([]modelrecord.Shard{s}, info), nil, false, false)
+	if len(refusals) != 1 || refusals[0].Rule != "incomplete-run" || refusals[0].Reason != "no complete attempt for "+cut {
+		t.Errorf("refusals %v, want one naming %s once", refusals, cut)
 	}
 }
 
 func TestMain_Exits(t *testing.T) {
-	var got int
-	exit = func(code int) { got = code }
-	defer func() { exit = os.Exit }()
+	got, args := -1, os.Args
+	osExit = func(code int) { got = code }
 	os.Args = []string{"gen_model_results"}
+	t.Cleanup(func() { osExit, os.Args = os.Exit, args })
 	main()
 	if got != exitUsage {
 		t.Errorf("main with no flag exited %d", got)
+	}
+}
+
+// Each flag reaches the run it names, and the exit status says how it went.
+func TestRunMain_Flags(t *testing.T) {
+	root := tree(t)
+	fake := writeShards(t, perfectShard("fake", "meta"))
+	for _, tt := range []struct {
+		name           string
+		args           []string
+		code           int
+		stdout, stderr string
+	}{
+		{"help", []string{"-h"}, exitOK, "", "fold the shards in this directory"},
+		{"an unknown flag", []string{"-nope"}, exitUsage, "", "flag provided but not defined: -nope"},
+		{"-replace alone", []string{"-replace"}, exitUsage, "", "so they need -shards"},
+		{"-render", []string{"-render", "-root", root}, exitOK, "redrew " + pages[0].Path, ""},
+		{"-check", []string{"-check", "-root", root}, exitOK, "agree (0 row(s))", ""},
+		{"-shards -dry-run", []string{"-shards", fake, "-dry-run", "-root", root}, exitOK, "rehearsed " + filepath.Join(dryRunDir, pages[1].Path), ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			code := runMain(tt.args, &stdout, &stderr)
+			if code != tt.code || !strings.Contains(stdout.String(), tt.stdout) || (tt.stdout == "") != (stdout.Len() == 0) ||
+				!strings.Contains(stderr.String(), tt.stderr) || (tt.stderr == "") != (stderr.Len() == 0) {
+				t.Errorf("exit %d, stdout %q, stderr %q", code, stdout.String(), stderr.String())
+			}
+		})
+	}
+}
+
+// A call to an action the catalog does not have, which a model can make up,
+// is neither a write nor destructive, and the scorer is told it is unknown.
+func TestActionInfo_KnownAndUnknownActions(t *testing.T) {
+	info, err := actionInfo()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for action, want := range map[string][3]bool{
+		"container.list": {false, false, true}, "container.create": {true, false, true}, "container.delete": {true, true, true}, "container.fly": {},
+	} {
+		mutating, destructive, known := info(action)
+		if got := [3]bool{mutating, destructive, known}; got != want {
+			t.Errorf("%s: %v, want %v", action, got, want)
+		}
+	}
+}
+
+func TestRun_CatalogThatDoesNotBuild_StopsTheFold(t *testing.T) {
+	root, shards := tree(t), writeShards(t, perfectShard("anthropic", "meta"))
+	faultfixture.Catalog(t)
+	code, out, errOut := runWith(options{root: root, shards: shards})
+	if code != exitUsage || !strings.HasPrefix(errOut, logLead+faultfixture.CatalogError) || out != "" {
+		t.Errorf("exit %d, stdout %q, stderr %q", code, out, errOut)
+	}
+}
+
+// A path that cannot be cleared, made or written stops the run, naming it.
+func TestRun_PathsThatCannotBeWritten(t *testing.T) {
+	link := func(t *testing.T, root, name, target string) {
+		t.Helper()
+		path := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(target, path); err != nil {
+			t.Skipf("symlinks unavailable: %v", err)
+		}
+	}
+	for _, tt := range []struct {
+		name   string
+		dryRun bool
+		block  func(t *testing.T, root string)
+		wants  []string // any of them
+	}{
+		{"the record's directory is a link to nothing", false, func(t *testing.T, root string) {
+			t.Helper()
+			link(t, root, "test/modeleval", "nowhere")
+		}, []string{"make the directory of " + recordPath + ": "}},
+		{"the record is a link into a missing directory", false, func(t *testing.T, root string) {
+			t.Helper()
+			link(t, root, recordPath, filepath.Join("missing", "results.json"))
+		}, []string{"write " + recordPath + ": "}},
+		{"dist/modeleval is a link to nothing", true, func(t *testing.T, root string) {
+			t.Helper()
+			link(t, root, "dist/modeleval", "nowhere")
+		}, []string{"make the directory of " + pages[0].Path + ": "}},
+		{"dist is a file", true, func(t *testing.T, root string) {
+			t.Helper()
+			if err := os.WriteFile(filepath.Join(root, "dist"), nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			// Windows has nothing to clear below a file, and fails to make it.
+		}, []string{"clear " + dryRunDir + ": ", "make the directory of " + pages[0].Path + ": "}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			root := tree(t)
+			tt.block(t, root)
+			code, out, errOut := runWith(options{root: root, shards: writeShards(t, perfectShard("anthropic", "meta")), dryRun: tt.dryRun})
+			named := slices.ContainsFunc(tt.wants, func(want string) bool { return strings.HasPrefix(errOut, logLead+want) })
+			if code != exitUsage || !named || strings.Contains(out, "wrote ") || strings.Contains(out, "rehearsed ") {
+				t.Errorf("exit %d, stdout %q, stderr %q, want one of %q", code, out, errOut, tt.wants)
+			}
+		})
+	}
+}
+
+// A record that is there but cannot be read is not taken for a missing one.
+func TestRun_RecordThatCannotBeRead(t *testing.T) {
+	root := tree(t)
+	if err := os.MkdirAll(filepath.Join(root, recordPath), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, errOut := runWith(options{root: root, render: true}); code != exitUsage || !strings.HasPrefix(errOut, logLead+"read "+recordPath+": ") {
+		t.Errorf("render: exit %d, %q", code, errOut)
+	}
+	if code, _, errOut := runWith(options{root: root, check: true}); code != exitFindings || !strings.HasPrefix(errOut, logLead+"read "+recordPath+": ") {
+		t.Errorf("check: exit %d, %q", code, errOut)
+	}
+}
+
+// A page that is read but cannot be written back is named. The page is a
+// directory by the time it is written: the figures of its table are drawn
+// between the two.
+func TestRun_PageThatCannotBeWritten(t *testing.T) {
+	root := tree(t)
+	writeRecord(t, root, document{Rows: []row{{
+		Key: rowKey{Spec: "a:b", Surface: "meta"}, Columns: modelscore.Columns{Pass: modelscore.Ratio{Num: 1, Den: 1}},
+	}}})
+	old := pages
+	t.Cleanup(func() { pages = old })
+	first := old[0]
+	path := filepath.Join(root, first.Path)
+	first.Lang.percent = func(r modelscore.Ratio) string {
+		if err := errors.Join(os.RemoveAll(path), os.Mkdir(path, 0o750)); err != nil {
+			t.Error(err)
+		}
+		return r.Percent()
+	}
+	pages = []page{first, old[1]}
+	code, out, errOut := runWith(options{root: root, render: true})
+	if code != exitUsage || !strings.HasPrefix(errOut, logLead+"write "+first.Path+": ") || out != "" {
+		t.Errorf("exit %d, stdout %q, stderr %q", code, out, errOut)
 	}
 }

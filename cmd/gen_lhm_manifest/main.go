@@ -33,8 +33,9 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/jmrplens/arcane-mcp/v3/cmd/internal/genfile"
+	"github.com/jmrplens/arcane-mcp/v3/cmd/internal/served"
 	"github.com/jmrplens/arcane-mcp/v3/internal/config"
-	"github.com/jmrplens/arcane-mcp/v3/internal/tools/actioncatalog"
 	"github.com/jmrplens/arcane-mcp/v3/internal/treefile"
 	"github.com/jmrplens/arcane-mcp/v3/internal/wiring"
 )
@@ -120,7 +121,11 @@ type resource struct {
 	MIMEType    string `json:"mimeType,omitempty"`
 }
 
-func main() { os.Exit(cli(os.Args[1:], os.Stdout, os.Stderr)) }
+// osExit is a seam over os.Exit, so a test can observe the exit code main
+// passes on without ending the test process.
+var osExit = os.Exit
+
+func main() { osExit(cli(os.Args[1:], os.Stdout, os.Stderr)) }
 
 func cli(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("gen_lhm_manifest", flag.ContinueOnError)
@@ -178,17 +183,13 @@ func generate(ctx context.Context, current []byte) (out []byte, counts string, e
 	if !strings.Contains(m.Description, size) {
 		return nil, "", fmt.Errorf("the description of %s must say %q, the catalog's size", manifestFile, size)
 	}
-	if m.Tools, m.Prompts, m.Resources, err = listSurface(ctx, cat); err != nil {
+	l, err := served.List(ctx, cat, config.SurfaceDynamic)
+	if err != nil {
 		return nil, "", err
 	}
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	enc.SetEscapeHTML(false)
-	enc.SetIndent("", "  ")
-	if encErr := enc.Encode(m); encErr != nil {
-		return nil, "", fmt.Errorf("encode %s: %w", manifestFile, encErr)
-	}
-	return buf.Bytes(), fmt.Sprintf("%d tools, %d prompts, %d resources", len(m.Tools), len(m.Prompts), len(m.Resources)), nil
+	m.setSurface(l)
+	out, err = genfile.PlainJSON(manifestFile, m, "  ")
+	return out, fmt.Sprintf("%d tools, %d prompts, %d resources", len(m.Tools), len(m.Prompts), len(m.Resources)), err
 }
 
 // decode parses the manifest, refusing unknown fields, trailing content and a
@@ -216,49 +217,20 @@ func decode(b []byte) (manifest, error) {
 	return m, nil
 }
 
-// listSurface lists the default surface's tools, prompts and resources over
-// an in-memory connection, sorted by name so the file does not churn with
-// registration order.
-func listSurface(ctx context.Context, cat *actioncatalog.Catalog) ([]tool, []prompt, []resource, error) {
-	server, err := wiring.NewServer(cat, nil, wiring.Options{Surface: config.SurfaceDynamic, NoIcons: true})
-	if err != nil {
-		return nil, nil, nil, err
+// setSurface puts what l lists in the manifest, sorted by name so the file
+// does not churn with registration order.
+func (m *manifest) setSurface(l served.Listing) {
+	m.Tools, m.Prompts, m.Resources = nil, nil, nil
+	for _, t := range l.Tools {
+		m.Tools = append(m.Tools, tool{Name: t.Name, Title: t.Title, Description: t.Description, InputSchema: t.InputSchema, Annotations: t.Annotations})
 	}
-	st, ct := mcp.NewInMemoryTransports()
-	ss, err := server.Connect(ctx, st, nil)
-	if err != nil {
-		return nil, nil, nil, fmt.Errorf("connect the server: %w", err)
+	for _, p := range l.Prompts {
+		m.Prompts = append(m.Prompts, prompt{Name: p.Name, Title: p.Title, Description: p.Description, Arguments: p.Arguments})
 	}
-	defer func() { _ = ss.Close() }()
-	cs, err := mcp.NewClient(&mcp.Implementation{Name: "gen_lhm_manifest", Version: "1"}, nil).Connect(ctx, ct, nil)
-	if err != nil {
-		return nil, nil, nil, fmt.Errorf("connect the client: %w", err)
+	for _, r := range l.Resources {
+		m.Resources = append(m.Resources, resource{URI: r.URI, Name: r.Name, Title: r.Title, Description: r.Description, MIMEType: r.MIMEType})
 	}
-	defer func() { _ = cs.Close() }()
-
-	var tools []tool
-	for t, iterErr := range cs.Tools(ctx, nil) {
-		if iterErr != nil {
-			return nil, nil, nil, iterErr
-		}
-		tools = append(tools, tool{Name: t.Name, Title: t.Title, Description: t.Description, InputSchema: t.InputSchema, Annotations: t.Annotations})
-	}
-	var prompts []prompt
-	for p, iterErr := range cs.Prompts(ctx, nil) {
-		if iterErr != nil {
-			return nil, nil, nil, iterErr
-		}
-		prompts = append(prompts, prompt{Name: p.Name, Title: p.Title, Description: p.Description, Arguments: p.Arguments})
-	}
-	var resources []resource
-	for r, iterErr := range cs.Resources(ctx, nil) {
-		if iterErr != nil {
-			return nil, nil, nil, iterErr
-		}
-		resources = append(resources, resource{URI: r.URI, Name: r.Name, Title: r.Title, Description: r.Description, MIMEType: r.MIMEType})
-	}
-	slices.SortFunc(tools, func(a, b tool) int { return strings.Compare(a.Name, b.Name) })
-	slices.SortFunc(prompts, func(a, b prompt) int { return strings.Compare(a.Name, b.Name) })
-	slices.SortFunc(resources, func(a, b resource) int { return strings.Compare(a.Name, b.Name) })
-	return tools, prompts, resources, nil
+	slices.SortFunc(m.Tools, func(a, b tool) int { return strings.Compare(a.Name, b.Name) })
+	slices.SortFunc(m.Prompts, func(a, b prompt) int { return strings.Compare(a.Name, b.Name) })
+	slices.SortFunc(m.Resources, func(a, b resource) int { return strings.Compare(a.Name, b.Name) })
 }

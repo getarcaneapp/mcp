@@ -54,8 +54,12 @@ import (
 
 const toolName = "reproduce_release"
 
+// osExit is a seam over os.Exit, so a test can observe the exit code main
+// passes on without ending the test process.
+var osExit = os.Exit
+
 func main() {
-	os.Exit(realMain(context.Background(), os.Args[1:], os.Stdout, os.Stderr))
+	osExit(realMain(context.Background(), os.Args[1:], os.Stdout, os.Stderr))
 }
 
 // options are the command's arguments.
@@ -141,14 +145,11 @@ type stamp struct {
 // whose abbreviation the release carries (abbreviate), and the commit date
 // as GoReleaser renders {{ .CommitDate }} (UTC, RFC 3339).
 func commitStamp(ctx context.Context, src, tag string) (full string, st stamp, err error) {
-	full, err = gitOutput(ctx, src, "rev-parse", "HEAD")
+	head, err := gitOutput(ctx, src, "show", "--quiet", "--no-show-signature", "--format=%H%n%cI", "HEAD")
 	if err != nil {
 		return "", stamp{}, err
 	}
-	when, err := gitOutput(ctx, src, "show", "--format=%cI", "--quiet", "HEAD")
-	if err != nil {
-		return "", stamp{}, err
-	}
+	full, when, _ := strings.Cut(head, "\n")
 	t, err := time.Parse(time.RFC3339, when)
 	if err != nil {
 		return "", stamp{}, fmt.Errorf("commit date %q: %w", when, err)
@@ -217,11 +218,7 @@ func reproduce(ctx context.Context, o options) (report, error) {
 		defer func() { _ = os.RemoveAll(tmp) }()
 		out = tmp
 	}
-	first, note, err := rc.abbreviate(ctx, o.src, out, targets[0], full, &st, sums)
-	if err != nil {
-		return report{}, err
-	}
-	ldflags, err := rc.renderLdflags(st)
+	first, ldflags, note, err := rc.abbreviate(ctx, o.src, out, targets[0], full, &st, sums)
 	if err != nil {
 		return report{}, err
 	}
@@ -312,44 +309,47 @@ func readChecksums(path string) (map[string]string, error) {
 // abbreviate finds the abbreviation of full the release stamped: it rebuilds
 // t with each length from minShort to maxShort and keeps the first whose
 // binary checksums.txt names, setting st.ShortCommit and returning that
-// binary. When none does, the build is not the release's whatever the
-// abbreviation, so the run goes on with git's shortest (minShort) and the
-// note says so (every comparison then reports what differs). An
-// abbreviation is always a prefix of HEAD, so another commit's binaries are
-// never matched.
-func (rc recipe) abbreviate(ctx context.Context, src, out string, t target, full string, st *stamp, sums map[string]string) (data []byte, note string, err error) {
+// binary and the ldflags it was built with. When none does, the build is not
+// the release's whatever the abbreviation, so the run goes on with git's
+// shortest (minShort) and the note says so (every comparison then reports
+// what differs). An abbreviation is always a prefix of HEAD, so another
+// commit's binaries are never matched.
+func (rc recipe) abbreviate(ctx context.Context, src, out string, t target, full string, st *stamp, sums map[string]string) (data []byte, ldflags, note string, err error) {
 	if !fullCommit.MatchString(full) {
-		return nil, "", fmt.Errorf("HEAD is %q, not a commit id", full)
+		return nil, "", "", fmt.Errorf("HEAD is %q, not a commit id", full)
 	}
 	want := sums[t.asset(rc.Binary)]
-	for n := minShort; n <= maxShort; n++ {
+	for _, n := range rc.shortLengths() {
 		st.ShortCommit = full[:n]
-		ldflags, renderErr := rc.renderLdflags(*st)
-		if renderErr != nil {
-			return nil, "", renderErr
+		ldflags, err = rc.renderLdflags(*st)
+		if err != nil {
+			return nil, "", "", err
 		}
 		data, err = rc.build(ctx, src, out, t, ldflags)
 		if err != nil {
-			return nil, "", err
+			return nil, "", "", err
 		}
 		sum := sha256.Sum256(data)
 		if hex.EncodeToString(sum[:]) == want {
-			return data, "", nil
-		}
-		if !strings.Contains(strings.Join(rc.Ldflags, " "), ".ShortCommit") {
-			break // the abbreviation is not stamped: another length cannot help
+			return data, ldflags, "", nil
 		}
 	}
-	st.ShortCommit = full[:minShort]
-	ldflags, err := rc.renderLdflags(*st)
-	if err != nil {
-		return nil, "", err
+	return data, ldflags, fmt.Sprintf(" (no abbreviation of %s from %d to %d characters reproduces %s)", full, minShort, maxShort, t.asset(rc.Binary)), nil
+}
+
+// shortLengths are the lengths abbreviate tries, in order. The last one is
+// what the run goes on with when none reproduces the release, so it is
+// minShort again. A build that does not stamp the abbreviation is tried
+// once: another length cannot change its bytes.
+func (rc recipe) shortLengths() []int {
+	lengths := []int{minShort}
+	if !strings.Contains(strings.Join(rc.Ldflags, " "), ".ShortCommit") {
+		return lengths
 	}
-	data, err = rc.build(ctx, src, out, t, ldflags)
-	if err != nil {
-		return nil, "", err
+	for n := minShort + 1; n <= maxShort; n++ {
+		lengths = append(lengths, n)
 	}
-	return data, fmt.Sprintf(" (no abbreviation of %s from %d to %d characters reproduces %s)", full, minShort, maxShort, t.asset(rc.Binary)), nil
+	return append(lengths, minShort)
 }
 
 // fullCommit is a full commit id.

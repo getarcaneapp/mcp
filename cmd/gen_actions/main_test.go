@@ -4,15 +4,19 @@
 package main
 
 import (
+	"bytes"
+	"go/format"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/jmrplens/arcane-mcp/v3/api"
 	"github.com/jmrplens/arcane-mcp/v3/cmd/internal/fileheader"
 	"github.com/jmrplens/arcane-mcp/v3/internal/inventory"
 	"github.com/jmrplens/arcane-mcp/v3/internal/openapi"
+	"github.com/jmrplens/arcane-mcp/v3/internal/testutil/faultfixture"
 )
 
 func TestRun_RepositoryIsCurrent(t *testing.T) {
@@ -66,6 +70,76 @@ func TestRun_WriteThenCheck_Current(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), filepath.Join(toolsDir, "volume", "zz_generated_actions.go")) ||
 		!strings.Contains(err.Error(), filepath.Join(toolsDir, "image", "doc.go")+" (missing)") {
 		t.Fatalf("check = %v", err)
+	}
+}
+
+// TestMain_PassesTheExitCodeOn reaches main through the exit seam.
+func TestMain_PassesTheExitCodeOn(t *testing.T) {
+	code, args := -1, os.Args
+	osExit = func(c int) { code = c }
+	os.Args = []string{"gen_actions", "-check", "-root", t.TempDir()}
+	t.Cleanup(func() { osExit, os.Args = os.Exit, args })
+	main()
+	if code != 1 {
+		t.Errorf("-check over an empty root: exit %d, want 1", code)
+	}
+}
+
+// TestRealMain_ExitStatusAndMessage: 0 when the files are current, 1 with the
+// reason when they are not or the inventory does not load, 2 for bad usage.
+func TestRealMain_ExitStatusAndMessage(t *testing.T) {
+	var stderr bytes.Buffer
+	if code := realMain([]string{"-check", "-root", filepath.Join("..", "..")}, &stderr); code != 0 || stderr.Len() != 0 {
+		t.Errorf("the repository: exit %d, %q", code, stderr.String())
+	}
+	if code := realMain([]string{"-nope"}, &stderr); code != 2 || !strings.Contains(stderr.String(), "-nope") {
+		t.Errorf("an unknown flag: exit %d, %q", code, stderr.String())
+	}
+	faultfixture.Inventory(t)
+	stderr.Reset()
+	if code := realMain([]string{"-root", t.TempDir()}, &stderr); code != 1 || !strings.HasPrefix(stderr.String(), "gen_actions: "+faultfixture.InventoryError) {
+		t.Errorf("an actions.yaml that does not parse: exit %d, %q", code, stderr.String())
+	}
+}
+
+// A domain or an action whose name makes no Go identifier stops the
+// generator, naming it. A bad domain name stops it before it writes.
+func TestRun_NamesThatMakeNoGo_Refused(t *testing.T) {
+	actions := string(api.Actions)
+	for _, tt := range []struct {
+		name, old, renamed, want string
+		written                  bool
+	}{
+		{"domain", "domain: activity,", "domain: activity log,", "format domain index: ", false},
+		{"action", "domain: volume, action: list}", "domain: volume, action: list all}", "volume: format: ", true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			renamed := strings.ReplaceAll(actions, tt.old, tt.renamed)
+			if renamed == actions {
+				t.Fatalf("api/actions.yaml has no %q: name another entry", tt.old)
+			}
+			faultfixture.Actions(t, renamed)
+			root := t.TempDir()
+			if err := run(root, false); err == nil || !strings.HasPrefix(err.Error(), tt.want) {
+				t.Errorf("run = %v, want %q", err, tt.want)
+			}
+			if _, err := os.Stat(filepath.Join(root, toolsDir)); (err == nil) != tt.written {
+				t.Errorf("packages written: %v, want %v", err == nil, tt.written)
+			}
+		})
+	}
+}
+
+// The scaffold of a new domain is as gofmt writes it, so a new package
+// passes the formatter without an edit.
+func TestRenderOverlayScaffold_IsGofmtClean(t *testing.T) {
+	src := renderOverlayScaffold("swarmservice", "swarm_service")
+	formatted, err := format.Source(src)
+	if err != nil || !bytes.Equal(src, formatted) {
+		t.Errorf("gofmt changes the scaffold (%v):\n%s", err, src)
+	}
+	if !bytes.Contains(src, []byte("\npackage swarmservice\n")) || bytes.Count(src, []byte("the swarm_service domain")) != 2 {
+		t.Errorf("the scaffold does not name its package and domain:\n%s", src)
 	}
 }
 

@@ -35,8 +35,12 @@ import (
 
 const toolsDir = "internal/tools"
 
+// osExit is a seam over os.Exit, so a test can observe the exit code main
+// passes on without ending the test process.
+var osExit = os.Exit
+
 func main() {
-	os.Exit(realMain(os.Args[1:], os.Stderr))
+	osExit(realMain(os.Args[1:], os.Stderr))
 }
 
 // realMain is main without the process, returning the exit code.
@@ -76,15 +80,17 @@ func run(root string, check bool) error {
 	byDomain := declsByDomain(inv)
 	out := &output{root: root, check: check}
 	domains := inv.Domains()
+	// Rendered before anything is written: it refuses a domain whose name
+	// cannot name a package.
+	src, err := renderIndex(domains)
+	if err != nil {
+		return err
+	}
 	for _, domain := range domains {
 		err = out.domain(domain, byDomain[domain])
 		if err != nil {
 			return err
 		}
-	}
-	src, err := renderIndex(domains)
-	if err != nil {
-		return err
 	}
 	err = out.write(filepath.Join(toolsDir, "zz_generated_domains.go"), src)
 	if err != nil {
@@ -304,8 +310,10 @@ func writeSpec(b *bytes.Buffer, d decl, shared sharedLiterals) {
 	fmt.Fprintf(b, "\t\t},\n")
 }
 
+// renderOverlayScaffold is the hand-owned overlay a new domain starts with,
+// written here as gofmt leaves it.
 func renderOverlayScaffold(pkg, domain string) []byte {
-	src := fileheader.Go + fmt.Sprintf(`package %s
+	return []byte(fileheader.Go + fmt.Sprintf(`package %s
 
 import "github.com/jmrplens/arcane-mcp/v3/internal/toolutil"
 
@@ -317,12 +325,7 @@ var overlay = toolutil.Overlay{}
 func Specs() []toolutil.ActionSpec {
 	return overlay.MustApply(generatedSpecs())
 }
-`, pkg, domain, domain)
-	out, err := format.Source([]byte(src))
-	if err != nil {
-		panic(err)
-	}
-	return out
+`, pkg, domain, domain))
 }
 
 // renderDoc is the package comment of a domain package. It lives in a

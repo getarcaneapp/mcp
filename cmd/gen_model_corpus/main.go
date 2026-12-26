@@ -42,29 +42,51 @@ const (
 	regenerate = "make gen-model-corpus"
 )
 
-var exit = os.Exit
+// osExit is a seam over os.Exit, so a test can observe the exit code main
+// passes on without ending the test process.
+var osExit = os.Exit
 
 func main() {
-	check := flag.Bool("check", false, "report a stale ledger or page block instead of writing")
-	root := flag.String("root", ".", "repository root")
-	flag.Parse()
-	if err := run(*root, *check, os.Stdout); err != nil {
-		fmt.Fprintln(os.Stderr, "gen_model_corpus:", err)
-		exit(1)
+	osExit(runMain(os.Args[1:], os.Stdout, os.Stderr))
+}
+
+// runMain parses the command line and writes or checks the ledger and the
+// pages. It returns 2 for a usage error, 1 when something is stale or could
+// not be read or written, and 0 otherwise.
+func runMain(args []string, stdout, stderr io.Writer) int {
+	flags := flag.NewFlagSet("gen_model_corpus", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	check := flags.Bool("check", false, "report a stale ledger or page block instead of writing")
+	root := flags.String("root", ".", "repository root")
+	if err := flags.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
 	}
+	if err := run(*root, *check, stdout); err != nil {
+		_, _ = fmt.Fprintln(stderr, "gen_model_corpus:", err)
+		return 1
+	}
+	return 0
 }
 
 // errStale is returned by a check that found a difference.
 var errStale = errors.New("stale")
 
-// run builds the catalog, checks the corpus against it, and writes or
-// checks the ledger and the two page blocks.
-func run(root string, check bool, out io.Writer) error {
+// readBreadth builds the catalog and checks the corpus against it.
+func readBreadth() (*breadth, error) {
 	cat, err := tools.BuildCatalog(actioncatalog.Options{})
 	if err != nil {
-		return err
+		return nil, err
 	}
-	b, err := newBreadth(cat)
+	return newBreadth(cat)
+}
+
+// run checks the corpus against the catalog, and writes or checks the ledger
+// and the two page blocks.
+func run(root string, check bool, out io.Writer) error {
+	b, err := readBreadth()
 	if err != nil {
 		return err
 	}

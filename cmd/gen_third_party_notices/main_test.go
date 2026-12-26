@@ -9,6 +9,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -169,19 +170,66 @@ func TestGenerate_Refusals_Error(t *testing.T) {
 			dir := t.TempDir()
 			f.streams["linux/amd64"] = []listedPackage{{ImportPath: "x.org/m", Dir: dir, Module: &listedModule{Path: "x.org/m", Version: "v1.0.0", Dir: dir}}}
 		},
+		"linked package dir missing": func(f *fakeTool) {
+			dir := t.TempDir()
+			writeFiles(t, dir, map[string]string{"LICENSE": "M license"})
+			f.streams["linux/amd64"] = []listedPackage{{ImportPath: "x.org/m/gone", Dir: filepath.Join(dir, "gone"), Module: &listedModule{Path: "x.org/m", Version: "v1.0.0", Dir: dir}}}
+		},
 		"module dir unreadable": func(f *fakeTool) {
 			dir := filepath.Join(t.TempDir(), "gone")
 			f.streams["linux/amd64"] = []listedPackage{{ImportPath: "x.org/m", Dir: dir, Module: &listedModule{Path: "x.org/m", Version: "v1.0.0", Dir: dir}}}
 		},
 	}
+	// What each refusal says, so that no case passes on another's error.
+	wants := map[string]string{
+		"list fails": "boom", "goroot fails": "boom", "goroot without license": "has no license file", "goroot missing": "read ",
+		"module not in cache": "is not in the module cache", "local replacement": "is replaced by the local directory",
+		"two versions": "is linked at v1.0.0 and v9.0.0", "arcane license missing": "read a license file: ", "arcane license empty": "is empty",
+		"module without license": "has no license file at its root", "linked package dir missing": "gone", "module dir unreadable": "gone",
+	}
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {
 			f := fixture(t)
 			mutate(&f)
-			if _, _, err := generateFixture(f); err == nil {
-				t.Fatal("generate succeeded")
+			if doc, _, err := generateFixture(f); err == nil || wants[name] == "" || !strings.Contains(err.Error(), wants[name]) || doc != nil {
+				t.Fatalf("generate = %d bytes, %v, want %q", len(doc), err, wants[name])
 			}
 		})
+	}
+}
+
+// TestGenerate_UnreadableLicense_Error: a license file that is listed and
+// cannot be read stops the document. The path of its directory fits in the
+// longest one Linux opens and its own does not, which fails for every user,
+// root included, where a mode would not.
+func TestGenerate_UnreadableLicense_Error(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("needs the length of the longest path, which is Linux's here")
+	}
+	const longest, name = 4095, "LICENSE"
+	base := t.TempDir()
+	// Every directory but the last has a name of 200 bytes.
+	rel, left := "", longest-3-len(base)-1
+	for left > 250 {
+		rel, left = filepath.Join(rel, strings.Repeat("d", 200)), left-201
+	}
+	rel = filepath.Join(rel, strings.Repeat("e", left))
+	root, err := os.OpenRoot(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = root.Close() })
+	if err = root.MkdirAll(rel, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err = root.WriteFile(filepath.Join(rel, name), []byte("Go license"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f := fixture(t)
+	f.goroot = filepath.Join(base, rel)
+	doc, _, err := generateFixture(f)
+	if err == nil || !strings.HasPrefix(err.Error(), "read a license file: open ") || !strings.Contains(err.Error(), "/"+name+": ") || doc != nil {
+		t.Fatalf("generate = %d bytes, %v, want the license file that cannot be read", len(doc), err)
 	}
 }
 
@@ -290,8 +338,27 @@ func TestRealMain_WriteThenCheck_DetectsStale(t *testing.T) {
 	if code := realMain(append(args, "-check"), &stdout, &stderr, f); code != 1 {
 		t.Fatalf("stale check: exit %d", code)
 	}
+	stderr.Reset()
+	if err := os.Remove(out); err != nil {
+		t.Fatal(err)
+	}
+	if code := realMain(append(args, "-check"), &stdout, &stderr, f); code != 1 || !strings.Contains(stderr.String(), out+" is stale or missing; run make gen-third-party-notices") {
+		t.Fatalf("check without the file: exit %d: %s", code, stderr.String())
+	}
 	if code := realMain([]string{"-o", filepath.Join(out, "missing", "x"), "-targets", "linux/amd64", "-arcane-license", f.arcane}, &stdout, &stderr, f); code != 1 {
 		t.Fatalf("unwritable output: exit %d", code)
+	}
+}
+
+// TestMain_PassesTheExitCodeOn reaches main through the exit seam.
+func TestMain_PassesTheExitCodeOn(t *testing.T) {
+	code, args := -1, os.Args
+	osExit = func(c int) { code = c }
+	os.Args = []string{"gen_third_party_notices", "-targets", "bad"}
+	t.Cleanup(func() { osExit, os.Args = os.Exit, args })
+	main()
+	if code != 2 {
+		t.Errorf("a target that is no pair: exit %d, want 2", code)
 	}
 }
 

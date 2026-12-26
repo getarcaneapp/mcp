@@ -67,8 +67,12 @@ const toolName = "gen_third_party_notices"
 // defaultTargets are the release targets of .goreleaser.yml.
 const defaultTargets = "darwin/amd64,darwin/arm64,linux/amd64,linux/arm64,windows/amd64,windows/arm64"
 
+// osExit is a seam over os.Exit, so a test can observe the exit code main
+// passes on without ending the test process.
+var osExit = os.Exit
+
 func main() {
-	os.Exit(realMain(os.Args[1:], os.Stdout, os.Stderr, newGoTool()))
+	osExit(realMain(os.Args[1:], os.Stdout, os.Stderr, newGoTool()))
 }
 
 // realMain is main without the process: it parses args, generates the

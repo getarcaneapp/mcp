@@ -13,6 +13,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -24,20 +25,39 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jmrplens/arcane-mcp/v3/cmd/internal/genfile"
 	"github.com/jmrplens/arcane-mcp/v3/internal/treefile"
 )
 
-// exit ends the process; the tests replace it.
-var exit = os.Exit
+// specFile is the vendored document, in the directory of -out.
+const specFile = "arcane.openapi.json"
+
+// osExit is a seam over os.Exit, so a test can observe the exit code main
+// passes on without ending the test process.
+var osExit = os.Exit
 
 func main() {
-	base := flag.String("url", os.Getenv("ARCANE_URL"), "Arcane server URL")
-	out := flag.String("out", "api", "directory to write into")
-	flag.Parse()
-	if err := run(context.Background(), os.Stdout, *base, *out); err != nil {
-		fmt.Fprintln(os.Stderr, "fetch_spec:", err)
-		exit(1)
+	osExit(runMain(context.Background(), os.Args[1:], os.Stdout, os.Stderr))
+}
+
+// runMain parses the command line and vendors the document. It returns 2 for
+// a usage error, 1 when the document was not vendored, and 0 otherwise.
+func runMain(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	flags := flag.NewFlagSet("fetch_spec", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	base := flags.String("url", os.Getenv("ARCANE_URL"), "Arcane server URL")
+	out := flags.String("out", "api", "directory to write into")
+	if err := flags.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
 	}
+	if err := run(ctx, stdout, *base, *out); err != nil {
+		_, _ = fmt.Fprintln(stderr, "fetch_spec:", err)
+		return 1
+	}
+	return 0
 }
 
 func run(ctx context.Context, w io.Writer, base, out string) error {
@@ -52,16 +72,11 @@ func run(ctx context.Context, w io.Writer, base, out string) error {
 	if err != nil {
 		return err
 	}
-	var doc map[string]any
-	if err = json.Unmarshal(raw, &doc); err != nil {
-		return fmt.Errorf("decode spec: %w", err)
-	}
-	doc["servers"] = []any{map[string]any{"url": "/api"}}
-	norm, err := json.MarshalIndent(doc, "", " ")
+	norm, err := normalize(raw)
 	if err != nil {
-		return fmt.Errorf("encode spec: %w", err)
+		return err
 	}
-	if err = treefile.Write(out, "arcane.openapi.json", norm); err != nil {
+	if err = treefile.Write(out, specFile, norm); err != nil {
 		return fmt.Errorf("write spec: %w", err)
 	}
 
@@ -90,6 +105,21 @@ func run(ctx context.Context, w io.Writer, base, out string) error {
 	}
 	_, _ = fmt.Fprintf(w, "vendored Arcane %s spec (%d bytes)\n", version, len(norm))
 	return nil
+}
+
+// normalize is the document raw as it is vendored: keys sorted, one space of
+// indentation, servers rewritten, no newline at the end.
+func normalize(raw []byte) ([]byte, error) {
+	var doc map[string]any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return nil, fmt.Errorf("decode spec: %w", err)
+	}
+	if doc == nil {
+		return nil, errors.New("decode spec: the document is null")
+	}
+	doc["servers"] = []any{map[string]any{"url": "/api"}}
+	norm, err := genfile.JSON(specFile, doc, " ")
+	return bytes.TrimSuffix(norm, []byte("\n")), err
 }
 
 func get(ctx context.Context, url string) ([]byte, error) {

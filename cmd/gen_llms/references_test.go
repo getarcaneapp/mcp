@@ -185,12 +185,14 @@ func TestRender_SparseAction(t *testing.T) {
 		return &toolutil.Result{}, nil
 	}
 	bare.Description, bare.InputSchema, bare.Handler, described.Handler = "Get widget.", map[string]any{"type": "object"}, handler, handler
-	cat, err := actioncatalog.Build([]toolutil.ActionSpec{bare, described}, actioncatalog.Options{})
+	blank := bare // a description of blanks alone says nothing either
+	blank.ID, blank.Action, blank.OperationID, blank.Title, blank.Description = "widget.poke", "poke", "poke-widget", "Poke widget", " \n"
+	cat, err := actioncatalog.Build([]toolutil.ActionSpec{bare, described, blank}, actioncatalog.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	medium := renderMedium("1", "v2", cat, nil, listing{})
-	for _, want := range []string{"- `widget.get` (read-only, not idempotent): Get widget.\n", "- `widget.list` (read-only, not idempotent): List widgets. Params: body, page.\n"} {
+	for _, want := range []string{"- `widget.get` (read-only, not idempotent): Get widget.\n", "- `widget.poke` (read-only, not idempotent): Poke widget.\n", "- `widget.list` (read-only, not idempotent): List widgets. Params: body, page.\n"} {
 		if !strings.Contains(medium, want) {
 			t.Errorf("medium lacks %q:\n%s", want, medium)
 		}
@@ -204,7 +206,7 @@ func TestRun_MalformedOverview(t *testing.T) {
 	overviewFiles = fstest.MapFS{"domains/nope.json": &fstest.MapFile{Data: []byte(`{"open": true}`)}}
 	dir := t.TempDir()
 	var out strings.Builder
-	if err := run(dir, false, &out); err == nil || !strings.Contains(err.Error(), "domains/nope.json: nope is not a domain of the catalog") || out.Len() != 0 {
+	if err := run(t.Context(), dir, false, &out); err == nil || !strings.Contains(err.Error(), "domains/nope.json: nope is not a domain of the catalog") || out.Len() != 0 {
 		t.Errorf("err = %v, output %q", err, out.String())
 	}
 	if entries, _ := os.ReadDir(dir); len(entries) != 0 {

@@ -6,12 +6,12 @@ package main
 import (
 	"bytes"
 	"fmt"
-	"go/format"
 	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/jmrplens/arcane-mcp/v3/cmd/internal/fileheader"
+	"github.com/jmrplens/arcane-mcp/v3/cmd/internal/genfile"
 	"github.com/jmrplens/arcane-mcp/v3/internal/inventory"
 )
 
@@ -87,11 +87,7 @@ func renderTable(p *inventory.Permissions, notes *inventory.PermissionNotes) ([]
 		b.WriteString("},\n")
 	}
 	b.WriteString("},\n}\n")
-	src, err := format.Source(b.Bytes())
-	if err != nil {
-		return nil, fmt.Errorf("format %s: %w", tablePath, err)
-	}
-	return src, nil
+	return genfile.Go(tablePath, b.Bytes())
 }
 
 // notesByAction are the notes by their action, each action's only one.

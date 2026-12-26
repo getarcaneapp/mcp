@@ -532,6 +532,64 @@ func TestRealMain_AnEditedTable(t *testing.T) {
 	}
 }
 
+// TestMain_PassesTheExitCodeOn reaches main through the exit seam.
+func TestMain_PassesTheExitCodeOn(t *testing.T) {
+	code, args := -1, os.Args
+	osExit = func(c int) { code = c }
+	os.Args = []string{"gen_permissions", "-check", "-root", t.TempDir()}
+	t.Cleanup(func() { osExit, os.Args = os.Exit, args })
+	main()
+	if code != 1 {
+		t.Errorf("-check over an empty root: exit %d, want 1", code)
+	}
+}
+
+// What a checkout gives but the repository cannot take stops the run, each
+// by its name: a permissions.yaml that leads out of api/, and two
+// permissions one constant of the Go table would have to hold.
+func TestRealMain_CheckoutThatCannotBeWritten(t *testing.T) {
+	t.Setenv("GOWORK", "off")
+	t.Setenv("GOFLAGS", "-mod=mod")
+	t.Run("permissions.yaml leads out of api", func(t *testing.T) {
+		root := repoRoot(t, "")
+		writeFiles(t, root, map[string]string{"api/permission-notes.yaml": checkoutNotes})
+		outside := filepath.Join(t.TempDir(), "permissions.yaml")
+		if err := os.Symlink(outside, filepath.Join(root, "api", "permissions.yaml")); err != nil {
+			t.Skipf("symlinks unavailable: %v", err)
+		}
+		code, stdout, stderr := runMain(t, "-root", root, "-arcane", arcaneCheckout(t))
+		if code != 1 || !strings.HasPrefix(stderr, "gen_permissions: write permissions.yaml: ") || stdout != "" {
+			t.Errorf("exit %d, stdout %q, stderr %q", code, stdout, stderr)
+		}
+		if _, err := os.Stat(outside); err == nil {
+			t.Error("the file outside api/ was written")
+		}
+	})
+	t.Run("two permissions of one constant", func(t *testing.T) {
+		root := repoRoot(t, "")
+		writeFiles(t, root, map[string]string{"api/permission-notes.yaml": checkoutNotes})
+		arcane := arcaneCheckout(t)
+		authz := filepath.Join(arcane, "backend", "pkg", "authz", "authz.go")
+		src, err := os.ReadFile(authz)
+		if err != nil {
+			t.Fatal(err)
+		}
+		const first = `{Key: "read", Permission: "things:read"}, `
+		more := strings.Replace(string(src), first, first+`{Key: "old", Permission: "things-read"}, `, 1)
+		more = strings.Replace(more, `[]string{"things:read", "things:write"}`, `[]string{"things:read", "things-read", "things:write"}`, 1)
+		if strings.Count(more, "things-read") != 2 {
+			t.Fatal("the checkout's authz.go names its permissions another way")
+		}
+		if err = os.WriteFile(authz, []byte(more), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		code, _, stderr := runMain(t, "-root", root, "-arcane", arcane)
+		if code != 1 || !strings.Contains(stderr, `"things-read" and "things:read" would both be the constant permThingsRead`) {
+			t.Errorf("exit %d, stderr %q", code, stderr)
+		}
+	})
+}
+
 func TestRealMain_CheckoutRefusals(t *testing.T) {
 	t.Setenv("GOWORK", "off")
 	t.Setenv("GOFLAGS", "-mod=mod")

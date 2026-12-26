@@ -172,6 +172,44 @@ func TestRun_ResetStartsTheHistoryOver(t *testing.T) {
 	}
 }
 
+// TestMain_PassesTheExitCodeOn reaches main through the exit seam.
+func TestMain_PassesTheExitCodeOn(t *testing.T) {
+	code, args := -1, os.Args
+	osExit = func(c int) { code = c }
+	os.Args = []string{"gen_since", "-check", "-root", t.TempDir()}
+	t.Cleanup(func() { osExit, os.Args = os.Exit, args })
+	main()
+	if code != 1 {
+		t.Errorf("-check over an empty root: exit %d, want 1", code)
+	}
+}
+
+// A since.yaml that cannot be written stops the run, naming it: a link to a
+// file outside api/ is read, but never written through.
+func TestRun_UnwritableSince(t *testing.T) {
+	for _, args := range [][]string{nil, {"-reset", "v2.17.0"}} {
+		old := "floor: v2.10.0\n"
+		root := apiDir(t, old, "v2.17.0")
+		since, outside := filepath.Join(root, "api", "since.yaml"), filepath.Join(t.TempDir(), "since.yaml")
+		if err := os.Rename(since, outside); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(outside, since); err != nil {
+			t.Skipf("symlinks unavailable: %v", err)
+		}
+		var out, errb bytes.Buffer
+		if code := realMain(append([]string{"-root", root}, args...), &out, &errb); code != 1 || !strings.HasPrefix(errb.String(), "gen_since: write since.yaml: ") {
+			t.Errorf("%v: code %d: %s", args, code, errb.String())
+		}
+		if strings.Contains(out.String(), "history reset") {
+			t.Errorf("%v: said it was done: %s", args, out.String())
+		}
+		if got := readSince(t, root); got != old {
+			t.Errorf("%v: the file outside api/ was written:\n%s", args, got)
+		}
+	}
+}
+
 func TestRun_ResetRefusals(t *testing.T) {
 	tests := []struct{ name, reset, want string }{
 		{"newer than the vendored release", "v3.1.0", "newer than the vendored release"},

@@ -10,6 +10,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -271,4 +272,34 @@ func TestBlend_NothingCoveredIsTransparent(t *testing.T) {
 		}
 	}()
 	rgb("#12345")
+}
+
+// An image without pixels is no PNG, and no icon is one: it is a mistake of
+// the caller, not a file to write.
+func TestEncodePNG_NoPixels_Panics(t *testing.T) {
+	defer func() {
+		if err, ok := recover().(error); !ok || !strings.Contains(err.Error(), "invalid image size: 0x0") {
+			t.Errorf("recovered %v, want the encoder's error", err)
+		}
+	}()
+	encodePNG(image.NewNRGBA(image.Rectangle{}))
+	t.Error("an empty image was encoded")
+}
+
+// rgb reads a palette constant, and stops the generator at one that is no
+// "#rrggbb" color.
+func TestRGB_ColorsAndMistakes(t *testing.T) {
+	if got, want := rgb("#0d11ff"), [3]int{0x0d, 0x11, 0xff}; got != want {
+		t.Errorf("rgb = %v, want %v", got, want)
+	}
+	for _, bad := range []string{"#gg1117", "#fff", "#0d1117ff"} {
+		func() {
+			defer func() {
+				if got, want := recover(), "bad color \""+bad+"\""; got != want {
+					t.Errorf("%s: recovered %v, want %q", bad, got, want)
+				}
+			}()
+			rgb(bad)
+		}()
+	}
 }

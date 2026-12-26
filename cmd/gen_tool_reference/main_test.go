@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/jmrplens/arcane-mcp/v3/internal/domaindocs"
+	"github.com/jmrplens/arcane-mcp/v3/internal/testutil/faultfixture"
 	"github.com/jmrplens/arcane-mcp/v3/internal/tools"
 	"github.com/jmrplens/arcane-mcp/v3/internal/tools/actioncatalog"
 	"github.com/jmrplens/arcane-mcp/v3/internal/toolutil"
@@ -113,10 +114,12 @@ func TestHelpers_Escaping(t *testing.T) {
 	}{
 		{"anchor drops the dot", anchor("swarm_service.update"), "swarm_serviceupdate"},
 		{"anchor spaces", anchor("A b"), "a-b"},
+		{"anchor keeps a hyphen, drops what is no letter", anchor("a-b{\u00e9}c"), "a-bc"},
 		{"anchor keeps a, z, 0 and 9", anchor("zone_9.a0z9"), "zone_9a0z9"},
 		{"inline escapes html", inline("a <b>\n c"), "a &lt;b&gt; c"},
 		{"cell escapes pipes", cell("a|b"), `a\|b`},
 		{"paragraph keeps paragraphs, defuses headings", paragraph("# x\r\n\r\ny\n z"), "\\# x\n\ny z"},
+		{"paragraph skips blank ones", paragraph("x\n\n \n\ny"), "x\n\ny"},
 		{"paragraph empty", paragraph("  "), ""},
 		{"yaml quotes", yamlString(`a "b" \c`), `"a \"b\" \\c"`},
 		{"plural one", plural(1, "action", "actions"), "1 action"},
@@ -139,6 +142,78 @@ func TestRun_RepositoryPages_Current(t *testing.T) {
 	if err := run(filepath.Join("..", ".."), true); err != nil {
 		t.Fatalf("the committed tool reference differs from the generator's output: %v", err)
 	}
+}
+
+// TestMain_PassesTheExitCodeOn reaches main through the exit seam.
+func TestMain_PassesTheExitCodeOn(t *testing.T) {
+	code, args := -1, os.Args
+	osExit = func(c int) { code = c }
+	os.Args = []string{"gen_tool_reference", "-check", "-root", t.TempDir()}
+	t.Cleanup(func() { osExit, os.Args = os.Exit, args })
+	main()
+	if code != 1 {
+		t.Errorf("-check over an empty root: exit %d, want 1", code)
+	}
+}
+
+// What the pages are drawn from can fail too: the catalog, for the pages and
+// for the list of open overviews, and the inventory of routes.
+func TestRealMain_SourcesThatFail(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		fault func(*testing.T)
+		open  bool
+		want  string
+	}{
+		{"catalog", faultfixture.Catalog, false, faultfixture.CatalogError},
+		{"catalog, -open", faultfixture.Catalog, true, faultfixture.CatalogError},
+		{"inventory", faultfixture.Inventory, false, faultfixture.InventoryError},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.fault(t)
+			root, args := t.TempDir(), []string(nil)
+			if tt.open {
+				args = []string{"-open"}
+			}
+			var stdout, stderr strings.Builder
+			code := realMain(append(args, "-root", root), &stdout, &stderr)
+			if code != 1 || !strings.HasPrefix(stderr.String(), "gen_tool_reference: "+tt.want) || stdout.Len() != 0 {
+				t.Errorf("exit %d, stdout %q, stderr %q", code, stdout.String(), stderr.String())
+			}
+			if entries, err := os.ReadDir(root); err != nil || len(entries) != 0 {
+				t.Errorf("wrote %d file(s), %v", len(entries), err)
+			}
+		})
+	}
+}
+
+// A page or a directory that cannot be written is named.
+func TestRealMain_PathsThatCannotBeWritten(t *testing.T) {
+	t.Run("a directory in place of a page", func(t *testing.T) {
+		root := t.TempDir()
+		page := filepath.Join(root, docsDir, filepath.FromSlash(locales[0].dir), "index.md")
+		if err := os.MkdirAll(page, 0o750); err != nil {
+			t.Fatal(err)
+		}
+		var stderr strings.Builder
+		if code := realMain([]string{"-root", root}, io.Discard, &stderr); code != 1 || !strings.HasPrefix(stderr.String(), "gen_tool_reference: write "+page+": ") {
+			t.Errorf("exit %d, stderr %q", code, stderr.String())
+		}
+	})
+	t.Run("a link to nothing in place of the directory", func(t *testing.T) {
+		root := t.TempDir()
+		dir := filepath.Join(root, docsDir, filepath.FromSlash(locales[0].dir))
+		if err := os.MkdirAll(filepath.Dir(dir), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink("nowhere", dir); err != nil {
+			t.Skipf("symlinks unavailable: %v", err)
+		}
+		var stderr strings.Builder
+		if code := realMain([]string{"-root", root}, io.Discard, &stderr); code != 1 || !strings.HasPrefix(stderr.String(), "gen_tool_reference: create "+dir+": ") {
+			t.Errorf("exit %d, stderr %q", code, stderr.String())
+		}
+	})
 }
 
 func TestRealMain_ExitCodes(t *testing.T) {

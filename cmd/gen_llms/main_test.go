@@ -5,11 +5,13 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/jmrplens/arcane-mcp/v3/internal/testutil/faultfixture"
 	"github.com/jmrplens/arcane-mcp/v3/internal/tools"
 	"github.com/jmrplens/arcane-mcp/v3/internal/tools/actioncatalog"
 )
@@ -18,7 +20,7 @@ const root = "../.."
 
 func TestRun_Repository_IsCurrent(t *testing.T) {
 	var out bytes.Buffer
-	if err := run(root, true, &out); err != nil {
+	if err := run(t.Context(), root, true, &out); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -65,33 +67,33 @@ func TestRender_Catalog_SizeAndEveryDomain(t *testing.T) {
 func TestRun_MissingPageAndStaleFile(t *testing.T) {
 	dir := t.TempDir()
 	var out bytes.Buffer
-	if err := run(dir, true, &out); err == nil || !strings.Contains(err.Error(), "read VERSION") {
+	if err := run(t.Context(), dir, true, &out); err == nil || !strings.Contains(err.Error(), "read VERSION") {
 		t.Errorf("a tree without VERSION passed: %v", err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "VERSION"), []byte("9.9.9\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := run(dir, true, &out); err == nil || !strings.Contains(err.Error(), "not a page of the site") {
+	if err := run(t.Context(), dir, true, &out); err == nil || !strings.Contains(err.Error(), "not a page of the site") {
 		t.Errorf("a site without the linked pages passed: %v", err)
 	}
 	writePages(t, dir, linkedPages())
-	if err := run(dir, true, &out); err == nil || !strings.Contains(err.Error(), "no reference page") {
+	if err := run(t.Context(), dir, true, &out); err == nil || !strings.Contains(err.Error(), "no reference page") {
 		t.Errorf("a site without the domain pages passed: %v", err)
 	}
 	writePages(t, dir, referencePages(t))
-	if staleErr := run(dir, true, &out); staleErr == nil || !strings.Contains(staleErr.Error(), "stale: llms.txt, llms-medium.txt, llms-full.txt (run go run ./cmd/gen_llms)") {
+	if staleErr := run(t.Context(), dir, true, &out); staleErr == nil || !strings.Contains(staleErr.Error(), "stale: llms.txt, llms-medium.txt, llms-full.txt (run go run ./cmd/gen_llms)") {
 		t.Errorf("missing files passed the check: %v", staleErr)
 	}
-	if writeErr := run(dir, false, &out); writeErr != nil {
+	if writeErr := run(t.Context(), dir, false, &out); writeErr != nil {
 		t.Fatal(writeErr)
 	}
-	if checkErr := run(dir, true, &out); checkErr != nil {
+	if checkErr := run(t.Context(), dir, true, &out); checkErr != nil {
 		t.Errorf("after writing, the check fails: %v", checkErr)
 	}
 	if oldErr := os.WriteFile(filepath.Join(dir, mediumFile), []byte("old"), 0o600); oldErr != nil {
 		t.Fatal(oldErr)
 	}
-	if staleErr := run(dir, true, &out); staleErr == nil || !strings.Contains(staleErr.Error(), "stale: llms-medium.txt (") {
+	if staleErr := run(t.Context(), dir, true, &out); staleErr == nil || !strings.Contains(staleErr.Error(), "stale: llms-medium.txt (") {
 		t.Errorf("a stale medium reference passed the check: %v", staleErr)
 	}
 	if !strings.Contains(out.String(), "llms.txt is current\n") || !strings.Contains(out.String(), "wrote llms-full.txt (") {
@@ -149,8 +151,59 @@ func TestRun_UnwritableFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	if err := run(dir, false, &out); err == nil || !strings.Contains(err.Error(), "write llms-medium.txt: ") {
+	if err := run(t.Context(), dir, false, &out); err == nil || !strings.Contains(err.Error(), "write llms-medium.txt: ") {
 		t.Errorf("an unwritable file: %v", err)
+	}
+}
+
+// What the files are made of can fail too: the catalog, the server that is
+// listed, a character that is not printable ASCII. Each stops the run before
+// a file is written.
+func TestRun_SourcesThatFail_NothingWritten(t *testing.T) {
+	for _, tt := range []struct {
+		name, version string
+		fault         func(*testing.T) context.Context
+		want          string
+	}{
+		{"catalog", "9.9.9\n", func(t *testing.T) context.Context {
+			t.Helper()
+			faultfixture.Catalog(t)
+			return t.Context()
+		}, faultfixture.CatalogError},
+		{"listing", "9.9.9\n", func(t *testing.T) context.Context {
+			t.Helper()
+			ctx, cancel := context.WithCancel(t.Context())
+			cancel()
+			return ctx
+		}, "dynamic: "},
+		{"a version that is not ASCII", "9.9.9\u03b2\n", (*testing.T).Context, "llms-medium.txt line "},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, "VERSION"), []byte(tt.version), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			writePages(t, dir, append(linkedPages(), referencePages(t)...))
+			var out bytes.Buffer
+			if err := run(tt.fault(t), dir, false, &out); err == nil || !strings.HasPrefix(err.Error(), tt.want) || out.Len() != 0 {
+				t.Errorf("run = %v, want %q, output %q", err, tt.want, out.String())
+			}
+			if _, err := os.Stat(filepath.Join(dir, outFile)); err == nil {
+				t.Errorf("%s was written", outFile)
+			}
+		})
+	}
+}
+
+// TestMain_PassesTheExitCodeOn reaches main through the exit seam.
+func TestMain_PassesTheExitCodeOn(t *testing.T) {
+	code, args := -1, os.Args
+	osExit = func(c int) { code = c }
+	os.Args = []string{"gen_llms", "-check", "-root", t.TempDir()}
+	t.Cleanup(func() { osExit, os.Args = os.Exit, args })
+	main()
+	if code != 1 {
+		t.Errorf("-check over an empty root: exit %d, want 1", code)
 	}
 }
 

@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/jmrplens/arcane-mcp/v3/cmd/internal/genfile"
 	"github.com/jmrplens/arcane-mcp/v3/internal/testutil/modelcorpus"
 	"github.com/jmrplens/arcane-mcp/v3/internal/testutil/modelcorpus/modelrecord"
 	"github.com/jmrplens/arcane-mcp/v3/internal/testutil/modelcorpus/modelscore"
@@ -81,6 +82,7 @@ type row struct {
 	Cases      []caseResult       `json:"cases"`
 }
 
+// marshal is the record as the file holds it.
 func (d document) marshal() ([]byte, error) {
 	d.SchemaVersion, d.Note = recordSchemaVersion, recordNote
 	sort.SliceStable(d.Rows, func(i, j int) bool {
@@ -90,11 +92,7 @@ func (d document) marshal() ([]byte, error) {
 		}
 		return a.Spec < b.Spec
 	})
-	body, err := json.MarshalIndent(d, "", "  ")
-	if err != nil {
-		return nil, fmt.Errorf("encode the record: %w", err)
-	}
-	return append(body, '\n'), nil
+	return genfile.JSON(recordPath, d, "  ")
 }
 
 func unmarshalDocument(data []byte) (document, error) {
@@ -231,20 +229,14 @@ var rules = []rule{
 		Name: "incomplete-run",
 		Why:  "a run that stopped early (token budget, interruption) would publish the cases it happened to reach",
 		refuse: func(c candidate) string {
+			// A run over some of the cases does not get here: filtered-run has
+			// refused it.
 			p := c.shard.Provenance
-			if len(p.Cases) > 0 {
-				return "" // filtered-run already speaks for it
-			}
 			counts := map[string]int{}
 			for _, a := range c.shard.Attempts {
 				counts[a.Case]++
 			}
-			var short []string
-			for _, s := range modelcorpus.Stimuli() {
-				if s.Surfaces.Runs(modelcorpus.Surface(p.Surface)) && counts[s.ID] < p.Repeat {
-					short = append(short, s.ID)
-				}
-			}
+			short := unattempted(modelcorpus.Stimuli(), modelcorpus.Surface(p.Surface), counts, p.Repeat)
 			for _, a := range c.shard.Attempts {
 				if a.EndedBy == modelrecord.EndedTokenBudget && !slices.Contains(short, a.Case) {
 					short = append(short, a.Case)
@@ -256,6 +248,18 @@ var rules = []rule{
 			return "no complete attempt for " + strings.Join(short, ", ")
 		},
 	},
+}
+
+// unattempted are the cases that run on surface and have fewer attempts than
+// repeat, in the order of stimuli.
+func unattempted(stimuli []modelcorpus.Stimulus, surface modelcorpus.Surface, counts map[string]int, repeat int) []string {
+	var short []string
+	for _, s := range stimuli {
+		if s.Surfaces.Runs(surface) && counts[s.ID] < repeat {
+			short = append(short, s.ID)
+		}
+	}
+	return short
 }
 
 // ruleNames lists the rules for a fold's summary line.

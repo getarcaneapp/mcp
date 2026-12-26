@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -55,7 +56,7 @@ func fixtureTree(t *testing.T) string {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git is not on PATH")
 	}
-	gitfixture.OwnRepository(t)
+	gitfixture.Isolate(t)
 	dir := t.TempDir()
 	files := map[string]string{
 		"go.mod":          "module example.com/fix\n\ngo 1.24\n",
@@ -209,6 +210,9 @@ func TestReadRecipe_RefusesWhatItCannotReproduce(t *testing.T) {
 		{"overrides", "builds:\n  - id: a\n    main: .\n    binary: a\n    goos: [linux]\n    goarch: [amd64]\n    goamd64: [v3]\n", `sets "goamd64"`},
 		{"no targets", "builds:\n  - id: a\n    main: .\n    binary: a\n", "needs main, binary, goos and goarch"},
 		{"not YAML", "builds: [", "yaml"},
+		{"a build that is no mapping", "builds: [x]", "the build: yaml: "},
+		{"a key of another type", "builds:\n  - main: {a: b}\n", "the build: yaml: "},
+		{"a key it does not know beside one of another type", "builds:\n  - hooks: {}\n    flags: {a: b}\n", `sets "hooks"`},
 	} {
 		path := filepath.Join(t.TempDir(), ".goreleaser.yml")
 		if err := os.WriteFile(path, []byte(c.config), 0o600); err != nil {
@@ -505,7 +509,7 @@ func TestAssembleFat_Layout(t *testing.T) {
 		t.Skip("builds a fixture")
 	}
 	src := fixtureTree(t)
-	slices := map[string][]byte{}
+	thins := map[string][]byte{}
 	for _, arch := range []string{"amd64", "arm64"} {
 		out := filepath.Join(t.TempDir(), "fix")
 		cmd := exec.CommandContext(t.Context(), "go", "build", "-o", out, ".")
@@ -518,25 +522,25 @@ func TestAssembleFat_Layout(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		slices[arch] = data
+		thins[arch] = data
 	}
 	// 2^14 + len(arm64) a multiple of 2^14: the next slice starts right there.
-	arm := slices["arm64"]
-	slices["arm64"] = append(arm, make([]byte, (fatAlignment-len(arm)%fatAlignment)%fatAlignment)...)
-	fat, err := assembleFat([]string{"arm64", "amd64"}, slices)
+	arm := thins["arm64"]
+	thins["arm64"] = append(arm, make([]byte, (fatAlignment-len(arm)%fatAlignment)%fatAlignment)...)
+	fat, err := assembleFat([]string{"arm64", "amd64"}, thins)
 	if err != nil {
 		t.Fatal(err)
 	}
 	word := func(i int) uint32 { return binary.BigEndian.Uint32(fat[4*i:]) }
-	first, second := 1<<14, 1<<14+len(slices["arm64"])
+	first, second := 1<<14, 1<<14+len(thins["arm64"])
 	want := []uint32{
 		macho.MagicFat, 2,
-		uint32(macho.CpuArm64), 0, uint32(first), uint32(len(slices["arm64"])), 14,
-		uint32(macho.CpuAmd64), 3, uint32(second), uint32(len(slices["amd64"])), 14,
+		uint32(macho.CpuArm64), 0, uint32(first), uint32(len(thins["arm64"])), 14,
+		uint32(macho.CpuAmd64), 3, uint32(second), uint32(len(thins["amd64"])), 14,
 	}
 	checkFatHeaderWords(t, word, want)
 	for i, arch := range []string{"arm64", "amd64"} {
-		f, parseErr := macho.NewFile(bytes.NewReader(slices[arch]))
+		f, parseErr := macho.NewFile(bytes.NewReader(thins[arch]))
 		if parseErr != nil {
 			t.Fatal(parseErr)
 		}
@@ -544,7 +548,7 @@ func TestAssembleFat_Layout(t *testing.T) {
 			t.Errorf("slice %d subtype %d, the binary says %d", i, word(3+5*i), f.SubCpu)
 		}
 	}
-	if !bytes.Equal(fat[first:first+len(slices["arm64"])], slices["arm64"]) || !bytes.Equal(fat[second:], slices["amd64"]) {
+	if !bytes.Equal(fat[first:first+len(thins["arm64"])], thins["arm64"]) || !bytes.Equal(fat[second:], thins["amd64"]) {
 		t.Error("a slice is not where the header says")
 	}
 	if !bytes.Equal(fat[48:first], make([]byte, first-48)) {
@@ -659,7 +663,7 @@ func TestReproduce_AbbreviationFromTheRelease(t *testing.T) {
 			t.Errorf("%s: exit %d\n%s", name, code, out)
 		}
 	}
-	if _, _, abbrErr := (recipe{}).abbreviate(t.Context(), src, t.TempDir(), target{"linux", "amd64"}, "not-a-commit", &stamp{}, nil); abbrErr == nil {
+	if _, _, _, abbrErr := (recipe{}).abbreviate(t.Context(), src, t.TempDir(), target{"linux", "amd64"}, "not-a-commit", &stamp{}, nil); abbrErr == nil {
 		t.Error("abbreviated something that is not a commit id")
 	}
 }
@@ -683,10 +687,202 @@ func TestReproduce_NoCommitStamp_TriedOnce(t *testing.T) {
 	}
 }
 
+// The lengths tried: git's shortest first, each longer one once, and the
+// shortest again to go on with. One is enough when none is stamped.
+func TestShortLengths(t *testing.T) {
+	if got, want := (recipe{Ldflags: []string{"-s", "-X main.c={{ .ShortCommit }}"}}).shortLengths(), []int{7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 7}; !slices.Equal(got, want) {
+		t.Errorf("stamped: %v, want %v", got, want)
+	}
+	if got := (recipe{Ldflags: []string{"-X main.v={{ .Version }}"}}).shortLengths(); !slices.Equal(got, []int{7}) {
+		t.Errorf("not stamped: %v, want only 7", got)
+	}
+}
+
 // A source directory git does not know has no commit to stamp.
 func TestCommitStamp_NotARepository(t *testing.T) {
 	_, _, err := commitStamp(t.Context(), t.TempDir(), "v1.2.3")
-	if err == nil || !strings.Contains(err.Error(), "git rev-parse HEAD") {
+	if err == nil || !strings.Contains(err.Error(), "git show --quiet") {
 		t.Fatalf("commitStamp outside a repository = %v", err)
+	}
+}
+
+// unstamped is the fixture's configuration for these targets and without
+// the abbreviated commit, so that one build of the first target is enough.
+func unstamped(t *testing.T, goos, goarch string) string {
+	t.Helper()
+	config := fixtureGoreleaser
+	for old, repl := range map[string]string{
+		"      - -X main.commit={{ .ShortCommit }}\n": "",
+		"goos: [linux, darwin, windows]":              "goos: " + goos,
+		"goarch: [amd64, arm64]":                      "goarch: " + goarch,
+	} {
+		if !strings.Contains(config, old) {
+			t.Fatalf("the fixture configuration has no %q", old)
+		}
+		config = strings.Replace(config, old, repl, 1)
+	}
+	return config
+}
+
+// write writes files into dir.
+func write(t *testing.T, dir string, files map[string]string) {
+	t.Helper()
+	for name, body := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// oneSum is a checksums.txt that names nothing the fixture builds.
+var oneSum = strings.Repeat("0", 64) + "  other\n"
+
+// Past the first target: one that does not build, a universal binary with a
+// slice no target gives, and a release of another toolchain each stop the
+// run.
+func TestReproduce_LaterFailuresAreReported(t *testing.T) {
+	if testing.Short() {
+		t.Skip("builds a fixture")
+	}
+	for _, c := range []struct {
+		name, goos, goarch, want string
+		files                    map[string]string
+		published                func(t *testing.T, src, pub string)
+	}{
+		{
+			name: "the second target does not build", goos: "[linux]", goarch: "[amd64, arm64]", want: "go build for linux/arm64: ",
+			files: map[string]string{"x_arm64.go": "package main\n\nvar _ = undefined\n"},
+		},
+		{
+			name: "a slice that is not rebuilt", goos: "[linux]", goarch: "[amd64]", want: "a darwin/arm64 slice, which was not rebuilt",
+			published: func(t *testing.T, _, pub string) {
+				t.Helper()
+				write(t, pub, map[string]string{"fix-darwin-universal": string(fatHeader(1, macho.CpuArm64))})
+			},
+		},
+		{
+			name: "another toolchain", goos: "[linux]", goarch: "[amd64]", want: "the published fix-linux-amd64 was built with ",
+			published: func(t *testing.T, src, pub string) {
+				t.Helper()
+				data, err := (recipe{Main: ".", Binary: "fix"}).build(t.Context(), src, pub, target{"linux", "amd64"}, "")
+				if err != nil {
+					t.Fatal(err)
+				}
+				info, err := buildinfo.Read(bytes.NewReader(data))
+				if err != nil {
+					t.Fatal(err)
+				}
+				other := []byte(info.GoVersion)
+				other[len(other)-1] ^= 1
+				write(t, pub, map[string]string{"fix-linux-amd64": strings.ReplaceAll(string(data), info.GoVersion, string(other))})
+			},
+		},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			src, pub := fixtureTree(t), t.TempDir()
+			write(t, src, c.files)
+			write(t, src, map[string]string{".goreleaser.yml": unstamped(t, c.goos, c.goarch)})
+			commitAll(t, src)
+			write(t, pub, map[string]string{"checksums.txt": oneSum})
+			if c.published != nil {
+				c.published(t, src, pub)
+			}
+			out, errOut, code := run(t, "-src", src, "-published", pub, "-tag", "v1.2.3")
+			if code != 1 || !strings.Contains(errOut, c.want) || out != "" {
+				t.Errorf("exit %d, want 1 and %q:\n%s%s", code, c.want, out, errOut)
+			}
+		})
+	}
+}
+
+// Without -out the binaries go to a temporary directory, and a system
+// without one is told so.
+func TestReproduce_NoTemporaryDirectory(t *testing.T) {
+	src, pub := fixtureTree(t), t.TempDir()
+	write(t, pub, map[string]string{"checksums.txt": oneSum})
+	missing := filepath.Join(t.TempDir(), "missing")
+	for _, name := range []string{"TMPDIR", "TMP", "TEMP"} { // Windows reads the last two
+		t.Setenv(name, missing)
+	}
+	if _, errOut, code := run(t, "-src", src, "-published", pub, "-tag", "v1.2.3"); code != 1 || !strings.HasPrefix(errOut, toolName+": a directory for the rebuilt binaries: ") {
+		t.Errorf("exit %d\n%s", code, errOut)
+	}
+}
+
+// A repository without a commit is clean when it ignores everything it
+// holds, and has nothing to stamp.
+func TestReproduce_RepositoryWithoutCommits(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not on PATH")
+	}
+	gitfixture.Isolate(t)
+	src, pub := t.TempDir(), t.TempDir()
+	if _, err := gitOutput(t.Context(), src, "init", "-q"); err != nil {
+		t.Fatal(err)
+	}
+	write(t, src, map[string]string{".goreleaser.yml": fixtureGoreleaser, ".gitignore": "*\n"})
+	write(t, pub, map[string]string{"checksums.txt": oneSum})
+	if _, errOut, code := run(t, "-src", src, "-published", pub, "-tag", "v1.2.3"); code != 1 || !strings.HasPrefix(errOut, toolName+": git show --quiet") {
+		t.Errorf("exit %d\n%s", code, errOut)
+	}
+}
+
+// The commit date is stamped in UTC, and a zone no clock has is refused
+// rather than stamped.
+func TestCommitStamp_CommitDate(t *testing.T) {
+	src := fixtureTree(t)
+	full, st, err := commitStamp(t.Context(), src, "v1.2.3")
+	if want := (stamp{Version: "1.2.3", CommitDate: "2026-10-01T08:00:00Z"}); err != nil || st != want || !fullCommit.MatchString(full) {
+		t.Errorf("commitStamp = %q, %+v, %v, want %+v", full, st, err, want)
+	}
+	tree, err := gitOutput(t.Context(), src, "rev-parse", "HEAD^{tree}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	object := filepath.Join(t.TempDir(), "commit")
+	who := "t <t@example.com> 1790000000 +9900\n"
+	write(t, filepath.Dir(object), map[string]string{"commit": "tree " + tree + "\nauthor " + who + "committer " + who + "\nodd zone\n"})
+	id, err := gitOutput(t.Context(), src, "hash-object", "-t", "commit", "-w", "--literally", object)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = gitOutput(t.Context(), src, "update-ref", "HEAD", id); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err = commitStamp(t.Context(), src, "v1.2.3"); err == nil || !strings.HasPrefix(err.Error(), `commit date "`) || !strings.Contains(err.Error(), "+99:00") {
+		t.Errorf("a zone of 99 hours: %v", err)
+	}
+}
+
+// build says what it cannot do: find where the output goes, or read what the
+// go command should have written.
+func TestBuild_Failures(t *testing.T) {
+	src := fixtureTree(t)
+	printed := recipe{Main: ".", Binary: "fix", Flags: []string{"-n"}} // go build prints its commands and builds nothing
+	if _, err := printed.build(t.Context(), src, t.TempDir(), target{"linux", "amd64"}, ""); err == nil || !strings.HasPrefix(err.Error(), "the rebuilt fix-linux-amd64: ") {
+		t.Errorf("nothing built: %v", err)
+	}
+	here := t.TempDir()
+	t.Chdir(here)
+	if err := os.Remove(here); err != nil {
+		t.Skipf("this system keeps the working directory: %v", err)
+	}
+	if _, err := os.Getwd(); err == nil {
+		t.Skip("this system still names a directory that is gone")
+	}
+	if _, err := printed.build(t.Context(), src, "out", target{"linux", "amd64"}, ""); err == nil || !strings.HasPrefix(err.Error(), "the output path: ") {
+		t.Errorf("from a directory that is gone: %v", err)
+	}
+}
+
+// TestMain_PassesTheExitCodeOn reaches main through the exit seam.
+func TestMain_PassesTheExitCodeOn(t *testing.T) {
+	code, args := -1, os.Args
+	osExit = func(c int) { code = c }
+	os.Args = []string{"reproduce_release"}
+	t.Cleanup(func() { osExit, os.Args = os.Exit, args })
+	main()
+	if code != 2 {
+		t.Errorf("no arguments: exit %d, want 2", code)
 	}
 }

@@ -51,8 +51,12 @@ import (
 	"github.com/jmrplens/arcane-mcp/v3/internal/treefile"
 )
 
+// osExit is a seam over os.Exit, so a test can observe the exit code main
+// passes on without ending the test process.
+var osExit = os.Exit
+
 func main() {
-	os.Exit(realMain(context.Background(), os.Args[1:], os.Stdout, os.Stderr))
+	osExit(realMain(context.Background(), os.Args[1:], os.Stdout, os.Stderr))
 }
 
 type options struct {
