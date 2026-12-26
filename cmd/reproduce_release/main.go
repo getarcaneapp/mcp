@@ -48,6 +48,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/jmrplens/arcane-mcp/v3/internal/treefile"
 )
 
 const toolName = "reproduce_release"
@@ -169,7 +171,12 @@ const (
 
 // gitOutput runs git in dir and returns its trimmed output.
 func gitOutput(ctx context.Context, dir string, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...) //nolint:gosec // git with this command's own arguments
+	git, err := exec.LookPath("git")
+	if err != nil {
+		return "", fmt.Errorf("find git: %w", err)
+	}
+	cmd := exec.CommandContext(ctx, git, args...)
+	cmd.Dir = dir
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
@@ -223,13 +230,13 @@ func reproduce(ctx context.Context, o options) (report, error) {
 	darwin := map[string][]byte{}
 	for i, target := range targets {
 		data := first
-		if i > 0 {
+		if i != 0 { // the first is built already
 			var buildErr error
 			if data, buildErr = rc.build(ctx, o.src, out, target, ldflags); buildErr != nil {
 				return report{}, buildErr
 			}
 		}
-		if goErr := sameToolchain(data, filepath.Join(o.published, target.asset(rc.Binary)), target.asset(rc.Binary)); goErr != nil {
+		if goErr := sameToolchain(data, o.published, target.asset(rc.Binary)); goErr != nil {
 			return report{}, goErr
 		}
 		rep.outcomes = append(rep.outcomes, compare(sums, target.asset(rc.Binary), data))
@@ -238,7 +245,7 @@ func reproduce(ctx context.Context, o options) (report, error) {
 		}
 	}
 	universal := rc.Binary + "-darwin-universal"
-	ref, err := os.ReadFile(filepath.Join(o.published, universal)) //nolint:gosec // the published release directory
+	ref, err := treefile.Read(o.published, universal)
 	if err != nil {
 		return report{}, fmt.Errorf("the published universal binary: %w", err)
 	}
@@ -258,8 +265,8 @@ func reproduce(ctx context.Context, o options) (report, error) {
 // another Go release than the one rebuilding: the difference would be the
 // toolchain's, not the build's. A published file that is missing is left
 // to the comparison (checksums.txt is the reference).
-func sameToolchain(rebuilt []byte, publishedPath, asset string) error {
-	published, err := os.ReadFile(publishedPath) //nolint:gosec // the published release directory
+func sameToolchain(rebuilt []byte, publishedDir, asset string) error {
+	published, err := treefile.Read(publishedDir, asset)
 	if err != nil {
 		return nil //nolint:nilerr // the comparison with checksums.txt reports it
 	}
@@ -286,7 +293,7 @@ func compare(sums map[string]string, asset string, data []byte) outcome {
 
 // readChecksums reads sha256sum's format as name -> digest.
 func readChecksums(path string) (map[string]string, error) {
-	data, err := os.ReadFile(path) //nolint:gosec // the published release directory
+	data, err := os.ReadFile(filepath.Clean(path))
 	if err != nil {
 		return nil, fmt.Errorf("the published checksums: %w", err)
 	}

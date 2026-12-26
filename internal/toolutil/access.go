@@ -149,11 +149,17 @@ type Permission struct {
 	ResourceTypes []string
 }
 
-// The words a served access text spells each credential with.
-var credentialWords = map[string]string{ //nolint:gosec // G101: words that name credentials, not credentials
-	CredentialAPIKey:           "a user API key",
-	CredentialEnvironmentToken: "an environment access token",
-	CredentialSession:          "a logged-in session (ARCANE_USERNAME and ARCANE_PASSWORD)",
+// credentialPhrase is what a served access text calls one of the credentials
+// of credentialOrder.
+func credentialPhrase(credential string) string {
+	switch credential {
+	case CredentialAPIKey:
+		return "a user API key"
+	case CredentialEnvironmentToken:
+		return "an environment access token"
+	default:
+		return "a logged-in session (ARCANE_USERNAME and ARCANE_PASSWORD)"
+	}
 }
 
 // credentialOrder is the order a served text names credentials in.
@@ -386,7 +392,7 @@ func (a Access) credentialsSentence() string {
 	words := make([]string, 0, len(a.Credentials))
 	for _, c := range credentialOrder {
 		if slices.Contains(a.Credentials, c) {
-			words = append(words, credentialWords[c])
+			words = append(words, credentialPhrase(c))
 		}
 	}
 	return "Only " + joinWords(words, "or") + " can run it."

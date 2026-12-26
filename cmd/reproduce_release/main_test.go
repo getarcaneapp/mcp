@@ -298,6 +298,41 @@ func TestFat_OrderAndRefusals(t *testing.T) {
 	}
 }
 
+// A value that does not fit in a header word is an error, the first one said,
+// and no word is written for it.
+func TestWords_OnlyWhatFitsIn32Bits(t *testing.T) {
+	var ok words
+	ok.add(0, 1<<32-1)
+	if want := []byte{0, 0, 0, 0, 0xff, 0xff, 0xff, 0xff}; ok.err != nil || !bytes.Equal(ok.out, want) {
+		t.Errorf("words %x, %v, want %x", ok.out, ok.err, want)
+	}
+	for _, c := range []struct {
+		values []int64
+		says   string
+	}{
+		{[]int64{1 << 32, 7}, "4294967296 does not fit"},
+		{[]int64{-1, 1 << 32, 7}, "-1 does not fit"},
+	} {
+		var w words
+		w.add(c.values...)
+		if w.err == nil || !strings.Contains(w.err.Error(), c.says) || !bytes.Equal(w.out, []byte{0, 0, 0, 7}) {
+			t.Errorf("add(%v) wrote %x, %v, want only the 7 and %q", c.values, w.out, w.err, c.says)
+		}
+	}
+}
+
+// The programs are looked up on PATH before they are run, and one that is not
+// there is reported as the lookup's failure.
+func TestPrograms_NotOnPath_LookupFails(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	if _, err := gitOutput(t.Context(), t.TempDir(), "--version"); err == nil || !strings.HasPrefix(err.Error(), "find git: ") {
+		t.Errorf("git: %v", err)
+	}
+	if _, err := (recipe{Binary: "fix"}).build(t.Context(), t.TempDir(), t.TempDir(), target{"linux", "amd64"}, ""); err == nil || !strings.HasPrefix(err.Error(), "find go: ") {
+		t.Errorf("go: %v", err)
+	}
+}
+
 // commitAll commits every change of dir, so the tree is clean again.
 func commitAll(t *testing.T, dir string) {
 	t.Helper()
@@ -392,23 +427,21 @@ func TestSameToolchain(t *testing.T) {
 	other[len(other)-1] ^= 1
 	patched := bytes.ReplaceAll(data, []byte(info.GoVersion), other)
 	dir := t.TempDir()
-	write := func(name string, b []byte) string {
-		p := filepath.Join(dir, name)
-		if writeErr := os.WriteFile(p, b, 0o600); writeErr != nil {
+	for name, b := range map[string][]byte{"same": data, "other": patched, "text": []byte("text")} {
+		if writeErr := os.WriteFile(filepath.Join(dir, name), b, 0o600); writeErr != nil {
 			t.Fatal(writeErr)
 		}
-		return p
 	}
-	if e := sameToolchain(data, write("same", data), "same"); e != nil {
+	if e := sameToolchain(data, dir, "same"); e != nil {
 		t.Errorf("the same toolchain: %v", e)
 	}
-	if e := sameToolchain(data, write("other", patched), "other"); e == nil || !strings.Contains(e.Error(), "was built with "+string(other)) {
+	if e := sameToolchain(data, dir, "other"); e == nil || !strings.Contains(e.Error(), "other was built with "+string(other)) {
 		t.Errorf("another toolchain: %v", e)
 	}
-	if e := sameToolchain(data, filepath.Join(dir, "missing"), "missing"); e != nil {
+	if e := sameToolchain(data, dir, "missing"); e != nil {
 		t.Errorf("a missing published file is left to the comparison: %v", e)
 	}
-	if e := sameToolchain([]byte("text"), write("text", []byte("text")), "text"); e != nil {
+	if e := sameToolchain([]byte("text"), dir, "text"); e != nil {
 		t.Errorf("a file that is not a Go binary is left to the comparison: %v", e)
 	}
 }
@@ -542,7 +575,7 @@ func TestFatOrder_Bounds(t *testing.T) {
 			t.Errorf("%x: %v", short, err)
 		}
 	}
-	if err := sameToolchain([]byte("text"), os.Args[0], "the test binary"); err != nil {
+	if err := sameToolchain([]byte("text"), filepath.Dir(os.Args[0]), filepath.Base(os.Args[0])); err != nil {
 		t.Errorf("a rebuilt file that is not a Go binary is left to the comparison: %v", err)
 	}
 	if _, err := readChecksums(writeTemp(t, strings.Repeat("a", 64)+"  ok\nbad\n")); err == nil || !strings.Contains(err.Error(), "checksums.txt:2:") {

@@ -56,13 +56,13 @@ func listenUnix(ctx context.Context, path string, mode os.FileMode) (net.Listene
 	if ul, ok := ln.(*net.UnixListener); ok {
 		ul.SetUnlinkOnClose(true)
 	}
-	if err = os.Chmod(path, mode); err != nil { //nolint:gosec // G703: the socket path is the operator's own ARCANE_MCP_HTTP_ADDR
+	if err = os.Chmod(path, mode); err != nil {
 		_ = ln.Close()
 		return nil, nil, fmt.Errorf("serve HTTP: unix socket %q: %w", path, err)
 	}
 	cleanup := func() {
-		if info, statErr := os.Lstat(path); statErr == nil && info.Mode()&fs.ModeSocket != 0 { //nolint:gosec // G703: the socket path is the operator's own ARCANE_MCP_HTTP_ADDR
-			_ = os.Remove(path) //nolint:gosec // G703: the socket path is the operator's own ARCANE_MCP_HTTP_ADDR
+		if info, statErr := os.Lstat(path); statErr == nil && info.Mode()&fs.ModeSocket != 0 {
+			_ = os.Remove(path)
 		}
 	}
 	return ln, cleanup, nil
@@ -70,7 +70,7 @@ func listenUnix(ctx context.Context, path string, mode os.FileMode) (net.Listene
 
 // clearStaleSocket removes a socket at path that no server answers on.
 func clearStaleSocket(ctx context.Context, path string) error {
-	info, err := os.Lstat(path) //nolint:gosec // G703: the socket path is the operator's own ARCANE_MCP_HTTP_ADDR
+	info, err := os.Lstat(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
@@ -88,7 +88,7 @@ func clearStaleSocket(ctx context.Context, path string) error {
 	if !isConnRefused(err) {
 		return fmt.Errorf("serve HTTP: unix socket %q exists and cannot be checked. Remove it if no server uses it: %w", path, err)
 	}
-	if err = os.Remove(path); err != nil { //nolint:gosec // G703: the socket path is the operator's own ARCANE_MCP_HTTP_ADDR
+	if err = os.Remove(path); err != nil {
 		return fmt.Errorf("serve HTTP: removing the stale unix socket %q: %w", path, err)
 	}
 	slog.Warn("removed a stale unix socket left by an earlier run", "path", path)

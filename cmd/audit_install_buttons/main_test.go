@@ -252,7 +252,7 @@ func TestAudit_RepositoryShapes(t *testing.T) {
 			if err := os.Remove(filepath.Join(dir, "mcp.json")); err != nil {
 				t.Fatal(err)
 			}
-		}, want: "mcp.json: open "},
+		}, want: "openat mcp.json: "},
 		{name: "mcp.json with a second server", mutate: func(t *testing.T, dir string) {
 			t.Helper()
 			writeFile(t, dir, "mcp.json", mustJSON(t, map[string]any{"mcpServers": map[string]any{

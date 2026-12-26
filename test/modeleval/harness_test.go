@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -18,6 +19,7 @@ import (
 	"time"
 
 	"github.com/jmrplens/arcane-mcp/v3/internal/arcane"
+	"github.com/jmrplens/arcane-mcp/v3/internal/testutil/gitfixture"
 	"github.com/jmrplens/arcane-mcp/v3/internal/testutil/modelcorpus"
 	"github.com/jmrplens/arcane-mcp/v3/internal/testutil/modelcorpus/modelrecord"
 	"github.com/jmrplens/arcane-mcp/v3/internal/testutil/modelcorpus/modelscore"
@@ -65,7 +67,7 @@ func TestConfig_Values(t *testing.T) {
 	abs := filepath.Join(t.TempDir(), "run") // absolute in the platform's form (/abs is not on Windows)
 	cfg, err := parseRunConfig(reader(map[string]string{
 		SettingModels: "anthropic:x", SettingSpend: "yes", SettingSurfaces: "meta, meta,dynamic",
-		SettingCases: "r-01,R-01,d-03", SettingRepeat: "3", SettingTokenBudget: "1_000", SettingSlice: "0",
+		SettingCases: "r-01,R-01,d-03", SettingRepeat: "3", SettingBudget: "1_000", SettingSlice: "0",
 		SettingDir: abs, SettingTarget: "rel/target.json",
 	}), repo)
 	if err != nil {
@@ -86,7 +88,7 @@ func TestConfig_Refusals(t *testing.T) {
 		"unknown case":     {SettingModels: "fake:perfect", SettingCases: "Z-99"},
 		"repeat 0":         {SettingModels: "fake:perfect", SettingRepeat: "0"},
 		"repeat word":      {SettingModels: "fake:perfect", SettingRepeat: "two"},
-		"budget too large": {SettingModels: "fake:perfect", SettingTokenBudget: "999999999999"},
+		"budget too large": {SettingModels: "fake:perfect", SettingBudget: "999999999999"},
 		"slice negative":   {SettingModels: "fake:perfect", SettingSlice: "-1"},
 	} {
 		if _, err := parseRunConfig(reader(values), "/repo"); err == nil {
@@ -95,6 +97,19 @@ func TestConfig_Refusals(t *testing.T) {
 	}
 	if ok, err := parseConsent("X", "No"); ok || err != nil {
 		t.Error("parseConsent(No)")
+	}
+}
+
+func TestParseCount_BothLimitsAreAccepted(t *testing.T) {
+	for value, want := range map[string]int{"2": 2, "5": 5, "": 3} {
+		if n, err := parseCount("X", value, 3, 2, 5); err != nil || n != want {
+			t.Errorf("parseCount(%q) = %d, %v; want %d", value, n, err, want)
+		}
+	}
+	for _, value := range []string{"1", "6"} {
+		if _, err := parseCount("X", value, 3, 2, 5); err == nil {
+			t.Errorf("parseCount(%q) was accepted", value)
+		}
 	}
 }
 
@@ -113,9 +128,16 @@ func TestConfig_TargetAndCredentials(t *testing.T) {
 	if _, err := loadTarget(path); err == nil {
 		t.Error("a broken target loaded")
 	}
-	write(`{"version":1,"baseUrl":"http://x"}`)
-	if _, err := loadTarget(path); err == nil {
-		t.Error("a target without credentials loaded")
+	for _, body := range []string{
+		`{"baseUrl":"http://x","username":"u","password":"p"}`,
+		`{"version":1,"username":"u","password":"p"}`,
+		`{"version":1,"baseUrl":"http://x","password":"p"}`,
+		`{"version":1,"baseUrl":"http://x","username":"u"}`,
+	} {
+		write(body)
+		if _, err := loadTarget(path); err == nil {
+			t.Errorf("an incomplete target loaded: %s", body)
+		}
 	}
 	write(`{"version":1,"baseUrl":"http://x","username":"u","password":"p"}`)
 	tg, err := loadTarget(path)
@@ -482,7 +504,7 @@ func TestFixtures_BuildWorkspaceSweep(t *testing.T) {
 	folder := namePrefix(token) + "ctx"
 	var manifests []string
 	r := &recorder{lists: map[string][]any{}}
-	exec := func(ctx context.Context, id string, params map[string]any, confirm bool) (map[string]any, bool, string, error) {
+	run := func(ctx context.Context, id string, params map[string]any, confirm bool) (map[string]any, bool, string, error) {
 		switch id {
 		case "build.workspace_get":
 			return map[string]any{"fileTreeRevision": "rev-1", "files": []any{
@@ -498,7 +520,7 @@ func TestFixtures_BuildWorkspaceSweep(t *testing.T) {
 		return r.exec(ctx, id, params, confirm)
 	}
 	before := map[string]map[string]bool{"build.workspace_get": {"kept": true}}
-	if problems := sweep(context.Background(), exec, token, before); len(problems) != 0 {
+	if problems := sweep(context.Background(), run, token, before); len(problems) != 0 {
 		t.Errorf("problems %v", problems)
 	}
 	want := `{"fileChanges":[{"operation":"delete","recursive":true,"relativePath":"` + folder + `"}],"fileTreeRevision":"rev-1"}`
@@ -858,7 +880,37 @@ func TestSummary(t *testing.T) {
 }
 
 func TestGitState(t *testing.T) {
-	if commit, _ := gitState(context.Background(), t.TempDir()); commit != "" {
-		t.Errorf("a directory outside git has commit %q", commit)
+	gitfixture.Isolate(t)
+	dir := t.TempDir()
+	if commit, dirty := gitState(t.Context(), dir); commit != "" || dirty {
+		t.Errorf("a directory outside git has commit %q, dirty %v", commit, dirty)
+	}
+	for _, name := range []string{"GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME"} {
+		t.Setenv(name, "test")
+	}
+	for _, name := range []string{"GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"} {
+		t.Setenv(name, "test@example.com")
+	}
+	file := filepath.Join(dir, "file.txt")
+	write := func(body string) {
+		if err := os.WriteFile(file, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("one\n")
+	for _, args := range [][]string{{"init", "-q"}, {"add", "file.txt"}, {"commit", "-q", "-m", "one"}} {
+		cmd := exec.CommandContext(t.Context(), "git", args...)
+		cmd.Dir = dir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	clean, dirty := gitState(t.Context(), dir)
+	if len(clean) != 40 || dirty {
+		t.Errorf("a clean tree: commit %q, dirty %v", clean, dirty)
+	}
+	write("two\n")
+	if commit, changed := gitState(t.Context(), dir); commit != clean || !changed {
+		t.Errorf("a changed tree: commit %q, dirty %v", commit, changed)
 	}
 }

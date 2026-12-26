@@ -4,13 +4,14 @@
 package harness
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"net/http"
 	"os"
 	"os/exec"
-	"sort"
+	"slices"
 	"sync"
 	"time"
 
@@ -81,7 +82,7 @@ func clientImpl() *mcp.Implementation {
 // ConnectStdio starts bin in workdir with cfg's environment and connects an
 // MCP client over its stdin and stdout. stderr collects the server's logs.
 func ConnectStdio(ctx context.Context, bin, workdir string, cfg ServerConfig, args ...string) (*RemoteCaller, error) {
-	cmd := exec.Command(bin, args...) //nolint:gosec,noctx // the binary under test; the session's Close ends it
+	cmd := exec.Command(bin, args...) //nolint:noctx // the binary under test; the session's Close ends it
 	cmd.Dir = workdir
 	cmd.Env = cfg.Environ()
 	stderr := &SyncBuffer{}
@@ -280,13 +281,11 @@ func (l *Launcher) release(e *pooled) {
 			idle = append(idle, k)
 		}
 	}
+	slices.SortFunc(idle, func(a, b string) int { return cmp.Compare(l.procs[a].used, l.procs[b].used) })
 	var stop []*Process
-	if len(idle) > l.maxIdle {
-		sort.Slice(idle, func(i, j int) bool { return l.procs[idle[i]].used < l.procs[idle[j]].used })
-		for _, k := range idle[:len(idle)-l.maxIdle] {
-			stop = append(stop, l.procs[k].p)
-			delete(l.procs, k)
-		}
+	for _, k := range idle[:max(len(idle)-l.maxIdle, 0)] {
+		stop = append(stop, l.procs[k].p)
+		delete(l.procs, k)
 	}
 	l.mu.Unlock()
 	for _, p := range stop {

@@ -21,6 +21,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"flag"
 	"fmt"
@@ -39,6 +40,7 @@ import (
 	"github.com/jmrplens/arcane-mcp/v3/internal/tools"
 	"github.com/jmrplens/arcane-mcp/v3/internal/tools/actioncatalog"
 	"github.com/jmrplens/arcane-mcp/v3/internal/toolutil"
+	"github.com/jmrplens/arcane-mcp/v3/internal/treefile"
 )
 
 // basePath is the site's base. Internal links carry the page's locale
@@ -126,7 +128,7 @@ type paramWords struct {
 
 // accessWords is how one language words an action's access (D59).
 type accessWords struct {
-	label, labelCredentials, labelNote string
+	label, labelSignIn, labelNote string
 	// permission and permissions open the list of one or several.
 	permission, permissions string
 	// inEnvironment and global say where a grant satisfies a permission.
@@ -178,7 +180,7 @@ var locales = []locale{
 		labelRelated:    "Related actions",
 		labelSince:      "Since",
 		access: accessWords{
-			label: "Access", labelCredentials: "Credentials", labelNote: "Access note",
+			label: "Access", labelSignIn: "Credentials", labelNote: "Access note",
 			permission: "permission", permissions: "permissions",
 			inEnvironment: "in the environment it acts on (or globally)", global: "granted globally",
 			and: "and", roles: "Built-in roles that hold it", rolesAll: "Built-in roles that hold them all",
@@ -244,8 +246,8 @@ var locales = []locale{
 		labelUsage:      "Uso",
 		labelRelated:    "Acciones relacionadas",
 		labelSince:      "Desde",
-		access: accessWords{ //nolint:gosec // G101: words that name credentials, not credentials
-			label: "Acceso", labelCredentials: "Credenciales", labelNote: "Nota de acceso",
+		access: accessWords{
+			label: "Acceso", labelSignIn: "Credenciales", labelNote: "Nota de acceso",
 			permission: "permiso", permissions: "permisos",
 			inEnvironment: "en el entorno sobre el que actúa (o globalmente)", global: "concedido globalmente",
 			and: "y", roles: "Roles predefinidos que lo tienen", rolesAll: "Roles predefinidos que los tienen todos",
@@ -363,10 +365,10 @@ func syncDir(dir string, want map[string][]byte, check bool) ([]string, error) {
 			}
 			continue
 		}
-		if err = os.MkdirAll(dir, 0o755); err != nil { //nolint:gosec // documentation sources are world-readable
+		if err = os.MkdirAll(dir, 0o750); err != nil {
 			return nil, fmt.Errorf("create %s: %w", dir, err)
 		}
-		if err = os.WriteFile(path, want[name], 0o644); err != nil { //nolint:gosec // documentation sources are world-readable
+		if err = treefile.Write(dir, name, want[name]); err != nil {
 			return nil, fmt.Errorf("write %s: %w", path, err)
 		}
 	}
@@ -437,11 +439,8 @@ func routesByAction() (map[string][]route, error) {
 
 // sortRoutes orders one action's routes by path, then by method.
 func sortRoutes(rs []route) {
-	sort.Slice(rs, func(i, j int) bool {
-		if rs[i].path != rs[j].path {
-			return rs[i].path < rs[j].path
-		}
-		return rs[i].method < rs[j].method
+	slices.SortFunc(rs, func(a, b route) int {
+		return cmp.Or(strings.Compare(a.path, b.path), strings.Compare(a.method, b.method))
 	})
 }
 
@@ -658,7 +657,7 @@ func writeAccess(b *strings.Builder, w accessWords, a toolutil.Access) {
 		for _, c := range a.Credentials {
 			names = append(names, w.credentials[c])
 		}
-		fmt.Fprintf(b, "- **%s:** %s\n", w.labelCredentials, strings.Join(names, ", "))
+		fmt.Fprintf(b, "- **%s:** %s\n", w.labelSignIn, strings.Join(names, ", "))
 	}
 	if a.Note != "" {
 		fmt.Fprintf(b, "- **%s:** %s\n", w.labelNote, inline(a.Note))

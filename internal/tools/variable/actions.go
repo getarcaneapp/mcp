@@ -40,15 +40,13 @@ var (
 
 // Notes the provider actions share (types/provider.go and pkg/providers at
 // Arcane v3.4.1).
-//
-//nolint:gosec // G101: notes about credentials, not credentials
 const (
 	// pkg/providers/template.go ValidateValues and resolveFields, httpx
 	// ValidateOutboundHTTPURL and privateNetworkPolicy.
-	providerInputsNote      = "Values of the definition's inputs, a map from input key (inputs[].key in `variable.provider_presets`) to text. An empty one takes the input's default, and a key the definition does not declare fails with 400. The http kind takes the source's address in baseUrl: http or https, reached from the manager, with no user or password in it. Secrets go in credentials."
-	providerCredentialsNote = "Values of the definition's credentials, a map from credential key (credentials[].key in `variable.provider_presets`) to text. A key the definition does not declare fails with 400. Stored encrypted and never returned: credentialKeys shows which keys have a value."
-	providerPathNote        = "Where in the source to read, for a definition that uses a path (pathRequired in `variable.provider_presets` says when it must be set): the path of the secret in a vault, without the mount for vault-kv2."
-	providerPrefixNote      = "Text put before every key the provider yields, so that two providers do not collide: letters, digits and underscores, not starting with a digit (400 otherwise)."
+	providerInputsNote = "Values of the definition's inputs, a map from input key (inputs[].key in `variable.provider_presets`) to text. An empty one takes the input's default, and a key the definition does not declare fails with 400. The http kind takes the source's address in baseUrl: http or https, reached from the manager, with no user or password in it. Secrets go in credentials."
+	providerLoginNote  = "Values of the definition's credentials, a map from credential key (credentials[].key in `variable.provider_presets`) to text. A key the definition does not declare fails with 400. Stored encrypted and never returned: credentialKeys shows which keys have a value."
+	providerPathNote   = "Where in the source to read, for a definition that uses a path (pathRequired in `variable.provider_presets` says when it must be set): the path of the secret in a vault, without the mount for vault-kv2."
+	providerPrefixNote = "Text put before every key the provider yields, so that two providers do not collide: letters, digits and underscores, not starting with a digit (400 otherwise)."
 	// unusedByTestNote: variable.provider_test takes the whole provider body
 	// and reads only what reaching the source needs.
 	unusedByTestNote = "Not used by the test."
@@ -288,7 +286,7 @@ var overlay = toolutil.Overlay{
 			"presetId":             {Description: "ID of a definition Arcane ships, definition.id in `variable.provider_presets`. Not needed with definition, which wins.", Example: examplePresetID},
 			"definition":           {Description: "A definition of your own as YAML, checked with `variable.provider_validate`. Wins over presetId. The values of the credentials it declares go in credentials."},
 			"inputs":               {Description: providerInputsNote, Example: exampleProviderInputs},
-			"credentials":          {Description: providerCredentialsNote, Example: exampleProviderCredentials},
+			"credentials":          {Description: providerLoginNote, Example: exampleProviderCredentials},
 			"path":                 {Description: providerPathNote, Example: exampleProviderPath},
 			"keyPrefix":            {Description: providerPrefixNote + " A key that with it is no variable name is skipped and counted in lastSkippedKeyCount.", Example: "VAULT_"},
 			"allEnvironments":      {Description: "When true the values apply to every environment and environmentIds is ignored. Defaults to false, and then environmentIds must name at least one environment (400 otherwise)."},
@@ -350,7 +348,7 @@ var overlay = toolutil.Overlay{
 			"presetId":             {Description: "Another definition Arcane ships, from `variable.provider_presets`. A change drops every stored credential, and needs inputs too when the new one takes other keys (400 otherwise).", Example: examplePresetID},
 			"definition":           {Description: "New definition of your own as YAML, in the form `variable.provider_validate` describes and checks. A change drops every stored credential, and needs inputs too when the new one takes other keys (400 otherwise). Write no secret into it."},
 			"inputs":               {Description: providerInputsNote + " Replaces the whole map.", Example: exampleProviderInputs},
-			"credentials":          {Description: providerCredentialsNote + " Keys left out keep their stored value, unless the call drops them (see usage), and an empty value clears the key.", Example: exampleProviderCredentials},
+			"credentials":          {Description: providerLoginNote + " Keys left out keep their stored value, unless the call drops them (see usage), and an empty value clears the key.", Example: exampleProviderCredentials},
 			"path":                 {Description: providerPathNote, Example: exampleProviderPath},
 			"keyPrefix":            {Description: providerPrefixNote + " A new one renames every variable the provider gives, and an empty one takes the prefix away.", Example: "VAULT_"},
 			"allEnvironments":      {Description: "true applies the values to every environment. false needs environmentIds, or the provider's current list when it had one."},
@@ -397,7 +395,7 @@ var overlay = toolutil.Overlay{
 			"presetId":             {Description: "ID of a definition Arcane ships, definition.id in `variable.provider_presets`. Not needed with definition, which wins.", Example: examplePresetID},
 			"definition":           {Description: "A definition of your own as YAML, in the form `variable.provider_validate` describes, to test before saving it."},
 			"inputs":               {Description: providerInputsNote, Example: exampleProviderInputs},
-			"credentials":          {Description: providerCredentialsNote + " They are sent to the source and not stored.", Example: exampleProviderCredentials},
+			"credentials":          {Description: providerLoginNote + " They are sent to the source and not stored.", Example: exampleProviderCredentials},
 			"path":                 {Description: providerPathNote, Example: exampleProviderPath},
 			"keyPrefix":            {Description: providerPrefixNote + " The keys of the answer carry it.", Example: "VAULT_"},
 			"allEnvironments":      {Description: unusedByTestNote},

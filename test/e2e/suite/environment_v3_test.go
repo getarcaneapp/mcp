@@ -373,7 +373,7 @@ func ev3Snippets(t *T, id string) {
 
 // ev3MTLSPassword is the private mTLS manager's administrator password
 // (it must pass Arcane's default password policy).
-const ev3MTLSPassword = "Arcane-e2e-mtls1" // #nosec G101 -- a throwaway manager's test password.
+const ev3MTLSPassword = "Arcane-e2e-mtls1"
 
 // ev3StartMTLSManager runs a manager of this test's own in the estate's
 // primary daemon with agent mTLS optional (Arcane generates the CA and the

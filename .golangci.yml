@@ -230,13 +230,117 @@ linters:
       - linters:
           - gocritic
         text: 'sprintfQuotedString: use %#q instead of "`%s`"'
-      # ARCANE_SKIP_TLS_VERIFY asks for connections to Arcane that accept
-      # any certificate, and InsecureSkipVerify is the only way Go has to do
-      # it. This file holds that one TLS configuration and nothing else.
+      # The exceptions to gosec: one rule, in named files, on the source lines
+      # that `source` matches, so a new finding in the same file is reported.
+      # They are here and not in a comment of the code, because SonarCloud
+      # reads //nolint:gosec as "report nothing on this line", for every rule
+      # it has. test/release/suppressions_test.go refuses that comment and
+      # gosec's own #nosec.
+      #
+      # The access key IDs of AWS's own documentation, shown as examples. The
+      # rule knows them by their form, whatever the constant is called.
+      - path: ^internal/tools/(registry|s3destination)/actions\.go$
+        linters: [gosec]
+        text: 'G101: .*AWS API Key'
+        source: '= "AKIA[0-9A-Z]+EXAMPLE"$'
+      # ARCANE_SKIP_TLS_VERIFY asks for connections to Arcane that accept any
+      # certificate, and InsecureSkipVerify is the only way Go has to do it.
+      # This file holds that one TLS configuration and nothing else.
       - path: ^internal/arcane/insecure\.go$
-        linters:
-          - gosec
-        text: G402
+        linters: [gosec]
+        text: 'G402: TLS InsecureSkipVerify set to true'
+        source: '^\s*return &tls\.Config\{MinVersion: tls\.VersionTLS12, InsecureSkipVerify: true\}$'
+      # --probe asks this same server, over loopback or its unix socket, if it
+      # answers: its certificate says nothing about that (D32).
+      - path: ^cmd/arcane-mcp/probe_tls\.go$
+        linters: [gosec]
+        text: 'G402: TLS InsecureSkipVerify set to true'
+        source: '^\s*return &tls\.Config\{InsecureSkipVerify: true, MinVersion: tls\.VersionTLS12\}$'
+      # The address --probe asks is the operator's own listen address.
+      - path: ^cmd/arcane-mcp/probe\.go$
+        linters: [gosec]
+        text: 'G704: '
+        source: '^\s*(req, err := http\.NewRequestWithContext\(ctx, http\.MethodGet, url, http\.NoBody\)|resp, err := client\.Do\(req\))$'
+      # The unix socket the operator tells the server to listen on.
+      - path: ^cmd/arcane-mcp/listen\.go$
+        linters: [gosec]
+        text: 'G703: '
+        source: 'os\.(Chmod|Lstat|Remove)\(path'
+      # The certificate and key files the operator names.
+      - path: ^cmd/arcane-mcp/tls\.go$
+        linters: [gosec]
+        text: 'G703: '
+        source: 'os\.Stat\((certFile|keyFile)\)'
+      # The configuration's own warnings. The handlers quote a message that
+      # holds a line break.
+      - path: ^cmd/arcane-mcp/main\.go$
+        linters: [gosec]
+        text: 'G706: '
+        source: 'logger\.Warn\(w\)$'
+      # The environment file the operator names.
+      - path: ^internal/config/envfile\.go$
+        linters: [gosec]
+        text: 'G703: '
+        source: 'os\.Open\(filepath\.Clean\(path\)\)'
+      # make update-spec downloads the document from the Arcane that
+      # ARCANE_URL names.
+      - path: ^cmd/fetch_spec/main\.go$
+        linters: [gosec]
+        text: 'G704: '
+        source: '^\s*(req, err := http\.NewRequestWithContext\(ctx, http\.MethodGet, url, http\.NoBody\)|resp, err := http\.DefaultClient\.Do\(req\))$'
+      # Repository commands that run git, by the path found for it, in the
+      # checkout they were given: with arguments each command builds itself,
+      # then with fixed ones to list the files.
+      - path: ^cmd/(audit_dco/git|audit_ratchets/git|reproduce_release/main)\.go$
+        linters: [gosec]
+        text: 'G204: '
+        source: '^\s*cmd := exec\.CommandContext\(ctx, (bin|git), args\.\.\.\)$'
+      - path: ^cmd/(audit_file_headers/files|audit_package_names/main)\.go$
+        linters: [gosec]
+        text: 'G204: '
+        source: '^\s*cmd := exec\.CommandContext\(ctx, (bin|git), "-C", (dir|root), "ls-files", "-z", '
+      # Repository commands that run go, by the path found for it: to list the
+      # modules a release links, to read Arcane's permissions from its checkout
+      # and to build the release again with its own flags.
+      - path: ^cmd/gen_third_party_notices/notices\.go$
+        linters: [gosec]
+        text: 'G204: '
+        source: 'exec\.CommandContext\(context\.Background\(\), filepath\.Join\(g\.root, "bin", "go"\), args\.\.\.\)'
+      - path: ^cmd/internal/arcanescan/vocab\.go$
+        linters: [gosec]
+        text: 'G204: '
+        source: '^\s*cmd := exec\.CommandContext\(ctx, goBin, "run", ("-overlay="\+overlayFile, "\./"\+dumpPackage|"-tags", "exclude_frontend", "\./cmd", "permissions", "-o", out)\)$'
+      - path: ^cmd/reproduce_release/recipe\.go$
+        linters: [gosec]
+        text: 'G204: '
+        source: '^\s*cmd := exec\.CommandContext\(ctx, goBin, args\.\.\.\)$'
+      # The administrator's password of the disposable end-to-end estate, which
+      # test/e2e/docker-compose.yml sets.
+      - path: ^test/e2e/estate/provision\.go$
+        linters: [gosec]
+        text: 'G101: '
+        source: '^\s*DefaultAdminPassword = "Arcane-e2e-admin1"$'
+      # The end-to-end harness builds and starts the server under test, and
+      # asks docker about its host.
+      - path: ^test/e2e/harness/(caller|elicit|server)\.go$
+        linters: [gosec]
+        text: 'G204: '
+        source: '^\s*cmd := (exec\.Command\((bin, args\.\.\.|l\.bin)\) |exec\.CommandContext\(ctx, "go", "build", "-trimpath", "-o", out, "\./cmd/arcane-mcp"\)$)'
+      - path: ^test/e2e/harness/host\.go$
+        linters: [gosec]
+        text: 'G204: '
+        source: 'exec\.CommandContext\(ctx, dockerCommand\[0\], args\.\.\.\)\.Output\(\)$'
+      # The server binary that E2E_SERVER_BINARY names.
+      - path: ^test/e2e/harness/server\.go$
+        linters: [gosec]
+        text: 'G703: '
+        source: 'os\.Stat\(abs\)'
+      # The model evaluation shuffles the tools it offers the same way in every
+      # run, from a seed made of the case's name: no secret is drawn from it.
+      - path: ^test/modeleval/slice\.go$
+        linters: [gosec]
+        text: 'G404: '
+        source: 'rand\.New\(rand\.NewPCG\(seed, '
 
 formatters:
   enable:

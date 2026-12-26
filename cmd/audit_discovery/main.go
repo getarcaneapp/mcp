@@ -54,6 +54,7 @@ import (
 
 	"github.com/jmrplens/arcane-mcp/v3/internal/tools"
 	"github.com/jmrplens/arcane-mcp/v3/internal/toolutil"
+	"github.com/jmrplens/arcane-mcp/v3/internal/treefile"
 )
 
 // baselineDir holds the committed baseline, one file per domain, relative
@@ -186,8 +187,7 @@ func runUpdate(stdout, stderr io.Writer, dir string, items map[string][]string, 
 	}
 	byDomain := splitByDomain(items)
 	for _, d := range written {
-		path := filepath.Join(dir, d+".json")
-		if err := os.WriteFile(path, encodeBaseline(byDomain[d]), 0o644); err != nil { //nolint:gosec // a committed, world-readable file
+		if err := treefile.Write(dir, d+".json", encodeBaseline(byDomain[d])); err != nil {
 			return failed(stderr, err)
 		}
 	}
@@ -231,8 +231,7 @@ func checkDir(dir string, items map[string][]string, domains []string) ([]string
 	}
 	byDomain := splitByDomain(items)
 	for _, d := range domains {
-		path := filepath.Join(dir, d+".json")
-		data, readErr := os.ReadFile(path) //nolint:gosec // a committed baseline file
+		data, readErr := treefile.Read(dir, d+".json")
 		if errors.Is(readErr, os.ErrNotExist) {
 			problems = append(problems, fmt.Sprintf("%s/%s.json: missing: write it with go run ./cmd/audit_discovery -update -domain %s", baselineDir, d, d))
 			continue

@@ -6,6 +6,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"crypto/x509"
 	"encoding/pem"
 	"net"
@@ -126,7 +127,7 @@ func TestProbeClient_NonLoopbackVerifiesAgainstTheCertificate(t *testing.T) {
 		t.Fatalf("%q %v", url, err)
 	}
 	tr, _ := client.Transport.(*http.Transport)
-	if tr.TLSClientConfig.InsecureSkipVerify || tr.TLSClientConfig.RootCAs == nil {
+	if tr.TLSClientConfig.InsecureSkipVerify || tr.TLSClientConfig.RootCAs == nil || tr.TLSClientConfig.MinVersion != tls.VersionTLS12 {
 		t.Fatal("a non-loopback listener is not verified")
 	}
 	if _, url, _ = probeClient(config.ProbeTarget{Addr: "[::]:8080"}, "/readyz", time.Second); url != "http://[::1]:8080/readyz" {

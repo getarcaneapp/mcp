@@ -272,7 +272,7 @@ func auditRepo(dir string, pol policy) (report, error) {
 	wfs := make([]*workflowFile, len(files))
 	shapes := make([][]finding, len(files))
 	for i, file := range files {
-		data, readErr := os.ReadFile(file) //nolint:gosec // a workflow file of this repository
+		data, readErr := os.ReadFile(filepath.Clean(file))
 		if readErr != nil {
 			return rep, fmt.Errorf("read %s: %w", file, readErr)
 		}

@@ -358,7 +358,7 @@ func TestRealMain_ExportDisagrees(t *testing.T) {
 // A conditional permission on a route several actions call is answered by
 // the note of any of them, and a refusal names them all, sorted.
 func TestCheckConditions_SeveralActions(t *testing.T) {
-	routes := map[string]conditionalRoute{"POST /agents/{id}/things": {route: argScan().Routes[2], actions: []string{"thing.zz", "thing.create"}}}
+	routes := map[string]calledRoute{"POST /agents/{id}/things": {route: argScan().Routes[2], actions: []string{"thing.zz", "thing.create"}}}
 	vocab := vocabulary(argVocab())
 	if errs := checkConditions(routes, argNotes(t, "Needs things:push."), vocab); len(errs) != 0 {
 		t.Errorf("named by one of them: %v", errs)

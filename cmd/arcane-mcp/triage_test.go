@@ -31,6 +31,10 @@ func TestHTTPServer_Timeouts(t *testing.T) {
 	if stdioStopGrace <= 0 || stdioStopGrace > 10*time.Second {
 		t.Fatalf("stdioStopGrace = %s", stdioStopGrace)
 	}
+	// Zero would be a dial with no bound of its own.
+	if staleSocketDial < 100*time.Millisecond || staleSocketDial > time.Second {
+		t.Fatalf("staleSocketDial = %s", staleSocketDial)
+	}
 }
 
 const initializeBody = `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}`

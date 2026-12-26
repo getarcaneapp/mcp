@@ -93,6 +93,18 @@ func TestRun_VendorsNormalisedSpecAndVersion(t *testing.T) {
 	}
 }
 
+// A run that fails exits 1: here -url, given empty, leaves nothing to ask.
+func TestMain_FailedRun_ExitsOne(t *testing.T) {
+	code, args := 0, os.Args
+	exit = func(c int) { code = c }
+	os.Args = []string{"fetch_spec", "-url", "", "-out", t.TempDir()}
+	t.Cleanup(func() { exit, os.Args = os.Exit, args })
+	main()
+	if code != 1 {
+		t.Errorf("exit %d, want 1", code)
+	}
+}
+
 func TestRun_Failures(t *testing.T) {
 	good := `{"paths":{}}`
 	okVersion := `{"currentVersion":"v1"}`

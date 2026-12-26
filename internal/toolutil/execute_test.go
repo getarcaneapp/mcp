@@ -148,6 +148,12 @@ func TestBuildRequest_QueryHeaderCookie_Bound(t *testing.T) {
 			cookies := map[string]string{}
 			for _, c := range req.Cookies {
 				cookies[c.Name] = c.Value
+				// The attributes stay out of the request.
+				sent := &http.Request{Header: http.Header{}}
+				sent.AddCookie(c)
+				if got, want := sent.Header.Get("Cookie"), c.Name+"="+c.Value; got != want {
+					t.Errorf("the request carries %q, want %q", got, want)
+				}
 			}
 			checkValues(t, "query", tt.wantQuery, req.Query.Get)
 			checkValues(t, "header", tt.wantHeader, req.Header.Get)

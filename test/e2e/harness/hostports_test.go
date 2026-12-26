@@ -10,7 +10,7 @@ import (
 
 func TestNewHostPorts_StartsInRange(t *testing.T) {
 	for range 1000 {
-		if p := NewHostPorts().Take(1); p < hostPortMin || p >= hostPortMax {
+		if p := NewHostPorts().next; p < hostPortMin || p >= hostPortMax {
 			t.Fatalf("first port %d is outside [%d, %d)", p, hostPortMin, hostPortMax)
 		}
 	}

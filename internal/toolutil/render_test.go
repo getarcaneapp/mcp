@@ -324,6 +324,8 @@ func TestRender_ByteSizes(t *testing.T) {
 	}{
 		{"size", float64(999), "999", "999", true},
 		{"size", float64(1000), "1.0 kB", "1000 (1.0 kB)", false},
+		{"size", float64(999_999), "1000.0 kB", "999999 (1000.0 kB)", false},
+		{"size", float64(1_000_000), "1.0 MB", "1000000 (1.0 MB)", false},
 		{"size", float64(1_500_000_000), "1.5 GB", "1500000000 (1.5 GB)", false},
 		{"size", float64(1e20), "100000.0 PB", "100000000000000000000 (100000.0 PB)", false},
 		{"size", json.Number("2500"), "2.5 kB", "2500 (2.5 kB)", false},

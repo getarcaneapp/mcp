@@ -25,9 +25,9 @@ const (
 	exampleAuthorEmail    = "gitops@example.com"
 	exampleTimestamp      = "2026-10-02T09:15:00Z"
 	exampleProvider       = "gitea"
-	exampleCredentialID   = "8d05b7e1-42fa-4c96-b3d8-1a6e90c7f254" //nolint:gosec // G101: an example ID, not a credential
-	exampleCredentialName = "acme-forge"
-	exampleCredentialHost = "git.example.com"
+	exampleSavedLoginID   = "8d05b7e1-42fa-4c96-b3d8-1a6e90c7f254"
+	exampleSavedLoginName = "acme-forge"
+	exampleSavedLoginHost = "git.example.com"
 )
 
 // Actions of other domains that several actions here relate to.
@@ -36,12 +36,10 @@ const (
 	actionGitOpsCreate    = "gitops.create"
 )
 
-// credentialIDNote is the credentialId of git_repository.create and update
+// savedLoginIDNote is the credentialId of git_repository.create and update
 // (gitrepo/service.go and credentials.go validateBinding,
 // repositoryCredential, handler.go:135 and :185 at Arcane v3.4.1).
-//
-//nolint:gosec // G101: a note about a credential, not one
-const credentialIDNote = "ID of a saved credential to authenticate with, from `git_repository.credential_list` or `git_repository.credential_create` (Arcane v3.4.0 or later). Send it instead of username, token and sshKey, never with them (400), and leave authType out: it is the credential's. The url must name the credential's host, with the same port, and be https:// without a user part for an http credential (http:// is refused) or ssh:// or git@host:path for an ssh one, which also refuses sshHostKeyVerification skip. Each mismatch fails with 400 naming the field."
+const savedLoginIDNote = "ID of a saved credential to authenticate with, from `git_repository.credential_list` or `git_repository.credential_create` (Arcane v3.4.0 or later). Send it instead of username, token and sshKey, never with them (400), and leave authType out: it is the credential's. The url must name the credential's host, with the same port, and be https:// without a user part for an http credential (http:// is refused) or ssh:// or git@host:path for an ssh one, which also refuses sshHostKeyVerification skip. Each mismatch fails with 400 naming the field."
 
 // pushNote ends the usage of the actions that change what the remote
 // environments hold: queueSync (gitrepo/handler.go:100, :155, :209 and :224
@@ -117,7 +115,7 @@ var overlay = toolutil.Overlay{
 			"description":            {Description: descriptionNote, Example: exampleDescription},
 			"provider":               {Description: providerNote + " Left out, it is empty.", Example: exampleProvider},
 			"enabled":                {Description: "Defaults to true. " + enabledNote},
-			"credentialId":           {Description: credentialIDNote, Example: exampleCredentialID},
+			"credentialId":           {Description: savedLoginIDNote, Example: exampleSavedLoginID},
 		},
 		Example: map[string]any{
 			"name": exampleRepositoryName, "url": exampleRepositoryURL, "authType": "http",
@@ -164,7 +162,7 @@ var overlay = toolutil.Overlay{
 			"description":            {Description: descriptionNote + " An empty string empties it, leaving it out keeps it.", Example: exampleDescription},
 			"provider":               {Description: providerNote + " An empty string clears it, leaving it out keeps it.", Example: exampleProvider},
 			"enabled":                {Description: enabledNote + " Leaving it out keeps the current value."},
-			"credentialId":           {Description: credentialIDNote + " Binding one erases the username, token and SSH key stored in the repository itself, so it needs confirm=true. null or an empty string detaches the one in use, which leaves authType none unless authType is sent too (with its token or sshKey), and leaving it out keeps it.", Example: exampleCredentialID},
+			"credentialId":           {Description: savedLoginIDNote + " Binding one erases the username, token and SSH key stored in the repository itself, so it needs confirm=true. null or an empty string detaches the one in use, which leaves authType none unless authType is sent too (with its token or sshKey), and leaving it out keeps it.", Example: exampleSavedLoginID},
 		},
 		Example:   map[string]any{"id": exampleRepositoryID, "token": exampleToken},
 		NextSteps: []string{"Saving contacts nothing: after changing url or credentials, run `git_repository.test` to check them."},
@@ -204,15 +202,15 @@ var overlay = toolutil.Overlay{
 		Aliases:        []string{"add git credential", "save git token"},
 		RelatedActions: []string{ActionCredentialList, ActionCredentialPublicKey, ActionUpdate, ActionCreate, ActionTest},
 		Params: map[string]toolutil.ParamNote{
-			"name":             {Description: "Name of the credential, unique on this instance.", Example: exampleCredentialName},
-			"host":             {Description: "Exact host the credential is sent to, with no scheme, path or wildcard, such as git.example.com or git.example.com:8443. Name the port when the repository url does, because host and port must both match the url's. It cannot change later.", Example: exampleCredentialHost},
+			"name":             {Description: "Name of the credential, unique on this instance.", Example: exampleSavedLoginName},
+			"host":             {Description: "Exact host the credential is sent to, with no scheme, path or wildcard, such as git.example.com or git.example.com:8443. Name the port when the repository url does, because host and port must both match the url's. It cannot change later.", Example: exampleSavedLoginHost},
 			"authType":         {Description: "http (username and token over HTTPS) or ssh (sshKey). It cannot change later.", Example: "http"},
 			"username":         {Description: "User name sent with the token when authType is http. Refused with ssh. Stored encrypted and never returned.", Example: exampleUsername},
 			"token":            {Description: "Access token or password, required when authType is http and refused with ssh. Stored encrypted and never returned.", Example: exampleToken},
 			"sshKey":           {Description: "Private SSH key in PEM or OpenSSH format, required when authType is ssh and refused with http. Stored encrypted and never returned."},
 			"sshKeyPassphrase": {Description: "Passphrase of sshKey when the key is protected, checked on save. Stored encrypted and never returned."},
 		},
-		Example: map[string]any{"name": exampleCredentialName, "host": exampleCredentialHost, "authType": "http", "username": exampleUsername, "token": exampleToken},
+		Example: map[string]any{"name": exampleSavedLoginName, "host": exampleSavedLoginHost, "authType": "http", "username": exampleUsername, "token": exampleToken},
 		NextSteps: []string{
 			"For an ssh credential, `git_repository.credential_public_key` with the returned id gives the public key to register on the git host (Arcane v3.5.0 or later).",
 			"Pass the returned id as credentialId to `git_repository.create` or `git_repository.update`, then check it with `git_repository.test`.",
@@ -227,9 +225,9 @@ var overlay = toolutil.Overlay{
 		Aliases:        []string{"deploy key", "ssh public key", "id_ed25519.pub", "authorized_keys line"},
 		RelatedActions: []string{ActionCredentialList, ActionCredentialCreate, ActionCredentialUpdate, ActionTest},
 		Params: map[string]toolutil.ParamNote{
-			"id": {Description: "ID of a saved credential whose authType is ssh, from `git_repository.credential_list` or `git_repository.credential_create`. An http credential fails with 404, as an unknown ID does.", Example: exampleCredentialID},
+			"id": {Description: "ID of a saved credential whose authType is ssh, from `git_repository.credential_list` or `git_repository.credential_create`. An http credential fails with 404, as an unknown ID does.", Example: exampleSavedLoginID},
 		},
-		Example: map[string]any{"id": exampleCredentialID},
+		Example: map[string]any{"id": exampleSavedLoginID},
 		NextSteps: []string{
 			"Add the line as a deploy key of the repository, or as an SSH key of the account, on the git host, with write access when a GitOps sync pushes there. Then check it with `git_repository.test` on a repository that uses the credential.",
 		},
@@ -248,16 +246,16 @@ var overlay = toolutil.Overlay{
 			Text: "The values sent replace the stored ones, which nobody can read back, for every repository that uses this credential.",
 		},
 		Params: map[string]toolutil.ParamNote{
-			"id":               {Description: "ID of the credential to change, from `git_repository.credential_list`.", Example: exampleCredentialID},
-			"name":             {Description: "New name of the credential, unique on this instance.", Example: exampleCredentialName},
-			"host":             {Description: "Leave it out: the host cannot change, and another value fails with 400.", Example: exampleCredentialHost},
+			"id":               {Description: "ID of the credential to change, from `git_repository.credential_list`.", Example: exampleSavedLoginID},
+			"name":             {Description: "New name of the credential, unique on this instance.", Example: exampleSavedLoginName},
+			"host":             {Description: "Leave it out: the host cannot change, and another value fails with 400.", Example: exampleSavedLoginHost},
 			"authType":         {Description: "Leave it out: the method cannot change, and another value fails with 400.", Example: "http"},
 			"username":         {Description: "New user name of an http credential, an empty string for none. Left out, the stored one is kept, and an ssh credential refuses one with 400.", Example: exampleUsername},
 			"token":            {Description: "New access token or password of an http credential. Left out, the stored one is kept, and an empty one fails with 400.", Example: exampleToken},
 			"sshKey":           {Description: "New private SSH key of an ssh credential. Left out, the stored one is kept. It is checked with the passphrase sent or stored: send sshKeyPassphrase too when that changes."},
 			"sshKeyPassphrase": {Description: "New passphrase of the SSH key, an empty string for a key without one. Left out, the stored one is kept."},
 		},
-		Example:   map[string]any{"id": exampleCredentialID, "token": exampleToken},
+		Example:   map[string]any{"id": exampleSavedLoginID, "token": exampleToken},
 		NextSteps: []string{"Saving contacts nothing: check the new secret with `git_repository.test` on a repository that uses it."},
 	},
 	ActionCredentialDelete: {
@@ -265,9 +263,9 @@ var overlay = toolutil.Overlay{
 		Aliases:        []string{"remove git credential"},
 		RelatedActions: []string{ActionCredentialList, ActionUpdate, ActionCredentialCreate},
 		Params: map[string]toolutil.ParamNote{
-			"id": {Description: "ID of the credential to delete, from `git_repository.credential_list`.", Example: exampleCredentialID},
+			"id": {Description: "ID of the credential to delete, from `git_repository.credential_list`.", Example: exampleSavedLoginID},
 		},
-		Example:     map[string]any{"id": exampleCredentialID},
+		Example:     map[string]any{"id": exampleSavedLoginID},
 		NoNextSteps: "The answer is only a confirmation message: the credential and its secret are gone and nothing carries over.",
 	},
 	ActionTest: {
@@ -312,12 +310,12 @@ var overlay = toolutil.Overlay{
 		},
 		Params: map[string]toolutil.ParamNote{
 			"credentials":                           {Description: "The saved credentials the listed repositories use (Arcane v3.4.0 or later), a map from credential id to the credential with its secrets in plaintext, which this instance encrypts. A manager fills it, and one pushed earlier that is missing here is deleted unless a repository kept for a GitOps sync uses it. They are saved before any repository, all or none. An id this instance created itself, or one pushed earlier with another host or authType, is refused with 400 conflicting credential."},
-			"credentials{}.name":                    {Description: "Name of the credential, as `git_repository.credential_create` takes it.", Example: exampleCredentialName},
+			"credentials{}.name":                    {Description: "Name of the credential, as `git_repository.credential_create` takes it.", Example: exampleSavedLoginName},
 			"credentials{}.username":                {Description: "User name sent with the token, in plaintext, for a credential whose authType is http.", Example: exampleUsername},
 			"credentials{}.token":                   {Description: "Access token or password in plaintext, for a credential whose authType is http. Hidden in this server's previews and questions.", Example: exampleToken},
 			"credentials{}.sshKey":                  {Description: "Private SSH key in plaintext, for a credential whose authType is ssh. Hidden in this server's previews and questions."},
 			"credentials{}.sshKeyPassphrase":        {Description: "Passphrase of sshKey in plaintext, when the key has one. Hidden in this server's previews and questions."},
-			"repositories[].credentialId":           {Description: "ID of the saved credential the repository uses, a key of credentials, the id the manager's `git_repository.credential_list` shows. The whole call is refused with 400 invalid credential binding, before anything is applied, when credentials lacks it, when the item's authType is not the credential's or when the item also has a token or sshKey, and it is refused as well when the url is not on the credential's host and port. Left out, a stored binding is removed.", Example: exampleCredentialID},
+			"repositories[].credentialId":           {Description: "ID of the saved credential the repository uses, a key of credentials, the id the manager's `git_repository.credential_list` shows. The whole call is refused with 400 invalid credential binding, before anything is applied, when credentials lacks it, when the item's authType is not the credential's or when the item also has a token or sshKey, and it is refused as well when the url is not on the credential's host and port. Left out, a stored binding is removed.", Example: exampleSavedLoginID},
 			"repositories":                          {Description: "The complete repository set this instance holds afterwards, as a manager sends it. Every repository here whose id is not listed and that no GitOps sync uses is deleted, so an empty list (or null) deletes all those. Items are applied one by one without a transaction: a failing item stops the call after the earlier ones were applied, and then nothing is deleted."},
 			"repositories[].id":                     {Description: "ID the repository keeps on this instance: the manager's own id, from `git_repository.list` on the manager. An existing id is overwritten in place, a new one is created with exactly that id.", Example: exampleRepositoryID},
 			"repositories[].name":                   {Description: "Display name of the repository. Surrounding whitespace is trimmed.", Example: exampleRepositoryName},

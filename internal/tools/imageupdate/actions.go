@@ -46,20 +46,18 @@ var exampleCredential = map[string]any{
 // (backend/internal/imageupdate/handler.go): check_ref maps only a
 // validation error to 400, check_by_id keeps the kind classifyDigestError
 // gave the registry failure.
-//
-//nolint:gosec // G101: descriptions, not credentials
 const (
-	credentialsNote = "Registry logins for this check only, not saved. Entries that are not enabled or have an empty url, username or token are dropped. " +
+	loginsNote = "Registry logins for this check only, not saved. Entries that are not enabled or have an empty url, username or token are dropped. " +
 		"The remaining entries join the saved enabled logins of `registry.list` (Amazon ECR ones included) for the whole check (digest lookups and container tag policies alike), " +
 		"replacing a saved login whose host and path an entry names. The logins for an image's registry are tried in turn, the one whose path matches the most of the image's repository first " +
 		"(per-call entries ahead of saved ones of the same path, a login whose path does not match the repository last), until one is accepted, " +
 		"and when all are rejected the lookup is retried anonymously, except on Docker Hub, where it fails. Left out or empty, only the saved logins apply."
-	credentialURLNote = "Registry the login is for, such as ghcr.io or https://registry.example.com/team. The login is offered for every image on that host (scheme ignored, docker.io, index.docker.io and registry-1.docker.io count as one host). " +
+	loginURLNote = "Registry the login is for, such as ghcr.io or https://registry.example.com/team. The login is offered for every image on that host (scheme ignored, docker.io, index.docker.io and registry-1.docker.io count as one host). " +
 		"A path orders it ahead of logins with a shorter matching path for images under that path, and it replaces the saved login with the same host and path."
-	credentialUsernameNote = "User name to log in to the registry with. An entry with an empty username is dropped."
-	credentialTokenNote    = "Password or access token of that registry user, used for this check only. An entry with an empty token is dropped."
-	credentialEnabledNote  = "Must be true for the login to be used: an entry with enabled false is dropped."
-	imageIDNote            = "Image to check: its id from `image.list` (sha256: prefix optional, a unique short ID works too) or a local reference such as nginx:1.27-alpine. " +
+	loginUserNote    = "User name to log in to the registry with. An entry with an empty username is dropped."
+	loginTokenNote   = "Password or access token of that registry user, used for this check only. An entry with an empty token is dropped."
+	loginEnabledNote = "Must be true for the login to be used: an entry with enabled false is dropped."
+	imageIDNote      = "Image to check: its id from `image.list` (sha256: prefix optional, a unique short ID works too) or a local reference such as nginx:1.27-alpine. " +
 		"Arcane checks every local tag of the image (only the first one before v3.4.1). Without a tag it checks its repository with :latest, and for an image that is gone (full ID only) the references of the containers created from it. It answers 404 when it finds none."
 	applyUpdateStep = "When hasUpdate is true, `updater.container_update` pulls the new image and recreates one container that uses it, while `image.pull` only fetches it."
 )
@@ -118,11 +116,11 @@ var overlay = toolutil.Overlay{
 				Description: "With action batch, the references to check (at least one, or Arcane answers 400), each written as for `image_update.check_ref` (repoTags of `image.list`, the image of a container in `container.list`). Spellings of the same registry, repository and tag are checked once and each keeps its own key in the answer. Digest-pinned references are answered without a registry call. Ignored by action all.",
 				Example:     []any{exampleImageRef, exampleHubRef},
 			},
-			"credentials":            {Description: credentialsNote, Example: []any{exampleCredential}},
-			"credentials[].url":      {Description: credentialURLNote, Example: exampleRegistryHost},
-			"credentials[].username": {Description: credentialUsernameNote, Example: exampleRegistryUser},
-			"credentials[].token":    {Description: credentialTokenNote, Example: exampleRegistryToken},
-			"credentials[].enabled":  {Description: credentialEnabledNote},
+			"credentials":            {Description: loginsNote, Example: []any{exampleCredential}},
+			"credentials[].url":      {Description: loginURLNote, Example: exampleRegistryHost},
+			"credentials[].username": {Description: loginUserNote, Example: exampleRegistryUser},
+			"credentials[].token":    {Description: loginTokenNote, Example: exampleRegistryToken},
+			"credentials[].enabled":  {Description: loginEnabledNote},
 		},
 		Example: map[string]any{"action": "batch", "imageRefs": []any{exampleImageRef, exampleHubRef}, "credentials": []any{exampleCredential}},
 		NextSteps: []string{

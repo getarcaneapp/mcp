@@ -42,10 +42,8 @@ func renderTextDownload(b *strings.Builder, data map[string]any, content string)
 		}
 		rest[k] = v
 	}
-	if len(rest) > 0 {
-		renderObject(b, rest, nil)
-		b.WriteString("\n")
-	}
+	renderObject(b, rest, nil) // never empty: textDownload asks for contentType and bytes
+	b.WriteString("\n")
 	writeFenced(b, "", content)
 	if hasNote {
 		b.WriteString(EscapeInline(note))
@@ -340,11 +338,12 @@ func humanBytes(key string, v any) string {
 	if n < 1000 {
 		return ""
 	}
-	units := []string{"kB", "MB", "GB", "TB", "PB"}
-	i := -1
-	for n >= 1000 && i < len(units)-1 {
+	var unit string
+	for _, unit = range []string{"kB", "MB", "GB", "TB", "PB"} {
 		n /= 1000
-		i++
+		if n < 1000 {
+			break
+		}
 	}
-	return fmt.Sprintf("%.1f %s", n, units[i]) //nolint:gosec // G602: n >= 1000 runs the loop once, and its condition keeps i below len(units)
+	return fmt.Sprintf("%.1f %s", n, unit)
 }

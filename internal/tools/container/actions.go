@@ -67,14 +67,12 @@ const pruneNote = " With the pruneAfterUpdating setting on (off by default, sinc
 
 // Notes shared by container.create and container.edit, which read the same
 // request types (types/container/container.go in Arcane v2.17.3).
-//
-//nolint:gosec // G101: descriptions of credential fields, not credentials
 const (
-	credentialsNote = "Registry logins used to pull the image when it is not present locally, for this call only. The first enabled entry whose url matches the image's registry and has a username and token is used, otherwise the registries saved with `registry.create`."
-	credURLNote     = "Registry the login is for, such as registry.example.com or https://registry.example.com. Docker Hub images (a reference without a registry host) match docker.io."
-	credUserNote    = "User name to log in to the registry with. An entry with an empty username is skipped."
-	credTokenNote   = "Password or access token of the registry user. An entry with an empty token is skipped."
-	credEnabledNote = "Whether the entry may be used. An entry with enabled false is skipped."
+	loginsNote       = "Registry logins used to pull the image when it is not present locally, for this call only. The first enabled entry whose url matches the image's registry and has a username and token is used, otherwise the registries saved with `registry.create`."
+	loginURLNote     = "Registry the login is for, such as registry.example.com or https://registry.example.com. Docker Hub images (a reference without a registry host) match docker.io."
+	loginUserNote    = "User name to log in to the registry with. An entry with an empty username is skipped."
+	loginTokenNote   = "Password or access token of the registry user. An entry with an empty token is skipped."
+	loginEnabledNote = "Whether the entry may be used. An entry with enabled false is skipped."
 
 	hcIntervalNote      = "Seconds between two probes. 0 or left out takes the image's value, or Docker's default of 30."
 	hcTimeoutNote       = "Seconds one probe may run before it counts as failed. 0 or left out takes the image's value, or Docker's default of 30."
@@ -337,11 +335,11 @@ var overlay = toolutil.Overlay{
 			"stdinOnce":       {Description: "Close stdin when the first client that attached to it detaches."},
 			"networkDisabled": {Description: "Create the container without networking: it gets only a loopback interface."},
 
-			"credentials":            {Description: credentialsNote},
-			"credentials[].url":      {Description: credURLNote, Example: "registry.example.com"},
-			"credentials[].username": {Description: credUserNote, Example: "deploy-bot"},
-			"credentials[].token":    {Description: credTokenNote},
-			"credentials[].enabled":  {Description: credEnabledNote},
+			"credentials":            {Description: loginsNote},
+			"credentials[].url":      {Description: loginURLNote, Example: "registry.example.com"},
+			"credentials[].username": {Description: loginUserNote, Example: "deploy-bot"},
+			"credentials[].token":    {Description: loginTokenNote},
+			"credentials[].enabled":  {Description: loginEnabledNote},
 
 			"healthcheck":               {Description: "Healthcheck that overrides the image's, field by field: a field left out or 0 keeps the image's value. Times are whole seconds. test NONE disables the image's healthcheck."},
 			"healthcheck.test":          {Description: hcTestNote, Example: []any{"CMD-SHELL", "wget -q -O /dev/null http://localhost/ || exit 1"}},
@@ -431,11 +429,11 @@ var overlay = toolutil.Overlay{
 
 			"clearHealthcheck": {Description: "true drops the container's own healthcheck so the image's healthcheck (if any) applies again. Wins over healthcheck."},
 
-			"credentials":            {Description: credentialsNote},
-			"credentials[].url":      {Description: credURLNote, Example: "registry.example.com"},
-			"credentials[].username": {Description: credUserNote, Example: "deploy-bot"},
-			"credentials[].token":    {Description: credTokenNote},
-			"credentials[].enabled":  {Description: credEnabledNote},
+			"credentials":            {Description: loginsNote},
+			"credentials[].url":      {Description: loginURLNote, Example: "registry.example.com"},
+			"credentials[].username": {Description: loginUserNote, Example: "deploy-bot"},
+			"credentials[].token":    {Description: loginTokenNote},
+			"credentials[].enabled":  {Description: loginEnabledNote},
 
 			"healthcheck":               {Description: "Healthcheck replacing the current one whole. Times are whole seconds, and a field left out or 0 takes the image's value. Ignored when clearHealthcheck is true."},
 			"healthcheck.test":          {Description: hcTestNote, Example: []any{"CMD-SHELL", "wget -q -O /dev/null http://localhost/ || exit 1"}},

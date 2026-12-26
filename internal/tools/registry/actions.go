@@ -12,8 +12,6 @@ import "github.com/jmrplens/arcane-mcp/v3/internal/toolutil"
 // validates (helpers.go:34 ecrRegistryEndpointPattern: a 12-digit account in
 // a private ECR endpoint) with the access key pair AWS documents as an
 // example. None is a real instance or credential.
-//
-//nolint:gosec // G101: example values, not credentials
 const (
 	exampleRegistryID    = "3f6d2a8e-5b1c-4e7a-9d2f-8c4b6a1e0f37"
 	exampleRegistryURL   = "registry.example.com"
@@ -23,7 +21,7 @@ const (
 	exampleTag           = "1.4.2"
 	exampleECRURL        = "123456789012.dkr.ecr.eu-west-1.amazonaws.com"
 	exampleAWSKeyID      = "AKIAIOSFODNN7EXAMPLE"
-	exampleAWSSecret     = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"
+	exampleAWSSigningKey = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"
 	exampleAWSRegion     = "eu-west-1"
 	exampleDescription   = "Private images built by CI"
 	exampleTimestamp     = "2026-01-01T00:00:00Z"

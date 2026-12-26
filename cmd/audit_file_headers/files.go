@@ -39,7 +39,6 @@ func listFiles(ctx context.Context, dir string) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("find git: %w", err)
 	}
-	// #nosec G204 G702 -- the program is the absolute path just resolved, with fixed arguments and the directory this command was given
 	cmd := exec.CommandContext(ctx, bin, "-C", dir, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--deduplicate")
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr

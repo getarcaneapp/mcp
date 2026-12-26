@@ -43,11 +43,11 @@ type certStamp struct {
 }
 
 func stampOf(certFile, keyFile string) (certStamp, error) {
-	ci, err := os.Stat(certFile) //nolint:gosec // G703: the operator's own ARCANE_MCP_HTTP_TLS_CERT/_KEY
+	ci, err := os.Stat(certFile)
 	if err != nil {
 		return certStamp{}, fmt.Errorf("stat certificate: %w", err)
 	}
-	ki, err := os.Stat(keyFile) //nolint:gosec // G703: the operator's own ARCANE_MCP_HTTP_TLS_CERT/_KEY
+	ki, err := os.Stat(keyFile)
 	if err != nil {
 		return certStamp{}, fmt.Errorf("stat key: %w", err)
 	}

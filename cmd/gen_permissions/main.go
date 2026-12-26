@@ -48,6 +48,7 @@ import (
 	"github.com/jmrplens/arcane-mcp/v3/cmd/internal/arcanescan"
 	"github.com/jmrplens/arcane-mcp/v3/internal/inventory"
 	"github.com/jmrplens/arcane-mcp/v3/internal/openapi"
+	"github.com/jmrplens/arcane-mcp/v3/internal/treefile"
 )
 
 func main() {
@@ -184,7 +185,7 @@ func run(ctx context.Context, o options, stdout io.Writer) error {
 		return fmt.Errorf("api/permissions.yaml differs from Arcane %s's source (run make gen-permissions)", version)
 	}
 	if !bytes.Equal(r.committed, out) {
-		if err = os.WriteFile(filepath.Join(r.dir, "permissions.yaml"), out, 0o644); err != nil { //nolint:gosec // vendored source file, world-readable like the rest of the tree
+		if err = treefile.Write(r.dir, "permissions.yaml", out); err != nil {
 			return fmt.Errorf("write permissions.yaml: %w", err)
 		}
 		_, _ = fmt.Fprintf(stdout, "permissions.yaml: %d actions, %d permissions, from Arcane %s\n", len(gen.Actions), len(gen.Vocabulary), version)
@@ -205,7 +206,7 @@ func (r *repo) syncTable(p *inventory.Permissions, check bool, stdout io.Writer)
 	if check {
 		return fmt.Errorf("%s is not api/permissions.yaml and api/permission-notes.yaml as cmd/gen_permissions writes them (run make gen-access-table)", tablePath)
 	}
-	if err = os.WriteFile(filepath.Join(r.root, tablePath), src, 0o644); err != nil { //nolint:gosec // source file, world-readable like the rest of the tree
+	if err = treefile.Write(r.root, tablePath, src); err != nil {
 		return fmt.Errorf("write %s: %w", tablePath, err)
 	}
 	_, _ = fmt.Fprintf(stdout, "%s: %d actions, %d notes\n", tablePath, len(p.Actions), len(r.notes.Notes))
@@ -243,7 +244,7 @@ func generate(inv *inventory.Inventory, scan *arcanescan.Result, vocab *arcanesc
 	for _, er := range inv.Extra {
 		extraByID[er.ID] = er
 	}
-	rr := routeReader{inv: inv, notes: notes, scan: scan, humaByID: humaByID, extraByID: extraByID, usedMW: map[string]bool{}, conditional: map[string]conditionalRoute{}}
+	rr := routeReader{inv: inv, notes: notes, scan: scan, humaByID: humaByID, extraByID: extraByID, usedMW: map[string]bool{}, called: map[string]calledRoute{}}
 	for id, routeIDs := range inv.ActionRoutes() {
 		found, routeErrs := rr.routesOf(id, routeIDs)
 		errs = append(errs, routeErrs...)
@@ -262,14 +263,13 @@ func generate(inv *inventory.Inventory, scan *arcanescan.Result, vocab *arcanesc
 		}
 		p.Actions[id] = entry
 	}
-	usedMW, conditional := rr.usedMW, rr.conditional
 	for _, m := range notes.Middlewares {
-		if !usedMW[m.Name] {
+		if !rr.usedMW[m.Name] {
 			errs = append(errs, fmt.Errorf("permission-notes.yaml reviews middleware %q, which no catalog route has (a stale entry)", m.Name))
 		}
 	}
 	errs = append(errs, checkSites(scan, notes)...)
-	errs = append(errs, checkConditions(conditional, notes, p.Vocabulary)...)
+	errs = append(errs, checkConditions(rr.called, notes, p.Vocabulary)...)
 	if len(errs) == 0 {
 		errs = append(errs, inv.CheckPermissions(p, notes, version))
 	}
@@ -278,15 +278,15 @@ func generate(inv *inventory.Inventory, scan *arcanescan.Result, vocab *arcanesc
 
 // routeReader finds the routes of each action in the scan, and keeps what
 // they say beyond the action's entry: the middlewares they use and the
-// routes that declare conditional permissions.
+// actions that call each route.
 type routeReader struct {
-	inv         *inventory.Inventory
-	notes       *inventory.PermissionNotes
-	scan        *arcanescan.Result
-	humaByID    map[string]arcanescan.Route
-	extraByID   map[string]inventory.ExtraRoute
-	usedMW      map[string]bool
-	conditional map[string]conditionalRoute
+	inv       *inventory.Inventory
+	notes     *inventory.PermissionNotes
+	scan      *arcanescan.Result
+	humaByID  map[string]arcanescan.Route
+	extraByID map[string]inventory.ExtraRoute
+	usedMW    map[string]bool
+	called    map[string]calledRoute
 }
 
 // routesOf is the scanned routes of action id, one per route found, with
@@ -307,19 +307,16 @@ func (rr *routeReader) routesOf(id string, routeIDs []string) ([]arcanescan.Rout
 			}
 		}
 		found = append(found, rt)
-		if len(rt.Auth.Conditions) > 0 {
-			key := rt.Method + " " + rt.Path
-			cr := rr.conditional[key]
-			cr.route, cr.actions = rt, append(cr.actions, id)
-			rr.conditional[key] = cr
-		}
+		key := rt.Method + " " + rt.Path
+		cr := rr.called[key]
+		cr.route, cr.actions = rt, append(cr.actions, id)
+		rr.called[key] = cr
 	}
 	return found, errs
 }
 
-// conditionalRoute is a route with declared conditional permissions, and
-// the catalog actions that call it.
-type conditionalRoute struct {
+// calledRoute is a route and the catalog actions that call it.
+type calledRoute struct {
 	route   arcanescan.Route
 	actions []string
 }
@@ -328,7 +325,7 @@ type conditionalRoute struct {
 // declares (MetaPermissionConditions, an Echo table route's Conditions):
 // each is a permission of the vocabulary that the note of an action
 // calling the route names, so no requirement Arcane exports goes unserved.
-func checkConditions(routes map[string]conditionalRoute, notes *inventory.PermissionNotes, vocab map[string]inventory.PermissionInfo) []error {
+func checkConditions(routes map[string]calledRoute, notes *inventory.PermissionNotes, vocab map[string]inventory.PermissionInfo) []error {
 	var errs []error
 	for _, key := range keysOfSorted(routes) {
 		cr := routes[key]

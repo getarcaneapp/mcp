@@ -25,8 +25,12 @@ import (
 	"github.com/jmrplens/arcane-mcp/v3/test/modeleval/provider"
 )
 
-// attemptTimeout bounds one attempt, fixtures and teardown included.
-const attemptTimeout = 10 * time.Minute
+const (
+	// attemptTimeout bounds one attempt, fixtures and teardown included.
+	attemptTimeout = 10 * time.Minute
+	// requestTimeout bounds one request to Arcane.
+	requestTimeout = 5 * time.Minute
+)
 
 // runner is one run: the configuration, the catalog, the Arcane behind the
 // server, and where the shards go.
@@ -56,7 +60,7 @@ func newRunner(ctx context.Context, cfg runConfig, read func(string) string, roo
 	}
 	client, err := arcane.New(arcane.Options{
 		BaseURL: t.BaseURL, Username: t.Username, Password: t.Password,
-		Timeout: 5 * time.Minute, UserAgent: "arcane-mcp-modeleval/" + version.Version,
+		Timeout: requestTimeout, UserAgent: "arcane-mcp-modeleval/" + version.Version,
 	})
 	if err != nil {
 		return nil, nil, err
@@ -190,11 +194,15 @@ func (r *runner) attempt(ctx context.Context, adapter provider.Provider, sess *s
 func gitState(ctx context.Context, root string) (commit string, dirty bool) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "git", "-C", root, "rev-parse", "HEAD").Output() //nolint:gosec // G204: fixed arguments
+	head := exec.CommandContext(ctx, "git", "rev-parse", "HEAD")
+	head.Dir = root
+	out, err := head.Output()
 	if err != nil {
 		return "", false
 	}
-	status, err := exec.CommandContext(ctx, "git", "-C", root, "status", "--porcelain", "--untracked-files=no").Output() //nolint:gosec // G204: fixed arguments
+	changes := exec.CommandContext(ctx, "git", "status", "--porcelain", "--untracked-files=no")
+	changes.Dir = root
+	status, err := changes.Output()
 	return strings.TrimSpace(string(out)), err == nil && strings.TrimSpace(string(status)) != ""
 }
 

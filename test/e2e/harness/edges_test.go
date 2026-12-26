@@ -438,3 +438,23 @@ func TestFakeWrite_ValueThatDoesNotEncode(t *testing.T) {
 		t.Errorf("status %d, answered %d; want 500", status, rec.Code)
 	}
 }
+
+// TestHealthPoll: a server that starts is asked neither in a busy loop nor
+// so rarely that every start waits for it.
+func TestHealthPoll(t *testing.T) {
+	if healthPoll < 10*time.Millisecond || healthPoll > time.Second {
+		t.Errorf("healthPoll = %s", healthPoll)
+	}
+}
+
+func TestSyncBuffer_From(t *testing.T) {
+	var b SyncBuffer
+	if _, err := b.Write([]byte("abc")); err != nil {
+		t.Fatal(err)
+	}
+	for off, want := range map[int]string{0: "abc", 2: "c", 3: "", 9: ""} {
+		if got := b.From(off); got != want {
+			t.Errorf("From(%d) = %q, want %q", off, got, want)
+		}
+	}
+}

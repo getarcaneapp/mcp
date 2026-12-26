@@ -7,18 +7,16 @@ import "github.com/jmrplens/arcane-mcp/v3/internal/toolutil"
 
 // Example values the examples share. exampleAccentColor is a six-digit hex
 // color, one of the forms types.SafeAccentColor accepts (types/settings.go
-// in Arcane v3.2.1). examplePwaIconFilename is one of the eight names in
+// in Arcane v3.2.1). exampleAppIconFilename is one of the eight names in
 // allowedPWAIconFilenames (backend/internal/appimages/handler.go:58-67),
 // the one Arcane's own spec shows. examplePNG is a 512x512 white PNG of 197
 // bytes (1-bit grayscale), the smallest size upload_pwa_icon takes
 // (appimages/service.go:61, helpers.go:49-51), so the one image serves the
 // three upload examples (an SVG in content would read as a template slot to
 // the example rules, which refuse a whole value in angle brackets).
-//
-//nolint:gosec // G101: an icon file name and an example image, not credentials
 const (
 	exampleAccentColor     = "#0ea5e9"
-	examplePwaIconFilename = "icon-192x192.png"
+	exampleAppIconFilename = "icon-192x192.png"
 	examplePNG             = "iVBORw0KGgoAAAANSUhEUgAAAgAAAAIAAQAAAADcA+lXAAAAjElEQVR42u3MMQ0AAAwDoPo33YrYtQQEkB5FIBAIBAKBQCAQCAQCgUAgEAgEAoFAIBAIBAKBQCAQCAQCgUAgEAgEAoFAIBAIBAKBQCAQCAQCgUAgEAgEAoFAIBAIBAKBQCAQCAQCgUAgEAgEAoFAIBAIBAKBQCAQCAQCgUAgEAgEAoFAIBAIBAKB4HcwNvqHcg2WKzYAAAAASUVORK5CYII="
 )
 
@@ -170,9 +168,9 @@ var overlay = toolutil.Overlay{
 		Usage:          "A sized PNG icon of the installable web app (public, no login needed), returned as a base64 embedded resource. filename is required and must be exactly one of icon-72x72.png, icon-96x96.png, icon-128x128.png, icon-144x144.png, icon-152x152.png, icon-192x192.png, icon-384x384.png or icon-512x512.png, and any other name fails with 400 invalid PWA icon filename. An icon uploaded with app_image.upload_pwa_icon is served instead, resized to that size. Preview (non-stable) builds with developmentBrandingEnabled on and no upload serve the development icons.",
 		RelatedActions: []string{ActionUploadPwaIcon, ActionGetFavicon, ActionGetLogo},
 		Params: map[string]toolutil.ParamNote{
-			"filename": {Description: "Icon file name, icon-SIZExSIZE.png where SIZE is the width and height in pixels: 72, 96, 128, 144, 152, 192, 384 or 512. Arcane checks the exact name against that list (case sensitive) and answers any other with 400 invalid PWA icon filename.", Example: examplePwaIconFilename},
+			"filename": {Description: "Icon file name, icon-SIZExSIZE.png where SIZE is the width and height in pixels: 72, 96, 128, 144, 152, 192, 384 or 512. Arcane checks the exact name against that list (case sensitive) and answers any other with 400 invalid PWA icon filename.", Example: exampleAppIconFilename},
 		},
-		Example:     map[string]any{"filename": examplePwaIconFilename},
+		Example:     map[string]any{"filename": exampleAppIconFilename},
 		NoNextSteps: "The answer is the PNG icon itself, a public read with no ID or state to carry over.",
 	},
 	ActionGetDefaultProfile: {

@@ -26,7 +26,7 @@ import (
 // is not created at all. Keep it in step with docker-compose.yml.
 const (
 	DefaultAdminUsername = "arcane"
-	DefaultAdminPassword = "Arcane-e2e-admin1" // #nosec G101 -- the disposable estate's fixed, documented test password.
+	DefaultAdminPassword = "Arcane-e2e-admin1"
 )
 
 // AgentLeg describes one agent environment the provisioner registers on the
@@ -37,21 +37,20 @@ type AgentLeg struct {
 	Role string
 	// Name is the environment's display name in Arcane.
 	Name string
-	// TokenVar is the variable in the agent env file that docker-compose.yml
-	// passes to this agent's container as ARCANE_AGENT_TOKEN.
-	TokenVar string
+	// EnvVar is the name of the variable in the agent env file that
+	// docker-compose.yml passes to this agent's container as
+	// ARCANE_AGENT_TOKEN.
+	EnvVar string
 }
 
 // DefaultAgentLegs are the agent environments docker-compose.yml defines.
 // Every agent dials arcane-a itself (Arcane v3 has no direct agents); what
 // sets the legs apart (tunnel transport, engine) is in docker-compose.yml.
-//
-// TokenVar holds a variable NAME, not a credential.
 var DefaultAgentLegs = []AgentLeg{
-	{Role: RoleAgent, Name: "e2e-agent", TokenVar: "AGENT_TOKEN_AGENT"},    // #nosec G101 -- env variable name, not a credential.
-	{Role: RoleEdge, Name: "e2e-edge", TokenVar: "AGENT_TOKEN_EDGE"},       // #nosec G101 -- env variable name, not a credential.
-	{Role: RoleSwarm, Name: "e2e-swarm", TokenVar: "AGENT_TOKEN_SWARM"},    // #nosec G101 -- env variable name, not a credential.
-	{Role: RolePodman, Name: "e2e-podman", TokenVar: "AGENT_TOKEN_PODMAN"}, // #nosec G101 -- env variable name, not a credential.
+	{Role: RoleAgent, Name: "e2e-agent", EnvVar: "AGENT_TOKEN_AGENT"},
+	{Role: RoleEdge, Name: "e2e-edge", EnvVar: "AGENT_TOKEN_EDGE"},
+	{Role: RoleSwarm, Name: "e2e-swarm", EnvVar: "AGENT_TOKEN_SWARM"},
+	{Role: RolePodman, Name: "e2e-podman", EnvVar: "AGENT_TOKEN_PODMAN"},
 }
 
 // ManagerTarget is one manager the provisioner prepares.
@@ -79,7 +78,7 @@ type RegisterOptions struct {
 	Logf func(format string, args ...any)
 }
 
-// AgentTokens maps an agent env-file variable (AgentLeg.TokenVar) to the
+// AgentTokens maps an agent env-file variable (AgentLeg.EnvVar) to the
 // single-use enrollment token Arcane minted for that agent's environment.
 type AgentTokens map[string]string
 
@@ -161,8 +160,8 @@ func registerManager(ctx context.Context, opts RegisterOptions, target ManagerTa
 		if slices.ContainsFunc(existing, func(e Environment) bool { return e.Name == leg.Name }) {
 			return Manager{}, "", fmt.Errorf("manager %s already has an environment named %q: the estate was provisioned before; run scripts/down.sh first", target.Name, leg.Name)
 		}
-		if _, dup := tokens[leg.TokenVar]; dup {
-			return Manager{}, "", fmt.Errorf("agent token variable %s used by two legs", leg.TokenVar)
+		if _, dup := tokens[leg.EnvVar]; dup {
+			return Manager{}, "", fmt.Errorf("agent token variable %s used by two legs", leg.EnvVar)
 		}
 		env, createErr := c.CreateEnvironment(ctx, leg.Name)
 		if createErr != nil {
@@ -173,7 +172,7 @@ func registerManager(ctx context.Context, opts RegisterOptions, target ManagerTa
 			return Manager{}, "", fmt.Errorf("manager %s: %w", target.Name, tokenErr)
 		}
 		m.Environments[leg.Role] = env.ID
-		tokens[leg.TokenVar] = token
+		tokens[leg.EnvVar] = token
 		logf("manager %s: registered %s environment %q as %s (status %s)", target.Name, leg.Role, leg.Name, env.ID, env.Status)
 	}
 	return m, version, nil

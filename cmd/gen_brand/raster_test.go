@@ -49,6 +49,67 @@ func TestRenderPlate_MatchesLibrsvg(t *testing.T) {
 	}
 }
 
+// TestRasterFace_Contains_Edges: every limit of a face is part of it. The
+// arc, around the origin, has radius 7.5 and is stroked 2.5 on both sides, so
+// its stroke goes from 5 to 10.
+func TestRasterFace_Contains_Edges(t *testing.T) {
+	face := func(p1, p2, p3 point) rasterFace {
+		return rasterFace{poly: [5]point{{7.5, 0}, p1, p2, p3, {0, 7.5}}, cut: 7.5, half: 2.5, half2: 6.25}
+	}
+	big := face(point{20, 0}, point{20, 20}, point{0, 20})
+	// Flat behind its arc, whose stroke then reaches farther than the outline.
+	flat := face(point{7.4, 1}, point{5, 5}, point{1, 7.4})
+	for _, c := range []struct {
+		name string
+		f    rasterFace
+		x, y float64
+		want bool
+	}{
+		{"the inner side of the arc's stroke", big, 3, 4, true},
+		{"within it", big, 2.9, 4, false},
+		{"the outer side of the arc's stroke", flat, 6, 8, true},
+		{"beyond it", flat, 6.1, 8, false},
+		{"on the circle before Q1", big, 4.5, -6, false},
+		{"on the circle after Q3", big, -6, 4.5, false},
+		{"inside the outline", big, 12, 12, true},
+		{"the outer side of an edge's stroke", big, 22.5, 10, true},
+		{"beyond an edge's stroke", big, 22.6, 10, false},
+	} {
+		if got := c.f.contains(c.x, c.y); got != c.want {
+			t.Errorf("%s: contains(%v, %v) = %v", c.name, c.x, c.y, got)
+		}
+	}
+}
+
+func TestInsidePolygon_EdgesAndCornersAreInside(t *testing.T) {
+	square := []point{{0, 0}, {10, 0}, {10, 10}, {0, 10}}
+	for p, want := range map[point]bool{
+		{5, 5}: true, {0, 5}: true, {10, 5}: true, {5, 0}: true, {5, 10}: true, {10, 10}: true,
+		{-1, 5}: false, {11, 5}: false, {5, -1}: false, {5, 11}: false, {11, 11}: false,
+	} {
+		if got := insidePolygon(square, p); got != want {
+			t.Errorf("insidePolygon(%v) = %v", p, got)
+		}
+	}
+}
+
+// TestPaintAt_PlateAndNodeEdges: the plate and the node hold their own edge,
+// and the corner of the plate is cut round.
+func TestPaintAt_PlateAndNodeEdges(t *testing.T) {
+	m := newPlateMark(mark)
+	m.nr2 = 25
+	for p, want := range map[point]int{
+		{37, 32}: 4, {37.1, 32}: 0,
+		{0, 32}: 0, {canvas, 32}: 0, {32, 0}: 0, {32, canvas}: 0,
+		{-0.1, 32}: -1, {canvas + 0.1, 32}: -1, {32, -0.1}: -1, {32, canvas + 0.1}: -1,
+		{4, 4}: -1, {5, 5}: 0,
+	} {
+		if got := m.paintAt(p.X, p.Y); got != want {
+			t.Errorf("paintAt(%v) = %d, want %d", p, got, want)
+		}
+	}
+}
+
 // channelDistance is the largest difference between two colors' channels.
 func channelDistance(a, b color.NRGBA) int {
 	d := 0
@@ -114,9 +175,42 @@ func TestEncodePNG_IndexedWhenItFits(t *testing.T) {
 	if m := decodeModel(t, data); m != "rgba" {
 		t.Errorf("400 colors encoded as %s, want rgba", m)
 	}
-	for _, img := range []*image.NRGBA{icon, many} {
+	// 256 colors fill the palette, one more does not fit.
+	full := image.NewNRGBA(image.Rect(0, 0, 257, 1))
+	for i := range 257 {
+		full.SetNRGBA(i, 0, color.NRGBA{R: uint8(i), G: 9, B: 7, A: 255})
+	}
+	if m := decodeModel(t, encodePNG(full)); m != "paletted" {
+		t.Errorf("256 colors encoded as %s, want paletted", m)
+	}
+	over := image.NewNRGBA(full.Bounds())
+	copy(over.Pix, full.Pix)
+	over.SetNRGBA(256, 0, color.NRGBA{A: 255})
+	if m := decodeModel(t, encodePNG(over)); m != "rgba" {
+		t.Errorf("257 colors encoded as %s, want rgba", m)
+	}
+	for _, img := range []*image.NRGBA{icon, many, full, over} {
 		if !samePixels(encodePNG(img), img) {
 			t.Error("encodePNG lost pixels")
+		}
+	}
+}
+
+func TestAverage_NearestWithinAChannel(t *testing.T) {
+	for _, c := range []struct {
+		sum, n int
+		want   uint8
+	}{
+		{0, 16, 0},
+		{7, 16, 0},
+		{8, 16, 1},
+		{5, 2, 3},
+		{255 * 16, 16, 255},
+		{256 * 16, 16, 255},
+		{-32, 16, 0},
+	} {
+		if got := average(c.sum, c.n); got != c.want {
+			t.Errorf("average(%d, %d) = %d, want %d", c.sum, c.n, got, c.want)
 		}
 	}
 }

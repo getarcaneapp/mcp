@@ -34,7 +34,7 @@ import (
 // prints the token, or an answer that holds it.
 
 // scimTokenName is the name Arcane gives the SCIM token's API key.
-const scimTokenName = "SCIM Provisioning Token" // #nosec G101 -- a display name, not a credential.
+const scimTokenName = "SCIM Provisioning Token"
 
 // scimKey is the shape of the token.
 var scimKey = regexp.MustCompile(`^arc_[0-9a-f]{64}$`)

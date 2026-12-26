@@ -29,8 +29,6 @@ var exampleLabels = map[string]any{"app": "billing", "env": "staging"}
 // The list route is also an environment aggregate (module.go:24,
 // handler.go:57-63), which this server does not offer: it refuses a comma
 // in environmentId (toolutil.EnvironmentIDError).
-//
-//nolint:gosec // G101: help text about secrets, not credentials
 const (
 	// contentNote: types.PodmanSecret, the libpod inspect report as
 	// Podman writes it (abi/secrets.go secretToReportWithData). A secret
@@ -52,10 +50,10 @@ const (
 	// which creates an event (internal/podman/handler.go:69-90).
 	eventNote = " Arcane records the change in its event log."
 
-	// secretRefNote: Podman's lookupSecret resolves the exact name or
+	// nameOrIDNote: Podman's lookupSecret resolves the exact name or
 	// full ID, then a unique prefix of an ID (secretsdb.go:71-120). A
 	// name prefix is not found (seen live).
-	secretRefNote = "Name or ID of the secret, from `podman_secret.list` (spec.name or id of an item) or the id `podman_secret.create` returns. Podman also takes a unique prefix of the ID, but not part of a name."
+	nameOrIDNote = "Name or ID of the secret, from `podman_secret.list` (spec.name or id of an item) or the id `podman_secret.create` returns. Podman also takes a unique prefix of the ID, but not part of a name."
 
 	// dataNote: Store refuses an empty value and one of maxSecretSize
 	// (512000) bytes or more (secrets.go:174-176, seen live). Arcane
@@ -118,7 +116,7 @@ var overlay = toolutil.Overlay{
 		Aliases:        []string{"podman secret inspect"},
 		RelatedActions: []string{ActionList, ActionUpdate, ActionDelete},
 		Params: map[string]toolutil.ParamNote{
-			"secretId": {Description: secretRefNote, Example: exampleSecretName},
+			"secretId": {Description: nameOrIDNote, Example: exampleSecretName},
 		},
 		Example:     map[string]any{"secretId": exampleSecretName},
 		NoNextSteps: "The answer is the secret's metadata only: the value cannot be read, and the update and delete actions are already among the related actions.",
@@ -188,7 +186,7 @@ var overlay = toolutil.Overlay{
 			Text: "The secret is deleted for good even while containers use it, and Podman never returns its value, so it can only be created again from a copy kept elsewhere.",
 		},
 		Params: map[string]toolutil.ParamNote{
-			"secretId": {Description: secretRefNote, Example: exampleSecretName},
+			"secretId": {Description: nameOrIDNote, Example: exampleSecretName},
 		},
 		Example:     map[string]any{"secretId": exampleSecretName},
 		NoNextSteps: "The answer is only a confirmation message: the secret and its value are gone and nothing carries over.",

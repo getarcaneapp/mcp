@@ -58,7 +58,7 @@ func ServerBinary(ctx context.Context, dir string) (string, error) {
 		if err != nil {
 			return "", fmt.Errorf("%s: %w", ServerBinaryEnv, err)
 		}
-		info, err := os.Stat(abs) //nolint:gosec // G703: the operator names the binary to run
+		info, err := os.Stat(abs)
 		if err != nil {
 			return "", fmt.Errorf("%s: %w", ServerBinaryEnv, err)
 		}
@@ -89,7 +89,7 @@ func BuildServer(ctx context.Context, root, dir string) (string, error) {
 	if runtime.GOOS == "windows" {
 		out += ".exe"
 	}
-	cmd := exec.CommandContext(ctx, "go", "build", "-trimpath", "-o", out, "./cmd/arcane-mcp") //nolint:gosec // G204: out is a path this harness chose
+	cmd := exec.CommandContext(ctx, "go", "build", "-trimpath", "-o", out, "./cmd/arcane-mcp")
 	cmd.Dir = root
 	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
 	if output, err := cmd.CombinedOutput(); err != nil {
@@ -207,10 +207,7 @@ func (b *SyncBuffer) Len() int {
 func (b *SyncBuffer) From(off int) string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if off >= b.buf.Len() {
-		return ""
-	}
-	return string(b.buf.Bytes()[off:])
+	return string(b.buf.Bytes()[min(off, b.buf.Len()):])
 }
 
 // Process is an arcane-mcp started with StartHTTP.
@@ -303,9 +300,12 @@ func StartHTTP(ctx context.Context, bin, workdir string, cfg ServerConfig, args 
 	return nil, lastErr
 }
 
+// healthPoll is the wait between two questions to a server that starts.
+const healthPoll = 50 * time.Millisecond
+
 func startHTTPOn(ctx context.Context, bin, workdir string, cfg ServerConfig, addr string, args []string) (*Process, error) {
 	// The process outlives ctx (which bounds only the start); Stop ends it.
-	cmd := exec.Command(bin, args...) //nolint:gosec,noctx // the binary under test, stopped by Process.Stop
+	cmd := exec.Command(bin, args...) //nolint:noctx // the binary under test, stopped by Process.Stop
 	cmd.Dir = workdir
 	cmd.Env = cfg.Environ()
 	PrepareForTermination(cmd)
@@ -340,7 +340,7 @@ func startHTTPOn(ctx context.Context, bin, workdir string, cfg ServerConfig, add
 		case <-ctx.Done():
 			_ = p.Stop(time.Second)
 			return nil, fmt.Errorf("arcane-mcp not healthy on %s: %w; stderr:\n%s", addr, ctx.Err(), p.Stderr())
-		case <-time.After(50 * time.Millisecond):
+		case <-time.After(healthPoll):
 		}
 	}
 }

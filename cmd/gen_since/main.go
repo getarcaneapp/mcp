@@ -30,6 +30,7 @@ import (
 
 	"github.com/jmrplens/arcane-mcp/v3/internal/inventory"
 	"github.com/jmrplens/arcane-mcp/v3/internal/openapi"
+	"github.com/jmrplens/arcane-mcp/v3/internal/treefile"
 )
 
 func main() {
@@ -65,7 +66,7 @@ func resetSince(dir string, want map[string]bool, reset, version string, stdout 
 	if err := s.Check(want, version); err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(dir, "since.yaml"), s.Marshal(), 0o644); err != nil { //nolint:gosec // vendored source file, world-readable like the rest of the tree
+	if err := treefile.Write(dir, "since.yaml", s.Marshal()); err != nil {
 		return fmt.Errorf("write since.yaml: %w", err)
 	}
 	_, _ = fmt.Fprintf(stdout, "since.yaml: history reset, floor %s, %d routes at it\n", reset, len(want))
@@ -155,7 +156,7 @@ func run(root string, check bool, reset string, stdout io.Writer) error {
 	if bytes.Equal(old, out) {
 		return nil
 	}
-	if err = os.WriteFile(filepath.Join(dir, "since.yaml"), out, 0o644); err != nil { //nolint:gosec // vendored source file, world-readable like the rest of the tree
+	if err = treefile.Write(dir, "since.yaml", out); err != nil {
 		return fmt.Errorf("write since.yaml: %w", err)
 	}
 	return nil

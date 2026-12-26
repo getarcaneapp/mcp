@@ -71,7 +71,7 @@ func realMain(ctx context.Context, args []string, stdout, stderr io.Writer, stdi
 	logger := newLogger(stderr, cfg.LogLevel)
 	slog.SetDefault(logger)
 	for _, w := range cfg.Warnings {
-		logger.Warn(w) //nolint:gosec // G706: the server's own configuration warnings; the text handler quotes a message holding newlines
+		logger.Warn(w)
 	}
 	if err = run(ctx, cfg, stdio); err != nil && !errors.Is(err, context.Canceled) {
 		logger.Error("arcane-mcp stopped", "error", err)

@@ -9,6 +9,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"math"
 	"strconv"
 )
 
@@ -51,10 +52,9 @@ func roundedPoint(p point) point { return point{rounded(p.X), rounded(p.Y)} }
 // Q1 P1 P2 P3 Q3, closed by an arc of radius cut around (cx, cy), filled
 // and stroked half wide on every side.
 type rasterFace struct {
-	poly        [5]point
-	cx, cy      float64
-	cut, half   float64
-	cut2, half2 float64
+	poly             [5]point
+	cx, cy           float64
+	cut, half, half2 float64
 }
 
 func newRasterFace(g geometry, f face) rasterFace {
@@ -62,50 +62,49 @@ func newRasterFace(g geometry, f face) rasterFace {
 	return rasterFace{
 		poly: [5]point{roundedPoint(f.Q1), roundedPoint(f.P1), roundedPoint(f.P2), roundedPoint(f.P3), roundedPoint(f.Q3)},
 		cx:   rounded(g.CX), cy: rounded(g.CY),
-		cut: cut, half: half, cut2: mul(cut, cut), half2: mul(half, half),
+		cut: cut, half: half, half2: mul(half, half),
 	}
 }
 
 // contains reports whether (x, y) is painted by the face's fill or stroke.
 func (f rasterFace) contains(x, y float64) bool {
-	dx, dy := x-f.cx, y-f.cy
-	d2 := mul(dx, dx) + mul(dy, dy)
-	if d2 > f.cut2 && insidePolygon(f.poly[:], x, y) {
-		return true
-	}
 	for i := range len(f.poly) - 1 {
 		if segmentDistance2(f.poly[i], f.poly[i+1], x, y) <= f.half2 {
 			return true
 		}
 	}
-	// The arc runs from Q3 back to Q1 the short way round the node: a point
-	// in that wedge is as far from the arc as from the circle.
-	a := point{f.poly[4].X - f.cx, f.poly[4].Y - f.cy}
-	b := point{f.poly[0].X - f.cx, f.poly[0].Y - f.cy}
-	turn := cross(a.X, a.Y, b.X, b.Y) > 0
-	inWedge := turn == (cross(a.X, a.Y, dx, dy) >= 0) && turn == (cross(dx, dy, b.X, b.Y) >= 0)
-	if inWedge {
-		lo, hi := f.cut-f.half, f.cut+f.half
-		return d2 >= mul(lo, lo) && d2 <= mul(hi, hi)
+	// The rest of the face starts at the inner side of the arc's stroke. Up
+	// to its outer side it is the wedge from Q1 round to Q3, where a point is
+	// as far from the arc as from the circle; beyond, it is the outline.
+	dx, dy := x-f.cx, y-f.cy
+	d2 := mul(dx, dx) + mul(dy, dy)
+	lo, hi := f.cut-f.half, f.cut+f.half
+	if d2 < mul(lo, lo) {
+		return false
 	}
-	return false
+	p := point{x, y}
+	if insidePolygon(f.poly[:], p) {
+		return true
+	}
+	center := point{f.cx, f.cy}
+	return d2 <= mul(hi, hi) && follows(center, f.poly[0], p) && follows(center, p, f.poly[4])
 }
 
-func cross(ax, ay, bx, by float64) float64 { return mul(ax, by) - mul(ay, bx) }
+// follows reports whether q lies on the line from o through p or on the side
+// of it that a face's outline turns to.
+func follows(o, p, q point) bool {
+	return mul(p.X-o.X, q.Y-o.Y)-mul(p.Y-o.Y, q.X-o.X) >= 0
+}
 
-// insidePolygon is the even-odd rule.
-func insidePolygon(poly []point, x, y float64) bool {
-	in := false
+// insidePolygon reports whether p lies in the convex polygon poly or on its
+// edge. The corners come in the order of a face's outline.
+func insidePolygon(poly []point, p point) bool {
 	for i := range poly {
-		a, b := poly[i], poly[(i+1)%len(poly)]
-		if (a.Y > y) != (b.Y > y) {
-			at := float64(mul(b.X-a.X, y-a.Y)/(b.Y-a.Y)) + a.X
-			if x < at {
-				in = !in
-			}
+		if !follows(poly[i], poly[(i+1)%len(poly)], p) {
+			return false
 		}
 	}
-	return in
+	return true
 }
 
 // segmentDistance2 is the squared distance from (x, y) to the segment ab.
@@ -121,11 +120,9 @@ func segmentDistance2(a, b point, x, y float64) float64 {
 // plateRadius is the corner radius of the plate (the rx of markSVG's rect).
 const plateRadius = 14.0
 
-// onPlate reports whether (x, y) lies on the rounded plate.
+// onPlate reports whether (x, y) lies on the rounded plate: no farther than
+// its corner radius from the rectangle of the corners' centers.
 func onPlate(x, y float64) bool {
-	if x < 0 || y < 0 || x > canvas || y > canvas {
-		return false
-	}
 	dx := max(plateRadius-x, 0, x-(canvas-plateRadius))
 	dy := max(plateRadius-y, 0, y-(canvas-plateRadius))
 	return mul(dx, dx)+mul(dy, dy) <= plateRadius*plateRadius
@@ -217,11 +214,17 @@ func blend(count [5]int, paints [5][3]int) color.NRGBA {
 	}
 	const all = samples * samples
 	return color.NRGBA{
-		R: uint8((ch[0] + covered/2) / covered), //nolint:gosec // an average of 0..255 values
-		G: uint8((ch[1] + covered/2) / covered), //nolint:gosec // an average of 0..255 values
-		B: uint8((ch[2] + covered/2) / covered), //nolint:gosec // an average of 0..255 values
-		A: uint8((covered*255 + all/2) / all),
+		R: average(ch[0], covered),
+		G: average(ch[1], covered),
+		B: average(ch[2], covered),
+		A: average(covered*math.MaxUint8, all),
 	}
+}
+
+// average is sum / n to the nearest integer, for the sum of n channel
+// values, and stays within a channel's 0 to 255 for any other sum.
+func average(sum, n int) uint8 {
+	return uint8(min(max((sum+n/2)/n, 0), math.MaxUint8))
 }
 
 // encodePNG writes img as an indexed PNG when it has at most 256 colors
@@ -236,10 +239,11 @@ func encodePNG(img *image.NRGBA) []byte {
 			c := img.NRGBAAt(x, y)
 			i, ok := index[c]
 			if !ok {
-				if len(palette) == 256 {
+				next := len(palette)
+				if next > math.MaxUint8 {
 					return encode(img)
 				}
-				i = uint8(len(palette)) //nolint:gosec // < 256, checked above
+				i = uint8(next)
 				index[c] = i
 				palette = append(palette, c)
 			}

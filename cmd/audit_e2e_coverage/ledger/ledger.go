@@ -456,7 +456,7 @@ func (l *Ledger) SaveMerged(path string) error {
 	if err != nil {
 		return err
 	}
-	if err = os.WriteFile(path, data, 0o644); err != nil { //nolint:gosec // the ledger holds no secrets
+	if err = os.WriteFile(path, data, 0o600); err != nil {
 		return fmt.Errorf("write ledger: %w", err)
 	}
 	return nil

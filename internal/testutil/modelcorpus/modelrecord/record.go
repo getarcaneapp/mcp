@@ -246,7 +246,7 @@ func Read(dir string) ([]Shard, error) {
 
 // readShard reads one shard file and checks its schema version.
 func readShard(p string) (Shard, error) {
-	body, err := os.ReadFile(p) //nolint:gosec // G304: a shard file in the directory the caller named
+	body, err := os.ReadFile(filepath.Clean(p))
 	if err != nil {
 		return Shard{}, fmt.Errorf("modelrecord: %w", err)
 	}

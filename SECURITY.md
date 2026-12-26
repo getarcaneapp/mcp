@@ -620,9 +620,13 @@ the list only when a release binary starts linking them.
 - **golangci-lint** runs in CI on every pull request and every push to
   `main`, with `gosec` in audit mode, `staticcheck` with every check and `govet` with every analyser
   but field alignment (`.golangci.yml`). Any finding fails the job. A
-  suppression is written on its own line with the linter and the reason
-  (`nolintlint` refuses one without both). Test files are exempt from `gosec`
-  and `wrapcheck` only.
+  suppression names the linter and the reason (`nolintlint` refuses one
+  without both). An exception to `gosec` is an entry of `.golangci.yml` with
+  its file, its rule, the line it is for and its reason, because SonarCloud
+  drops every finding of a line that carries `//nolint:gosec`: a test refuses
+  that comment and `#nosec`, and lists the lines still to be corrected. Test
+  files are exempt from `gosec` and
+  `wrapcheck` only.
 - **CodeQL** scans Go, JavaScript/TypeScript and the workflows on every pull
   request, every push to `main` and once a week, when the repository variable
   `CODEQL_ENABLED` is `true` (`.github/workflows/codeql.yml`).

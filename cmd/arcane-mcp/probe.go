@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/netip"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -74,12 +75,12 @@ func runProbe(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, http.NoBody) //nolint:gosec // G704: the probe asks the operator's own configured listener
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, http.NoBody)
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "arcane-mcp --probe:", err)
 		return probeUsage
 	}
-	resp, err := client.Do(req) //nolint:gosec // G704: the probe asks the operator's own configured listener
+	resp, err := client.Do(req)
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "arcane-mcp --probe: unhealthy:", err)
 		return probeUnhealthy
@@ -116,7 +117,7 @@ func probeClient(target config.ProbeTarget, path string, timeout time.Duration) 
 		tr.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return (&net.Dialer{}).DialContext(ctx, "unix", sock)
 		}
-		tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true, MinVersion: tls.VersionTLS12} //nolint:gosec // the probe asks its own server over a local socket
+		tr.TLSClientConfig = ownListenerTLS()
 		return client, scheme + "://localhost" + path, nil
 	}
 	host, port, err := net.SplitHostPort(target.Addr)
@@ -136,14 +137,12 @@ func probeClient(target config.ProbeTarget, path string, timeout time.Duration) 
 		addr, perr := netip.ParseAddr(host)
 		loopback = (perr == nil && addr.IsLoopback()) || host == "localhost"
 	}
-	if scheme == "https" {
-		cfg := &tls.Config{MinVersion: tls.VersionTLS12}
-		if loopback {
-			cfg.InsecureSkipVerify = true //nolint:gosec // G402: the probe asks its own server on loopback
-		} else {
-			cfg.RootCAs = probeRoots(target.TLSCert)
-		}
-		tr.TLSClientConfig = cfg
+	switch {
+	case scheme == "http":
+	case loopback:
+		tr.TLSClientConfig = ownListenerTLS()
+	default:
+		tr.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: probeRoots(target.TLSCert)}
 	}
 	return client, scheme + "://" + net.JoinHostPort(host, port) + path, nil
 }
@@ -152,10 +151,10 @@ func probeClient(target config.ProbeTarget, path string, timeout time.Duration) 
 // listener on a non-loopback address.
 func probeRoots(certFile string) *x509.CertPool {
 	pool, err := x509.SystemCertPool()
-	if err != nil || pool == nil {
+	if err != nil {
 		pool = x509.NewCertPool()
 	}
-	if pem, rerr := os.ReadFile(certFile); rerr == nil { //nolint:gosec // the operator's own certificate path
+	if pem, rerr := os.ReadFile(filepath.Clean(certFile)); rerr == nil {
 		pool.AppendCertsFromPEM(pem)
 	}
 	return pool

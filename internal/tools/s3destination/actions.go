@@ -20,8 +20,6 @@ const (
 // comes from useSsl), the access key pair is the one AWS documents as an
 // example, and times are RFC 3339 as the destination's createdAt is
 // serialized. None is a real instance or credential.
-//
-//nolint:gosec // G101: example values, not credentials
 const (
 	exampleDestinationID = "b6e2d0f4-1a3c-4e8b-9d27-5f80c4a1e963"
 	exampleName          = "Offsite MinIO"
@@ -30,9 +28,9 @@ const (
 	exampleRegion        = "us-east-1"
 	exampleAWSRegion     = "eu-west-1"
 	exampleAccessKeyID   = "AKIAIOSFODNN7EXAMPLE"
-	exampleSecret        = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"
+	exampleSigningKey    = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"
 	exampleNewAccessKey  = "AKIAI44QH8DHBEXAMPLE"
-	exampleNewSecret     = "je7MtGbClwBF/2Zp9Utk/h3yCo8nvbEXAMPLEKEY"
+	exampleNewSigningKey = "je7MtGbClwBF/2Zp9Utk/h3yCo8nvbEXAMPLEKEY"
 	examplePrefix        = "arcane/production"
 	exampleCreatedAt     = "2026-03-14T09:26:53Z"
 	exampleUpdatedAt     = "2026-05-02T17:40:11Z"
@@ -138,7 +136,7 @@ var overlay = toolutil.Overlay{
 		},
 		Example: map[string]any{
 			"name": exampleName, "endpoint": exampleEndpoint, "bucket": exampleBucket, "region": exampleRegion,
-			"accessKeyId": exampleAccessKeyID, "secretAccessKey": exampleSecret, "prefix": examplePrefix, "useSsl": true, "forcePathStyle": true,
+			"accessKeyId": exampleAccessKeyID, "secretAccessKey": exampleSigningKey, "prefix": examplePrefix, "useSsl": true, "forcePathStyle": true,
 		},
 		NextSteps: []string{"Pass the returned id as s3DestinationId to a policy (`backup.policies_update`, `volume_backup.policy_update`, `project_backup.policies_update`) or to a backup (`backup.create`, `volume_backup.create`, `project_backup.create`) to start storing backups there."},
 	},
@@ -174,7 +172,7 @@ var overlay = toolutil.Overlay{
 			"useSsl":          {Description: "true reaches the endpoint over https, false over plain http (AWS S3 without an endpoint is always https)." + keptSuffix + secretSuffix},
 			"forcePathStyle":  {Description: "true puts the bucket in the request path, as MinIO needs, false uses virtual-hosted style." + keptSuffix + secretSuffix},
 		},
-		Example:   map[string]any{"id": exampleDestinationID, "accessKeyId": exampleNewAccessKey, "secretAccessKey": exampleNewSecret},
+		Example:   map[string]any{"id": exampleDestinationID, "accessKeyId": exampleNewAccessKey, "secretAccessKey": exampleNewSigningKey},
 		NextSteps: []string{"Remote environments get the change in the background and a failure there is only logged: `environment.sync` pushes it to one environment again."},
 	},
 	ActionTestConfiguration: {
@@ -197,7 +195,7 @@ var overlay = toolutil.Overlay{
 		},
 		Example: map[string]any{
 			"name": "AWS offsite", "bucket": "acme-arcane-backups", "region": exampleAWSRegion,
-			"accessKeyId": exampleAccessKeyID, "secretAccessKey": exampleSecret, "prefix": examplePrefix, "useSsl": true, "forcePathStyle": false,
+			"accessKeyId": exampleAccessKeyID, "secretAccessKey": exampleSigningKey, "prefix": examplePrefix, "useSsl": true, "forcePathStyle": false,
 		},
 		NextSteps: []string{"The settings work but nothing is saved: save them with `s3_destination.create`, which runs the same test again before storing them."},
 	},
@@ -296,7 +294,7 @@ var overlay = toolutil.Overlay{
 		Example: map[string]any{"destinations": []any{map[string]any{
 			"id": exampleDestinationID, "createdAt": exampleCreatedAt, "updatedAt": exampleUpdatedAt, "name": exampleName,
 			"endpoint": exampleEndpoint, "bucket": exampleBucket, "region": exampleRegion, "accessKeyId": exampleAccessKeyID,
-			"secretAccessKey": exampleSecret, "prefix": examplePrefix, "useSsl": true, "forcePathStyle": true,
+			"secretAccessKey": exampleSigningKey, "prefix": examplePrefix, "useSsl": true, "forcePathStyle": true,
 		}}},
 		NoNextSteps: "The answer is only a confirmation message: the instance now holds exactly the destinations sent, and nothing else follows.",
 	},

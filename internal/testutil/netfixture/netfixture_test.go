@@ -107,3 +107,19 @@ func TestFailingWebSocket_DialSucceedsWritesFailReadsEnd(t *testing.T) {
 	}
 	_ = other.CloseNow()
 }
+
+func TestFailingWebSocket_NoHandshake_Refused(t *testing.T) {
+	client := &http.Client{Transport: netfixture.FailingWebSocket{}}
+	resp, err := client.Get("http://arcane.invalid/api/x") //nolint:noctx // answered by the transport itself
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil || resp.StatusCode != http.StatusUpgradeRequired || len(body) == 0 {
+		t.Errorf("a plain GET got %d %q, %v, want 426 with the reason", resp.StatusCode, body, err)
+	}
+	if resp.Request == nil || resp.Request.URL.Path != "/api/x" {
+		t.Errorf("the answer's request is %v", resp.Request)
+	}
+}

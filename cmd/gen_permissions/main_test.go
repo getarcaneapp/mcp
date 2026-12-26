@@ -536,7 +536,7 @@ func TestRealMain_CheckoutRefusals(t *testing.T) {
 	}
 	arcane = arcaneCheckout(t)
 	writeFiles(t, root, map[string]string{"api/permission-notes.yaml": checkoutNotes})
-	if code, _, stderr = runMain(t, "-root", root, "-arcane", arcane, "-go", filepath.Join(t.TempDir(), "no-go")); code != 1 || !strings.Contains(stderr, "permission dumper") {
+	if code, _, stderr = runMain(t, "-root", root, "-arcane", arcane, "-go", filepath.Join(t.TempDir(), "no-go")); code != 1 || !strings.Contains(stderr, "find the go command") {
 		t.Errorf("no go command: exit %d: %s", code, stderr)
 	}
 }

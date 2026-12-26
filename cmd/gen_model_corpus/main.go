@@ -24,11 +24,11 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/jmrplens/arcane-mcp/v3/internal/tools"
 	"github.com/jmrplens/arcane-mcp/v3/internal/tools/actioncatalog"
+	"github.com/jmrplens/arcane-mcp/v3/internal/treefile"
 )
 
 // Where the ledger and the pages are, relative to the repository root.
@@ -99,8 +99,7 @@ func run(root string, check bool, out io.Writer) error {
 // and, unless check is set, writes it when it changed. It reports whether
 // it changed. Only the ledger may be missing.
 func syncFile(root, rel string, render func(string) (string, error), check bool, out io.Writer) (bool, error) {
-	path := filepath.Join(root, rel)
-	old, err := os.ReadFile(path) //nolint:gosec // G304: one of this command's own paths under the root
+	old, err := treefile.Read(root, rel)
 	if err != nil && (rel != ledgerPath || !errors.Is(err, os.ErrNotExist)) {
 		return false, fmt.Errorf("read %s: %w", rel, err)
 	}
@@ -114,19 +113,20 @@ func syncFile(root, rel string, render func(string) (string, error), check bool,
 	if check {
 		return true, nil
 	}
-	if err = os.WriteFile(path, []byte(updated), 0o644); err != nil { //nolint:gosec // G306: a committed documentation file
+	if err = treefile.Write(root, rel, []byte(updated)); err != nil {
 		return false, fmt.Errorf("write %s: %w", rel, err)
 	}
 	_, _ = fmt.Fprintf(out, "gen_model_corpus: wrote %s\n", rel)
 	return true, nil
 }
 
-// replaceBlock replaces what lies between two markers.
+// replaceBlock replaces what lies between two markers. Without the first
+// marker nothing is left to hold the second.
 func replaceBlock(text, body string) (string, error) {
-	i := strings.Index(text, blockBegin)
-	j := strings.Index(text, blockEnd)
-	if i < 0 || j < 0 || j < i {
+	before, rest, _ := strings.Cut(text, blockBegin)
+	_, after, ok := strings.Cut(rest, blockEnd)
+	if !ok {
 		return "", fmt.Errorf("the markers %s and %s are missing or out of order", blockBegin, blockEnd)
 	}
-	return text[:i+len(blockBegin)] + "\n" + strings.TrimRight(body, "\n") + "\n" + text[j:], nil
+	return before + blockBegin + "\n" + strings.TrimRight(body, "\n") + "\n" + blockEnd + after, nil
 }

@@ -56,6 +56,7 @@ import (
 	"github.com/jmrplens/arcane-mcp/v3/cmd/internal/served"
 	"github.com/jmrplens/arcane-mcp/v3/internal/config"
 	"github.com/jmrplens/arcane-mcp/v3/internal/tools/actioncatalog"
+	"github.com/jmrplens/arcane-mcp/v3/internal/treefile"
 	"github.com/jmrplens/arcane-mcp/v3/internal/wiring"
 )
 
@@ -161,7 +162,7 @@ func lineClaims(source string, n int, line string) []claim {
 	for _, m := range tokenFigure.FindAllStringSubmatchIndex(line, -1) {
 		if s := surfaceBefore(line, m[0]); s != "" {
 			v := parseNumber(line[m[2]:m[3]])
-			if m[4] >= 0 {
+			if m[4] != -1 {
 				v *= 1000
 			}
 			out = append(out, claim{Source: source, Line: n, Surface: s, Unit: "tokens", Value: v, Text: line[m[0]:m[1]]})
@@ -181,13 +182,11 @@ func lineClaims(source string, n int, line string) []claim {
 
 // surfaceBefore is the surface line names last before pos, or "".
 func surfaceBefore(line string, pos int) string {
-	s := ""
-	for _, m := range surfaceWord.FindAllStringSubmatchIndex(line, -1) {
-		if m[0] < pos {
-			s = line[m[2]:m[3]]
-		}
+	words := surfaceWord.FindAllString(line[:pos], -1)
+	if len(words) == 0 {
+		return ""
 	}
-	return s
+	return words[len(words)-1]
 }
 
 // parseNumber reads "18 000", "18,000", "1.5" or "1,5": a separator followed
@@ -245,7 +244,8 @@ func verdict(c claim, m measurement, tolerance float64) (measured float64, ok bo
 	if c.Unit == "bytes" {
 		measured = float64(m.ModelBytes)
 	}
-	return measured, measured > 0 && math.Abs(c.Value-measured)/measured <= tolerance
+	// Nothing measured makes this infinite, or not a number: no claim holds.
+	return measured, math.Abs(c.Value-measured)/measured <= tolerance
 }
 
 // roundTokens writes a token count the way the pages do: "~400",
@@ -297,11 +297,11 @@ func run(ctx context.Context, root string, check bool, tolerance float64, out io
 	}
 	drift, total := 0, 0
 	for _, p := range paths {
-		data, readErr := os.ReadFile(p) //nolint:gosec // repository files
+		rel, _ := filepath.Rel(root, p)
+		data, readErr := treefile.Read(root, rel)
 		if readErr != nil {
 			return 0, fmt.Errorf("read %s: %w", p, readErr)
 		}
-		rel, _ := filepath.Rel(root, p)
 		for _, c := range claimsIn(filepath.ToSlash(rel), string(data)) {
 			total++
 			want, ok := verdict(c, measured[c.Surface], tolerance)

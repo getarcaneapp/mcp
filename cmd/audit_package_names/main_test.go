@@ -200,7 +200,7 @@ func TestRun_ServerJSONNamespaces(t *testing.T) {
 
 func TestRun_Errors(t *testing.T) {
 	for _, tc := range []struct{ name, serverJSON, page, want string }{
-		{"no server.json", "", goodPage, "server.json: open"},
+		{"no server.json", "", goodPage, "server.json: in "},
 		{"bad json", "{", goodPage, "server.json: unexpected end of JSON input"},
 		{"no pypi", strings.Replace(goodServerJSON, `"pypi"`, `"mcpb"`, 1), goodPage, "server.json declares no PyPI package"},
 		{"no nuget", strings.Replace(goodServerJSON, `"nuget"`, `"mcpb"`, 1), goodPage, "server.json declares no NuGet package"},

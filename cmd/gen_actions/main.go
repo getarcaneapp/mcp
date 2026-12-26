@@ -24,13 +24,13 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/jmrplens/arcane-mcp/v3/cmd/internal/fileheader"
 	"github.com/jmrplens/arcane-mcp/v3/internal/inventory"
 	"github.com/jmrplens/arcane-mcp/v3/internal/openapi"
+	"github.com/jmrplens/arcane-mcp/v3/internal/treefile"
 )
 
 const toolsDir = "internal/tools"
@@ -142,10 +142,10 @@ func (o *output) write(path string, content []byte) error {
 		}
 		return nil
 	}
-	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil { //nolint:gosec // source tree directories are world-readable
+	if err := os.MkdirAll(filepath.Dir(full), 0o750); err != nil {
 		return fmt.Errorf("create %s: %w", filepath.Dir(path), err)
 	}
-	if err := os.WriteFile(full, content, 0o644); err != nil { //nolint:gosec // generated sources are world-readable like the rest of the tree
+	if err := treefile.Write(o.root, path, content); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
 	return nil
@@ -155,7 +155,7 @@ func (o *output) write(path string, content []byte) error {
 // files when they do not exist yet: those are written once and never
 // regenerated.
 func (o *output) domain(domain string, decls []decl) error {
-	sort.Slice(decls, func(i, j int) bool { return decls[i].ID < decls[j].ID })
+	slices.SortFunc(decls, func(a, b decl) int { return strings.Compare(a.ID, b.ID) })
 	pkg := inventory.PackageName(domain)
 	src, err := renderDomain(pkg, domain, decls)
 	if err != nil {
@@ -177,7 +177,7 @@ func (o *output) domain(domain string, decls []decl) error {
 			o.stale = append(o.stale, rel+" (missing)")
 			continue
 		}
-		if err = os.WriteFile(filepath.Join(o.root, rel), content, 0o644); err != nil { //nolint:gosec // hand-owned source, world-readable like the rest of the tree
+		if err = treefile.Write(o.root, rel, content); err != nil {
 			return fmt.Errorf("write %s: %w", rel, err)
 		}
 	}

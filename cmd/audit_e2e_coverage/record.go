@@ -449,7 +449,7 @@ func testsOf(l *ledger.Ledger) testSummary {
 
 // cellTests sorts an entry's tests by what their calls showed.
 type cellTests struct {
-	asserted, passing, failing, previews, cleanups, callers []string
+	asserted, passing, failing, previews, cleanups []string
 	// unconfirmed: a passing test's Must succeeded with no audit record to
 	// confirm it.
 	unconfirmed bool
@@ -457,9 +457,6 @@ type cellTests struct {
 
 // add files one test's counts; failed says the test failed.
 func (ct *cellTests) add(test string, counts *ledger.Counts, failed bool) {
-	if counts.Calls > counts.Cleanups {
-		ct.callers = append(ct.callers, test)
-	}
 	own := counts.Successes - counts.Cleanups
 	switch {
 	case failed:
@@ -496,7 +493,7 @@ func cellOf(l *ledger.Ledger, e *ledger.Entry) *cell {
 		ct.add(test, e.Tests[test], r != nil && r.Status == ledger.StatusFail)
 	}
 	c := &cell{MustFail: e.ExpectedFailures > 0, Unconfirmed: ct.unconfirmed}
-	asserted, passing, failing, previews, cleanups, callers := ct.asserted, ct.passing, ct.failing, ct.previews, ct.cleanups, ct.callers
+	asserted, passing, failing, previews, cleanups := ct.asserted, ct.passing, ct.failing, ct.previews, ct.cleanups
 	switch {
 	case len(asserted) > 0:
 		c.State, c.Tests = stateAsserted, topLevel(asserted)
@@ -512,7 +509,8 @@ func cellOf(l *ledger.Ledger, e *ledger.Entry) *cell {
 	case e.Cleanups > 0:
 		c.State, c.Tests = stateCleanupOnly, topLevel(cleanups)
 	default:
-		c.State, c.Tests, c.Error = stateErrorOnly, topLevel(callers), e.LastError
+		// No cleanup among the calls: every test made one that failed.
+		c.State, c.Tests, c.Error = stateErrorOnly, topLevel(e.SortedTests()), e.LastError
 	}
 	return c
 }
@@ -763,12 +761,12 @@ func loadRecord(path string) (*record, error) {
 	return decodeRecord(raw)
 }
 
-// writeFile writes generated content (world-readable: it is committed).
+// writeFile writes generated content, and the directories it needs.
 func writeFile(path string, data []byte) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil { //nolint:gosec // committed sources are world-readable
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		return fmt.Errorf("create %s: %w", filepath.Dir(path), err)
 	}
-	if err := os.WriteFile(path, data, 0o644); err != nil { //nolint:gosec // committed sources are world-readable
+	if err := os.WriteFile(path, data, 0o600); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
 	return nil

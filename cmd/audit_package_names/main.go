@@ -72,6 +72,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/jmrplens/arcane-mcp/v3/internal/treefile"
 )
 
 // The channels a name can belong to.
@@ -278,7 +280,7 @@ func readOwned(root string) (owned, []string, error) {
 			Identifier   string `json:"identifier"`
 		} `json:"packages"`
 	}
-	b, err := os.ReadFile(filepath.Join(root, "server.json")) //nolint:gosec // repository file
+	b, err := treefile.Read(root, "server.json")
 	if err != nil {
 		return nil, nil, fmt.Errorf("server.json: %w", err)
 	}
@@ -435,7 +437,6 @@ func listFiles(ctx context.Context, root string) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("find git: %w", err)
 	}
-	// #nosec G204 G702 -- the program is the absolute path just resolved, with fixed arguments and the directory this command was given
 	cmd := exec.CommandContext(ctx, git, "-C", root, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--deduplicate")
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -506,7 +507,7 @@ func entryCommand(text string, m []int) string {
 	add := func(item string) {
 		words = append(words, strings.Join(strings.Fields(strings.Trim(item, `"'`)), ""))
 	}
-	if m[4] >= 0 {
+	if m[4] != -1 {
 		for _, item := range listItem.FindAllString(text[m[4]:m[5]], -1) {
 			if !strings.HasPrefix(item, "#") && !strings.HasPrefix(item, "//") {
 				add(item)

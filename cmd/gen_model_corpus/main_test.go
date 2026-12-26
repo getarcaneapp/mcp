@@ -80,15 +80,15 @@ func TestRun_Refusals(t *testing.T) {
 	if err := os.Remove(filepath.Join(root, pageES)); err != nil {
 		t.Fatal(err)
 	}
-	if err := run(root, false, &bytes.Buffer{}); err == nil {
-		t.Error("a missing page passed")
+	if err := run(root, false, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "read "+pageES) {
+		t.Errorf("a missing page: %v", err)
 	}
 	root = tree(t)
 	if err := os.Mkdir(filepath.Join(root, ledgerPath), 0o750); err != nil {
 		t.Fatal(err)
 	}
-	if err := run(root, false, &bytes.Buffer{}); err == nil {
-		t.Error("a ledger path that is a directory passed")
+	if err := run(root, false, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "read "+ledgerPath) {
+		t.Errorf("a ledger path that is a directory: %v", err)
 	}
 }
 
@@ -131,8 +131,10 @@ func TestReplaceBlock(t *testing.T) {
 	if err != nil || got != "a"+blockBegin+"\nnew\n"+blockEnd+"b" {
 		t.Errorf("replaceBlock = %q, %v", got, err)
 	}
-	if _, err = replaceBlock(blockEnd+blockBegin, ""); err == nil {
-		t.Error("markers out of order passed")
+	for _, text := range []string{blockEnd + blockBegin, "a" + blockEnd, blockBegin + "a"} {
+		if _, err = replaceBlock(text, ""); err == nil {
+			t.Errorf("%q passed", text)
+		}
 	}
 	if orDash("") != "–" || orDash("x") != "x" {
 		t.Error("orDash")

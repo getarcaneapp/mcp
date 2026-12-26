@@ -183,7 +183,7 @@ func TestRunMain_Repositories_JudgeEverySourceFile(t *testing.T) {
 			setup: func(t *testing.T) (string, []string) {
 				t.Helper()
 				dir := newRepository(t, map[string]string{"a.go": "package a\n", "run.sh": "#!/bin/sh\necho a\n"})
-				if err := os.Chmod(filepath.Join(dir, "run.sh"), 0o750); err != nil { //#nosec G302 -- an executable fixture script, so the run is seen keeping a mode the fixtures do not otherwise carry
+				if err := os.Chmod(filepath.Join(dir, "run.sh"), 0o750); err != nil {
 					t.Fatal(err)
 				}
 				return dir, []string{"-fix"}

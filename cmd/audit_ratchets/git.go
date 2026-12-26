@@ -23,7 +23,6 @@ func runGit(ctx context.Context, dir string, args ...string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("find git: %w", err)
 	}
-	// #nosec G204 G702 -- the program is the absolute path just resolved, with arguments built from resolved commit hashes and fixed paths
 	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.Dir = dir
 	var stderr bytes.Buffer

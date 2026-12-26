@@ -120,7 +120,7 @@ func (s *Saver) Final(l *Ledger, run Run) error {
 // bytes, or no file. A file already gone is no file.
 func (s *Saver) undo() error {
 	if s.prior != nil {
-		if err := os.WriteFile(s.Path, s.prior, 0o644); err != nil { //nolint:gosec // the ledger holds no secrets
+		if err := os.WriteFile(s.Path, s.prior, 0o600); err != nil {
 			return fmt.Errorf("write back the earlier ledger: %w", err)
 		}
 		return nil

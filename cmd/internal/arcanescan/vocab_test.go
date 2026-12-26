@@ -116,8 +116,33 @@ func TestLoadVocabulary_Failures(t *testing.T) {
 		t.Errorf("without pkg/authz: %v", err)
 	}
 	_, err = LoadVocabulary(context.Background(), filepath.Join(t.TempDir(), "no-go"), root)
-	if err == nil {
-		t.Error("a missing go command ran")
+	if err == nil || !strings.Contains(err.Error(), "find the go command") {
+		t.Errorf("a missing go command: %v", err)
+	}
+}
+
+// The go command runs in the checkout's backend directory, so a path relative
+// to the caller's directory has to be made absolute first.
+func TestGoCommand_RelativePath_IsMadeAbsolute(t *testing.T) {
+	dir := t.TempDir()
+	want := filepath.Join(dir, "bin", "tool.exe") // the suffix makes it a program on Windows too
+	if err := os.Mkdir(filepath.Dir(want), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(want, nil, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+	got, err := goCommand("." + string(filepath.Separator) + filepath.Join("bin", "tool.exe"))
+	if err != nil || !filepath.IsAbs(got) {
+		t.Fatalf("goCommand = %q, %v, want an absolute path", got, err)
+	}
+	wantInfo, err := os.Stat(want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotInfo, statErr := os.Stat(got); statErr != nil || !os.SameFile(gotInfo, wantInfo) {
+		t.Errorf("goCommand = %q, want %q (%v)", got, want, statErr)
 	}
 }
 
@@ -205,5 +230,8 @@ func TestLoadExport_Failures(t *testing.T) {
 	})
 	if _, err := LoadExport(context.Background(), "go", quiet); err == nil || !strings.Contains(err.Error(), "Arcane's permission export") {
 		t.Errorf("a CLI that writes nothing: %v", err)
+	}
+	if _, err := LoadExport(context.Background(), filepath.Join(t.TempDir(), "no-go"), quiet); err == nil || !strings.Contains(err.Error(), "find the go command") {
+		t.Errorf("a missing go command: %v", err)
 	}
 }

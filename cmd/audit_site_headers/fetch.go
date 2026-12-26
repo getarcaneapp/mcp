@@ -39,7 +39,7 @@ func httpFetch(client *http.Client) fetchFunc {
 		if err != nil {
 			return 0, nil, fmt.Errorf("build the request: %w", err)
 		}
-		response, err := client.Do(request) //#nosec G704 -- the URL is the documentation page the operator named on the command line
+		response, err := client.Do(request)
 		if err != nil {
 			return 0, nil, fmt.Errorf("GET: %w", err)
 		}

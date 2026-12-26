@@ -15,6 +15,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/jmrplens/arcane-mcp/v3/internal/treefile"
 )
 
 // Palette. The neutral ramp is GitHub's dark one, shared with the sibling
@@ -224,8 +226,16 @@ func (r *rng) next() uint64 {
 // float returns a value in [0, 1).
 func (r *rng) float() float64 { return float64(r.next()>>11) / (1 << 53) }
 
-// intn returns a value in [0, n); n must be positive.
-func (r *rng) intn(n int) int { return int(r.next() % uint64(n)) } //nolint:gosec // n is a small positive count, the result is < n
+// intn returns a value in [0, n), or 0 when n is not positive.
+func (r *rng) intn(n int) int {
+	if n <= 0 {
+		return 0
+	}
+	return int(r.next() % uint64(n) & math.MaxInt)
+}
+
+// chance is true with probability p.
+func (r *rng) chance(p float64) bool { return r.float() < p }
 
 type rect struct{ X, Y, W, H float64 }
 
@@ -281,7 +291,7 @@ func (c card) traces(r *rng) string {
 			continue
 		}
 		for row := range g.rows {
-			if r.float() > 0.8 {
+			if !r.chance(0.8) {
 				continue
 			}
 			start := gridNode{s.start, row}
@@ -357,7 +367,7 @@ func (g *traceGrid) walk(r *rng, start gridNode, dir int) []point {
 // trace's jog is refused.
 func (g *traceGrid) next(r *rng, cur gridNode, dir, straight int) gridNode {
 	ahead := gridNode{cur.c + dir, cur.r}
-	if straight < 2 || r.float() >= 0.25 {
+	if straight < 2 || !r.chance(0.25) {
 		return ahead
 	}
 	dr := 1
@@ -365,22 +375,28 @@ func (g *traceGrid) next(r *rng, cur gridNode, dir, straight int) gridNode {
 		dr = -1
 	}
 	diag := gridNode{cur.c + dir, cur.r + dr}
-	if !g.blocked(diag) && (!g.used[gridNode{cur.c, cur.r + dr}] || !g.used[gridNode{cur.c + dir, cur.r}]) {
+	if !g.blocked(diag) && (!g.used[gridNode{cur.c, cur.r + dr}] || !g.used[ahead]) {
 		return diag
 	}
 	return ahead
 }
 
-// writeTrace draws one trace into b and its end via into vias, in a color
-// picked at random: mostly the trace color, sometimes teal or amber.
-func writeTrace(b, vias *strings.Builder, r *rng, pts []point) {
-	color, opacity := trace, "1"
-	switch v := r.float(); {
+// tracePaint is the color and opacity of a trace for v, drawn from [0, 1):
+// mostly the trace color, sometimes teal or amber.
+func tracePaint(v float64) (color, opacity string) {
+	switch {
 	case v < 0.18:
-		color, opacity = teal, "0.32"
+		return teal, "0.32"
 	case v < 0.26:
-		color, opacity = amber, "0.26"
+		return amber, "0.26"
 	}
+	return trace, "1"
+}
+
+// writeTrace draws one trace into b and its end via into vias, in a color
+// picked at random.
+func writeTrace(b, vias *strings.Builder, r *rng, pts []point) {
+	color, opacity := tracePaint(r.float())
 	b.WriteString("    <path d=\"M " + pt(pts[0]))
 	for _, p := range pts[1:] {
 		b.WriteString(" L " + pt(p))
@@ -390,8 +406,20 @@ func writeTrace(b, vias *strings.Builder, r *rng, pts []point) {
 	fmt.Fprintf(vias, "    <circle cx=\"%s\" cy=\"%s\" r=\"3.5\" stroke=\"%s\" stroke-opacity=\"%s\"/>\n", num(end.X), num(end.Y), color, opacity)
 }
 
+// slotPaint is the fill and stroke of a slot for v, drawn from [0, 1): most
+// are empty, a few are lit teal and fewer amber.
+func slotPaint(v float64) (fill, stroke string) {
+	switch {
+	case v < 0.07:
+		return tealDeep, teal
+	case v < 0.10:
+		return "#3d2e0a", amber
+	}
+	return surface, hairline
+}
+
 // slots fills the slot field with small rounded squares, the neutral nod to
-// containers on a host: most are empty, a few are lit teal and fewer amber.
+// containers on a host.
 func (c card) slots(r *rng) string {
 	if c.Slots == nil {
 		return ""
@@ -401,13 +429,7 @@ func (c card) slots(r *rng) string {
 	f := *c.Slots
 	for y := f.Y; y+size <= f.Y+f.H; y += pitch {
 		for x := f.X; x+size <= f.X+f.W; x += pitch {
-			fill, stroke := surface, hairline
-			switch v := r.float(); {
-			case v < 0.07:
-				fill, stroke = tealDeep, teal
-			case v < 0.10:
-				fill, stroke = "#3d2e0a", amber
-			}
+			fill, stroke := slotPaint(r.float())
 			fmt.Fprintf(&b, "    <rect x=\"%s\" y=\"%s\" width=\"%s\" height=\"%s\" rx=\"2.5\" fill=\"%s\" stroke=\"%s\"/>\n",
 				num(x), num(y), num(size), num(size), fill, stroke)
 		}
@@ -566,10 +588,10 @@ func run(root string, check bool, out io.Writer) error {
 			}
 			continue
 		}
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil { //nolint:gosec // repository directories are world-readable
+		if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 			return fmt.Errorf("create %s: %w", filepath.Dir(a.path), err)
 		}
-		if err := os.WriteFile(path, []byte(a.content), 0o644); err != nil { //nolint:gosec // committed assets are world-readable
+		if err := treefile.Write(root, a.path, []byte(a.content)); err != nil {
 			return fmt.Errorf("write %s: %w", a.path, err)
 		}
 		_, _ = fmt.Fprintf(out, "gen_brand: wrote %s\n", a.path)

@@ -225,8 +225,8 @@ func TestSubdirTexts_UnreadableDir_Error(t *testing.T) {
 }
 
 // TestSubdirTexts_OnlyBelowTheRoot: a linked package directory outside the
-// module, or the module root itself, adds no text, and one below the root
-// adds its own under its import path.
+// module, one with no relation to it, or the module root itself, adds no
+// text, and one below the root adds its own under its import path.
 func TestSubdirTexts_OnlyBelowTheRoot(t *testing.T) {
 	parent := t.TempDir()
 	root := filepath.Join(parent, "m")
@@ -245,6 +245,7 @@ func TestSubdirTexts_OnlyBelowTheRoot(t *testing.T) {
 	}
 	m := &module{path: "x.org/m", dir: root, pkgDirs: map[string]string{
 		"outside":     filepath.Join(parent, "elsewhere"),
+		"unrelated":   "sub", // relative: it cannot be placed below an absolute root
 		"x.org/m":     root,
 		"x.org/m/sub": filepath.Join(root, "sub"),
 	}}

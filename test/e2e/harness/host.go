@@ -25,7 +25,7 @@ var dockerCommand = []string{"docker"}
 // theirs.
 func DockerHost(ctx context.Context) (*ledger.Host, error) {
 	args := append(append([]string{}, dockerCommand[1:]...), "info", "--format", "{{json .}}")
-	out, err := exec.CommandContext(ctx, dockerCommand[0], args...).Output() //nolint:gosec // G204: a fixed command and arguments
+	out, err := exec.CommandContext(ctx, dockerCommand[0], args...).Output()
 	if err != nil {
 		var exit *exec.ExitError
 		if errors.As(err, &exit) && len(exit.Stderr) > 0 {

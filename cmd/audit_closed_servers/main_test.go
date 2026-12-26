@@ -117,6 +117,12 @@ func TestCheck(t *testing.T) {
 			want: []string{"x.go:7: srv.URL used after srv.Close() on line 5"},
 		},
 		{
+			name: "closing a server started from its own URL is no use of it",
+			body: `srv := httptest.NewServer(nil)
+	srv = restart(srv.URL)
+	srv.Close()`,
+		},
+		{
 			name: "findings of two servers come in source order",
 			body: `a := httptest.NewServer(nil)
 	b := httptest.NewServer(nil)

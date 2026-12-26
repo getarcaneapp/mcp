@@ -28,14 +28,14 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/jmrplens/arcane-mcp/v3/internal/config"
 	"github.com/jmrplens/arcane-mcp/v3/internal/tools/actioncatalog"
+	"github.com/jmrplens/arcane-mcp/v3/internal/treefile"
 	"github.com/jmrplens/arcane-mcp/v3/internal/wiring"
 )
 
@@ -141,8 +141,7 @@ func cli(args []string, stdout, stderr io.Writer) int {
 }
 
 func run(ctx context.Context, root string, check bool, stdout io.Writer) error {
-	path := filepath.Join(root, manifestFile)
-	current, err := os.ReadFile(path) //nolint:gosec // repository files
+	current, err := treefile.Read(root, manifestFile)
 	if err != nil {
 		return fmt.Errorf("read %s: %w", manifestFile, err)
 	}
@@ -157,7 +156,7 @@ func run(ctx context.Context, root string, check bool, stdout io.Writer) error {
 		_, _ = fmt.Fprintf(stdout, "%s is current (%s)\n", manifestFile, counts)
 		return nil
 	}
-	if writeErr := os.WriteFile(path, want, 0o644); writeErr != nil { //nolint:gosec // a committed, world-readable file
+	if writeErr := treefile.Write(root, manifestFile, want); writeErr != nil {
 		return fmt.Errorf("write %s: %w", manifestFile, writeErr)
 	}
 	_, _ = fmt.Fprintf(stdout, "wrote %s (%s)\n", manifestFile, counts)
@@ -211,7 +210,7 @@ func decode(b []byte) (manifest, error) {
 		}
 	}
 	if len(missing) > 0 {
-		sort.Strings(missing)
+		slices.Sort(missing)
 		return manifest{}, fmt.Errorf("%s lacks %s", manifestFile, strings.Join(missing, ", "))
 	}
 	return m, nil
@@ -258,8 +257,8 @@ func listSurface(ctx context.Context, cat *actioncatalog.Catalog) ([]tool, []pro
 		}
 		resources = append(resources, resource{URI: r.URI, Name: r.Name, Title: r.Title, Description: r.Description, MIMEType: r.MIMEType})
 	}
-	sort.Slice(tools, func(i, j int) bool { return tools[i].Name < tools[j].Name })
-	sort.Slice(prompts, func(i, j int) bool { return prompts[i].Name < prompts[j].Name })
-	sort.Slice(resources, func(i, j int) bool { return resources[i].Name < resources[j].Name })
+	slices.SortFunc(tools, func(a, b tool) int { return strings.Compare(a.Name, b.Name) })
+	slices.SortFunc(prompts, func(a, b prompt) int { return strings.Compare(a.Name, b.Name) })
+	slices.SortFunc(resources, func(a, b resource) int { return strings.Compare(a.Name, b.Name) })
 	return tools, prompts, resources, nil
 }

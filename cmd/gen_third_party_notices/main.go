@@ -111,7 +111,7 @@ func realMain(args []string, stdout, stderr io.Writer, tc toolchain) int {
 		_, _ = fmt.Fprintf(stdout, "%s: %s is current (%d modules)\n", toolName, *out, n)
 		return 0
 	}
-	if writeErr := os.WriteFile(*out, doc, 0o644); writeErr != nil { //nolint:gosec // a public, committed text file
+	if writeErr := os.WriteFile(*out, doc, 0o600); writeErr != nil {
 		_, _ = fmt.Fprintf(stderr, "%s: %v\n", toolName, writeErr)
 		return 1
 	}

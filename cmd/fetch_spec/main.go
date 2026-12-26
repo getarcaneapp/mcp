@@ -21,10 +21,14 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/jmrplens/arcane-mcp/v3/internal/treefile"
 )
+
+// exit ends the process; the tests replace it.
+var exit = os.Exit
 
 func main() {
 	base := flag.String("url", os.Getenv("ARCANE_URL"), "Arcane server URL")
@@ -32,7 +36,7 @@ func main() {
 	flag.Parse()
 	if err := run(context.Background(), os.Stdout, *base, *out); err != nil {
 		fmt.Fprintln(os.Stderr, "fetch_spec:", err)
-		os.Exit(1)
+		exit(1)
 	}
 }
 
@@ -57,7 +61,7 @@ func run(ctx context.Context, w io.Writer, base, out string) error {
 	if err != nil {
 		return fmt.Errorf("encode spec: %w", err)
 	}
-	if err = os.WriteFile(filepath.Join(out, "arcane.openapi.json"), norm, 0o644); err != nil { //nolint:gosec // vendored source file, world-readable like the rest of the tree
+	if err = treefile.Write(out, "arcane.openapi.json", norm); err != nil {
 		return fmt.Errorf("write spec: %w", err)
 	}
 
@@ -81,7 +85,7 @@ func run(ctx context.Context, w io.Writer, base, out string) error {
 	if version == "" {
 		return fmt.Errorf("version not found in %s", string(vraw))
 	}
-	if err = os.WriteFile(filepath.Join(out, "ARCANE_VERSION"), []byte(version+"\n"), 0o644); err != nil { //nolint:gosec // vendored source file, world-readable like the rest of the tree
+	if err = treefile.Write(out, "ARCANE_VERSION", []byte(version+"\n")); err != nil {
 		return fmt.Errorf("write version: %w", err)
 	}
 	_, _ = fmt.Fprintf(w, "vendored Arcane %s spec (%d bytes)\n", version, len(norm))
@@ -90,11 +94,11 @@ func run(ctx context.Context, w io.Writer, base, out string) error {
 
 func get(ctx context.Context, url string) ([]byte, error) {
 	// The URL is the operator's own Arcane server, given on the command line.
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, http.NoBody) //nolint:gosec // G704: operator-supplied URL by design
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, http.NoBody)
 	if err != nil {
 		return nil, fmt.Errorf("build request: %w", err)
 	}
-	resp, err := http.DefaultClient.Do(req) //nolint:gosec // G704: operator-supplied URL by design
+	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("GET %s: %w", url, err)
 	}

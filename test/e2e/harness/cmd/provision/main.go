@@ -83,6 +83,10 @@ func parseArgs(args []string, stderr io.Writer) (string, options, error) {
 	return cmd, o, nil
 }
 
+// newHTTPClient returns the client of every request, each bounded on its own
+// within the overall deadline.
+func newHTTPClient() *http.Client { return &http.Client{Timeout: 30 * time.Second} }
+
 func run(ctx context.Context, args []string, stderr io.Writer) error {
 	cmd, o, err := parseArgs(args, stderr)
 	if err != nil {
@@ -92,7 +96,7 @@ func run(ctx context.Context, args []string, stderr io.Writer) error {
 	defer cancel()
 
 	logger := log.New(stderr, "provision: ", 0)
-	httpClient := &http.Client{Timeout: 30 * time.Second}
+	httpClient := newHTTPClient()
 	start := time.Now()
 
 	switch cmd {
@@ -104,6 +108,9 @@ func run(ctx context.Context, args []string, stderr io.Writer) error {
 	return nil
 }
 
+// managerKeyName is the display name of the API key created on each manager.
+const managerKeyName = "arcane-mcp-e2e"
+
 // register registers the estate's environments and writes the agent env
 // file and the estate file.
 func register(ctx context.Context, o options, httpClient *http.Client, logger *log.Logger, start time.Time) error {
@@ -111,11 +118,11 @@ func register(ctx context.Context, o options, httpClient *http.Client, logger *l
 	if o.managerB != "" {
 		targets = append(targets, estate.ManagerTarget{Name: estate.ManagerB, BaseURL: o.managerB})
 	}
-	built, tokens, err := estate.Register(ctx, estate.RegisterOptions{ // #nosec G101 -- credentials come from flags, defaulting to the estate's seeded admin (ARCANE_DEFAULT_ADMIN_PASSWORD in docker-compose.yml).
+	built, tokens, err := estate.Register(ctx, estate.RegisterOptions{
 		Managers:   targets,
 		Username:   o.username,
 		Password:   o.password,
-		APIKeyName: "arcane-mcp-e2e",
+		APIKeyName: managerKeyName,
 		HTTP:       httpClient,
 		Logf:       logger.Printf,
 	})

@@ -42,7 +42,7 @@ func (g goTool) command(args ...string) (*exec.Cmd, error) {
 	if g.root == "" {
 		return nil, errors.New("the root of the Go toolchain is unknown: run the generator with go run and without -trimpath, or set GOROOT")
 	}
-	return exec.CommandContext(context.Background(), filepath.Join(g.root, "bin", "go"), args...), nil //nolint:gosec // G204: the toolchain's own go command
+	return exec.CommandContext(context.Background(), filepath.Join(g.root, "bin", "go"), args...), nil
 }
 
 func (g goTool) ListDeps(mainPkg string, t target) ([]byte, error) {
@@ -227,7 +227,7 @@ func readTexts(dir, label string) ([]text, error) {
 
 // readBody reads one license file with LF line ends and no trailing blanks.
 func readBody(path string) (string, error) {
-	b, err := os.ReadFile(path) //nolint:gosec // a file of the module cache, GOROOT or this repository
+	b, err := os.ReadFile(filepath.Clean(path))
 	if err != nil {
 		return "", fmt.Errorf("read a license file: %w", err)
 	}

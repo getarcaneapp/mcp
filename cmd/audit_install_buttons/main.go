@@ -41,6 +41,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -56,6 +57,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/jmrplens/arcane-mcp/v3/internal/treefile"
 )
 
 const image = "ghcr.io/jmrplens/arcane-mcp:latest"
@@ -202,7 +205,7 @@ func readFacts(root string) (facts, error) {
 			} `json:"environmentVariables"`
 		} `json:"packages"`
 	}
-	b, err := os.ReadFile(filepath.Join(root, "server.json")) //nolint:gosec // repository files
+	b, err := treefile.Read(root, "server.json")
 	if err != nil {
 		return facts{}, fmt.Errorf("server.json: %w", err)
 	}
@@ -240,7 +243,7 @@ func readConfigSource(dir string) (string, error) {
 		if !strings.HasSuffix(e.Name(), ".go") || strings.HasSuffix(e.Name(), "_test.go") {
 			continue
 		}
-		data, readErr := os.ReadFile(filepath.Join(dir, e.Name())) //nolint:gosec // repository files
+		data, readErr := treefile.Read(dir, e.Name())
 		if readErr != nil {
 			return "", fmt.Errorf("internal/config: %w", readErr)
 		}
@@ -337,7 +340,7 @@ func checkMCPJSON(root string, f facts) []string {
 	var doc struct {
 		MCPServers map[string]config `json:"mcpServers"`
 	}
-	b, err := os.ReadFile(filepath.Join(root, "mcp.json")) //nolint:gosec // repository files
+	b, err := treefile.Read(root, "mcp.json")
 	if err != nil {
 		return []string{fmt.Sprintf("mcp.json: %v", err)}
 	}
@@ -367,11 +370,8 @@ func collect(root string) ([]button, []link, error) {
 		}
 		buttons, links = append(buttons, b...), append(links, l...)
 	}
-	sort.SliceStable(buttons, func(i, j int) bool {
-		if buttons[i].file != buttons[j].file {
-			return buttons[i].file < buttons[j].file
-		}
-		return buttons[i].line < buttons[j].line
+	slices.SortStableFunc(buttons, func(a, b button) int {
+		return cmp.Or(strings.Compare(a.file, b.file), cmp.Compare(a.line, b.line))
 	})
 	return buttons, links, nil
 }
@@ -408,12 +408,12 @@ func collectUnder(root, r string) (buttons []button, links []link, err error) {
 }
 
 func scan(root, p string) ([]button, []link, error) {
-	data, err := os.ReadFile(p) //nolint:gosec // repository files
+	rel, _ := filepath.Rel(root, p)
+	data, err := treefile.Read(root, rel)
 	if err != nil {
 		return nil, nil, fmt.Errorf("read %s: %w", p, err)
 	}
 	text := string(data)
-	rel, _ := filepath.Rel(root, p)
 	rel = filepath.ToSlash(rel)
 	var buttons []button
 	var links []link

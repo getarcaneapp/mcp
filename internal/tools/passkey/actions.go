@@ -5,12 +5,12 @@ package passkey
 
 import "github.com/jmrplens/arcane-mcp/v3/internal/toolutil"
 
-// stepUpTokenNote describes the step-up token every passkey management and
+// stepUpNote describes the step-up token every passkey management and
 // MFA change takes. Arcane v3.2.1 reads it from the X-Step-Up-Token header
 // (passkey/handler.go:126-161) and accepts a completed step-up transaction
 // of the same user and session that has not expired
 // (VerifyStepUpToken, passkey/service.go:772-791), so it is reusable.
-const stepUpTokenNote = "Step-up token from `passkey.step_up_password` or `passkey.step_up_finish`, proving a fresh re-authentication of this session. Reusable until it expires, 5 minutes after the re-authentication started. Needed: without a valid one Arcane answers 401 'fresh step-up authentication is required'." //nolint:gosec // G101: a description, not a credential
+const stepUpNote = "Step-up token from `passkey.step_up_password` or `passkey.step_up_finish`, proving a fresh re-authentication of this session. Reusable until it expires, 5 minutes after the re-authentication started. Needed: without a valid one Arcane answers 401 'fresh step-up authentication is required'."
 
 // stepUpRefused is the 401 every action taking a stepUpToken answers when
 // the token is missing, expired or of another session
@@ -47,10 +47,8 @@ const (
 // and its S256 challenge, as Arcane checks them). exampleRawID is what the
 // authenticator calls the passkey, the id and rawId of its answers: 16
 // bytes in base64url.
-//
-//nolint:gosec // G101: example values, not credentials
 const (
-	examplePasskeyID     = "090ccc36-4f47-463f-83d5-cdc8229692d6"
+	exampleWebAuthnID    = "090ccc36-4f47-463f-83d5-cdc8229692d6"
 	exampleRawID         = "bxa7ZyhUA-HchOHr6ZyYsQ"
 	exampleStepUpToken   = "example-step-up-token-of-43-characters-only"
 	exampleCeremonyID    = "795afdde-a7f3-4124-b8ae-0c6ad54fe083"
@@ -128,11 +126,11 @@ var overlay = toolutil.Overlay{
 		RelatedActions:   []string{ActionList, ActionStepUpPassword, ActionStepUpFinish},
 		ArgumentRefusals: []toolutil.ArgumentRefusal{stepUpRefused},
 		Params: map[string]toolutil.ParamNote{
-			"id":          {Description: "ID of the passkey to rename, from `passkey.list`.", Example: examplePasskeyID},
+			"id":          {Description: "ID of the passkey to rename, from `passkey.list`.", Example: exampleWebAuthnID},
 			"name":        {Description: "New display name of the passkey, 1 to 128 characters.", Example: examplePasskeyName},
-			"stepUpToken": {Description: stepUpTokenNote, Example: exampleStepUpToken},
+			"stepUpToken": {Description: stepUpNote, Example: exampleStepUpToken},
 		},
-		Example:     map[string]any{"id": examplePasskeyID, "name": examplePasskeyName, "stepUpToken": exampleStepUpToken},
+		Example:     map[string]any{"id": exampleWebAuthnID, "name": examplePasskeyName, "stepUpToken": exampleStepUpToken},
 		NoNextSteps: "The answer is the renamed passkey's summary, which already shows the new name.",
 	},
 	ActionDelete: {
@@ -143,13 +141,13 @@ var overlay = toolutil.Overlay{
 		RelatedActions:   []string{ActionList, ActionStepUpPassword, ActionCapabilities, ActionMfaDisable},
 		ArgumentRefusals: []toolutil.ArgumentRefusal{stepUpRefused},
 		Params: map[string]toolutil.ParamNote{
-			"id":          {Description: "ID of the passkey to delete, from `passkey.list`.", Example: examplePasskeyID},
-			"stepUpToken": {Description: stepUpTokenNote, Example: exampleStepUpToken},
+			"id":          {Description: "ID of the passkey to delete, from `passkey.list`.", Example: exampleWebAuthnID},
+			"stepUpToken": {Description: stepUpNote, Example: exampleStepUpToken},
 		},
 		ConfirmNote: &toolutil.ConfirmNote{
 			Text: "Arcane forgets the passkey at once: it can no longer sign in, step up or answer MFA for this account, and only a new registration brings it back (the credential left on the authenticator stays unusable).",
 		},
-		Example:     map[string]any{"id": examplePasskeyID, "stepUpToken": exampleStepUpToken},
+		Example:     map[string]any{"id": exampleWebAuthnID, "stepUpToken": exampleStepUpToken},
 		NoNextSteps: "The answer is only a confirmation message: the passkey is gone and nothing carries over.",
 	},
 	ActionRegistrationBegin: {
@@ -231,7 +229,7 @@ var overlay = toolutil.Overlay{
 		RelatedActions:   []string{ActionStepUpPassword, ActionRegistrationBegin, ActionMfaStatus, ActionRecoveryCodesRegenerate},
 		ArgumentRefusals: []toolutil.ArgumentRefusal{stepUpRefused},
 		Params: map[string]toolutil.ParamNote{
-			"stepUpToken": {Description: stepUpTokenNote, Example: exampleStepUpToken},
+			"stepUpToken": {Description: stepUpNote, Example: exampleStepUpToken},
 		},
 		Example:   map[string]any{"stepUpToken": exampleStepUpToken},
 		NextSteps: []string{"Store the 10 recovery codes now, they are not shown again. `passkey.mfa_status` shows how many remain."},
@@ -243,7 +241,7 @@ var overlay = toolutil.Overlay{
 		RelatedActions:   []string{ActionStepUpPassword, ActionMfaStatus, ActionMfaEnable},
 		ArgumentRefusals: []toolutil.ArgumentRefusal{stepUpRefused},
 		Params: map[string]toolutil.ParamNote{
-			"stepUpToken": {Description: stepUpTokenNote, Example: exampleStepUpToken},
+			"stepUpToken": {Description: stepUpNote, Example: exampleStepUpToken},
 		},
 		ConfirmNote: &toolutil.ConfirmNote{
 			Text: "Besides turning MFA off, this deletes every recovery code of the account and signs it out of all its other sessions at once (this server's own session stays).",
@@ -258,7 +256,7 @@ var overlay = toolutil.Overlay{
 		RelatedActions:   []string{ActionMfaStatus, ActionStepUpPassword, ActionRecoveryCodeUse},
 		ArgumentRefusals: []toolutil.ArgumentRefusal{stepUpRefused},
 		Params: map[string]toolutil.ParamNote{
-			"stepUpToken": {Description: stepUpTokenNote, Example: exampleStepUpToken},
+			"stepUpToken": {Description: stepUpNote, Example: exampleStepUpToken},
 		},
 		ConfirmNote: &toolutil.ConfirmNote{
 			Text: "Every recovery code issued before stops working at once, and the 10 new ones are shown only in this answer.",

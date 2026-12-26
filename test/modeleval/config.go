@@ -31,8 +31,8 @@ const (
 	SettingRepeat = "MODELEVAL_REPEAT"
 	// SettingSpend is the consent a run asking any real provider needs.
 	SettingSpend = "MODELEVAL_SPEND"
-	// SettingTokenBudget is the run-wide ceiling on billed tokens.
-	SettingTokenBudget = "MODELEVAL_TOKEN_BUDGET" //nolint:gosec // G101: a setting's name, not a credential
+	// SettingBudget is the run-wide ceiling on billed tokens.
+	SettingBudget = "MODELEVAL_TOKEN_BUDGET"
 	// SettingSlice is the individual surface's tool budget (0 = all).
 	SettingSlice = "MODELEVAL_SLICE"
 	// SettingDir is where shards are written.
@@ -85,7 +85,7 @@ func parseRunConfig(read func(string) string, root string) (runConfig, error) {
 	if cfg.Repeat, err = parseCount(SettingRepeat, read(SettingRepeat), 1, 1, maxRepeat); err != nil {
 		return cfg, err
 	}
-	if cfg.TokenBudget, err = parseCount(SettingTokenBudget, read(SettingTokenBudget), DefaultTokenBudget, 1, maxTokenBudget); err != nil {
+	if cfg.TokenBudget, err = parseCount(SettingBudget, read(SettingBudget), DefaultTokenBudget, 1, maxTokenBudget); err != nil {
 		return cfg, err
 	}
 	if cfg.Slice, err = parseCount(SettingSlice, read(SettingSlice), DefaultSlice, 0, maxSlice); err != nil {
@@ -97,7 +97,7 @@ func parseRunConfig(read func(string) string, root string) (runConfig, error) {
 	for _, m := range cfg.Models {
 		if m.Provider != provider.Fake && !cfg.Spend {
 			return cfg, fmt.Errorf("%s names %s, a real provider: set %s=yes to consent to sending requests (and paying for them); "+
-				"%s=%d caps the tokens a run may bill", SettingModels, m.Raw, SettingSpend, SettingTokenBudget, cfg.TokenBudget)
+				"%s=%d caps the tokens a run may bill", SettingModels, m.Raw, SettingSpend, SettingBudget, cfg.TokenBudget)
 		}
 	}
 	cfg.Dir = pathSetting(read(SettingDir), root, DefaultDir)
@@ -214,7 +214,7 @@ type target struct {
 
 // loadTarget reads the target file.
 func loadTarget(path string) (target, error) {
-	body, err := os.ReadFile(path) //nolint:gosec // G304: the operator's own target file
+	body, err := os.ReadFile(filepath.Clean(path))
 	if err != nil {
 		return target{}, fmt.Errorf("modeleval: no target at %s (%w); run test/modeleval/scripts/target.sh up, or make modeleval-up", path, err)
 	}

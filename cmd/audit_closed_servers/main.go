@@ -37,6 +37,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/jmrplens/arcane-mcp/v3/internal/treefile"
 )
 
 func main() {
@@ -81,11 +83,11 @@ func audit(root string) (findings []string, files int, err error) {
 		if !strings.HasSuffix(path, ".go") {
 			return nil
 		}
-		src, err := os.ReadFile(path) //nolint:gosec // the audit reads the repository it is pointed at
+		rel, _ := filepath.Rel(root, path)
+		src, err := treefile.Read(root, rel)
 		if err != nil {
 			return fmt.Errorf("read %s: %w", path, err)
 		}
-		rel, _ := filepath.Rel(root, path)
 		found, err := check(filepath.ToSlash(rel), src)
 		if err != nil {
 			return err
@@ -180,7 +182,7 @@ func usesAfter(body *ast.BlockStmt, name string, closedAt token.Pos) []finding {
 	derived := derivedNames(body, name, closedAt)
 	var findings []finding
 	ast.Inspect(body, func(n ast.Node) bool {
-		if n == nil || n.Pos() < closedAt {
+		if n == nil || !startsAfter(n, closedAt) {
 			return true
 		}
 		switch e := n.(type) {
@@ -198,6 +200,11 @@ func usesAfter(body *ast.BlockStmt, name string, closedAt token.Pos) []finding {
 	})
 	return findings
 }
+
+// startsAfter reports whether n starts after closedAt, where a Close()
+// statement starts: neither that statement nor the server it names is a use
+// of the closed server.
+func startsAfter(n ast.Node, closedAt token.Pos) bool { return n.Pos() > closedAt }
 
 // isURLOf reports e as name.URL.
 func isURLOf(e *ast.SelectorExpr, name string) bool {
@@ -230,7 +237,7 @@ func derivedNames(body *ast.BlockStmt, server string, closedAt token.Pos) map[st
 		}
 	}
 	walkOwn(body, func(n ast.Node) {
-		if n.Pos() >= closedAt {
+		if startsAfter(n, closedAt) {
 			return
 		}
 		switch s := n.(type) {

@@ -316,6 +316,80 @@ func TestRNG_IsFixed(t *testing.T) {
 			t.Fatalf("float() = %v", f)
 		}
 	}
+	for _, n := range []int{-7, 0, 1} {
+		if v := r.intn(n); v != 0 {
+			t.Errorf("intn(%d) = %d, want 0", n, v)
+		}
+	}
+}
+
+// TestPaints_ChangeAtTheirLimits: a value at a limit belongs to what follows
+// it, and nothing happens with probability 0.
+func TestPaints_ChangeAtTheirLimits(t *testing.T) {
+	for v, want := range map[float64]string{0: teal, 0.17: teal, 0.18: amber, 0.25: amber, 0.26: trace, 0.99: trace} {
+		if got, _ := tracePaint(v); got != want {
+			t.Errorf("tracePaint(%v) = %s, want %s", v, got, want)
+		}
+	}
+	for v, want := range map[float64]string{0: teal, 0.06: teal, 0.07: amber, 0.09: amber, 0.10: hairline, 0.99: hairline} {
+		if _, got := slotPaint(v); got != want {
+			t.Errorf("slotPaint(%v) = %s, want %s", v, got, want)
+		}
+	}
+	zero := func() *rng { return &rng{s: 0x61c8864680b583eb} } // the state whose next value is 0
+	if v := zero().float(); v != 0 {
+		t.Fatalf("float() = %v, want 0", v)
+	}
+	if zero().chance(0) || !zero().chance(0.1) {
+		t.Error("chance does not hold its limit")
+	}
+}
+
+func TestRect_Contains_ItsEdges(t *testing.T) {
+	r := rect{X: 10, Y: 20, W: 30, H: 40}
+	for p, want := range map[point]bool{
+		{10, 20}: true, {40, 60}: true, {10, 60}: true, {40, 20}: true,
+		{9, 30}: false, {41, 30}: false, {20, 19}: false, {20, 61}: false,
+	} {
+		if got := r.contains(p); got != want {
+			t.Errorf("contains(%v) = %v", p, got)
+		}
+	}
+}
+
+// TestTraceGrid_Blocked: each way off the grid, a taken node, and none of
+// the grid's own corners.
+func TestTraceGrid_Blocked(t *testing.T) {
+	g := &traceGrid{cols: 4, rows: 3, used: map[gridNode]bool{{2, 1}: true}}
+	for n, want := range map[gridNode]bool{
+		{-1, 1}: true, {5, 1}: true, {1, -1}: true, {1, 3}: true, {2, 1}: true,
+		{0, 0}: false, {4, 0}: false, {0, 2}: false, {4, 2}: false,
+	} {
+		if got := g.blocked(n); got != want {
+			t.Errorf("blocked(%v) = %v", n, got)
+		}
+	}
+}
+
+// TestSlots_ExactFit: a field the size of one slot holds it.
+func TestSlots_ExactFit(t *testing.T) {
+	c := card{Slots: &rect{X: 5, Y: 7, W: 12, H: 12}}
+	if got := c.slots(&rng{s: 1}); strings.Count(got, "<rect") != 1 {
+		t.Errorf("slots = %q, want one", got)
+	}
+}
+
+// TestCards_KeepAreaHoldsTheMark: the background stays clear of the whole
+// mark, on every side.
+func TestCards_KeepAreaHoldsTheMark(t *testing.T) {
+	for name, c := range map[string]card{"banner": bannerCard(), "centered": centredCard(1200, 630, 1)} {
+		side := canvas * c.MarkScale
+		for _, p := range []point{{c.MarkX, c.MarkY}, {c.MarkX + side, c.MarkY + side}} {
+			if !c.Keep[0].contains(p) {
+				t.Errorf("%s: the mark's corner %v is outside %+v", name, p, c.Keep[0])
+			}
+		}
+	}
 }
 
 func TestNum_FormatsCompactly(t *testing.T) {

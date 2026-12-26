@@ -161,7 +161,7 @@ func envFileFlag(args []string) string {
 // sets in any spelling of its name. The file is read whole before anything is set, so a file that cannot
 // be read sets nothing.
 func loadEnvFile(path string) error {
-	f, err := os.Open(filepath.Clean(path)) //nolint:gosec // G703: the operator's own file, in the home directory or named by ARCANE_MCP_ENV_FILE or --env-file
+	f, err := os.Open(filepath.Clean(path))
 	if err != nil {
 		return fmt.Errorf("not loaded: %w", err)
 	}

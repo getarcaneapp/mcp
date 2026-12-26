@@ -6,6 +6,8 @@ package main
 import (
 	"fmt"
 	"os"
+	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -22,7 +24,7 @@ const minCooldownDays = 7
 // semver-*-days key it sets. A missing file is a finding: without it there
 // is no cooldown at all. It returns the findings and the entries read.
 func auditDependabot(path string) ([]finding, int, error) {
-	data, err := os.ReadFile(path) //nolint:gosec // the repository's dependabot.yml
+	data, err := os.ReadFile(filepath.Clean(path))
 	if os.IsNotExist(err) {
 		return []finding{{file: path, rule: ruleCooldown, msg: "no dependabot.yml: nothing proposes updates, and nothing waits before proposing them"}}, 0, nil
 	}
@@ -73,8 +75,9 @@ func checkCooldown(path string, entry *yaml.Node) []finding {
 			msg: fmt.Sprintf("%s: cooldown has no default-days (want >= %d)", label, minCooldownDays),
 		})
 	}
-	for i := 0; i+1 < len(cooldown.Content); i += 2 {
-		key, value := cooldown.Content[i], cooldown.Content[i+1]
+	// A mapping's content is its keys and values in turn.
+	for pair := range slices.Chunk(cooldown.Content, 2) {
+		key, value := pair[0], pair[1]
 		semver := strings.HasPrefix(key.Value, "semver-") && strings.HasSuffix(key.Value, "-days")
 		if key.Value != "default-days" && !semver {
 			continue

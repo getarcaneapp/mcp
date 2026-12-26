@@ -282,7 +282,7 @@ func platformHealthy(t *T, base string, timeout time.Duration) (last string, ok 
 // default password policy.
 const (
 	platformPrivateUser     = "arcane"
-	platformPrivatePassword = "Arcane-e2e-private1" // #nosec G101 -- a throwaway manager's test password.
+	platformPrivatePassword = "Arcane-e2e-private1"
 )
 
 // platformPrivateInProc is platformEachPrivateSurface's in-process server.

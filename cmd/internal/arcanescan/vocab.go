@@ -5,6 +5,7 @@ package arcanescan
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -104,13 +105,28 @@ const DumpedRoles = 7
 // the list Arcane's source writes (Result.RoleLists).
 var HandListedRoles = []string{"role_plugin_user"}
 
+// goCommand finds the go command to run: name, "go" when it is empty. The
+// path is absolute, because the command runs in the checkout's backend
+// directory, where a path relative to this one names something else.
+func goCommand(name string) (string, error) {
+	bin, err := exec.LookPath(cmp.Or(name, "go"))
+	if err == nil {
+		bin, err = filepath.Abs(bin)
+	}
+	if err != nil {
+		return "", fmt.Errorf("arcanescan: find the go command: %w", err)
+	}
+	return bin, nil
+}
+
 // LoadVocabulary runs the dumper inside the backend module of the checkout
 // at root, with go (the go command to use, "go" when empty). The program is
 // given to go through -overlay, so the checkout is only read. It needs the
 // module's dependencies, which go downloads as for any build.
 func LoadVocabulary(ctx context.Context, goCmd, root string) (*Vocabulary, error) {
-	if goCmd == "" {
-		goCmd = "go"
+	goBin, err := goCommand(goCmd)
+	if err != nil {
+		return nil, err
 	}
 	backend, err := filepath.Abs(filepath.Join(root, "backend"))
 	if err != nil {
@@ -141,7 +157,7 @@ func LoadVocabulary(ctx context.Context, goCmd, root string) (*Vocabulary, error
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, goCmd, "run", "-overlay="+overlayFile, "./"+dumpPackage) //nolint:gosec // the go command and a fixed package of the checkout being read
+	cmd := exec.CommandContext(ctx, goBin, "run", "-overlay="+overlayFile, "./"+dumpPackage)
 	cmd.Dir = backend
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
@@ -202,8 +218,9 @@ func checkRoles(roles map[string][]string, known map[string]bool) error {
 // few minutes. The output goes to a temporary file; the checkout is only
 // read.
 func LoadExport(ctx context.Context, goCmd, root string) ([]byte, error) {
-	if goCmd == "" {
-		goCmd = "go"
+	goBin, err := goCommand(goCmd)
+	if err != nil {
+		return nil, err
 	}
 	backend, err := filepath.Abs(filepath.Join(root, "backend"))
 	if err != nil {
@@ -220,7 +237,7 @@ func LoadExport(ctx context.Context, goCmd, root string) ([]byte, error) {
 	out := filepath.Join(tmp, "permissions.json")
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, goCmd, "run", "-tags", "exclude_frontend", "./cmd", "permissions", "-o", out) //nolint:gosec // the go command and Arcane's own main package of the checkout being read
+	cmd := exec.CommandContext(ctx, goBin, "run", "-tags", "exclude_frontend", "./cmd", "permissions", "-o", out)
 	cmd.Dir = backend
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr

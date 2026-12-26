@@ -42,6 +42,7 @@ import (
 	"github.com/jmrplens/arcane-mcp/v3/internal/domaindocs"
 	"github.com/jmrplens/arcane-mcp/v3/internal/tools"
 	"github.com/jmrplens/arcane-mcp/v3/internal/tools/actioncatalog"
+	"github.com/jmrplens/arcane-mcp/v3/internal/treefile"
 )
 
 const (
@@ -111,9 +112,8 @@ func run(root string, check bool, stdout io.Writer) error {
 	}
 	var stale []string
 	for _, f := range files {
-		path := filepath.Join(root, f.name)
 		if check {
-			current, readErr := os.ReadFile(path) //nolint:gosec // repository files
+			current, readErr := treefile.Read(root, f.name)
 			if readErr != nil || !bytes.Equal(current, f.content) {
 				stale = append(stale, f.name)
 				continue
@@ -121,7 +121,7 @@ func run(root string, check bool, stdout io.Writer) error {
 			_, _ = fmt.Fprintf(stdout, "%s is current\n", f.name)
 			continue
 		}
-		if writeErr := os.WriteFile(path, f.content, 0o644); writeErr != nil { //nolint:gosec // a committed, world-readable file
+		if writeErr := treefile.Write(root, f.name, f.content); writeErr != nil {
 			return fmt.Errorf("write %s: %w", f.name, writeErr)
 		}
 		_, _ = fmt.Fprintf(stdout, "wrote %s (%d bytes)\n", f.name, len(f.content))
@@ -149,7 +149,7 @@ func renderAll(root string, cat *actioncatalog.Catalog) ([]generated, error) {
 	if err != nil {
 		return nil, err
 	}
-	version, err := os.ReadFile(filepath.Join(root, "VERSION")) //nolint:gosec // a repository file
+	version, err := treefile.Read(root, "VERSION")
 	if err != nil {
 		return nil, fmt.Errorf("read VERSION: %w", err)
 	}

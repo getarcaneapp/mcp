@@ -18,16 +18,14 @@ import "github.com/jmrplens/arcane-mcp/v3/internal/toolutil"
 // agent:// URL built from its name (service.go CreateEnvironment). The two
 // tokens repeat deadbeef and the enrollment token's ID one digit, so that
 // they read as examples.
-//
-//nolint:gosec // G101: example values, not credentials
 const (
-	exampleEnvironmentID   = "259558cc-cab6-4c04-9844-cec1354aa172"
-	exampleAPIKey          = "arc_deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef"
-	exampleEnrollmentToken = "arc_etkn_aHR0cHM6Ly9hcmNhbmUuZXhhbXBsZS5jb20.deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef"
-	exampleTokenID         = "33333333-3333-4333-8333-333333333333"
-	exampleRequestID       = "f3886a99-53fd-4919-9736-1f34fe69c0fa"
-	exampleAgentName       = "Build server"
-	exampleHostname        = "docker1.example.com"
+	exampleEnvironmentID = "259558cc-cab6-4c04-9844-cec1354aa172"
+	exampleAPIKey        = "arc_deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef"
+	exampleEnrollment    = "arc_etkn_aHR0cHM6Ly9hcmNhbmUuZXhhbXBsZS5jb20.deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef"
+	exampleTokenID       = "33333333-3333-4333-8333-333333333333"
+	exampleRequestID     = "f3886a99-53fd-4919-9736-1f34fe69c0fa"
+	exampleAgentName     = "Build server"
+	exampleHostname      = "docker1.example.com"
 )
 
 // mtlsGenerated says when Arcane generates agent mTLS certificates
@@ -149,7 +147,7 @@ var overlay = toolutil.Overlay{
 		Aliases:        []string{"enroll agent", "register agent with token"},
 		RelatedActions: []string{ActionEnrollmentTokenCreate, ActionDeploymentSnippets, ActionGet},
 		Params: map[string]toolutil.ParamNote{
-			"arcaneEnrollmentToken": {Description: "The enrollment token, sent in the X-Arcane-Enrollment-Token header, from `environment.enrollment_token_create` or `environment.deployment_snippets`. Optional in the schema but needed: without it Arcane answers 401.", Example: exampleEnrollmentToken},
+			"arcaneEnrollmentToken": {Description: "The enrollment token, sent in the X-Arcane-Enrollment-Token header, from `environment.enrollment_token_create` or `environment.deployment_snippets`. Optional in the schema but needed: without it Arcane answers 401.", Example: exampleEnrollment},
 			"arcaneAgentToken":      {Description: "The agent's current token, sent in the X-Arcane-Agent-Token header, when it re-enrolls: when it belongs to an enabled environment the enrollment token may enroll into (the bound one, or any for an unbound token), that environment and its existing token come back and no use of the token is spent."},
 			"hostname":              {Description: "Hostname of the enrolling agent, up to 253 characters, the name a new environment gets (Agent when empty). Not used with a bound token, whose environment keeps its name.", Example: exampleHostname},
 			"requestId": {
@@ -163,7 +161,7 @@ var overlay = toolutil.Overlay{
 			"swarmManagerIds": {Description: "For an agent on a Swarm worker, which cannot see the cluster ID: the node IDs of the cluster's managers, as `swarm_node.list` gives them, at most 64. Used with swarmNodeId to find the environment that manages the cluster, as swarmClusterId is. Since Arcane v3.4.0.", Example: []any{"k2v0yq8m3tqf1x7bn5z4u9wdc"}},
 		},
 		ConfirmNote: &toolutil.ConfirmNote{Text: "With a token bound to an environment this issues that environment a new agent token: an agent still using the old one is disconnected until it re-enrolls, and the environment is pending again. With an unbound token it creates an environment."},
-		Example:     map[string]any{"arcaneEnrollmentToken": exampleEnrollmentToken, "hostname": exampleHostname, "requestId": exampleRequestID},
+		Example:     map[string]any{"arcaneEnrollmentToken": exampleEnrollment, "hostname": exampleHostname, "requestId": exampleRequestID},
 		NextSteps:   []string{"An agent started with the returned token connects through its tunnel: check it with `environment.test` on the returned environmentId."},
 	},
 	ActionEnrollmentTokenList: {

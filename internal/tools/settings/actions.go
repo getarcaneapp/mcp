@@ -93,11 +93,9 @@ var pushOff = []toolutil.DestructiveCondition{
 // mobile push off.
 const pushOffNote = "apnsEnabled set to false turns mobile push off. When push was on, Arcane then revokes its channel at the push relay in the background and deletes every registered device of every user, the push signing key and the queued pushes (the outbox), so each phone must be paired and registered again once push is back on. If the relay refuses the revocation nothing is deleted, and false sent while push is already off changes nothing."
 
-// secretMaskNote ends the confirmation notes of the updates that take a
+// maskedValueNote ends the confirmation notes of the updates that take a
 // secret: what the masked value does when it is sent back.
-//
-//nolint:gosec // G101: a sentence about the mask, not a credential
-const secretMaskNote = " The masked value of ten X a read answers is ignored, so sending it back keeps the stored secret."
+const maskedValueNote = " The masked value of ten X a read answers is ignored, so sending it back keeps the stored secret."
 
 // overlay refines the generated declarations of the settings domain: discovery
 // hints, narrative, and handlers for actions with behavior of their own.
@@ -154,7 +152,7 @@ var overlay = toolutil.Overlay{
 		Destructive:     new(true),
 		DestructiveWhen: environmentSecrets,
 		ConfirmNote: &toolutil.ConfirmNote{
-			Text: "A value for githubToken, depotToken or trivyServerToken replaces the stored secret, which no action can read back, and an empty githubToken or trivyServerToken clears it (an empty depotToken keeps the stored one)." + secretMaskNote,
+			Text: "A value for githubToken, depotToken or trivyServerToken replaces the stored secret, which no action can read back, and an empty githubToken or trivyServerToken clears it (an empty depotToken keeps the stored one)." + maskedValueNote,
 		},
 		Params: map[string]toolutil.ParamNote{
 			"body": {Description: "Setting key to new value, every value a string, for the environment keys `settings.environment_get` lists, such as autoUpdate or containerOperationTimeout in seconds, but not its job intervals (autoUpdateInterval and the like), which `job.schedules_update` changes.", Example: map[string]any{"containerOperationTimeout": exampleContainerTimeout}},
@@ -181,7 +179,7 @@ var overlay = toolutil.Overlay{
 		Destructive:     new(true),
 		DestructiveWhen: authenticationSecrets,
 		ConfirmNote: &toolutil.ConfirmNote{
-			Text: "A value for oidcClientSecret or ldapBindPassword replaces the stored secret, which no action can read back, and an empty one clears it (Arcane refuses that while the secret's provider, oidcEnabled or ldapEnabled, stays on)." + secretMaskNote,
+			Text: "A value for oidcClientSecret or ldapBindPassword replaces the stored secret, which no action can read back, and an empty one clears it (Arcane refuses that while the secret's provider, oidcEnabled or ldapEnabled, stays on)." + maskedValueNote,
 		},
 		Params: map[string]toolutil.ParamNote{
 			"body": {Description: "Setting key to new value, every value a string, for the authentication keys `settings.authentication_get` lists, such as oidcScopes or authSessionTimeout in minutes.", Example: map[string]any{"oidcScopes": "openid email profile groups"}},

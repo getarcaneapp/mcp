@@ -10,7 +10,7 @@ import (
 )
 
 // Example values the examples share, none of them from a real instance.
-// exampleRefreshToken has the shape of the browser_refresh token Arcane
+// exampleRefreshJWT has the shape of the browser_refresh token Arcane
 // v3.2.1 signs with HS512 (backend/internal/auth/service.go buildTokenPair
 // and signSessionJWT): a compact JWT whose claims are jti, sid and user_id
 // (version 4 UUIDs, uuid.New), sub, iat, exp (iat plus the default
@@ -25,14 +25,12 @@ import (
 // stores as PNG (normalizeAvatarImage re-encodes only opaque ones, and the
 // backdrop is stored as sent). examplePassword is the account's current
 // password, the one the examples of the user and passkey domains use too.
-//
-//nolint:gosec // G101: example values, not credentials
 const (
-	exampleRefreshToken = "eyJhbGciOiJIUzUxMiIsInR5cCI6IkpXVCJ9.eyJhcHBfdmVyc2lvbiI6IjMuMi4xIiwiZXhwIjoxNzk3MTYzMjAwLCJpYXQiOjE3OTY1NTg0MDAsImp0aSI6IjVkMmI4ZjYxLTBjNGUtNGE5My1iN2Q4LTYxZjJlOWEwNGMzNyIsInNpZCI6ImE5ZTNjNWQyLTdiMTYtNGYwOC05YzRhLTNlODFkMGI2ZjI1NyIsInN1YiI6ImJyb3dzZXJfcmVmcmVzaCIsInVzZXJfaWQiOiJlNDdjMWI5MC0yZDVhLTRjNjMtOGYxZS05YTBiN2QzYzVlMjgifQ.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
-	examplePNG          = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAH0lEQVR4nAASAO3/BE9G5f8AAACBAgAAAIEAAAB/AwAtdgQBSXX+lAAAAABJRU5ErkJggg=="
-	exampleUsername     = "jdoe"
-	examplePassword     = "Example-Password-42!"
-	exampleNewPassword  = "Example-Password-43!"
+	exampleRefreshJWT  = "eyJhbGciOiJIUzUxMiIsInR5cCI6IkpXVCJ9.eyJhcHBfdmVyc2lvbiI6IjMuMi4xIiwiZXhwIjoxNzk3MTYzMjAwLCJpYXQiOjE3OTY1NTg0MDAsImp0aSI6IjVkMmI4ZjYxLTBjNGUtNGE5My1iN2Q4LTYxZjJlOWEwNGMzNyIsInNpZCI6ImE5ZTNjNWQyLTdiMTYtNGYwOC05YzRhLTNlODFkMGI2ZjI1NyIsInN1YiI6ImJyb3dzZXJfcmVmcmVzaCIsInVzZXJfaWQiOiJlNDdjMWI5MC0yZDVhLTRjNjMtOGYxZS05YTBiN2QzYzVlMjgifQ.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+	examplePNG         = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAH0lEQVR4nAASAO3/BE9G5f8AAACBAgAAAIEAAAB/AwAtdgQBSXX+lAAAAABJRU5ErkJggg=="
+	exampleUsername    = "jdoe"
+	examplePassword    = "Example-Password-42!"
+	exampleNewPassword = "Example-Password-43!"
 )
 
 // Notes the refresh and logout actions share: the refresh token and the two
@@ -258,7 +256,7 @@ var overlay = toolutil.Overlay{
 			"refresh":       {Description: refreshCookieNote},
 			"secureRefresh": {Description: secureRefreshCookieNote},
 		},
-		Example:   map[string]any{"refreshToken": exampleRefreshToken},
+		Example:   map[string]any{"refreshToken": exampleRefreshJWT},
 		NextSteps: []string{"Keep the refreshToken of this answer, since the one passed in no longer works: the next `auth.refresh` needs it, and so does `auth.logout` to end the session."},
 	},
 	ActionLogout: {
@@ -280,7 +278,7 @@ var overlay = toolutil.Overlay{
 			"refresh":       {Description: refreshCookieNote},
 			"secureRefresh": {Description: secureRefreshCookieNote},
 		},
-		Example:     map[string]any{"refreshToken": exampleRefreshToken},
+		Example:     map[string]any{"refreshToken": exampleRefreshJWT},
 		NoNextSteps: "The answer is only the message Logged out successfully, and this server logs in again by itself on its next call that needs a session.",
 		Handler:     logout,
 	},

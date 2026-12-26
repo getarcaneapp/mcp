@@ -17,6 +17,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jmrplens/arcane-mcp/v3/cmd/audit_e2e_coverage/ledger"
 	"github.com/jmrplens/arcane-mcp/v3/internal/testutil/gitfixture"
@@ -885,6 +886,13 @@ func checkResolution(t *testing.T, f *fakeGitHub, commit string, code int, root 
 	}
 }
 
+// TestUnit_NewGitHubClient_Timeout: a download has minutes, not forever.
+func TestUnit_NewGitHubClient_Timeout(t *testing.T) {
+	if got := newGitHubClient().Timeout; got != 2*time.Minute {
+		t.Fatalf("timeout %v", got)
+	}
+}
+
 // TestUnit_FetchCIRecord_RefusesAnAbbreviatedCommit: the run search is never
 // made with anything but a full SHA.
 func TestUnit_FetchCIRecord_RefusesAnAbbreviatedCommit(t *testing.T) {
@@ -1016,13 +1024,20 @@ func TestUnit_GitCommitsWithPrefix_CatFileFails(t *testing.T) {
 		t.Skip("the stand-in git is a shell script")
 	}
 	bin := t.TempDir()
-	writeTestFile(t, filepath.Join(bin, "git"), "#!/bin/sh\ncase \"$3\" in rev-parse) echo "+shaABC+";; *) exit 7;; esac\n")
+	writeTestFile(t, filepath.Join(bin, "git"), "#!/bin/sh\necho commit "+shaABC+"\nexit 7\n")
 	if err := os.Chmod(filepath.Join(bin, "git"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin)
 	if got, err := gitCommitsWithPrefix(t.TempDir(), "abc0"); err == nil || !strings.Contains(err.Error(), "git cat-file") {
 		t.Fatalf("got %v, %v; want the cat-file error", got, err)
+	}
+}
+
+func TestUnit_GitCommitsWithPrefix_NoGitOnPath(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	if got, err := gitCommitsWithPrefix(t.TempDir(), "abc0"); err == nil || !strings.HasPrefix(err.Error(), "find git: ") {
+		t.Fatalf("got %v, %v; want the lookup's failure", got, err)
 	}
 }
 

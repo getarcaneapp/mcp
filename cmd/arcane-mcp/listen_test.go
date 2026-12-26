@@ -88,7 +88,29 @@ func TestListenHTTP_StaleSocketReplacedOtherFilesKept(t *testing.T) {
 		t.Fatalf("a stale socket: %v", err)
 	}
 	_ = ln.Close()
+	// The listener unlinked its own socket: cleanup leaves a file that is at
+	// the path since, and removes a socket.
+	if err = os.WriteFile(stale, []byte("keep me"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	cleanup()
+	if b, readErr := os.ReadFile(stale); readErr != nil || string(b) != "keep me" {
+		t.Fatalf("cleanup touched a file that is no socket: %q %v", b, readErr)
+	}
+	if err = os.Remove(stale); err != nil {
+		t.Fatal(err)
+	}
+	if l, err = (&net.ListenConfig{}).Listen(t.Context(), "unix", stale); err != nil {
+		t.Fatal(err)
+	}
+	if ul, ok := l.(*net.UnixListener); ok {
+		ul.SetUnlinkOnClose(false)
+	}
+	_ = l.Close()
+	cleanup()
+	if _, err = os.Lstat(stale); !os.IsNotExist(err) {
+		t.Fatalf("cleanup left the socket: %v", err)
+	}
 
 	regular := filepath.Join(dir, "file")
 	if err = os.WriteFile(regular, []byte("keep me"), 0o600); err != nil {

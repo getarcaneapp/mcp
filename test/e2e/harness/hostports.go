@@ -4,7 +4,8 @@
 package harness
 
 import (
-	"math/rand/v2"
+	"crypto/rand"
+	"math/big"
 	"sync"
 )
 
@@ -37,7 +38,10 @@ type HostPorts struct {
 
 // NewHostPorts returns a HostPorts that starts at a random port.
 func NewHostPorts() *HostPorts {
-	return &HostPorts{next: hostPortMin + rand.IntN(hostPortMax-hostPortMin)} //nolint:gosec // G404: a port number, not a secret
+	// Reading rand.Reader never fails: without randomness from the system the
+	// program ends instead.
+	offset, _ := rand.Int(rand.Reader, big.NewInt(hostPortMax-hostPortMin))
+	return &HostPorts{next: hostPortMin + int(offset.Int64())}
 }
 
 // Take reserves n consecutive ports and returns the first.

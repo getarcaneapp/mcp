@@ -183,7 +183,7 @@ func TestMain_FailedRunExitsOne(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestMain_FailedRunExitsOne$") // #nosec G204 -- the test binary itself.
+	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestMain_FailedRunExitsOne$")
 	cmd.Env = append(os.Environ(), mainHelperEnv+"=1")
 	out, err := cmd.CombinedOutput()
 	var exitErr *exec.ExitError
@@ -192,6 +192,13 @@ func TestMain_FailedRunExitsOne(t *testing.T) {
 	}
 	if want := "provision: usage: provision register|await"; !strings.Contains(string(out), want) {
 		t.Fatalf("child output lacks %q:\n%s", want, out)
+	}
+}
+
+// One request that never answers must not take the whole deadline.
+func TestNewHTTPClient_Timeout(t *testing.T) {
+	if got := newHTTPClient().Timeout; got != 30*time.Second {
+		t.Fatalf("timeout %v", got)
 	}
 }
 

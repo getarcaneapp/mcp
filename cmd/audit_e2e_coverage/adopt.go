@@ -93,13 +93,17 @@ type ghArtifact struct {
 // authenticated caller, public repositories included.
 var errNoToken = errors.New("adoption needs GITHUB_TOKEN (GitHub serves artifacts only to an authenticated caller; a token with actions:read is enough)")
 
+// newGitHubClient returns the client that asks GitHub and downloads the
+// record's artifact.
+func newGitHubClient() *http.Client { return &http.Client{Timeout: 2 * time.Minute} }
+
 // fetchCIRecord finds the run, downloads its record and holds it to the run.
 func fetchCIRecord(a adoptOptions) (*record, *ghRun, error) {
 	if a.token == "" {
 		return nil, nil, errNoToken
 	}
 	if a.client == nil {
-		a.client = &http.Client{Timeout: 2 * time.Minute}
+		a.client = newGitHubClient()
 	}
 	if a.runID == 0 && a.commit != "" && !isFullSHA(a.commit) {
 		return nil, nil, fmt.Errorf("-adopt-commit %s is not a full SHA: resolve it first (resolveCommit)", a.commit)
@@ -246,6 +250,9 @@ const (
 	gitTimeout = 30 * time.Second
 )
 
+// abbreviatedSHA is a commit SHA long enough to look up.
+var abbreviatedSHA = regexp.MustCompile(fmt.Sprintf(`^[0-9a-f]{%d,%d}$`, minAbbrev, sha256Len))
+
 // isFullSHA reports a full commit name: 40 (SHA-1) or 64 (SHA-256) hex
 // digits in lower case.
 func isFullSHA(c string) bool {
@@ -267,7 +274,7 @@ func (a adoptOptions) resolveCommit() (full, where string, err error) {
 	if isFullSHA(c) {
 		return c, "", nil
 	}
-	if len(c) < minAbbrev || len(c) > sha256Len || !hexSHA.MatchString(c) {
+	if !abbreviatedSHA.MatchString(c) {
 		return "", "", fmt.Errorf("-adopt-commit %q is not a commit SHA: give its hex SHA, full or abbreviated to at least %d digits", a.commit, minAbbrev)
 	}
 	list := a.localCommits
@@ -305,28 +312,35 @@ func (a adoptOptions) resolveCommit() (full, where string, err error) {
 func gitCommitsWithPrefix(dir, prefix string) ([]string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), gitTimeout)
 	defer cancel()
-	// dir is the -root flag and prefix hex digits resolveCommit checked.
-	out, err := exec.CommandContext(ctx, "git", "-C", dir, "rev-parse", "--disambiguate="+prefix).Output() //nolint:gosec // see above
+	git, err := exec.LookPath("git")
 	if err != nil {
-		return nil, fmt.Errorf("git rev-parse --disambiguate: %w", err)
+		return nil, fmt.Errorf("find git: %w", err)
 	}
-	if strings.TrimSpace(string(out)) == "" {
-		return nil, nil
-	}
-	cmd := exec.CommandContext(ctx, "git", "-C", dir, "cat-file", "--batch-check=%(objecttype) %(objectname)") //nolint:gosec // dir as above
-	cmd.Stdin = bytes.NewReader(out)
-	typed, err := cmd.Output()
+	typed, err := listObjects(ctx, git, dir)
 	if err != nil {
-		return nil, fmt.Errorf("git cat-file: %w", err)
+		return nil, err
 	}
 	var commits []string
-	for line := range strings.Lines(string(typed)) {
-		if name, ok := strings.CutPrefix(strings.TrimSpace(line), "commit "); ok {
+	for line := range strings.Lines(typed) {
+		if name, ok := strings.CutPrefix(strings.TrimSpace(line), "commit "); ok && strings.HasPrefix(name, prefix) {
 			commits = append(commits, name)
 		}
 	}
 	slices.Sort(commits)
 	return commits, nil
+}
+
+// listObjects asks git, the program at that path, for every object of the
+// repository at dir, reachable or not: one line each, its type and its full
+// name.
+func listObjects(ctx context.Context, git, dir string) (string, error) {
+	cmd := exec.CommandContext(ctx, git, "cat-file", "--batch-all-objects", "--batch-check=%(objecttype) %(objectname)")
+	cmd.Dir = dir
+	out, err := cmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("git cat-file: %w", err)
+	}
+	return string(out), nil
 }
 
 // sameHost refuses an artifact URL that is not on the API's host: the token

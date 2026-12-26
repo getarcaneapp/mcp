@@ -54,7 +54,7 @@ func (l *Launcher) ConnectWith(ctx context.Context, cfg ServerConfig, opts *mcp.
 		surface = "dynamic"
 	}
 	if l.Transport == TransportStdio {
-		cmd := exec.Command(l.bin) //nolint:gosec,noctx // the binary under test; the session's Close ends it
+		cmd := exec.Command(l.bin) //nolint:noctx // the binary under test; the session's Close ends it
 		cmd.Dir = l.dir
 		cmd.Env = cfg.Environ()
 		stderr := &SyncBuffer{}

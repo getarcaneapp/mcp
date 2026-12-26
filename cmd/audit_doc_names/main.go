@@ -60,6 +60,7 @@ import (
 	"github.com/jmrplens/arcane-mcp/v3/internal/tools"
 	"github.com/jmrplens/arcane-mcp/v3/internal/tools/actioncatalog"
 	"github.com/jmrplens/arcane-mcp/v3/internal/tools/dynamic"
+	"github.com/jmrplens/arcane-mcp/v3/internal/treefile"
 	"github.com/jmrplens/arcane-mcp/v3/internal/wiring"
 )
 
@@ -324,11 +325,11 @@ func documentTexts(root string) ([]text, error) {
 	sort.Strings(paths)
 	out := make([]text, 0, len(paths))
 	for _, p := range paths {
-		data, readErr := os.ReadFile(p) //nolint:gosec // repository files
+		rel, _ := filepath.Rel(root, p)
+		data, readErr := treefile.Read(root, rel)
 		if readErr != nil {
 			return nil, fmt.Errorf("read %s: %w", p, readErr)
 		}
-		rel, _ := filepath.Rel(root, p)
 		out = append(out, text{source: filepath.ToSlash(rel), body: string(data)})
 	}
 	return out, nil

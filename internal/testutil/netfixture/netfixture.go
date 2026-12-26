@@ -14,8 +14,7 @@
 package netfixture
 
 import (
-	"crypto/sha1" //nolint:gosec // RFC 6455 fixes SHA-1 for the handshake
-	"encoding/base64"
+	"bufio"
 	"errors"
 	"io"
 	"net"
@@ -23,6 +22,8 @@ import (
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
+
+	"github.com/coder/websocket"
 )
 
 // DeadEndpoint returns the base URL (http://127.0.0.1:port) of a loopback
@@ -66,12 +67,12 @@ func (s *Server) Stop() {
 var ErrPlantedWrite = errors.New("netfixture: planted write failure")
 
 // FailingWebSocket is an http.RoundTripper that accepts every WebSocket
-// handshake (101 with the Sec-WebSocket-Accept RFC 6455 derives from the
-// key) and hands the client a connection whose writes fail with
-// ErrPlantedWrite and whose reads end at once: coder/websocket uses a 101
-// answer's body as the connection, so the first frame a handler writes after
-// dialing fails, every time and without a server. Each request is sent on
-// Requests when it is not nil.
+// handshake (coder/websocket's own server side answers it) and hands the
+// client a connection whose writes fail with ErrPlantedWrite and whose reads
+// end at once: coder/websocket uses a 101 answer's body as the connection, so
+// the first frame a handler writes after dialing fails, every time and
+// without a server. A request that is no handshake gets that server side's
+// refusal. Each request is sent on Requests when it is not nil.
 type FailingWebSocket struct {
 	Requests chan<- *http.Request
 }
@@ -81,12 +82,26 @@ func (f FailingWebSocket) RoundTrip(r *http.Request) (*http.Response, error) {
 	if f.Requests != nil {
 		f.Requests <- r
 	}
-	sum := sha1.Sum([]byte(r.Header.Get("Sec-WebSocket-Key") + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")) //nolint:gosec // RFC 6455 fixes SHA-1 here
-	h := http.Header{}
-	h.Set("Connection", "Upgrade")
-	h.Set("Upgrade", "websocket")
-	h.Set("Sec-WebSocket-Accept", base64.StdEncoding.EncodeToString(sum[:]))
-	return &http.Response{StatusCode: http.StatusSwitchingProtocols, Header: h, Body: failingConn{}, Request: r}, nil
+	answer := upgradeRecorder{httptest.NewRecorder()}
+	conn, err := websocket.Accept(answer, r, nil)
+	resp := answer.Result()
+	resp.Request = r
+	if err == nil {
+		_ = conn.CloseNow() // only its handshake was wanted
+		resp.Body = failingConn{}
+	}
+	return resp, nil
+}
+
+// upgradeRecorder records the answer to a handshake, and gives the server
+// side that wrote it a connection nobody is on.
+type upgradeRecorder struct{ *httptest.ResponseRecorder }
+
+// Hijack implements http.Hijacker.
+func (upgradeRecorder) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	server, client := net.Pipe()
+	_ = client.Close()
+	return server, bufio.NewReadWriter(bufio.NewReader(server), bufio.NewWriter(server)), nil
 }
 
 // failingConn is the connection of a FailingWebSocket upgrade.

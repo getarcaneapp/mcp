@@ -5,11 +5,13 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"debug/macho"
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,6 +20,8 @@ import (
 	"strings"
 
 	"go.yaml.in/yaml/v3"
+
+	"github.com/jmrplens/arcane-mcp/v3/internal/treefile"
 )
 
 // recipe is the build of .goreleaser.yml the release binaries come from.
@@ -37,7 +41,7 @@ type recipe struct {
 // levels, a builder other than go) are refused, so a change to the release
 // build cannot pass unnoticed.
 func readRecipe(path string) (recipe, error) {
-	data, err := os.ReadFile(path) //nolint:gosec // the checkout's own configuration
+	data, err := os.ReadFile(filepath.Clean(path))
 	if err != nil {
 		return recipe{}, fmt.Errorf("the GoReleaser configuration: %w", err)
 	}
@@ -137,15 +141,19 @@ func (rc recipe) build(ctx context.Context, src, out string, t target, ldflags s
 	if err != nil {
 		return nil, fmt.Errorf("the output path: %w", err)
 	}
+	goBin, err := exec.LookPath("go")
+	if err != nil {
+		return nil, fmt.Errorf("find go: %w", err)
+	}
 	args := append([]string{"build"}, rc.Flags...)
 	args = append(args, "-ldflags="+ldflags, "-o", dest, rc.Main)
-	cmd := exec.CommandContext(ctx, "go", args...) //nolint:gosec // go build with the recipe of the checkout's own .goreleaser.yml
+	cmd := exec.CommandContext(ctx, goBin, args...)
 	cmd.Dir = src
 	cmd.Env = rc.goEnv(t)
 	if b, buildErr := cmd.CombinedOutput(); buildErr != nil {
 		return nil, fmt.Errorf("go build for %s/%s: %w\n%s", t.goos, t.goarch, buildErr, b)
 	}
-	data, err := os.ReadFile(dest) //nolint:gosec // the binary just built
+	data, err := treefile.Read(out, t.asset(rc.Binary))
 	if err != nil {
 		return nil, fmt.Errorf("the rebuilt %s: %w", t.asset(rc.Binary), err)
 	}
@@ -187,11 +195,28 @@ func fatOrder(data []byte) ([]string, error) {
 	return order, nil
 }
 
+// words writes the 32-bit words of a universal header. err is the first value
+// that does not fit in one, which the format cannot hold.
+type words struct {
+	out []byte
+	err error
+}
+
+func (w *words) add(values ...int64) {
+	for _, v := range values {
+		if v < 0 || v > math.MaxUint32 {
+			w.err = cmp.Or(w.err, fmt.Errorf("%d does not fit in a 32-bit word of the universal header", v))
+			continue
+		}
+		w.out = binary.BigEndian.AppendUint32(w.out, uint32(v))
+	}
+}
+
 // assembleFat joins the darwin binaries into a universal binary with its
 // slices in order, as GoReleaser lays it out.
 func assembleFat(order []string, thins map[string][]byte) ([]byte, error) {
-	out := binary.BigEndian.AppendUint32(nil, macho.MagicFat)
-	out = binary.BigEndian.AppendUint32(out, uint32(len(order))) //nolint:gosec // at most four slices (fatOrder)
+	var header words
+	header.add(int64(macho.MagicFat), int64(len(order)))
 	offsets := make([]int, len(order))
 	offset := fatAlignment
 	for i, arch := range order {
@@ -204,14 +229,13 @@ func assembleFat(order []string, thins map[string][]byte) ([]byte, error) {
 			return nil, fmt.Errorf("the rebuilt darwin/%s binary: %w", arch, err)
 		}
 		offsets[i] = offset
-		for _, word := range []uint32{uint32(f.Cpu), f.SubCpu, uint32(offset), uint32(len(data)), fatAlignBits} { //nolint:gosec // 32-bit words of the format, as GoReleaser writes them
-			out = binary.BigEndian.AppendUint32(out, word)
-		}
+		header.add(int64(f.Cpu), int64(f.SubCpu), int64(offset), int64(len(data)), fatAlignBits)
 		offset = (offset + len(data) + fatAlignment - 1) / fatAlignment * fatAlignment
 	}
+	out := header.out
 	for i, arch := range order {
 		out = append(out, make([]byte, offsets[i]-len(out))...)
 		out = append(out, thins[arch]...)
 	}
-	return out, nil
+	return out, header.err
 }

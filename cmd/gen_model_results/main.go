@@ -36,6 +36,7 @@ import (
 	"github.com/jmrplens/arcane-mcp/v3/internal/testutil/modelcorpus/modelscore"
 	"github.com/jmrplens/arcane-mcp/v3/internal/tools"
 	"github.com/jmrplens/arcane-mcp/v3/internal/tools/actioncatalog"
+	"github.com/jmrplens/arcane-mcp/v3/internal/treefile"
 )
 
 // Exit statuses: nothing wrong, findings, a command that could not run.
@@ -188,7 +189,7 @@ func fold(doc *document, o options, stdout io.Writer) error {
 // readRecord reads the committed record, reporting whether there is one. A
 // missing record is not an error: it is the state until the first paid run.
 func readRecord(root string) (document, bool, error) {
-	data, err := os.ReadFile(filepath.Join(root, recordPath)) //nolint:gosec // G304: this command's own path under the root
+	data, err := treefile.Read(root, recordPath)
 	if errors.Is(err, os.ErrNotExist) {
 		return document{SchemaVersion: recordSchemaVersion, Note: recordNote}, false, nil
 	}
@@ -204,11 +205,10 @@ func writeRecord(root string, doc document) error {
 	if err != nil {
 		return err
 	}
-	path := filepath.Join(root, recordPath)
-	if err = os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+	if err = os.MkdirAll(filepath.Dir(filepath.Join(root, recordPath)), 0o750); err != nil {
 		return fmt.Errorf("make the record's directory: %w", err)
 	}
-	if err = os.WriteFile(path, body, 0o644); err != nil { //nolint:gosec // G306: a committed record
+	if err = treefile.Write(root, recordPath, body); err != nil {
 		return fmt.Errorf("write %s: %w", recordPath, err)
 	}
 	return nil
@@ -250,8 +250,7 @@ func applyPages(root string, rows []row, check bool) (changed, stale []string, e
 // applyPage redraws one page's block, writing the page unless check is
 // set, and reports whether the block differed.
 func applyPage(root string, p page, rows []row, check bool) (bool, error) {
-	path := filepath.Join(root, p.Path)
-	data, err := os.ReadFile(path) //nolint:gosec // G304: one of this command's own pages under the root
+	data, err := treefile.Read(root, p.Path)
 	if err != nil {
 		return false, fmt.Errorf("read %s: %w", p.Path, err)
 	}
@@ -265,7 +264,7 @@ func applyPage(root string, p page, rows []row, check bool) (bool, error) {
 	if check {
 		return true, nil
 	}
-	if err = os.WriteFile(path, []byte(updated), 0o644); err != nil { //nolint:gosec // G306: a committed page
+	if err = treefile.Write(root, p.Path, []byte(updated)); err != nil {
 		return false, fmt.Errorf("write %s: %w", p.Path, err)
 	}
 	return true, nil
@@ -318,18 +317,17 @@ func prepareDryRun(root string) (string, error) {
 		paths = append(paths, p.Path)
 	}
 	for _, rel := range paths {
-		body, err := os.ReadFile(filepath.Join(root, rel)) //nolint:gosec // G304: this command's own paths
+		body, err := treefile.Read(root, rel)
 		if errors.Is(err, os.ErrNotExist) && rel == recordPath {
 			continue
 		}
 		if err != nil {
 			return "", fmt.Errorf("read %s to rehearse it: %w", rel, err)
 		}
-		dst := filepath.Join(scratch, rel)
-		if err = os.MkdirAll(filepath.Dir(dst), 0o750); err != nil {
+		if err = os.MkdirAll(filepath.Dir(filepath.Join(scratch, rel)), 0o750); err != nil {
 			return "", fmt.Errorf("make the dry-run directory: %w", err)
 		}
-		if err = os.WriteFile(dst, body, 0o600); err != nil { //nolint:gosec // G703: one of this command's own paths, joined under its own dist directory
+		if err = treefile.Write(scratch, rel, body); err != nil {
 			return "", fmt.Errorf("copy %s: %w", rel, err)
 		}
 	}
@@ -339,12 +337,11 @@ func prepareDryRun(root string) (string, error) {
 // bannerDryRun marks every rehearsed page as a rehearsal.
 func bannerDryRun(scratch string, stdout io.Writer) error {
 	for _, p := range pages {
-		path := filepath.Join(scratch, p.Path)
-		body, err := os.ReadFile(path) //nolint:gosec // G304: a page this command just wrote under dist/
+		body, err := treefile.Read(scratch, p.Path)
 		if err != nil {
 			return fmt.Errorf("read the rehearsed %s: %w", p.Path, err)
 		}
-		if err = os.WriteFile(path, []byte(withBanner(string(body), p.Lang.banner)), 0o600); err != nil { //nolint:gosec // G703: a page this command just wrote under its own dist directory
+		if err = treefile.Write(scratch, p.Path, []byte(withBanner(string(body), p.Lang.banner))); err != nil {
 			return fmt.Errorf("mark the rehearsed %s: %w", p.Path, err)
 		}
 		_, _ = fmt.Fprintf(stdout, logLead+"rehearsed %s\n", filepath.Join(dryRunDir, p.Path))

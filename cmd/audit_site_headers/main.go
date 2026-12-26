@@ -109,7 +109,6 @@ func runMain(args []string, stdout, stderr io.Writer, fetch fetchFunc, wait func
 // replaces because the path a workflow passes is $GITHUB_STEP_SUMMARY, which
 // every step of a job writes its own section to.
 func appendSummary(path string, pages []page) error {
-	// #nosec G304 -- the path is the one the caller named on the command line.
 	file, err := os.OpenFile(filepath.Clean(path), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
 		return fmt.Errorf("open: %w", err)

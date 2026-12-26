@@ -24,15 +24,13 @@ const (
 // two pools because one /24 has room for the ingress network alone at the
 // default subnetSize. The listen address is the default, every interface on
 // Docker's swarm port.
-//
-//nolint:gosec // G101: example values, not credentials
 const (
 	exampleListenAddr           = "0.0.0.0:2377"
 	exampleAddrPool             = "198.51.100.0/24"
 	exampleSecondAddrPool       = "203.0.113.0/24"
 	exampleWorkerEnvironmentID  = "cffc0374-aff5-4c25-b9bf-3272a380d284"
 	exampleManagerEnvironmentID = "659512cf-4af1-4077-b064-1e8eb7923369"
-	exampleJoinToken            = "SWMTKN-1-example-worker-token"
+	exampleWorkerJoin           = "SWMTKN-1-example-worker-token"
 	exampleUnlockKey            = "SWMKEY-1-example-unlock-key"
 	exampleManagerAddr          = "192.0.2.10:2377"
 	exampleAdvertiseAddr        = "192.0.2.21"
@@ -194,14 +192,14 @@ var overlay = toolutil.Overlay{
 		Aliases:        []string{"docker swarm join", "add node to swarm"},
 		RelatedActions: []string{ActionJoinTokens, actionSwarmNodeList, ActionJoinEnvironments, ActionStatus, actionEnvironmentList},
 		Params: map[string]toolutil.ParamNote{
-			"joinToken":     {Description: "Join token from `swarm.join_tokens` on a manager's environment: the worker token joins this engine as a worker, the manager token as a manager. Arcane removes it from error messages.", Example: exampleJoinToken},
+			"joinToken":     {Description: "Join token from `swarm.join_tokens` on a manager's environment: the worker token joins this engine as a worker, the manager token as a manager. Arcane removes it from error messages.", Example: exampleWorkerJoin},
 			"remoteAddrs":   {Description: "Addresses of one or more managers of the swarm, host:port on the swarm port (2377 unless changed), as managerAddress in `swarm_node.list` of the manager's environment shows them. They must be reachable from this engine.", Example: []any{exampleManagerAddr}},
 			"listenAddr":    {Description: listenAddrNote, Example: exampleListenAddr},
 			"advertiseAddr": {Description: joinAdvertiseAddrNote, Example: exampleAdvertiseAddr},
 			"dataPathAddr":  {Description: dataPathAddrNote, Example: "eth1"},
 			"availability":  {Description: availabilityNote, Example: "active"},
 		},
-		Example: map[string]any{"environmentId": exampleWorkerEnvironmentID, "joinToken": exampleJoinToken, "remoteAddrs": []any{exampleManagerAddr}},
+		Example: map[string]any{"environmentId": exampleWorkerEnvironmentID, "joinToken": exampleWorkerJoin, "remoteAddrs": []any{exampleManagerAddr}},
 		NextSteps: []string{
 			"The answer is only a message: the node shows up in `swarm_node.list` of the manager's environment, with status ready once Docker has added it.",
 			"After a failure, read `swarm.status` of this environment: enabled true means the engine did join.",

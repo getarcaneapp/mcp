@@ -123,7 +123,7 @@ func Parse(data []byte) (*Estate, error) {
 
 // Load reads and validates the estate file at path.
 func Load(path string) (*Estate, error) {
-	data, err := os.ReadFile(path) // #nosec G304 -- path is chosen by the test operator.
+	data, err := os.ReadFile(filepath.Clean(path))
 	if err != nil {
 		return nil, fmt.Errorf("read estate: %w", err)
 	}

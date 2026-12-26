@@ -43,6 +43,7 @@ import (
 	"github.com/jmrplens/arcane-mcp/v3/internal/inventory"
 	"github.com/jmrplens/arcane-mcp/v3/internal/tools"
 	"github.com/jmrplens/arcane-mcp/v3/internal/tools/actioncatalog"
+	"github.com/jmrplens/arcane-mcp/v3/internal/treefile"
 )
 
 const (
@@ -143,7 +144,7 @@ func collect(ctx context.Context, cat *actioncatalog.Catalog, inv *inventory.Inv
 // a thousand, as the pages write it, and two significant digits from there.
 func roundTokens(n int) int {
 	step := 50
-	if n >= 1000 {
+	if n/1000 != 0 {
 		step = 100
 		for n/step >= 100 {
 			step *= 10
@@ -154,7 +155,7 @@ func roundTokens(n int) int {
 
 // readRecord reads the live suite's figures from its committed record.
 func readRecord(root string) (e2e, error) {
-	data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(recordFile))) //nolint:gosec // a repository file
+	data, err := treefile.Read(root, filepath.FromSlash(recordFile))
 	if err != nil {
 		return e2e{}, fmt.Errorf("read the e2e record: %w", err)
 	}
@@ -205,16 +206,16 @@ func run(ctx context.Context, root string, check bool, stdout io.Writer) error {
 		return fmt.Errorf("encode %s: %w", outFile, err)
 	}
 	content = append(content, '\n')
-	path := filepath.Join(root, filepath.FromSlash(outFile))
+	path := filepath.FromSlash(outFile)
 	if check {
-		current, readErr := os.ReadFile(path) //nolint:gosec // a repository file
+		current, readErr := treefile.Read(root, path)
 		if readErr != nil || !bytes.Equal(current, content) {
 			return fmt.Errorf("%s is stale (run make gen-site-stats)", outFile)
 		}
 		_, _ = fmt.Fprintf(stdout, "%s is current\n", outFile)
 		return nil
 	}
-	if err = os.WriteFile(path, content, 0o644); err != nil { //nolint:gosec // a committed, world-readable file
+	if err = treefile.Write(root, path, content); err != nil {
 		return fmt.Errorf("write %s: %w", outFile, err)
 	}
 	_, _ = fmt.Fprintf(stdout, "wrote %s\n", outFile)

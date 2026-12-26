@@ -128,8 +128,13 @@ func (p *requestParts) bind(b openapi.Binding, v any) error {
 	case openapi.InHeader:
 		p.req.Header.Set(b.Wire, scalarString(v))
 	case openapi.InCookie:
-		// A request cookie: Secure/HttpOnly/SameSite only apply to Set-Cookie.
-		p.req.Cookies = append(p.req.Cookies, &http.Cookie{Name: b.Wire, Value: scalarString(v)}) //nolint:gosec // G124 targets response cookies
+		// A request sends a cookie's name and value alone. The attributes are
+		// the strict ones all the same, so that the cookie would be right in
+		// an answer too.
+		p.req.Cookies = append(p.req.Cookies, &http.Cookie{
+			Name: b.Wire, Value: scalarString(v),
+			Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode,
+		})
 	case openapi.InBody:
 		p.flatBody[b.Wire] = v
 		p.hasFlat = true

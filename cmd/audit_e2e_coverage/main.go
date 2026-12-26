@@ -7,7 +7,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
@@ -411,7 +410,7 @@ func (o options) adoptRecord(cat catalogInfo, decl declarations, untested []unte
 		return exitUsage, errNoToken
 	}
 	if a.client == nil {
-		a.client = &http.Client{Timeout: 2 * time.Minute}
+		a.client = newGitHubClient()
 	}
 	if a.dir == "" {
 		a.dir = o.root

@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -18,6 +17,7 @@ import (
 	"github.com/jmrplens/arcane-mcp/v3/internal/openapi"
 	"github.com/jmrplens/arcane-mcp/v3/internal/tools/actioncatalog"
 	"github.com/jmrplens/arcane-mcp/v3/internal/tools/dynamic"
+	"github.com/jmrplens/arcane-mcp/v3/internal/treefile"
 )
 
 // Catalog figures written by hand ("461 actions in 52 domains", "every
@@ -183,7 +183,7 @@ var listings = []string{
 func listingTexts(root string) ([]text, error) {
 	var out []text
 	for _, rel := range listings {
-		data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel))) //nolint:gosec // repository files
+		data, err := treefile.Read(root, filepath.FromSlash(rel))
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
