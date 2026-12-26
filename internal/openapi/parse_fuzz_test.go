@@ -44,11 +44,7 @@ func FuzzParse(f *testing.F) {
 		}
 		sv := readServed(doc)
 		ops := s.Operations()
-		if !sort.SliceIsSorted(ops, func(i, j int) bool {
-			return ops[i].Path < ops[j].Path || (ops[i].Path == ops[j].Path && ops[i].Method < ops[j].Method)
-		}) {
-			t.Fatal("operations are not sorted by path then method")
-		}
+		checkSorted(t, ops)
 		again, err := openapi.Parse(doc)
 		if err != nil {
 			t.Fatalf("a second Parse failed: %v", err)
@@ -58,12 +54,29 @@ func FuzzParse(f *testing.F) {
 				t.Fatalf("Operation(%q) does not return the operation", op.ID)
 			}
 			checkOperation(t, op, sv)
-			other, _ := again.Operation(op.ID)
-			if other == nil || !reflect.DeepEqual(other.InputSchema(), op.InputSchema()) || !reflect.DeepEqual(other.Bindings, op.Bindings) {
-				t.Fatalf("%s: a second Parse derives something else", op.ID)
-			}
+			checkSameDerivation(t, op, again)
 		}
 	})
+}
+
+// checkSorted checks that the operations are sorted by path then method.
+func checkSorted(t *testing.T, ops []*openapi.Operation) {
+	t.Helper()
+	if !sort.SliceIsSorted(ops, func(i, j int) bool {
+		return ops[i].Path < ops[j].Path || (ops[i].Path == ops[j].Path && ops[i].Method < ops[j].Method)
+	}) {
+		t.Fatal("operations are not sorted by path then method")
+	}
+}
+
+// checkSameDerivation checks that a second Parse of the document derived the
+// same input schema and bindings for the operation.
+func checkSameDerivation(t *testing.T, op *openapi.Operation, again *openapi.Spec) {
+	t.Helper()
+	other, _ := again.Operation(op.ID)
+	if other == nil || !reflect.DeepEqual(other.InputSchema(), op.InputSchema()) || !reflect.DeepEqual(other.Bindings, op.Bindings) {
+		t.Fatalf("%s: a second Parse derives something else", op.ID)
+	}
 }
 
 // checkOperation checks one derived operation (see FuzzParse).
@@ -117,6 +130,13 @@ func checkBindings(t *testing.T, op *openapi.Operation, props map[string]any) {
 	if len(bound) != len(props) {
 		t.Fatalf("%s: %d properties, %d bindings", op.ID, len(props), len(bound))
 	}
+	checkConstants(t, op)
+}
+
+// checkConstants checks that a constant query parameter has a value and is no
+// input property.
+func checkConstants(t *testing.T, op *openapi.Operation) {
+	t.Helper()
 	for name, v := range op.Constants {
 		if v == "" {
 			t.Fatalf("%s: constant %q has no value", op.ID, name)

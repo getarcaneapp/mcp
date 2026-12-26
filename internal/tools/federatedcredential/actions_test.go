@@ -382,11 +382,7 @@ func TestTokenExchange_PostsAnonymousForm(t *testing.T) {
 	if spec == nil || spec.Handler == nil {
 		t.Fatal("token_exchange has no handler")
 	}
-	tests := []struct {
-		name string
-		args map[string]any
-		want url.Values
-	}{
+	tests := []tokenFormCase{
 		{"defaults", map[string]any{"subjectToken": "jwt"}, url.Values{
 			"grant_type":         {"urn:ietf:params:oauth:grant-type:token-exchange"},
 			"subject_token":      {"jwt"},
@@ -398,32 +394,42 @@ func TestTokenExchange_PostsAnonymousForm(t *testing.T) {
 		}},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				body, _ := io.ReadAll(r.Body)
-				form, _ := url.ParseQuery(string(body))
-				if r.Method != http.MethodPost || r.URL.Path != "/api/auth/federated/token" ||
-					r.Header.Get("Content-Type") != "application/x-www-form-urlencoded" || r.Header.Get("X-API-Key") != "" {
-					t.Errorf("request = %s %s %v", r.Method, r.URL.Path, r.Header)
-				}
-				if form.Encode() != tt.want.Encode() {
-					t.Errorf("form = %v, want %v", form, tt.want)
-				}
-				w.Header().Set("Content-Type", "application/json")
-				_, _ = io.WriteString(w, `{"access_token":"arcane-token","token_type":"Bearer"}`)
-			}))
-			defer srv.Close()
-			c, _ := arcane.New(arcane.Options{BaseURL: srv.URL, APIKey: "k"})
-			res, err := spec.Run(context.Background(), &toolutil.Deps{Client: c}, tt.args)
-			if err != nil || res.Data["access_token"] != "arcane-token" {
-				t.Fatalf("res = %v, err = %v", res, err)
-			}
-			outputfit.Check(t, federatedcredential.ActionTokenExchange, res.Data)
-		})
+		t.Run(tt.name, func(t *testing.T) { tt.check(t, spec) })
 	}
 	if _, err := spec.Run(context.Background(), &toolutil.Deps{}, map[string]any{"subjectToken": 5}); err == nil {
 		t.Fatal("bad args accepted")
 	}
+}
+
+// tokenFormCase is a token exchange and the form it posts.
+type tokenFormCase struct {
+	name string
+	args map[string]any
+	want url.Values
+}
+
+func (tt tokenFormCase) check(t *testing.T, spec *toolutil.ActionSpec) {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		form, _ := url.ParseQuery(string(body))
+		if r.Method != http.MethodPost || r.URL.Path != "/api/auth/federated/token" ||
+			r.Header.Get("Content-Type") != "application/x-www-form-urlencoded" || r.Header.Get("X-API-Key") != "" {
+			t.Errorf("request = %s %s %v", r.Method, r.URL.Path, r.Header)
+		}
+		if form.Encode() != tt.want.Encode() {
+			t.Errorf("form = %v, want %v", form, tt.want)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"access_token":"arcane-token","token_type":"Bearer"}`)
+	}))
+	defer srv.Close()
+	c, _ := arcane.New(arcane.Options{BaseURL: srv.URL, APIKey: "k"})
+	res, err := spec.Run(context.Background(), &toolutil.Deps{Client: c}, tt.args)
+	if err != nil || res.Data["access_token"] != "arcane-token" {
+		t.Fatalf("res = %v, err = %v", res, err)
+	}
+	outputfit.Check(t, federatedcredential.ActionTokenExchange, res.Data)
 }
 
 // TestSubjectTokenExample: the subjectToken example is a JWT with the issuer

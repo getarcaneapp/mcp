@@ -171,13 +171,7 @@ func annotationProblems(s *toolutil.ActionSpec, ex annotationExceptions, usedMet
 				"fix api/actions.yaml or api/extra-routes.yaml, or list it in methodExceptions with the reason", s.ID, s.Method, a.ReadOnlyHint, wantRead))
 		}
 	}
-	words := strings.Split(s.Action, "_")
-	if first := words[0]; readVerbs[first] && !a.ReadOnlyHint {
-		out = append(out, fmt.Sprintf("%s: the name starts with the read verb %q but the action is not readOnly", s.ID, first))
-	}
-	if last := words[len(words)-1]; mutatingVerbs[last] && a.ReadOnlyHint {
-		out = append(out, fmt.Sprintf("%s: the name ends with the mutating verb %q but the action is readOnly", s.ID, last))
-	}
+	out = append(out, verbProblems(s, a.ReadOnlyHint)...)
 	if s.Mutating {
 		_, excepted := ex.idempotent[s.ID]
 		want := s.Method == http.MethodPut || s.Method == http.MethodDelete
@@ -214,13 +208,25 @@ var sharedAliases = map[string]sharedAlias{
 // do not count.
 func normalizeAlias(a string) string { return strings.ToLower(strings.TrimSpace(a)) }
 
-// aliasProblems reports an alias that is another action's ID, or that
-// more than one action carries without an entry in shared, and an entry of
-// shared that no longer matches the catalog.
-func aliasProblems(specs []toolutil.ActionSpec, shared map[string]sharedAlias) []string {
-	ids := map[string]bool{}
-	owners := map[string][]string{}
+// verbProblems reports a name whose first or last word says the opposite of
+// the action's readOnlyHint.
+func verbProblems(s *toolutil.ActionSpec, readOnly bool) []string {
 	var out []string
+	words := strings.Split(s.Action, "_")
+	if first := words[0]; readVerbs[first] && !readOnly {
+		out = append(out, fmt.Sprintf("%s: the name starts with the read verb %q but the action is not readOnly", s.ID, first))
+	}
+	if last := words[len(words)-1]; mutatingVerbs[last] && readOnly {
+		out = append(out, fmt.Sprintf("%s: the name ends with the mutating verb %q but the action is readOnly", s.ID, last))
+	}
+	return out
+}
+
+// aliasOwners returns the actions that carry each alias, and reports an alias
+// that one action lists twice or that is an action's ID.
+func aliasOwners(specs []toolutil.ActionSpec) (owners map[string][]string, problems []string) {
+	ids := map[string]bool{}
+	owners = map[string][]string{}
 	for i := range specs {
 		ids[specs[i].ID] = true
 	}
@@ -230,16 +236,24 @@ func aliasProblems(specs []toolutil.ActionSpec, shared map[string]sharedAlias) [
 		for _, raw := range s.Aliases {
 			a := normalizeAlias(raw)
 			if seen[a] {
-				out = append(out, fmt.Sprintf("%s: alias %q is listed twice", s.ID, raw))
+				problems = append(problems, fmt.Sprintf("%s: alias %q is listed twice", s.ID, raw))
 				continue
 			}
 			seen[a] = true
 			if ids[a] {
-				out = append(out, fmt.Sprintf("%s: alias %q is an action ID", s.ID, raw))
+				problems = append(problems, fmt.Sprintf("%s: alias %q is an action ID", s.ID, raw))
 			}
 			owners[a] = append(owners[a], s.ID)
 		}
 	}
+	return owners, problems
+}
+
+// aliasProblems reports an alias that is another action's ID, or that
+// more than one action carries without an entry in shared, and an entry of
+// shared that no longer matches the catalog.
+func aliasProblems(specs []toolutil.ActionSpec, shared map[string]sharedAlias) []string {
+	owners, out := aliasOwners(specs)
 	for _, a := range slices.Sorted(maps.Keys(owners)) {
 		got := owners[a]
 		sort.Strings(got)
@@ -328,6 +342,27 @@ func envelopeDecoration(name string, m map[string]any) bool {
 	return false
 }
 
+// dropUnsentProperties deletes from props what a request does not send (see
+// writeView) and returns the names that cannot be required.
+func dropUnsentProperties(props map[string]any, keepReadOnly bool) map[string]bool {
+	notRequired := map[string]bool{"$schema": true}
+	delete(props, "$schema")
+	for name, ps := range props {
+		m := mapOf(ps)
+		switch {
+		case envelopeDecoration(name, m):
+			delete(props, name)
+			notRequired[name] = true
+		case m["readOnly"] == true:
+			if !keepReadOnly {
+				delete(props, name)
+			}
+			notRequired[name] = true
+		}
+	}
+	return notRequired
+}
+
 // writeView returns a copy of v as a request may send it: in every object
 // schema, Huma's "$schema" link and the row decoration gone, readOnly
 // properties gone (kept when keepReadOnly) and never required.
@@ -342,21 +377,7 @@ func writeView(v any, keepReadOnly bool) any {
 		if !ok {
 			return out
 		}
-		notRequired := map[string]bool{"$schema": true}
-		delete(props, "$schema")
-		for name, ps := range props {
-			m := mapOf(ps)
-			switch {
-			case envelopeDecoration(name, m):
-				delete(props, name)
-				notRequired[name] = true
-			case m["readOnly"] == true:
-				if !keepReadOnly {
-					delete(props, name)
-				}
-				notRequired[name] = true
-			}
-		}
+		notRequired := dropUnsentProperties(props, keepReadOnly)
 		if req, has := out["required"].([]any); has {
 			kept := slices.DeleteFunc(slices.Clone(req), func(r any) bool { n, _ := r.(string); return notRequired[n] })
 			if len(kept) == 0 {
@@ -793,16 +814,10 @@ type expectedInput struct {
 	nested map[string]any
 }
 
-// expectedInputs lists what op must put in the served input schema, with
-// the by-design transformations applied: transport headers dropped, the
-// environment {id} optional as environmentId on sub-resources (D7), a body
-// whose fields collide with a parameter (or that is not an object of
-// fields) served whole under "body" (D5), multipart files and octet-stream
-// or ZIP bodies as content/contentBase64.
-func (rs *rawSpec) expectedInputs(op *rawOp) []expectedInput {
-	rs = rs.forWrite(op)
-	var out []expectedInput
-	params := map[string]bool{}
+// expectedParameters lists the inputs op's parameters must become (see
+// expectedInputs), and the set of their names.
+func expectedParameters(op *rawOp) (inputs []expectedInput, names map[string]bool) {
+	names = map[string]bool{}
 	for _, p := range op.Parameters {
 		if p.In == openapi.InHeader && (transportHeaders[p.Name] || conditionalHeader[p.Name]) {
 			continue
@@ -815,9 +830,21 @@ func (rs *rawSpec) expectedInputs(op *rawOp) []expectedInput {
 		if name == openapi.EnvironmentProperty && strings.HasPrefix(op.path, "/agents/{id}/") {
 			required = false
 		}
-		params[name] = true
-		out = append(out, expectedInput{name: name, schema: p.Schema, required: required})
+		names[name] = true
+		inputs = append(inputs, expectedInput{name: name, schema: p.Schema, required: required})
 	}
+	return inputs, names
+}
+
+// expectedInputs lists what op must put in the served input schema, with
+// the by-design transformations applied: transport headers dropped, the
+// environment {id} optional as environmentId on sub-resources (D7), a body
+// whose fields collide with a parameter (or that is not an object of
+// fields) served whole under "body" (D5), multipart files and octet-stream
+// or ZIP bodies as content/contentBase64.
+func (rs *rawSpec) expectedInputs(op *rawOp) []expectedInput {
+	rs = rs.forWrite(op)
+	out, params := expectedParameters(op)
 	if op.RequestBody == nil {
 		return out
 	}
@@ -1126,6 +1153,30 @@ var theTables = catalogTables{
 	method: methodExceptions, idempotent: idempotentByMethod,
 }
 
+// inputProblems compares an action's served input schema with its operation,
+// if it has one in the document.
+func (f catalogFixture) inputProblems(s *toolutil.ActionSpec, used usedExceptions) []string {
+	op, ok := f.raw.ops[s.OperationID]
+	if s.Operation == nil || !ok {
+		return nil
+	}
+	return f.raw.inputParityProblems(s.ID, op, s.InputSchema, theTables.input[s.ID], used.input)
+}
+
+// outputProblems compares an action's served output schema with its operation,
+// if it has one in the document and is not excused.
+func (f catalogFixture) outputProblems(s *toolutil.ActionSpec, used usedExceptions) []string {
+	op, ok := f.raw.ops[s.OperationID]
+	if s.Operation == nil || !ok {
+		return nil
+	}
+	if _, excused := theTables.output[s.ID]; excused {
+		used.output[s.ID] = true
+		return nil
+	}
+	return f.raw.outputParityProblems(s.ID, op, servedOutput(s))
+}
+
 func TestCatalogQuality(t *testing.T) {
 	f := loadCatalogFixture(t)
 	used := newUsedExceptions()
@@ -1137,24 +1188,8 @@ func TestCatalogQuality(t *testing.T) {
 		{"UsageAndRelated", usageProblems},
 		{"InputSchemaShape", schemaShapeProblems},
 		{"Annotations", func(s *toolutil.ActionSpec) []string { return annotationProblems(s, ann, used.method) }},
-		{"InputParity", func(s *toolutil.ActionSpec) []string {
-			op, ok := f.raw.ops[s.OperationID]
-			if s.Operation == nil || !ok {
-				return nil
-			}
-			return f.raw.inputParityProblems(s.ID, op, s.InputSchema, theTables.input[s.ID], used.input)
-		}},
-		{"OutputParity", func(s *toolutil.ActionSpec) []string {
-			op, ok := f.raw.ops[s.OperationID]
-			if s.Operation == nil || !ok {
-				return nil
-			}
-			if _, excused := theTables.output[s.ID]; excused {
-				used.output[s.ID] = true
-				return nil
-			}
-			return f.raw.outputParityProblems(s.ID, op, servedOutput(s))
-		}},
+		{"InputParity", func(s *toolutil.ActionSpec) []string { return f.inputProblems(s, used) }},
+		{"OutputParity", func(s *toolutil.ActionSpec) []string { return f.outputProblems(s, used) }},
 	}
 	for _, rule := range perAction {
 		t.Run(rule.name, func(t *testing.T) {

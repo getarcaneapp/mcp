@@ -160,35 +160,44 @@ func FuzzCheck(f *testing.F) {
 // root: the shape relaxed output schemas have. It is conservative: any
 // keyword it does not know makes it false.
 func nullable(schema map[string]any) bool {
-	ok := true
-	var sub func(v any, root bool)
-	sub = func(v any, root bool) {
-		m, isMap := v.(map[string]any)
-		if !isMap {
-			ok = false // a boolean schema may be false
-			return
-		}
-		for k, x := range m {
-			switch k {
-			case "type":
-				if !root && !admitsNull(x) {
-					ok = false
-				}
-			case "properties", "$defs":
-				p, _ := x.(map[string]any)
-				for _, s := range p {
-					sub(s, false)
-				}
-			case "items", "additionalProperties":
-				sub(x, false)
-			case "description", "title":
-			default:
-				ok = false
-			}
+	for k, x := range schema {
+		if k != "type" && !keywordAdmitsNull(k, x) {
+			return false
 		}
 	}
-	sub(schema, true)
-	return ok
+	return true
+}
+
+// nullFits reports whether null fits a schema below the root and every
+// subschema under it.
+func nullFits(v any) bool {
+	schema, isMap := v.(map[string]any)
+	if !isMap {
+		return false // a boolean schema may be false
+	}
+	typ, typed := schema["type"]
+	return nullable(schema) && (!typed || admitsNull(typ))
+}
+
+// keywordAdmitsNull reports whether null fits every subschema of a keyword
+// other than type.
+func keywordAdmitsNull(keyword string, value any) bool {
+	switch keyword {
+	case "properties", "$defs":
+		schemas, _ := value.(map[string]any)
+		for _, s := range schemas {
+			if !nullFits(s) {
+				return false
+			}
+		}
+		return true
+	case "items", "additionalProperties":
+		return nullFits(value)
+	case "description", "title":
+		return true
+	default:
+		return false
+	}
 }
 
 func admitsNull(t any) bool {

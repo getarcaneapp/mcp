@@ -182,31 +182,38 @@ func TestOperation_HeaderAndCookieNames_CamelCased(t *testing.T) {
 
 func TestOperation_TransportHeaders_Excluded(t *testing.T) {
 	s := mustSpec(t)
-	transport := map[string]bool{"User-Agent": true, "Origin": true, "Host": true, "X-Forwarded-Host": true, "X-Forwarded-Proto": true}
 	excluded := 0
 	for _, op := range s.Operations() {
-		for _, b := range op.Bindings {
-			if b.In == openapi.InHeader && transport[b.Wire] {
-				t.Errorf("%s exposes transport header %s as %q", op.ID, b.Wire, b.Property)
-			}
-		}
-		props := jsontree.Obj(t, op.InputSchema(), "properties")
-		for _, p := range []string{"userAgent", "origin", "host", "forwardedHost", "forwardedProto"} {
-			// A field of the body may have such a name: the host of a saved
-			// Git credential (Arcane v3.4.0).
-			if b := bindingOf(op, p); b != nil && b.In == openapi.InBody {
-				continue
-			}
-			if _, ok := props[p]; ok {
-				t.Errorf("%s schema has %q", op.ID, p)
-			}
-		}
+		checkNoTransportHeaders(t, op)
 		if op.ID == "handle-oidc-callback" {
 			excluded++
 		}
 	}
 	if excluded != 1 {
 		t.Fatal("handle-oidc-callback (which declares every transport header) not checked")
+	}
+}
+
+// checkNoTransportHeaders checks that no header the transport sets is bound
+// or offered as an input of the operation.
+func checkNoTransportHeaders(t *testing.T, op *openapi.Operation) {
+	t.Helper()
+	transport := map[string]bool{"User-Agent": true, "Origin": true, "Host": true, "X-Forwarded-Host": true, "X-Forwarded-Proto": true}
+	for _, b := range op.Bindings {
+		if b.In == openapi.InHeader && transport[b.Wire] {
+			t.Errorf("%s exposes transport header %s as %q", op.ID, b.Wire, b.Property)
+		}
+	}
+	props := jsontree.Obj(t, op.InputSchema(), "properties")
+	for _, p := range []string{"userAgent", "origin", "host", "forwardedHost", "forwardedProto"} {
+		// A field of the body may have such a name: the host of a saved
+		// Git credential (Arcane v3.4.0).
+		if b := bindingOf(op, p); b != nil && b.In == openapi.InBody {
+			continue
+		}
+		if _, ok := props[p]; ok {
+			t.Errorf("%s schema has %q", op.ID, p)
+		}
 	}
 }
 
@@ -531,6 +538,13 @@ func TestParse_MiniDocument_Multipart(t *testing.T) {
 			t.Errorf("%s binding = %+v, want File=%v Array=%v", prop, b, w[0], w[1])
 		}
 	}
+	checkMultipartSchema(t, op)
+}
+
+// checkMultipartSchema checks the input schema of upload-files: its files are
+// objects or arrays of them, and the required parts are marked.
+func checkMultipartSchema(t *testing.T, op *openapi.Operation) {
+	t.Helper()
 	props := jsontree.Obj(t, op.InputSchema(), "properties")
 	file := jsontree.Obj(t, props, "file")
 	if file["type"] != "object" || !strings.HasPrefix(jsontree.Str(t, file, "description"), "The archive.") {
@@ -685,25 +699,7 @@ func TestIsRawBody(t *testing.T) {
 // the type to send them under, and JSON wins when an operation takes both.
 func TestParse_RawBodies(t *testing.T) {
 	for _, ct := range []string{"application/octet-stream", "application/zip"} {
-		doc := `{"paths":{"/x":{"post":{"operationId":"raw","requestBody":{"required":true,"content":{"` + ct + `":{"schema":{"type":"string","format":"binary"}}}}},
-		  "put":{"operationId":"both","requestBody":{"content":{"` + ct + `":{},"application/json":{"schema":{"type":"string"}}}}}}}}`
-		s, err := openapi.Parse([]byte(doc))
-		if err != nil {
-			t.Fatalf("%s: Parse: %v", ct, err)
-		}
-		op, _ := s.Operation("raw")
-		if op.BodyContentType != ct || !op.BodyRequired {
-			t.Errorf("%s: body type = %q, required %v", ct, op.BodyContentType, op.BodyRequired)
-		}
-		for _, name := range []string{openapi.FileContent, openapi.FileContentBase64} {
-			if b := bindingOf(op, name); b == nil || b.In != openapi.InRaw {
-				t.Errorf("%s: %s binding = %+v, want a raw body", ct, name, b)
-			}
-			jsontree.Obj(t, op.InputSchema(), "properties", name)
-		}
-		if both, _ := s.Operation("both"); both.BodyContentType != "application/json" {
-			t.Errorf("%s beside JSON: body type = %q, want JSON", ct, both.BodyContentType)
-		}
+		checkRawBody(t, ct)
 	}
 	s, err := openapi.Parse([]byte(`{"paths":{"/x":{"post":{"operationId":"either","requestBody":{"content":{"application/zip":{},"application/octet-stream":{}}}}}}}`))
 	if err != nil {
@@ -711,6 +707,31 @@ func TestParse_RawBodies(t *testing.T) {
 	}
 	if op, _ := s.Operation("either"); op.BodyContentType != "application/octet-stream" {
 		t.Errorf("both raw types: body type = %q, want the plain stream", op.BodyContentType)
+	}
+}
+
+// checkRawBody checks an operation whose body has the raw type ct, and one
+// that takes JSON beside it.
+func checkRawBody(t *testing.T, ct string) {
+	t.Helper()
+	doc := `{"paths":{"/x":{"post":{"operationId":"raw","requestBody":{"required":true,"content":{"` + ct + `":{"schema":{"type":"string","format":"binary"}}}}},
+		  "put":{"operationId":"both","requestBody":{"content":{"` + ct + `":{},"application/json":{"schema":{"type":"string"}}}}}}}}`
+	s, err := openapi.Parse([]byte(doc))
+	if err != nil {
+		t.Fatalf("%s: Parse: %v", ct, err)
+	}
+	op, _ := s.Operation("raw")
+	if op.BodyContentType != ct || !op.BodyRequired {
+		t.Errorf("%s: body type = %q, required %v", ct, op.BodyContentType, op.BodyRequired)
+	}
+	for _, name := range []string{openapi.FileContent, openapi.FileContentBase64} {
+		if b := bindingOf(op, name); b == nil || b.In != openapi.InRaw {
+			t.Errorf("%s: %s binding = %+v, want a raw body", ct, name, b)
+		}
+		jsontree.Obj(t, op.InputSchema(), "properties", name)
+	}
+	if both, _ := s.Operation("both"); both.BodyContentType != "application/json" {
+		t.Errorf("%s beside JSON: body type = %q, want JSON", ct, both.BodyContentType)
 	}
 }
 

@@ -251,13 +251,7 @@ func TestListRecent_TypeFilters(t *testing.T) {
 	if !ok {
 		t.Fatal("event.list_recent missing")
 	}
-	tests := []struct {
-		name      string
-		args      map[string]any
-		env       string
-		wantTypes []string
-		wantLimit string
-	}{
+	tests := []typeFilterCase{
 		{"two filters", map[string]any{"type": []any{"container", "image.pull,image.delete"}, "limit": float64(10)}, "0", []string{"container", "image.pull,image.delete"}, "10"},
 		{"one filter on a named environment", map[string]any{"environmentId": "b7e1", "type": []any{"git.sync.run"}}, "b7e1", []string{"git.sync.run"}, ""},
 		{"no type", map[string]any{"limit": float64(3)}, "0", nil, "3"},
@@ -266,31 +260,43 @@ func TestListRecent_TypeFilters(t *testing.T) {
 		{"null type", map[string]any{"type": nil}, "0", nil, ""},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if r.Method != http.MethodGet || r.URL.Path != "/api/agents/"+tt.env+"/events" {
-					t.Errorf("request = %s %s", r.Method, r.URL)
-				}
-				q := r.URL.Query()
-				if got := q["type"]; !slices.Equal(got, tt.wantTypes) {
-					t.Errorf("type = %q, want %q", got, tt.wantTypes)
-				}
-				if got := q.Get("limit"); got != tt.wantLimit {
-					t.Errorf("limit = %q, want %q", got, tt.wantLimit)
-				}
-				w.Header().Set("Content-Type", "application/json")
-				_, _ = w.Write([]byte(`{"success":true,"data":[{"id":"e1","type":"container.start"}]}`))
-			}))
-			defer srv.Close()
-			c, _ := arcane.New(arcane.Options{BaseURL: srv.URL, APIKey: "k"})
-			res, runErr := s.Run(context.Background(), &toolutil.Deps{Client: c, EnvironmentID: "0"}, tt.args)
-			if runErr != nil {
-				t.Fatalf("Run: %v", runErr)
-			}
-			if !strings.Contains(fmt.Sprint(res.Data), "container.start") {
-				t.Fatalf("result = %+v, want the event Arcane answered", res)
-			}
-		})
+		t.Run(tt.name, func(t *testing.T) { tt.check(t, s) })
+	}
+}
+
+// typeFilterCase is a call of event.list_recent and the query it sends.
+type typeFilterCase struct {
+	name      string
+	args      map[string]any
+	env       string
+	wantTypes []string
+	wantLimit string
+}
+
+func (tt typeFilterCase) check(t *testing.T, s *toolutil.ActionSpec) {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/api/agents/"+tt.env+"/events" {
+			t.Errorf("request = %s %s", r.Method, r.URL)
+		}
+		q := r.URL.Query()
+		if got := q["type"]; !slices.Equal(got, tt.wantTypes) {
+			t.Errorf("type = %q, want %q", got, tt.wantTypes)
+		}
+		if got := q.Get("limit"); got != tt.wantLimit {
+			t.Errorf("limit = %q, want %q", got, tt.wantLimit)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"success":true,"data":[{"id":"e1","type":"container.start"}]}`))
+	}))
+	defer srv.Close()
+	c, _ := arcane.New(arcane.Options{BaseURL: srv.URL, APIKey: "k"})
+	res, runErr := s.Run(context.Background(), &toolutil.Deps{Client: c, EnvironmentID: "0"}, tt.args)
+	if runErr != nil {
+		t.Fatalf("Run: %v", runErr)
+	}
+	if !strings.Contains(fmt.Sprint(res.Data), "container.start") {
+		t.Fatalf("result = %+v, want the event Arcane answered", res)
 	}
 }
 

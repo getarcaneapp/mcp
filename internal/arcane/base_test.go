@@ -91,22 +91,30 @@ func TestBaseURL_UserinfoIsSentAsBasic(t *testing.T) {
 		got := f.requests
 		f.requests = nil
 		f.mu.Unlock()
-		seen := map[string]bool{}
-		for _, r := range got {
-			seen[r.Path] = true
-			auth := r.Header.Get("Authorization")
-			if r.Path == "/api/session" {
-				if !strings.HasPrefix(auth, "Bearer ") {
-					t.Errorf("%s: Authorization %q, want the session's Bearer", r.Path, auth)
-				}
-			} else if auth != want {
-				t.Errorf("%s: Authorization %q, want %q", r.Path, auth, want)
+		checkUserinfoSent(t, got, want)
+	}
+}
+
+// checkUserinfoSent checks the Authorization of every request the client made
+// (the session's own Bearer, the userinfo's Basic elsewhere) and that each
+// path was asked.
+func checkUserinfoSent(t *testing.T, got []recorded, want string) {
+	t.Helper()
+	seen := map[string]bool{}
+	for _, r := range got {
+		seen[r.Path] = true
+		auth := r.Header.Get("Authorization")
+		if r.Path == "/api/session" {
+			if !strings.HasPrefix(auth, "Bearer ") {
+				t.Errorf("%s: Authorization %q, want the session's Bearer", r.Path, auth)
 			}
+		} else if auth != want {
+			t.Errorf("%s: Authorization %q, want %q", r.Path, auth, want)
 		}
-		for _, path := range []string{"/api/x", "/api/auth/login", "/api/session", "/api/ws/x", "/api/version"} {
-			if !seen[path] {
-				t.Errorf("%s was not asked", path)
-			}
+	}
+	for _, path := range []string{"/api/x", "/api/auth/login", "/api/session", "/api/ws/x", "/api/version"} {
+		if !seen[path] {
+			t.Errorf("%s was not asked", path)
 		}
 	}
 }

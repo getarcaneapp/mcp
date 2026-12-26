@@ -31,38 +31,44 @@ func TestStats_IntervalQuery(t *testing.T) {
 	if spec == nil {
 		t.Fatal("system.stats missing")
 	}
-	tests := []struct {
-		name         string
-		args         map[string]any
-		wantInterval string
-	}{
+	tests := []statsIntervalCase{
 		{"interval", map[string]any{"intervalSeconds": float64(3)}, "3"},
 		{"no interval", map[string]any{}, ""},
 		{"zero interval", map[string]any{"intervalSeconds": float64(0)}, ""},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if r.URL.Path != "/api/agents/0/ws/system/stats" || r.URL.Query().Get("interval") != tt.wantInterval {
-					t.Errorf("request = %s", r.URL)
-				}
-				c, err := websocket.Accept(w, r, nil)
-				if err != nil {
-					return
-				}
-				_ = c.Write(r.Context(), websocket.MessageText, []byte(`{"cpuUsage":12.5}`))
-				_ = c.Close(websocket.StatusNormalClosure, "")
-			}))
-			defer srv.Close()
-			c, _ := arcane.New(arcane.Options{BaseURL: srv.URL, APIKey: "k"})
-			res, err := spec.Run(context.Background(), &toolutil.Deps{Client: c, EnvironmentID: "0"}, tt.args)
-			if err != nil {
-				t.Fatalf("Run: %v", err)
-			}
-			if jsontree.Obj(t, res.Data, "sample")["cpuUsage"] != 12.5 {
-				t.Fatalf("data = %v", res.Data)
-			}
-		})
+		t.Run(tt.name, func(t *testing.T) { tt.check(t, spec) })
+	}
+}
+
+// statsIntervalCase is a call of system.stats and the interval it asks for.
+type statsIntervalCase struct {
+	name         string
+	args         map[string]any
+	wantInterval string
+}
+
+func (tt statsIntervalCase) check(t *testing.T, spec *toolutil.ActionSpec) {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/agents/0/ws/system/stats" || r.URL.Query().Get("interval") != tt.wantInterval {
+			t.Errorf("request = %s", r.URL)
+		}
+		c, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			return
+		}
+		_ = c.Write(r.Context(), websocket.MessageText, []byte(`{"cpuUsage":12.5}`))
+		_ = c.Close(websocket.StatusNormalClosure, "")
+	}))
+	defer srv.Close()
+	c, _ := arcane.New(arcane.Options{BaseURL: srv.URL, APIKey: "k"})
+	res, err := spec.Run(context.Background(), &toolutil.Deps{Client: c, EnvironmentID: "0"}, tt.args)
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if jsontree.Obj(t, res.Data, "sample")["cpuUsage"] != 12.5 {
+		t.Fatalf("data = %v", res.Data)
 	}
 }
 
@@ -97,11 +103,7 @@ func d47(s string) rune {
 var sentenceJoint = regexp.MustCompile(`[a-z)]\.[A-Z]`)
 
 func TestUsage_ArcaneV321(t *testing.T) {
-	cases := []struct {
-		id   string
-		want []string
-		not  []string
-	}{
+	cases := []usageCase{
 		{system.ActionPruneAll, []string{"one environment", "since Arcane v3.3.0 an unknown one is refused with 422", "an older Arcane does not refuse it", "refuses it before calling", "Containers go first", "returns its activityId instead", "Needs system:prune"}, nil},
 		{system.ActionContainersLifecycle, []string{"up to five at a time", "exited or created", "already stopped ones included", "containers:start (startall, startstopped) or containers:stop (stopall)", "activityId", "500 when it cannot list", "whose PODMAN_SYSTEMD_UNIT label names a loaded systemd unit that owns it through that unit, a quadlet's or not, as container.lifecycle stop does: the unit of a .container quadlet removes its container and that container's anonymous volumes (named volumes stay)", "the unit of a .kube quadlet or of Podman's podman-kube@ template stops at the first of its containers stopped and runs podman kube down", "or whose ID starts with such a name"}, []string{"otherwise stops with its containers"}},
 		{system.ActionConvertDockerRun, []string{"and serviceName. A command line", "400 Failed to parse docker run command", "cannot convert 500", "Needs containers:create"}, []string{"unterminated quote", "serviceName, A"}},
@@ -118,25 +120,7 @@ func TestUsage_ArcaneV321(t *testing.T) {
 		{system.ActionTemperatures, []string{"above 150", "an empty answer is not a failure"}, nil},
 	}
 	for _, c := range cases {
-		s := spec(t, c.id)
-		for _, w := range c.want {
-			if !strings.Contains(s.Usage, w) {
-				t.Errorf("%s usage lacks %q: %s", c.id, w, s.Usage)
-			}
-		}
-		for _, n := range c.not {
-			if strings.Contains(s.Usage, n) {
-				t.Errorf("%s usage still says %q", c.id, n)
-			}
-		}
-		if r := d47(s.Usage); r >= 0 {
-			t.Errorf("%s usage has %q, outside D47 text", c.id, r)
-		}
-		// Joined fragments: a sentence that ends without the space before
-		// the next one.
-		if m := sentenceJoint.FindString(s.Usage); m != "" {
-			t.Errorf("%s usage joins two sentences at %q", c.id, m)
-		}
+		c.check(t)
 	}
 	if d := spec(t, system.ActionPruneAll).Description; !strings.Contains(d, "build cache") || strings.Contains(d, "comma") {
 		t.Errorf("prune_all description = %q", d)
@@ -145,6 +129,36 @@ func TestUsage_ArcaneV321(t *testing.T) {
 		if d := spec(t, id).Description; !strings.Contains(d, "its Arcane instance's own network traffic") {
 			t.Errorf("%s description passes Arcane's network traffic off as the host's: %q", id, d)
 		}
+	}
+}
+
+// usageCase is an action, what its usage note says and what it must not say.
+type usageCase struct {
+	id   string
+	want []string
+	not  []string
+}
+
+func (c usageCase) check(t *testing.T) {
+	t.Helper()
+	s := spec(t, c.id)
+	for _, w := range c.want {
+		if !strings.Contains(s.Usage, w) {
+			t.Errorf("%s usage lacks %q: %s", c.id, w, s.Usage)
+		}
+	}
+	for _, n := range c.not {
+		if strings.Contains(s.Usage, n) {
+			t.Errorf("%s usage still says %q", c.id, n)
+		}
+	}
+	if r := d47(s.Usage); r >= 0 {
+		t.Errorf("%s usage has %q, outside D47 text", c.id, r)
+	}
+	// Joined fragments: a sentence that ends without the space before
+	// the next one.
+	if m := sentenceJoint.FindString(s.Usage); m != "" {
+		t.Errorf("%s usage joins two sentences at %q", c.id, m)
 	}
 }
 
@@ -303,40 +317,47 @@ func TestHealth_HeadPing(t *testing.T) {
 	if spec.Mutating || spec.Destructive || !spec.Idempotent {
 		t.Fatalf("system.health: mutating=%v destructive=%v idempotent=%v, want a read", spec.Mutating, spec.Destructive, spec.Idempotent)
 	}
-	tests := []struct {
-		name    string
-		args    map[string]any
-		env     string
-		status  int
-		wantErr string
-	}{
+	tests := []healthPingCase{
 		{"configured environment", map[string]any{}, "0", http.StatusOK, ""},
 		{"named environment", map[string]any{"environmentId": "7"}, "7", http.StatusOK, ""},
 		{"docker not responding", map[string]any{}, "0", http.StatusServiceUnavailable, "503 Service Unavailable"},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if r.Method != http.MethodHead || r.URL.Path != "/api/agents/"+tt.env+"/system/health" || r.Header.Get("X-API-Key") != "k" {
-					t.Errorf("request = %s %s key=%q", r.Method, r.URL, r.Header.Get("X-API-Key"))
-				}
-				w.WriteHeader(tt.status)
-			}))
-			defer srv.Close()
-			c, _ := arcane.New(arcane.Options{BaseURL: srv.URL, APIKey: "k"})
-			res, runErr := spec.Run(context.Background(), &toolutil.Deps{Client: c, EnvironmentID: "0"}, tt.args)
-			if tt.wantErr != "" {
-				if runErr == nil || !strings.Contains(runErr.Error(), tt.wantErr) {
-					t.Fatalf("err = %v, want %q", runErr, tt.wantErr)
-				}
-				return
-			}
-			if runErr != nil {
-				t.Fatalf("Run: %v", runErr)
-			}
-			if res.Data["status"] != "ok" || res.Data["httpStatus"] != http.StatusOK {
-				t.Fatalf("data = %v", res.Data)
-			}
-		})
+		t.Run(tt.name, func(t *testing.T) { tt.check(t, spec) })
+	}
+}
+
+// healthPingCase is a call of system.health, the status Arcane answers and
+// the error the call ends in, if any.
+type healthPingCase struct {
+	name    string
+	args    map[string]any
+	env     string
+	status  int
+	wantErr string
+}
+
+func (tt healthPingCase) check(t *testing.T, spec *toolutil.ActionSpec) {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodHead || r.URL.Path != "/api/agents/"+tt.env+"/system/health" || r.Header.Get("X-API-Key") != "k" {
+			t.Errorf("request = %s %s key=%q", r.Method, r.URL, r.Header.Get("X-API-Key"))
+		}
+		w.WriteHeader(tt.status)
+	}))
+	defer srv.Close()
+	c, _ := arcane.New(arcane.Options{BaseURL: srv.URL, APIKey: "k"})
+	res, runErr := spec.Run(context.Background(), &toolutil.Deps{Client: c, EnvironmentID: "0"}, tt.args)
+	if tt.wantErr != "" {
+		if runErr == nil || !strings.Contains(runErr.Error(), tt.wantErr) {
+			t.Fatalf("err = %v, want %q", runErr, tt.wantErr)
+		}
+		return
+	}
+	if runErr != nil {
+		t.Fatalf("Run: %v", runErr)
+	}
+	if res.Data["status"] != "ok" || res.Data["httpStatus"] != http.StatusOK {
+		t.Fatalf("data = %v", res.Data)
 	}
 }

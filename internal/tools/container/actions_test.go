@@ -227,40 +227,46 @@ func TestStatsAll_DroppedStream_ReturnsError(t *testing.T) {
 // TestStatsAll_AbnormalEnd: a stream the agent refuses (1014) and a batch
 // that carries Arcane's error instead of samples are errors, not answers.
 func TestStatsAll_AbnormalEnd(t *testing.T) {
-	tests := []struct {
-		name  string
-		batch string
-		code  websocket.StatusCode
-		want  string
-	}{
+	tests := []abnormalEndCase{
 		{"refused by the agent", "", websocket.StatusBadGateway, "could not open the stream on this environment"},
 		{"broken after a batch", `{"samples":{}}`, websocket.StatusInternalError, "the stream did not end normally"},
 		{"error batch", `{"samples":{},"error":"Failed to sample container stats: boom"}`, websocket.StatusNormalClosure, "arcane sent an error instead of a sample: Failed to sample container stats: boom"},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				c, err := websocket.Accept(w, r, nil)
-				if err != nil {
-					return
-				}
-				_, _, _ = c.Read(r.Context())
-				if tt.batch != "" {
-					_ = c.Write(r.Context(), websocket.MessageText, []byte(tt.batch))
-				}
-				_ = c.Close(tt.code, "")
-			}))
-			defer srv.Close()
-			c, err := arcane.New(arcane.Options{BaseURL: srv.URL, APIKey: "k"})
-			if err != nil {
-				t.Fatal(err)
-			}
-			res, err := spec(t, container.ActionStatsAll).Run(context.Background(), &toolutil.Deps{Client: c, EnvironmentID: "0"},
-				map[string]any{"containerIds": []any{"a"}, "samples": 2})
-			if err == nil || !strings.Contains(err.Error(), tt.want) {
-				t.Fatalf("res = %v, err = %v, want containing %q", res, err, tt.want)
-			}
-		})
+		t.Run(tt.name, tt.check)
+	}
+}
+
+// abnormalEndCase is a stats stream that sends one batch, if any, and closes
+// with code, and the error the call ends in.
+type abnormalEndCase struct {
+	name  string
+	batch string
+	code  websocket.StatusCode
+	want  string
+}
+
+func (tt abnormalEndCase) check(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			return
+		}
+		_, _, _ = c.Read(r.Context())
+		if tt.batch != "" {
+			_ = c.Write(r.Context(), websocket.MessageText, []byte(tt.batch))
+		}
+		_ = c.Close(tt.code, "")
+	}))
+	defer srv.Close()
+	c, err := arcane.New(arcane.Options{BaseURL: srv.URL, APIKey: "k"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := spec(t, container.ActionStatsAll).Run(context.Background(), &toolutil.Deps{Client: c, EnvironmentID: "0"},
+		map[string]any{"containerIds": []any{"a"}, "samples": 2})
+	if err == nil || !strings.Contains(err.Error(), tt.want) {
+		t.Fatalf("res = %v, err = %v, want containing %q", res, err, tt.want)
 	}
 }
 

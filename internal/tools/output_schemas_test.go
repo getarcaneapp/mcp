@@ -189,16 +189,23 @@ func TestCatalog_EveryOutputSchema_ZeroAndPopulatedValidate(t *testing.T) {
 		declined := map[string]any{"action": s.ID, "executed": false, "confirmation": "decline"}
 		resolved := resolveWithSDK(t, s.ID, s.OutputSchema)
 		for name, value := range map[string]map[string]any{"zero": {}, "populated": populated, "declined": declined} {
-			if v := openapi.Check(s.OutputSchema, value); len(v) > 0 {
-				t.Errorf("%s: the %s value does not fit its schema: %v", s.ID, name, v)
-			}
-			if v := openapi.Check(dispatch, value); len(v) > 0 {
-				t.Errorf("%s: the %s value does not fit the dispatch schema: %v", s.ID, name, v)
-			}
+			checkFitsBothSchemas(t, s, dispatch, name, value)
 			validateWithSDK(t, s.ID+" "+name, resolved, value)
 		}
 	}
 	validateWithSDK(t, "dispatch", resolveWithSDK(t, "dispatch", dispatch), map[string]any{})
+}
+
+// checkFitsBothSchemas checks a value of the action, called name in the
+// messages, against the action's output schema and the dispatch schema.
+func checkFitsBothSchemas(t *testing.T, s *toolutil.ActionSpec, dispatch map[string]any, name string, value map[string]any) {
+	t.Helper()
+	if v := openapi.Check(s.OutputSchema, value); len(v) > 0 {
+		t.Errorf("%s: the %s value does not fit its schema: %v", s.ID, name, v)
+	}
+	if v := openapi.Check(dispatch, value); len(v) > 0 {
+		t.Errorf("%s: the %s value does not fit the dispatch schema: %v", s.ID, name, v)
+	}
 }
 
 func propsOf(schema map[string]any) map[string]any {
@@ -215,15 +222,8 @@ func TestAttachOutputSchemas(t *testing.T) {
 		return &toolutil.Result{}, nil
 	}
 	h := toolutil.ActionSpec{ID: "x.run", Handler: run}
-	type builders = map[string]func() map[string]any
 	added := builders{"x.run": func() map[string]any { return map[string]any{"extra": toolutil.Nullable("string", "e")} }}
-	cases := []struct {
-		name  string
-		specs []toolutil.ActionSpec
-		built builders
-		adds  builders
-		want  []string
-	}{
+	cases := []attachCase{
 		{"handler without an entry", []toolutil.ActionSpec{h}, nil, nil, []string{"x.run has a handler: name its output schema"}},
 		{"action without a schema", []toolutil.ActionSpec{{ID: "x.get"}}, nil, nil, []string{"x.get declares no output schema"}},
 		{"entry for no action", nil, builders{"x.gone": toolutil.StatusOutputSchema}, nil, []string{"builtOutputs names x.gone, which no domain declares"}},
@@ -233,23 +233,38 @@ func TestAttachOutputSchemas(t *testing.T) {
 		{"an entry wins", []toolutil.ActionSpec{h}, builders{"x.run": toolutil.StatusOutputSchema}, nil, nil},
 	}
 	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			err := tools.AttachOutputSchemas(tc.specs, tc.built, tc.adds)
-			if len(tc.want) == 0 {
-				if err != nil {
-					t.Fatalf("err = %v", err)
-				}
-				if tc.specs[0].OutputSchema == nil {
-					t.Fatal("no schema attached")
-				}
-				return
-			}
-			for _, w := range tc.want {
-				if err == nil || !strings.Contains(err.Error(), w) {
-					t.Errorf("err = %v, want %q", err, w)
-				}
-			}
-		})
+		t.Run(tc.name, tc.check)
+	}
+}
+
+// builders are the hand-written output schemas, by action ID.
+type builders = map[string]func() map[string]any
+
+// attachCase is a set of actions and hand-written schemas, and what attaching
+// them reports, if anything.
+type attachCase struct {
+	name  string
+	specs []toolutil.ActionSpec
+	built builders
+	adds  builders
+	want  []string
+}
+
+func (tc attachCase) check(t *testing.T) {
+	err := tools.AttachOutputSchemas(tc.specs, tc.built, tc.adds)
+	if len(tc.want) == 0 {
+		if err != nil {
+			t.Fatalf("err = %v", err)
+		}
+		if tc.specs[0].OutputSchema == nil {
+			t.Fatal("no schema attached")
+		}
+		return
+	}
+	for _, w := range tc.want {
+		if err == nil || !strings.Contains(err.Error(), w) {
+			t.Errorf("err = %v, want %q", err, w)
+		}
 	}
 }
 
@@ -323,11 +338,7 @@ func (w *conformWalk) node(n any, path string, needNull bool) {
 		}
 		return
 	}
-	for _, k := range slices.Sorted(maps.Keys(m)) {
-		if !conformKeywords[k] && !conformAnnotations[k] {
-			w.addf(path, "keyword %s, which openapi.Check does not read or null cannot satisfy", k)
-		}
-	}
+	w.keywords(m, path)
 	if _, has := m["$defs"]; has && path != "" {
 		w.addf(path, "$defs below the root, which openapi.Check does not resolve")
 	}
@@ -337,6 +348,21 @@ func (w *conformWalk) node(n any, path string, needNull bool) {
 	if needNull && !w.admitsNull(m, 0) {
 		w.addf(path, "does not admit null, so a misfit sent as null would not fit")
 	}
+	w.children(m, path)
+}
+
+// keywords checks that openapi.Check reads every keyword of a schema, or
+// that it only annotates.
+func (w *conformWalk) keywords(m map[string]any, path string) {
+	for _, k := range slices.Sorted(maps.Keys(m)) {
+		if !conformKeywords[k] && !conformAnnotations[k] {
+			w.addf(path, "keyword %s, which openapi.Check does not read or null cannot satisfy", k)
+		}
+	}
+}
+
+// children checks every subschema of a schema.
+func (w *conformWalk) children(m map[string]any, path string) {
 	props, _ := m["properties"].(map[string]any)
 	for _, name := range slices.Sorted(maps.Keys(props)) {
 		w.node(props[name], path+"/properties/"+name, true)

@@ -140,11 +140,7 @@ func TestDestructive_SwarmServiceActions(t *testing.T) {
 // reads before approving, and every note is D47 text.
 func TestConfirmNotes(t *testing.T) {
 	svc := map[string]any{"serviceId": "s"}
-	cases := []struct {
-		id   string
-		args map[string]any
-		want string
-	}{
+	cases := []confirmNoteCase{
 		{swarmservice.ActionUpdate, svc, "whatever spec leaves out is dropped"},
 		{swarmservice.ActionRedeploy, map[string]any{"serviceId": "s", "action": "rollback"}, "rollback puts back the spec before the last update"},
 		{swarmservice.ActionRedeploy, map[string]any{"serviceId": "s", "action": "force-update"}, "force-update replaces every task on the newest image"},
@@ -158,25 +154,38 @@ func TestConfirmNotes(t *testing.T) {
 		{swarmservice.ActionCreate, map[string]any{"spec": map[string]any{}}, ""},
 	}
 	for _, c := range cases {
-		s := spec(t, c.id)
-		note := s.ConfirmNoteFor(c.args)
-		if c.want == "" {
-			if note != "" {
-				t.Errorf("%s note = %q, want none", c.id, note)
-			}
-			continue
+		c.check(t)
+	}
+}
+
+// confirmNoteCase is a call and what its confirmation note says, empty when
+// it shows none.
+type confirmNoteCase struct {
+	id   string
+	args map[string]any
+	want string
+}
+
+func (c confirmNoteCase) check(t *testing.T) {
+	t.Helper()
+	s := spec(t, c.id)
+	note := s.ConfirmNoteFor(c.args)
+	if c.want == "" {
+		if note != "" {
+			t.Errorf("%s note = %q, want none", c.id, note)
 		}
-		if !strings.Contains(note, c.want) {
-			t.Errorf("%s note = %q, want %q", c.id, note, c.want)
-		}
-		if !strings.Contains(note, "anonymous volumes") {
-			t.Errorf("%s note does not say the anonymous volumes go: %q", c.id, note)
-		}
-		if (c.id == swarmservice.ActionUpdate || c.id == swarmservice.ActionRedeploy) && !strings.Contains(note, "a lower replica count removes the surplus tasks") {
-			t.Errorf("%s note does not say a lower count removes tasks: %q", c.id, note)
-		}
-		if r := d47(note); r >= 0 {
-			t.Errorf("%s note has %q, outside D47 text", c.id, r)
-		}
+		return
+	}
+	if !strings.Contains(note, c.want) {
+		t.Errorf("%s note = %q, want %q", c.id, note, c.want)
+	}
+	if !strings.Contains(note, "anonymous volumes") {
+		t.Errorf("%s note does not say the anonymous volumes go: %q", c.id, note)
+	}
+	if (c.id == swarmservice.ActionUpdate || c.id == swarmservice.ActionRedeploy) && !strings.Contains(note, "a lower replica count removes the surplus tasks") {
+		t.Errorf("%s note does not say a lower count removes tasks: %q", c.id, note)
+	}
+	if r := d47(note); r >= 0 {
+		t.Errorf("%s note has %q, outside D47 text", c.id, r)
 	}
 }

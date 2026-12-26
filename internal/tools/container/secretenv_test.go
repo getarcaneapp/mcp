@@ -118,12 +118,7 @@ func note(n string) string {
 // the structured value and in the text, keeps everything else, and says how
 // many it hid.
 func TestGet_SecretEnv_HiddenByDefault(t *testing.T) {
-	tests := []struct {
-		name      string
-		env, want []string
-		keys      any
-		note      any
-	}{
+	tests := []hiddenEnvCase{
 		{"one of two", []string{"A=1", "TOKEN=" + planted}, []string{"A=1", "TOKEN=" + marker}, []string{"TOKEN"}, note("1")},
 		{"a value with =", []string{"DSN=user=a;pw=" + planted}, []string{"DSN=" + marker}, []string{"DSN"}, note("1")},
 		{"a repeated name", []string{"T=" + planted, "B=2", "T=old-" + planted}, []string{"T=" + marker, "B=2", "T=" + marker}, []string{"T", "T"}, note("2")},
@@ -136,29 +131,41 @@ func TestGet_SecretEnv_HiddenByDefault(t *testing.T) {
 	}
 	for _, tt := range tests {
 		for _, args := range []map[string]any{{"containerId": "web"}, {"containerId": "web", "includeSecretValues": false}} {
-			t.Run(tt.name, func(t *testing.T) {
-				f := &secretArcane{body: envelope(t, tt.env, tt.keys, nil)}
-				got, text, isError := f.call(t, container.ActionGet, args)
-				if isError {
-					t.Fatalf("container.get failed: %s", text)
-				}
-				if env := jsontree.At[[]any](t, got, "config", "env"); !slices.Equal(strs(env), tt.want) {
-					t.Errorf("config.env = %q, want %q", env, tt.want)
-				}
-				if !reflect.DeepEqual(got["secretEnvNote"], tt.note) {
-					t.Errorf("secretEnvNote = %v, want %v", got["secretEnvNote"], tt.note)
-				}
-				checkHiddenText(t, text, tt.env, tt.note != nil)
-				// The limit the note states: the command that repeats the
-				// value still shows it.
-				if cmd := strs(jsontree.At[[]any](t, got, "config", "cmd")); !slices.Contains(cmd, planted) {
-					t.Errorf("config.cmd = %q", cmd)
-				}
-				if want := []string{"GET /api/agents/0/containers/web "}; !slices.Equal(f.sent, want) {
-					t.Errorf("sent %q, want %q", f.sent, want)
-				}
-			})
+			t.Run(tt.name, func(t *testing.T) { tt.check(t, args) })
 		}
+	}
+}
+
+// hiddenEnvCase is a container's variables and the names Arcane marks as
+// secret, and what container.get answers for them.
+type hiddenEnvCase struct {
+	name      string
+	env, want []string
+	keys      any
+	note      any
+}
+
+func (tt hiddenEnvCase) check(t *testing.T, args map[string]any) {
+	t.Helper()
+	f := &secretArcane{body: envelope(t, tt.env, tt.keys, nil)}
+	got, text, isError := f.call(t, container.ActionGet, args)
+	if isError {
+		t.Fatalf("container.get failed: %s", text)
+	}
+	if env := jsontree.At[[]any](t, got, "config", "env"); !slices.Equal(strs(env), tt.want) {
+		t.Errorf("config.env = %q, want %q", env, tt.want)
+	}
+	if !reflect.DeepEqual(got["secretEnvNote"], tt.note) {
+		t.Errorf("secretEnvNote = %v, want %v", got["secretEnvNote"], tt.note)
+	}
+	checkHiddenText(t, text, tt.env, tt.note != nil)
+	// The limit the note states: the command that repeats the
+	// value still shows it.
+	if cmd := strs(jsontree.At[[]any](t, got, "config", "cmd")); !slices.Contains(cmd, planted) {
+		t.Errorf("config.cmd = %q", cmd)
+	}
+	if want := []string{"GET /api/agents/0/containers/web "}; !slices.Equal(f.sent, want) {
+		t.Errorf("sent %q, want %q", f.sent, want)
 	}
 }
 
@@ -229,32 +236,38 @@ func TestGet_SecretEnv_EnvironmentData(t *testing.T) {
 // place.
 func TestEditRedeploy_SecretEnv_Hidden(t *testing.T) {
 	for _, id := range []string{container.ActionEdit, container.ActionRedeploy} {
-		t.Run(id, func(t *testing.T) {
-			f := &secretArcane{body: envelope(t, []string{"T=" + planted}, []string{"T"}, nil)}
-			got, text, isError := f.call(t, id, map[string]any{"containerId": "web"})
-			if isError {
-				t.Fatalf("%s failed: %s", id, text)
-			}
-			if env := strs(jsontree.At[[]any](t, got, "config", "env")); !slices.Equal(env, []string{"T=" + marker}) || strings.Contains(text, "T="+planted) {
-				t.Errorf("config.env = %q, text %s", env, text)
-			}
-			if got["secretEnvNote"] != note("1") {
-				t.Errorf("secretEnvNote = %v", got["secretEnvNote"])
-			}
+		t.Run(id, func(t *testing.T) { checkNewContainerEnvHidden(t, id) })
+	}
+}
 
-			f = &secretArcane{body: f.body}
-			_, text, isError = f.call(t, id, map[string]any{"containerId": "web", "includeSecretValues": true})
-			if !isError || len(f.sent) != 0 || !strings.Contains(text, "includeSecretValues") {
-				t.Errorf("includeSecretValues accepted: %v %s", f.sent, text)
-			}
+// checkNewContainerEnvHidden checks the answer of an action that makes a new
+// container: its values hidden, no parameter to show them, and the bare ID
+// Arcane may answer instead.
+func checkNewContainerEnvHidden(t *testing.T, id string) {
+	t.Helper()
+	f := &secretArcane{body: envelope(t, []string{"T=" + planted}, []string{"T"}, nil)}
+	got, text, isError := f.call(t, id, map[string]any{"containerId": "web"})
+	if isError {
+		t.Fatalf("%s failed: %s", id, text)
+	}
+	if env := strs(jsontree.At[[]any](t, got, "config", "env")); !slices.Equal(env, []string{"T=" + marker}) || strings.Contains(text, "T="+planted) {
+		t.Errorf("config.env = %q, text %s", env, text)
+	}
+	if got["secretEnvNote"] != note("1") {
+		t.Errorf("secretEnvNote = %v", got["secretEnvNote"])
+	}
 
-			// Arcane answers the ID alone when it cannot read the new
-			// container (container/handler.go:639-652, v3.4.2).
-			f = &secretArcane{body: `{"success":true,"data":{"id":"c2"}}`}
-			if got, text, isError = f.call(t, id, map[string]any{"containerId": "web"}); isError || got["id"] != "c2" {
-				t.Errorf("minimal answer = %v %s", got, text)
-			}
-		})
+	f = &secretArcane{body: f.body}
+	_, text, isError = f.call(t, id, map[string]any{"containerId": "web", "includeSecretValues": true})
+	if !isError || len(f.sent) != 0 || !strings.Contains(text, "includeSecretValues") {
+		t.Errorf("includeSecretValues accepted: %v %s", f.sent, text)
+	}
+
+	// Arcane answers the ID alone when it cannot read the new
+	// container (container/handler.go:639-652, v3.4.2).
+	f = &secretArcane{body: `{"success":true,"data":{"id":"c2"}}`}
+	if got, text, isError = f.call(t, id, map[string]any{"containerId": "web"}); isError || got["id"] != "c2" {
+		t.Errorf("minimal answer = %v %s", got, text)
 	}
 }
 

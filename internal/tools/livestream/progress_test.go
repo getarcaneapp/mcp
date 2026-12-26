@@ -63,13 +63,7 @@ func TestHandlers_ReportProgress_WithAToken(t *testing.T) {
 		send(ctx, c, "hi\r\n", "\r\n"+end(n)+":0\r\n")
 		waitClose(ctx, c)
 	})
-	tests := []struct {
-		name    string
-		handler toolutil.Handler
-		deps    *toolutil.Deps
-		args    map[string]any
-		want    []string
-	}{
+	tests := []progressCase{
 		{
 			name:    "logs",
 			handler: livestream.LogsHandler("containerId", "/agents/{env}/ws/containers/{res}/logs"),
@@ -96,30 +90,42 @@ func TestHandlers_ReportProgress_WithAToken(t *testing.T) {
 		},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			ctx, n := withNotes()
-			withRes, err := tt.handler(ctx, tt.deps, nil, tt.args)
-			if err != nil {
-				t.Fatalf("handler: %v", err)
-			}
-			got := n.messages()
-			if len(got) != len(tt.want) {
-				t.Fatalf("messages = %q, want %q", got, tt.want)
-			}
-			for i, w := range tt.want {
-				if !strings.HasPrefix(got[i], w) {
-					t.Errorf("message %d = %q, want prefix %q", i, got[i], w)
-				}
-			}
-			// Without a token: the same result, and nothing to report to.
-			plainRes, err := tt.handler(context.Background(), tt.deps, nil, tt.args)
-			if err != nil {
-				t.Fatalf("handler without token: %v", err)
-			}
-			if withRes.Text != plainRes.Text || len(withRes.Data) != len(plainRes.Data) {
-				t.Fatalf("results differ:\n%+v\n%+v", withRes, plainRes)
-			}
-		})
+		t.Run(tt.name, tt.check)
+	}
+}
+
+// progressCase is a handler's call and the start of each progress message it
+// reports.
+type progressCase struct {
+	name    string
+	handler toolutil.Handler
+	deps    *toolutil.Deps
+	args    map[string]any
+	want    []string
+}
+
+func (tt progressCase) check(t *testing.T) {
+	ctx, n := withNotes()
+	withRes, err := tt.handler(ctx, tt.deps, nil, tt.args)
+	if err != nil {
+		t.Fatalf("handler: %v", err)
+	}
+	got := n.messages()
+	if len(got) != len(tt.want) {
+		t.Fatalf("messages = %q, want %q", got, tt.want)
+	}
+	for i, w := range tt.want {
+		if !strings.HasPrefix(got[i], w) {
+			t.Errorf("message %d = %q, want prefix %q", i, got[i], w)
+		}
+	}
+	// Without a token: the same result, and nothing to report to.
+	plainRes, err := tt.handler(context.Background(), tt.deps, nil, tt.args)
+	if err != nil {
+		t.Fatalf("handler without token: %v", err)
+	}
+	if withRes.Text != plainRes.Text || len(withRes.Data) != len(plainRes.Data) {
+		t.Fatalf("results differ:\n%+v\n%+v", withRes, plainRes)
 	}
 }
 

@@ -226,15 +226,8 @@ func TestUnit_Prompts_ArgumentNamesAreStable(t *testing.T) {
 // tells the model to pass confirm or to act without asking, and every
 // message of a server that can change state carries the confirmation rule.
 func TestUnit_Prompts_NeverSkipConfirmation(t *testing.T) {
-	forbidden := []string{"confirm: true", "confirm=true", "skip", "without asking", "without confirm", "no need to ask", "don't ask", "do not ask"}
 	for _, p := range All {
-		for _, s := range ownText(p) {
-			for _, f := range forbidden {
-				if strings.Contains(strings.ToLower(s), f) {
-					t.Errorf("%s says %q: %q", p.Name, f, s)
-				}
-			}
-		}
+		checkNeverSaysToSkip(t, p)
 	}
 	cat := buildCatalog(t, actioncatalog.Options{})
 	for _, surface := range surfaces {
@@ -242,6 +235,20 @@ func TestUnit_Prompts_NeverSkipConfirmation(t *testing.T) {
 			msg := build(t, p, cat, Options{Surface: surface}, allArgs(p))
 			if !strings.Contains(msg, "wait for their explicit approval") || !strings.Contains(msg, "Never set confirm on your own initiative") {
 				t.Errorf("%s (%s) lacks the confirmation rule", p.Name, surface)
+			}
+		}
+	}
+}
+
+// checkNeverSaysToSkip checks that no text of the prompt's own tells the
+// model to confirm by itself or to act without asking.
+func checkNeverSaysToSkip(t *testing.T, p Prompt) {
+	t.Helper()
+	forbidden := []string{"confirm: true", "confirm=true", "skip", "without asking", "without confirm", "no need to ask", "don't ask", "do not ask"}
+	for _, s := range ownText(p) {
+		for _, f := range forbidden {
+			if strings.Contains(strings.ToLower(s), f) {
+				t.Errorf("%s says %q: %q", p.Name, f, s)
 			}
 		}
 	}
@@ -467,24 +474,31 @@ func TestUnit_Register_ReadOnly(t *testing.T) {
 		t.Fatalf("read-only prompts = %v, want %v", names, want)
 	}
 	for _, name := range names {
-		p, _ := Lookup(name)
-		msg := build(t, p, cat, Options{ReadOnly: true}, allArgs(p))
-		if !strings.Contains(msg, "Read-only mode is on") || strings.Contains(msg, "(destructive)") || strings.Contains(msg, "explicit approval") {
-			t.Errorf("%s: read-only wording wrong:\n%s", name, msg)
-		}
-		for _, s := range p.Steps {
-			if s.Changes && strings.Contains(msg, s.Text[:30]) {
-				t.Errorf("%s keeps a change step in read-only mode: %q", name, s.Text)
-			}
-		}
-		for _, m := range actionRef.FindAllStringSubmatch(msg, -1) {
-			if spec, ok := cat.Lookup(m[1]); !ok || spec.Mutating {
-				t.Errorf("%s names %s in read-only mode", name, m[1])
-			}
-		}
+		checkReadOnlyMessage(t, cat, name)
 	}
 	if _, ok := Lookup("nope"); ok {
 		t.Error("Lookup found an unknown prompt")
+	}
+}
+
+// checkReadOnlyMessage checks that the message of a prompt in read-only mode
+// says so, keeps no step that changes state and names only reads.
+func checkReadOnlyMessage(t *testing.T, cat *actioncatalog.Catalog, name string) {
+	t.Helper()
+	p, _ := Lookup(name)
+	msg := build(t, p, cat, Options{ReadOnly: true}, allArgs(p))
+	if !strings.Contains(msg, "Read-only mode is on") || strings.Contains(msg, "(destructive)") || strings.Contains(msg, "explicit approval") {
+		t.Errorf("%s: read-only wording wrong:\n%s", name, msg)
+	}
+	for _, s := range p.Steps {
+		if s.Changes && strings.Contains(msg, s.Text[:30]) {
+			t.Errorf("%s keeps a change step in read-only mode: %q", name, s.Text)
+		}
+	}
+	for _, m := range actionRef.FindAllStringSubmatch(msg, -1) {
+		if spec, ok := cat.Lookup(m[1]); !ok || spec.Mutating {
+			t.Errorf("%s names %s in read-only mode", name, m[1])
+		}
 	}
 }
 

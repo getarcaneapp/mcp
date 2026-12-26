@@ -135,6 +135,13 @@ func TestDestructiveClassification(t *testing.T) {
 			t.Errorf("%s mutating = %v, want %v", s.ID, s.Mutating, mutating)
 		}
 	}
+	checkConfirmations(t)
+}
+
+// checkConfirmations checks that saving and deleting a provider ask on every
+// call, with a note that says what is lost, and that sending does not.
+func checkConfirmations(t *testing.T) {
+	t.Helper()
 	first := map[string]any{"provider": "generic", "enabled": true, "config": map[string]any{"webhookUrl": "https://hooks.example.com/a"}}
 	for _, c := range []struct {
 		id   string
@@ -268,6 +275,13 @@ func TestV341Facts(t *testing.T) {
 			}
 		}
 	}
+	checkNoOldEventTexts(t)
+}
+
+// checkNoOldEventTexts checks that no served text of the domain keeps what
+// was true of the events before Arcane v3.4.0.
+func checkNoOldEventTexts(t *testing.T) {
+	t.Helper()
 	for _, s := range notification.Specs() {
 		for _, text := range servedTexts(lookup(t, s.ID)) {
 			for _, stale := range []string{"a missing event counts as subscribed", "missing from the map counts as subscribed", "invalid notification test type"} {

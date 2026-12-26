@@ -147,44 +147,51 @@ func customSource(ctxArgs []string, data map[string]any, seen *[]map[string]any)
 
 func TestLookup_ContextLeftOut_KeysTheCache(t *testing.T) {
 	data := map[string]any{"values": []any{"a", "", 3, "b"}}
-	tests := []struct {
-		name    string
-		context []string
-		given   map[string]string
-		wantKey string
-	}{
+	tests := []contextLeftOutCase{
 		{"environment left out is the server's default", []string{argEnvironmentID}, nil, "x.list\x000"},
 		{"another optional argument left out stays empty", []string{argProjectID}, nil, "x.list\x00"},
 		{"a given argument is passed", []string{argProjectID}, map[string]string{argProjectID: "p1"}, "x.list\x00p1"},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			var seen []map[string]any
-			h := New(catalog(t), &toolutil.Deps{Client: testDeps(t, "http://127.0.0.1:1", "k").Client, EnvironmentID: "0"}, quiet)
-			items, ok := h.lookup(context.Background(), customSource(tt.context, data, &seen), tt.given)
-			if !ok {
-				t.Fatal("lookup failed")
-			}
-			var values []string
-			for _, it := range items {
-				values = append(values, it.value)
-			}
-			if !slices.Equal(values, []string{"a", "b"}) {
-				t.Errorf("values = %q, want [a b] (empty and non-string values dropped)", values)
-			}
-			h.cache.mu.Lock()
-			_, cached := h.cache.entries[tt.wantKey]
-			h.cache.mu.Unlock()
-			if !cached {
-				t.Errorf("no cache entry %q", tt.wantKey)
-			}
-			if len(seen) != 1 {
-				t.Fatalf("calls = %d", len(seen))
-			}
-			if v, set := seen[0][argEnvironmentID]; set {
-				t.Errorf("environmentId passed as %v; a left-out argument is not sent", v)
-			}
-		})
+		t.Run(tt.name, func(t *testing.T) { tt.check(t, data) })
+	}
+}
+
+// contextLeftOutCase is a lookup whose context is given in part, and the key
+// its values are cached under.
+type contextLeftOutCase struct {
+	name    string
+	context []string
+	given   map[string]string
+	wantKey string
+}
+
+func (tt contextLeftOutCase) check(t *testing.T, data map[string]any) {
+	t.Helper()
+	var seen []map[string]any
+	h := New(catalog(t), &toolutil.Deps{Client: testDeps(t, "http://127.0.0.1:1", "k").Client, EnvironmentID: "0"}, quiet)
+	items, ok := h.lookup(context.Background(), customSource(tt.context, data, &seen), tt.given)
+	if !ok {
+		t.Fatal("lookup failed")
+	}
+	var values []string
+	for _, it := range items {
+		values = append(values, it.value)
+	}
+	if !slices.Equal(values, []string{"a", "b"}) {
+		t.Errorf("values = %q, want [a b] (empty and non-string values dropped)", values)
+	}
+	h.cache.mu.Lock()
+	_, cached := h.cache.entries[tt.wantKey]
+	h.cache.mu.Unlock()
+	if !cached {
+		t.Errorf("no cache entry %q", tt.wantKey)
+	}
+	if len(seen) != 1 {
+		t.Fatalf("calls = %d", len(seen))
+	}
+	if v, set := seen[0][argEnvironmentID]; set {
+		t.Errorf("environmentId passed as %v; a left-out argument is not sent", v)
 	}
 }
 

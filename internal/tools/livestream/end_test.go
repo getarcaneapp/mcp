@@ -34,27 +34,30 @@ func closing(code websocket.StatusCode, reason string, msgs ...string) func(cont
 func checkEnds(t *testing.T, h toolutil.Handler, args map[string]any, tests []endCase) {
 	t.Helper()
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			deps, _ := wsServer(t, tt.serve)
-			res, err := h(context.Background(), deps, nil, args)
-			if len(tt.wants) == 0 {
-				if err != nil {
-					t.Fatalf("err = %v, want none", err)
-				}
-				return
-			}
-			if err == nil {
-				t.Fatalf("res = %+v, want an error", res)
-			}
-			for _, want := range tt.wants {
-				if !strings.Contains(err.Error(), want) {
-					t.Errorf("err = %v, want containing %q", err, want)
-				}
-			}
-			if tt.not != "" && strings.Contains(err.Error(), tt.not) {
-				t.Errorf("err = %v, want it without %q", err, tt.not)
-			}
-		})
+		t.Run(tt.name, func(t *testing.T) { tt.check(t, h, args) })
+	}
+}
+
+func (tt endCase) check(t *testing.T, h toolutil.Handler, args map[string]any) {
+	t.Helper()
+	deps, _ := wsServer(t, tt.serve)
+	res, err := h(context.Background(), deps, nil, args)
+	if len(tt.wants) == 0 {
+		if err != nil {
+			t.Fatalf("err = %v, want none", err)
+		}
+		return
+	}
+	if err == nil {
+		t.Fatalf("res = %+v, want an error", res)
+	}
+	for _, want := range tt.wants {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("err = %v, want containing %q", err, want)
+		}
+	}
+	if tt.not != "" && strings.Contains(err.Error(), tt.not) {
+		t.Errorf("err = %v, want it without %q", err, tt.not)
 	}
 }
 

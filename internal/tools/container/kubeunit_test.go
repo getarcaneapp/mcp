@@ -191,12 +191,7 @@ func TestLifecycle_KubeUnit_StopAndRestartAsk(t *testing.T) {
 	const web = "web.service"
 	three := []string{readContainer, readQuadlets, readPods}
 	two := three[:2]
-	tests := []struct {
-		name  string
-		host  podmanHost
-		want  string // "" when the call runs
-		reads []string
-	}{
+	tests := []unitLifecycleCase{
 		{"no unit label", podmanHost{details: details("web-app", "")}, "", three[:1]},
 		{"a podman-compose unit, which Arcane leaves alone", podmanHost{details: details("web-app", "podman-compose@web.service")}, "", three[:1]},
 		{"a podman-kube@ unit", podmanHost{details: details("web-app", "podman-kube@-srv-app.yaml.service")}, partOfManifest + `"podman-kube@-srv-app.yaml.service", of Podman's podman-kube@ template.`, three[:1]},
@@ -231,24 +226,36 @@ func TestLifecycle_KubeUnit_StopAndRestartAsk(t *testing.T) {
 	}
 	for _, tt := range tests {
 		for _, action := range []string{"stop", "restart"} {
-			t.Run(tt.name+"/"+action, func(t *testing.T) {
-				h := tt.host
-				text, refused := h.lifecycle(t, action, false)
-				want := slices.Clone(tt.reads)
-				if tt.want == "" {
-					want = append(want, "POST /api/agents/0/containers/web-app?action="+action)
-				}
-				if !slices.Equal(h.seen, want) {
-					t.Fatalf("requests = %q, want %q", h.seen, want)
-				}
-				if refused != (tt.want != "") {
-					t.Fatalf("refused = %v: %s", refused, text)
-				}
-				if refused {
-					checkRefusal(t, text, tt.want)
-				}
-			})
+			t.Run(tt.name+"/"+action, func(t *testing.T) { tt.check(t, action) })
 		}
+	}
+}
+
+// unitLifecycleCase is a host's container, what the refusal of its stop or
+// restart says, and what is read to know it.
+type unitLifecycleCase struct {
+	name  string
+	host  podmanHost
+	want  string // "" when the call runs
+	reads []string
+}
+
+func (tt unitLifecycleCase) check(t *testing.T, action string) {
+	t.Helper()
+	h := tt.host
+	text, refused := h.lifecycle(t, action, false)
+	want := slices.Clone(tt.reads)
+	if tt.want == "" {
+		want = append(want, "POST /api/agents/0/containers/web-app?action="+action)
+	}
+	if !slices.Equal(h.seen, want) {
+		t.Fatalf("requests = %q, want %q", h.seen, want)
+	}
+	if refused != (tt.want != "") {
+		t.Fatalf("refused = %v: %s", refused, text)
+	}
+	if refused {
+		checkRefusal(t, text, tt.want)
 	}
 }
 

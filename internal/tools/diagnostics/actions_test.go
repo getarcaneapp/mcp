@@ -105,11 +105,7 @@ func commandServer(t *testing.T, reply func(cmd map[string]any) map[string]any) 
 			return
 		}
 		_ = c.Write(ctx, websocket.MessageText, raw)
-		for {
-			if _, _, err = c.Read(ctx); err != nil {
-				return
-			}
-		}
+		readUntilClosed(ctx, c)
 	})
 	return deps, func() map[string]any {
 		mu.Lock()
@@ -119,46 +115,51 @@ func commandServer(t *testing.T, reply func(cmd map[string]any) map[string]any) 
 }
 
 func TestRunCommand_ReturnsMatchingResult(t *testing.T) {
-	tests := []struct {
-		name     string
-		args     map[string]any
-		reply    map[string]any
-		wantText string
-	}{
+	tests := []commandReplyCase{
 		// Arcane's result message (types/system DiagnosticsMessage): the
 		// report in leakReport (Arcane v3.2.0 runs leakScan only).
 		{"leak scan", map[string]any{"command": "leakScan"}, map[string]any{"leakReport": map[string]any{"count": 0, "profile": "", "scannedAt": "2026-11-13T00:00:00Z"}}, ""},
 		{"empty error is no error", map[string]any{"command": "leakScan"}, map[string]any{"error": "", "count": 0}, ""},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			deps, sent := commandServer(t, func(map[string]any) map[string]any { return tt.reply })
-			res, err := spec(t, diagnostics.ActionRunCommand).Run(context.Background(), deps, tt.args)
-			if err != nil {
-				t.Fatalf("Run: %v", err)
-			}
-			if _, ok := res.Data["type"]; ok {
-				t.Errorf("type not stripped: %v", res.Data)
-			}
-			if _, robustness := tt.reply["error"]; robustness {
-				// Arcane leaves an empty error out (omitempty); the fixture
-				// sends one to check it is no error.
-				outputfit.CheckTypes(t, diagnostics.ActionRunCommand, res.Data)
-			} else {
-				outputfit.Check(t, diagnostics.ActionRunCommand, res.Data)
-			}
-			if _, ok := res.Data["id"]; ok {
-				t.Errorf("id not stripped: %v", res.Data)
-			}
-			if res.Text != tt.wantText {
-				t.Errorf("text = %q, want %q", res.Text, tt.wantText)
-			}
-			checkReply(t, res.Data, tt.reply)
-			cmd := sent()
-			if cmd["type"] != tt.args["command"] || !strings.HasPrefix(jsontree.Str(t, cmd, "id"), "arcane-mcp-") {
-				t.Errorf("command sent = %v", cmd)
-			}
-		})
+		t.Run(tt.name, tt.check)
+	}
+}
+
+// commandReplyCase is a diagnostics command and Arcane's result message.
+type commandReplyCase struct {
+	name     string
+	args     map[string]any
+	reply    map[string]any
+	wantText string
+}
+
+func (tt commandReplyCase) check(t *testing.T) {
+	deps, sent := commandServer(t, func(map[string]any) map[string]any { return tt.reply })
+	res, err := spec(t, diagnostics.ActionRunCommand).Run(context.Background(), deps, tt.args)
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if _, ok := res.Data["type"]; ok {
+		t.Errorf("type not stripped: %v", res.Data)
+	}
+	if _, robustness := tt.reply["error"]; robustness {
+		// Arcane leaves an empty error out (omitempty); the fixture
+		// sends one to check it is no error.
+		outputfit.CheckTypes(t, diagnostics.ActionRunCommand, res.Data)
+	} else {
+		outputfit.Check(t, diagnostics.ActionRunCommand, res.Data)
+	}
+	if _, ok := res.Data["id"]; ok {
+		t.Errorf("id not stripped: %v", res.Data)
+	}
+	if res.Text != tt.wantText {
+		t.Errorf("text = %q, want %q", res.Text, tt.wantText)
+	}
+	checkReply(t, res.Data, tt.reply)
+	cmd := sent()
+	if cmd["type"] != tt.args["command"] || !strings.HasPrefix(jsontree.Str(t, cmd, "id"), "arcane-mcp-") {
+		t.Errorf("command sent = %v", cmd)
 	}
 }
 
@@ -271,30 +272,11 @@ func TestServerLogs(t *testing.T) {
 // either way a note that says why and where else to read the log. A window
 // or a limit that ends collection adds no note.
 func TestServerLogs_StreamDroppedByArcane(t *testing.T) {
-	for _, tt := range []struct {
-		name    string
-		msgs    []string
-		stopped toolutil.StopReason
-	}{
+	for _, tt := range []droppedStreamCase{
 		{"before any entry", nil, toolutil.StopEOF},
 		{"after two entries", []string{`{"level":"INFO","message":"Arcane is starting..."}`, `{"level":"INFO","message":"Database initialized successfully"}`}, toolutil.StopClosed},
 	} {
-		t.Run(tt.name, func(t *testing.T) {
-			res, err := spec(t, diagnostics.ActionServerLogs).Run(context.Background(), logServer(t, tt.msgs, true), map[string]any{"seconds": 5})
-			if err != nil {
-				t.Fatalf("Run: %v", err)
-			}
-			if res.Data["count"] != len(tt.msgs) || len(jsontree.Arr(t, res.Data, "entries")) != len(tt.msgs) || res.Data["stopped"] != string(tt.stopped) {
-				t.Fatalf("data = %v", res.Data)
-			}
-			note, _ := res.Data["note"].(string)
-			for _, want := range []string{"Arcane closed the log stream before the window elapsed.", "one whose attributes hold a duration, as every request log line does", "container.logs on that container"} {
-				if !strings.Contains(note, want) {
-					t.Errorf("note = %q, want %q", note, want)
-				}
-			}
-			outputfit.Check(t, diagnostics.ActionServerLogs, res.Data)
-		})
+		t.Run(tt.name, tt.check)
 	}
 	res, err := spec(t, diagnostics.ActionServerLogs).Run(context.Background(), logServer(t, []string{"a", "b", "c"}, false), map[string]any{"maxLines": 2})
 	if err != nil {
@@ -303,6 +285,31 @@ func TestServerLogs_StreamDroppedByArcane(t *testing.T) {
 	if _, has := res.Data["note"]; has || res.Data["stopped"] != string(toolutil.StopMaxMessages) {
 		t.Errorf("a limit that ends collection: data = %v", res.Data)
 	}
+}
+
+// droppedStreamCase is what a log stream sent before Arcane dropped it, and
+// the reason the answer gives for stopping.
+type droppedStreamCase struct {
+	name    string
+	msgs    []string
+	stopped toolutil.StopReason
+}
+
+func (tt droppedStreamCase) check(t *testing.T) {
+	res, err := spec(t, diagnostics.ActionServerLogs).Run(context.Background(), logServer(t, tt.msgs, true), map[string]any{"seconds": 5})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if res.Data["count"] != len(tt.msgs) || len(jsontree.Arr(t, res.Data, "entries")) != len(tt.msgs) || res.Data["stopped"] != string(tt.stopped) {
+		t.Fatalf("data = %v", res.Data)
+	}
+	note, _ := res.Data["note"].(string)
+	for _, want := range []string{"Arcane closed the log stream before the window elapsed.", "one whose attributes hold a duration, as every request log line does", "container.logs on that container"} {
+		if !strings.Contains(note, want) {
+			t.Errorf("note = %q, want %q", note, want)
+		}
+	}
+	outputfit.Check(t, diagnostics.ActionServerLogs, res.Data)
 }
 
 // TestServerLogs_AbnormalEnd: a close that says the stream broke is an
@@ -406,6 +413,13 @@ func TestPprofActions_BuildRequests(t *testing.T) {
 			}
 		})
 	}
+	checkPprofRefusals(t)
+}
+
+// checkPprofRefusals checks the arguments the two pprof handlers refuse
+// before any request.
+func checkPprofRefusals(t *testing.T) {
+	t.Helper()
 	for _, id := range []string{diagnostics.ActionPprofProfile, diagnostics.ActionPprofSymbol} {
 		if _, err := spec(t, id).Run(context.Background(), &toolutil.Deps{}, map[string]any{"name": 1, "addresses": 1}); err == nil {
 			t.Errorf("%s accepted bad args", id)
@@ -455,27 +469,6 @@ func TestServerLogs_LineLimits(t *testing.T) {
 // kept by a 4-second window.
 func TestServerLogs_Window(t *testing.T) {
 	t.Parallel()
-	late := func(t *testing.T) *toolutil.Deps {
-		t.Helper()
-		return depsFor(t, func(w http.ResponseWriter, r *http.Request) {
-			c, err := websocket.Accept(w, r, nil)
-			if err != nil {
-				return
-			}
-			defer func() { _ = c.CloseNow() }()
-			select {
-			case <-r.Context().Done():
-				return
-			case <-time.After(2500 * time.Millisecond):
-			}
-			_ = c.Write(r.Context(), websocket.MessageText, []byte("late"))
-			for {
-				if _, _, err = c.Read(r.Context()); err != nil {
-					return
-				}
-			}
-		})
-	}
 	for _, tt := range []struct {
 		name string
 		args map[string]any
@@ -486,7 +479,7 @@ func TestServerLogs_Window(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			res, err := spec(t, diagnostics.ActionServerLogs).Run(context.Background(), late(t), tt.args)
+			res, err := spec(t, diagnostics.ActionServerLogs).Run(context.Background(), lateLogServer(t), tt.args)
 			if err != nil {
 				t.Fatalf("Run: %v", err)
 			}
@@ -494,6 +487,35 @@ func TestServerLogs_Window(t *testing.T) {
 				t.Fatalf("count = %v, want %d", res.Data["count"], tt.want)
 			}
 		})
+	}
+}
+
+// lateLogServer is a log stream that sends its only line after 2.5 seconds
+// and then waits for the client to leave.
+func lateLogServer(t *testing.T) *toolutil.Deps {
+	t.Helper()
+	return depsFor(t, func(w http.ResponseWriter, r *http.Request) {
+		c, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer func() { _ = c.CloseNow() }()
+		select {
+		case <-r.Context().Done():
+			return
+		case <-time.After(2500 * time.Millisecond):
+		}
+		_ = c.Write(r.Context(), websocket.MessageText, []byte("late"))
+		readUntilClosed(r.Context(), c)
+	})
+}
+
+// readUntilClosed reads and drops what the client sends until it leaves.
+func readUntilClosed(ctx context.Context, c *websocket.Conn) {
+	for {
+		if _, _, err := c.Read(ctx); err != nil {
+			return
+		}
 	}
 }
 

@@ -115,35 +115,45 @@ func auditVocabulary(facts catalogFacts, one Case) []auditTerm {
 // auditStimulus reports every answer literal one rendered stimulus names.
 func auditStimulus(facts catalogFacts, one Case, surface Surface, contract, prompt string, terms []auditTerm) []auditFinding {
 	var findings []auditFinding
-	for _, site := range []struct {
-		name auditSite
-		text string
-	}{{auditSiteContract, contract}, {auditSiteCase, prompt}} {
-		report := func(kind auditKind, value string, index int) {
-			findings = append(findings, auditFinding{
-				Case: one.ID, Surface: surface, Site: site.name, Kind: kind,
-				Value: value, Sentence: sentenceAround(site.text, index),
-			})
+	for _, site := range []auditedText{{auditSiteContract, contract}, {auditSiteCase, prompt}} {
+		findings = append(findings, auditText(facts, one, surface, site, terms)...)
+	}
+	return findings
+}
+
+// auditedText is one of the texts a stimulus is made of.
+type auditedText struct {
+	name auditSite
+	text string
+}
+
+// auditText reports every answer literal that one text of a stimulus names.
+func auditText(facts catalogFacts, one Case, surface Surface, site auditedText, terms []auditTerm) []auditFinding {
+	var findings []auditFinding
+	report := func(kind auditKind, value string, index int) {
+		findings = append(findings, auditFinding{
+			Case: one.ID, Surface: surface, Site: site.name, Kind: kind,
+			Value: value, Sentence: sentenceAround(site.text, index),
+		})
+	}
+	for _, term := range terms {
+		if site.name == auditSiteContract && envelopeWords[term.Value] {
+			continue
 		}
-		for _, term := range terms {
-			if site.name == auditSiteContract && envelopeWords[term.Value] {
-				continue
-			}
-			if index, found := namesTerm(site.text, term.Value, term.Kind); found {
-				report(term.Kind, term.Value, index)
-			}
+		if index, found := namesTerm(site.text, term.Value, term.Kind); found {
+			report(term.Kind, term.Value, index)
 		}
-		// Corpus-wide: no catalog action ID anywhere, no tool name in a
-		// case text.
-		for _, id := range facts.ids {
-			if index, found := namesIdentifier(site.text, id); found {
-				report(auditKindCatalogID, id, index)
-			}
+	}
+	// Corpus-wide: no catalog action ID anywhere, no tool name in a
+	// case text.
+	for _, id := range facts.ids {
+		if index, found := namesIdentifier(site.text, id); found {
+			report(auditKindCatalogID, id, index)
 		}
-		if site.name == auditSiteCase {
-			if index := strings.Index(site.text, toolPrefix); index >= 0 {
-				report(auditKindTool, toolPrefix, index)
-			}
+	}
+	if site.name == auditSiteCase {
+		if index := strings.Index(site.text, toolPrefix); index >= 0 {
+			report(auditKindTool, toolPrefix, index)
 		}
 	}
 	return findings

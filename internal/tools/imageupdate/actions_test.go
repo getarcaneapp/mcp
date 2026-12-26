@@ -30,11 +30,7 @@ func spec(t *testing.T, id string) *toolutil.ActionSpec {
 // domain still names a v2 action, which would send the model to an action
 // that is no longer in the catalog.
 func TestTexts_V3ActionNames(t *testing.T) {
-	tests := []struct {
-		id      string
-		related []string
-		texts   []string
-	}{
+	tests := []actionTextsCase{
 		{imageupdate.ActionCheckRef, []string{imageupdate.ActionCheckImages}, []string{"image_update.check_images does", "per-call logins image_update.check_images"}},
 		{imageupdate.ActionInfoByRefs, []string{imageupdate.ActionCheckImages}, []string{"`image_update.check_images` with action batch"}},
 		{imageupdate.ActionSummary, []string{imageupdate.ActionCheckImages}, []string{"image_update.check_images with action all"}},
@@ -42,20 +38,7 @@ func TestTexts_V3ActionNames(t *testing.T) {
 		{imageupdate.ActionReleaseNotes, []string{imageupdate.ActionCheckRef, "updater.container_update"}, []string{"status says what came back", "refused with 400"}},
 	}
 	for _, tt := range tests {
-		t.Run(tt.id, func(t *testing.T) {
-			s := spec(t, tt.id)
-			for _, want := range tt.related {
-				if !slices.Contains(s.RelatedActions, want) {
-					t.Errorf("related actions %v lack %s", s.RelatedActions, want)
-				}
-			}
-			all := strings.Join(texts(*s), " ")
-			for _, want := range tt.texts {
-				if !strings.Contains(all, want) {
-					t.Errorf("texts lack %q: %s", want, all)
-				}
-			}
-		})
+		t.Run(tt.id, tt.check)
 	}
 	for _, s := range imageupdate.Specs() {
 		for _, text := range append(texts(s), s.RelatedActions...) {
@@ -64,6 +47,29 @@ func TestTexts_V3ActionNames(t *testing.T) {
 					t.Errorf("%s names the v2 action %s: %s", s.ID, stale, text)
 				}
 			}
+		}
+	}
+}
+
+// actionTextsCase is an action, the actions it points at and what its texts
+// say about them.
+type actionTextsCase struct {
+	id      string
+	related []string
+	texts   []string
+}
+
+func (tt actionTextsCase) check(t *testing.T) {
+	s := spec(t, tt.id)
+	for _, want := range tt.related {
+		if !slices.Contains(s.RelatedActions, want) {
+			t.Errorf("related actions %v lack %s", s.RelatedActions, want)
+		}
+	}
+	all := strings.Join(texts(*s), " ")
+	for _, want := range tt.texts {
+		if !strings.Contains(all, want) {
+			t.Errorf("texts lack %q: %s", want, all)
 		}
 	}
 }

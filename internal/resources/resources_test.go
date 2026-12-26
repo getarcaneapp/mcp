@@ -161,12 +161,7 @@ func readJSON(t *testing.T, cs *mcp.ClientSession, uri string) (map[string]any, 
 func TestUnit_Read_EveryDataResource_ReturnsTheActionValue(t *testing.T) {
 	f := newFake(t)
 	cs := connect(t, buildCatalog(t, actioncatalog.Options{}), testDeps(t, f.srv.URL, "k1"), Options{})
-	tests := []struct {
-		uri       string
-		wantPath  string
-		wantQuery string
-		check     func(map[string]any) bool
-	}{
+	tests := []dataReadCase{
 		{"arcane://environments", "/api/agents", "limit=-1", func(m map[string]any) bool { return len(items(m)) == 1 && m["pagination"] != nil }},
 		{"arcane://version", "/api/app/version", "", func(m map[string]any) bool { return m["currentVersion"] == "v2.16.1" }},
 		{"arcane://environment/0", "/api/agents/0", "", func(m map[string]any) bool { return m["name"] == "local" }},
@@ -181,28 +176,40 @@ func TestUnit_Read_EveryDataResource_ReturnsTheActionValue(t *testing.T) {
 		{"arcane://environment/0/images", "/api/agents/0/images", "limit=-1", func(m map[string]any) bool { return len(items(m)) == 1 }},
 	}
 	for _, tt := range tests {
-		t.Run(tt.uri, func(t *testing.T) {
-			before, _ := f.requests()
-			got, err := readJSON(t, cs, tt.uri)
-			if err != nil {
-				t.Fatalf("read: %v", err)
-			}
-			if !tt.check(got) {
-				t.Errorf("value = %v", got)
-			}
-			seen, keys := f.requests()
-			if len(seen) != len(before)+1 {
-				t.Fatalf("requests = %v", seen[len(before):])
-			}
-			path, query, _ := strings.Cut(seen[len(seen)-1], "?")
-			if path != tt.wantPath || !strings.Contains(query, tt.wantQuery) {
-				t.Errorf("request = %s, want %s?%s", seen[len(seen)-1], tt.wantPath, tt.wantQuery)
-			}
-			if tt.uri != "arcane://version" && keys[len(keys)-1] != "k1" {
-				// server.app_version is a public route: no credential (D19).
-				t.Errorf("X-API-Key = %q, want the server's key", keys[len(keys)-1])
-			}
-		})
+		t.Run(tt.uri, func(t *testing.T) { tt.read(t, f, cs) })
+	}
+}
+
+// dataReadCase is a data resource, the request its read sends and the check
+// of the value it returns.
+type dataReadCase struct {
+	uri       string
+	wantPath  string
+	wantQuery string
+	check     func(map[string]any) bool
+}
+
+func (tt dataReadCase) read(t *testing.T, f *fakeArcane, cs *mcp.ClientSession) {
+	t.Helper()
+	before, _ := f.requests()
+	got, err := readJSON(t, cs, tt.uri)
+	if err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	if !tt.check(got) {
+		t.Errorf("value = %v", got)
+	}
+	seen, keys := f.requests()
+	if len(seen) != len(before)+1 {
+		t.Fatalf("requests = %v", seen[len(before):])
+	}
+	path, query, _ := strings.Cut(seen[len(seen)-1], "?")
+	if path != tt.wantPath || !strings.Contains(query, tt.wantQuery) {
+		t.Errorf("request = %s, want %s?%s", seen[len(seen)-1], tt.wantPath, tt.wantQuery)
+	}
+	if tt.uri != "arcane://version" && keys[len(keys)-1] != "k1" {
+		// server.app_version is a public route: no credential (D19).
+		t.Errorf("X-API-Key = %q, want the server's key", keys[len(keys)-1])
 	}
 }
 
@@ -339,11 +346,7 @@ func listed(t *testing.T, cs *mcp.ClientSession) (uris, templates []string) {
 
 func TestUnit_Register_CatalogOptions_DecideTheDataResources(t *testing.T) {
 	all := func(DataResource) bool { return true }
-	tests := []struct {
-		name string
-		opts actioncatalog.Options
-		want func(DataResource) bool
-	}{
+	tests := []catalogOptionsCase{
 		{"full catalog", actioncatalog.Options{}, all},
 		{"read-only keeps every read", actioncatalog.Options{ReadOnly: true}, all},
 		{
@@ -355,21 +358,31 @@ func TestUnit_Register_CatalogOptions_DecideTheDataResources(t *testing.T) {
 		},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			cs := connect(t, buildCatalog(t, tt.opts), nil, Options{})
-			uris, templates := listed(t, cs)
-			for _, r := range Data {
-				in := slices.Contains(uris, r.URI) || slices.Contains(templates, r.URI)
-				if in != tt.want(r) {
-					t.Errorf("%s listed = %v, want %v", r.URI, in, tt.want(r))
-				}
-			}
-			for _, g := range Guides {
-				if !slices.Contains(uris, g.URI()) {
-					t.Errorf("guide %s not listed", g.URI())
-				}
-			}
-		})
+		t.Run(tt.name, tt.check)
+	}
+}
+
+// catalogOptionsCase is a catalog built with some options and the data
+// resources it leaves; the guides are always there.
+type catalogOptionsCase struct {
+	name string
+	opts actioncatalog.Options
+	want func(DataResource) bool
+}
+
+func (tt catalogOptionsCase) check(t *testing.T) {
+	cs := connect(t, buildCatalog(t, tt.opts), nil, Options{})
+	uris, templates := listed(t, cs)
+	for _, r := range Data {
+		in := slices.Contains(uris, r.URI) || slices.Contains(templates, r.URI)
+		if in != tt.want(r) {
+			t.Errorf("%s listed = %v, want %v", r.URI, in, tt.want(r))
+		}
+	}
+	for _, g := range Guides {
+		if !slices.Contains(uris, g.URI()) {
+			t.Errorf("guide %s not listed", g.URI())
+		}
 	}
 }
 
@@ -389,24 +402,32 @@ func TestUnit_Data_EveryActionIsARead_AndTemplatesNameItsParameters(t *testing.T
 		if spec.Mutating || spec.Destructive {
 			t.Errorf("%s: %s changes state", r.URI, r.Action)
 		}
-		props, _ := spec.InputSchema["properties"].(map[string]any)
-		vars, ok := Match(r.URI, r.URI)
-		if !ok {
-			t.Fatalf("%s does not match itself", r.URI)
+		checkResourceParameters(t, r, spec)
+	}
+}
+
+// checkResourceParameters checks that the variables of the resource's URI and
+// its fixed arguments are parameters of the action, and that its description
+// names the action.
+func checkResourceParameters(t *testing.T, r DataResource, spec *toolutil.ActionSpec) {
+	t.Helper()
+	props, _ := spec.InputSchema["properties"].(map[string]any)
+	vars, ok := Match(r.URI, r.URI)
+	if !ok {
+		t.Fatalf("%s does not match itself", r.URI)
+	}
+	for v := range vars {
+		if _, has := props[strings.Trim(v, "{}")]; !has {
+			t.Errorf("%s: variable %s is not a parameter of %s", r.URI, v, r.Action)
 		}
-		for v := range vars {
-			if _, has := props[strings.Trim(v, "{}")]; !has {
-				t.Errorf("%s: variable %s is not a parameter of %s", r.URI, v, r.Action)
-			}
+	}
+	for k := range r.Fixed {
+		if _, has := props[k]; !has {
+			t.Errorf("%s: fixed argument %s is not a parameter of %s", r.URI, k, r.Action)
 		}
-		for k := range r.Fixed {
-			if _, has := props[k]; !has {
-				t.Errorf("%s: fixed argument %s is not a parameter of %s", r.URI, k, r.Action)
-			}
-		}
-		if !strings.Contains(r.Description, r.Action) {
-			t.Errorf("%s: the description does not name %s", r.URI, r.Action)
-		}
+	}
+	if !strings.Contains(r.Description, r.Action) {
+		t.Errorf("%s: the description does not name %s", r.URI, r.Action)
 	}
 }
 

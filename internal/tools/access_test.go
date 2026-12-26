@@ -193,6 +193,13 @@ func TestAllSpecs_EveryActionHasAccess(t *testing.T) {
 	if classes[""] != 0 || len(classes) != 4 {
 		t.Errorf("classes %v", classes)
 	}
+	checkMixedAccess(t, specs)
+}
+
+// checkMixedAccess checks the two actions whose access is more than one plain
+// class: a permission with a note, and an administrator with a permission.
+func checkMixedAccess(t *testing.T, specs []toolutil.ActionSpec) {
+	t.Helper()
 	byID := map[string]toolutil.ActionSpec{}
 	for _, s := range specs {
 		byID[s.ID] = s
@@ -271,15 +278,22 @@ func TestAllSpecs_ServedAccessIsGatewaySafe(t *testing.T) {
 			if strings.TrimSpace(text) == "" {
 				t.Errorf("%s serves no access %s", s.ID, what)
 			}
-			for i, r := range strings.TrimPrefix(text, "\n") {
-				if r < 0x20 || r > 0x7e || r == ';' {
-					t.Errorf("%s access %s holds %q at %d: %q", s.ID, what, r, i, text)
-					break
-				}
-			}
+			checkGatewaySafeAccess(t, s.ID, what, text)
 		}
 		if s.Access.Note != "" && !strings.HasSuffix(s.Access.Line(), " "+s.Access.Note) {
 			t.Errorf("%s: the line does not end with the note: %q", s.ID, s.Access.Line())
+		}
+	}
+}
+
+// checkGatewaySafeAccess reports the first rune of a served access text that
+// is not printable ASCII or is a semicolon, past the text's leading newline.
+func checkGatewaySafeAccess(t *testing.T, id, what, text string) {
+	t.Helper()
+	for i, r := range strings.TrimPrefix(text, "\n") {
+		if r < 0x20 || r > 0x7e || r == ';' {
+			t.Errorf("%s access %s holds %q at %d: %q", id, what, r, i, text)
+			break
 		}
 	}
 }

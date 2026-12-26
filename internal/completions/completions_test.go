@@ -288,20 +288,7 @@ func TestUnit_Complete_UnknownPromptIsInvalidParams(t *testing.T) {
 // record.
 func TestUnit_Complete_ArcaneFailuresGiveAnEmptyList(t *testing.T) {
 	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusConflict, http.StatusInternalServerError} {
-		t.Run(http.StatusText(status), func(t *testing.T) {
-			f := newFake(t)
-			f.set(func(f *fakeArcane) { f.status = status })
-			h, audit := newHandler(t, f)
-			got := complete(t, h, promptReq("diagnose_container", "containerId", "", nil))
-			if len(got.Values) != 0 {
-				t.Errorf("values = %q", got.Values)
-			}
-			for _, w := range []string{"msg=completion", "surface=completion", "tool=completion/complete", "action=container.list", "outcome=error"} {
-				if !strings.Contains(audit.String(), w) {
-					t.Errorf("audit lacks %q:\n%s", w, audit.String())
-				}
-			}
-		})
+		t.Run(http.StatusText(status), func(t *testing.T) { checkErrorStatusGivesAnEmptyList(t, status) })
 	}
 	t.Run("unreachable", func(t *testing.T) {
 		h, audit := newHandlerAt(t, netfixture.DeadEndpoint(t))
@@ -322,6 +309,24 @@ func TestUnit_Complete_ArcaneFailuresGiveAnEmptyList(t *testing.T) {
 			t.Errorf("severity = %q", got.Values)
 		}
 	})
+}
+
+// checkErrorStatusGivesAnEmptyList completes against an Arcane that answers
+// every request with status: no value, and an audit record of the failure.
+func checkErrorStatusGivesAnEmptyList(t *testing.T, status int) {
+	t.Helper()
+	f := newFake(t)
+	f.set(func(f *fakeArcane) { f.status = status })
+	h, audit := newHandler(t, f)
+	got := complete(t, h, promptReq("diagnose_container", "containerId", "", nil))
+	if len(got.Values) != 0 {
+		t.Errorf("values = %q", got.Values)
+	}
+	for _, w := range []string{"msg=completion", "surface=completion", "tool=completion/complete", "action=container.list", "outcome=error"} {
+		if !strings.Contains(audit.String(), w) {
+			t.Errorf("audit lacks %q:\n%s", w, audit.String())
+		}
+	}
 }
 
 func TestUnit_Complete_SuccessIsAudited(t *testing.T) {

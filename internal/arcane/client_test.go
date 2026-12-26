@@ -790,14 +790,7 @@ func TestDo_Timeout_AppliesOnlyToNonStreaming(t *testing.T) {
 }
 
 func TestJSON_Decoding(t *testing.T) {
-	tests := []struct {
-		name    string
-		status  int
-		body    string
-		out     bool
-		want    string
-		wantErr string
-	}{
+	tests := []jsonDecodingCase{
 		{"object", 200, `{"success":true,"data":{"name":"x"}}`, true, "x", ""},
 		{"empty body", 200, ``, true, "", ""},
 		{"nil out", 200, `garbage`, false, "", ""},
@@ -805,36 +798,48 @@ func TestJSON_Decoding(t *testing.T) {
 		{"error status", 500, `boom`, true, "", "500 boom"},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			f := newFake(t)
-			f.resource = func(w http.ResponseWriter, _ *http.Request) {
-				w.WriteHeader(tt.status)
-				_, _ = io.WriteString(w, tt.body)
-			}
-			c := mustClient(t, arcane.Options{BaseURL: f.srv.URL, APIKey: "k"})
-			var out struct {
-				Data struct {
-					Name string `json:"name"`
-				} `json:"data"`
-			}
-			var target any
-			if tt.out {
-				target = &out
-			}
-			err := c.JSON(context.Background(), arcane.Request{Path: "/x"}, target)
-			if tt.wantErr != "" {
-				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
-					t.Fatalf("err = %v, want containing %q", err, tt.wantErr)
-				}
-				return
-			}
-			if err != nil {
-				t.Fatalf("JSON: %v", err)
-			}
-			if out.Data.Name != tt.want {
-				t.Fatalf("name = %q, want %q", out.Data.Name, tt.want)
-			}
-		})
+		t.Run(tt.name, tt.check)
+	}
+}
+
+// jsonDecodingCase is one answer of Arcane and what JSON makes of it.
+type jsonDecodingCase struct {
+	name    string
+	status  int
+	body    string
+	out     bool
+	want    string
+	wantErr string
+}
+
+func (tt jsonDecodingCase) check(t *testing.T) {
+	f := newFake(t)
+	f.resource = func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(tt.status)
+		_, _ = io.WriteString(w, tt.body)
+	}
+	c := mustClient(t, arcane.Options{BaseURL: f.srv.URL, APIKey: "k"})
+	var out struct {
+		Data struct {
+			Name string `json:"name"`
+		} `json:"data"`
+	}
+	var target any
+	if tt.out {
+		target = &out
+	}
+	err := c.JSON(context.Background(), arcane.Request{Path: "/x"}, target)
+	if tt.wantErr != "" {
+		if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+			t.Fatalf("err = %v, want containing %q", err, tt.wantErr)
+		}
+		return
+	}
+	if err != nil {
+		t.Fatalf("JSON: %v", err)
+	}
+	if out.Data.Name != tt.want {
+		t.Fatalf("name = %q, want %q", out.Data.Name, tt.want)
 	}
 }
 

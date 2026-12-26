@@ -32,44 +32,51 @@ func TestWorkspaceFileGet_SendsRelativePath(t *testing.T) {
 	if !ok {
 		t.Fatal("build.workspace_file_get missing")
 	}
-	tests := []struct {
-		name    string
-		status  int
-		body    string
-		wantErr string
-	}{
+	tests := []workspaceFileCase{
 		{"text", 200, `{"success":true,"data":{"content":"FROM alpine\n","mimeType":"text/plain","name":"Dockerfile","relativePath":"myapp/Dockerfile","editable":true,"size":12}}`, ""},
 		{"binary without content", 200, `{"success":true,"data":{"mimeType":"application/octet-stream","name":"a.bin","relativePath":"a.bin","editable":false,"readOnlyReason":"binary","size":3}}`, ""},
 		{"api error", 404, `{"title":"Not Found"}`, "404"},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if r.URL.Path != "/api/agents/0/builds/workspace/file" || r.URL.Query().Get("relativePath") != "myapp/Dockerfile" {
-					t.Errorf("request = %s", r.URL)
-				}
-				w.Header().Set("Content-Type", "application/json")
-				w.WriteHeader(tt.status)
-				_, _ = io.WriteString(w, tt.body)
-			}))
-			defer srv.Close()
-			c, _ := arcane.New(arcane.Options{BaseURL: srv.URL, APIKey: "k"})
-			res, runErr := spec.Run(context.Background(), &toolutil.Deps{Client: c, EnvironmentID: "0"}, map[string]any{"relativePath": "myapp/Dockerfile"})
-			if tt.wantErr != "" {
-				if runErr == nil || !strings.Contains(runErr.Error(), tt.wantErr) {
-					t.Fatalf("err = %v", runErr)
-				}
-				return
-			}
-			if runErr != nil {
-				t.Fatalf("Run: %v", runErr)
-			}
-			if _, has := res.Data["mimeType"]; !has {
-				t.Fatalf("data = %v", res.Data)
-			}
-			outputfit.Check(t, build.ActionWorkspaceFileGet, res.Data)
-		})
+		t.Run(tt.name, func(t *testing.T) { tt.check(t, spec) })
 	}
+}
+
+// workspaceFileCase is Arcane's answer about a workspace file, and the error
+// the call ends in, if any.
+type workspaceFileCase struct {
+	name    string
+	status  int
+	body    string
+	wantErr string
+}
+
+func (tt workspaceFileCase) check(t *testing.T, spec *toolutil.ActionSpec) {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/agents/0/builds/workspace/file" || r.URL.Query().Get("relativePath") != "myapp/Dockerfile" {
+			t.Errorf("request = %s", r.URL)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(tt.status)
+		_, _ = io.WriteString(w, tt.body)
+	}))
+	defer srv.Close()
+	c, _ := arcane.New(arcane.Options{BaseURL: srv.URL, APIKey: "k"})
+	res, runErr := spec.Run(context.Background(), &toolutil.Deps{Client: c, EnvironmentID: "0"}, map[string]any{"relativePath": "myapp/Dockerfile"})
+	if tt.wantErr != "" {
+		if runErr == nil || !strings.Contains(runErr.Error(), tt.wantErr) {
+			t.Fatalf("err = %v", runErr)
+		}
+		return
+	}
+	if runErr != nil {
+		t.Fatalf("Run: %v", runErr)
+	}
+	if _, has := res.Data["mimeType"]; !has {
+		t.Fatalf("data = %v", res.Data)
+	}
+	outputfit.Check(t, build.ActionWorkspaceFileGet, res.Data)
 }
 
 func spec(t *testing.T, id string) *toolutil.ActionSpec {

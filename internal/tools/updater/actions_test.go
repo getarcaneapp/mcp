@@ -200,29 +200,12 @@ func TestPatchDecide_Help(t *testing.T) {
 // gone from the catalog, so a text still naming one would send the model
 // to an action that does not exist.
 func TestTexts_V3ActionNames(t *testing.T) {
-	tests := []struct {
-		id      string
-		related []string
-		steps   []string
-	}{
+	tests := []pointersCase{
 		{updater.ActionProjectCheck, []string{"project.lifecycle", "project.deploy"}, []string{"`project.lifecycle` with action updateservices", "`project.deploy` with action redeploy"}},
 		{updater.ActionRun, []string{"image_update.check_images"}, []string{"`image_update.check_images` with action all", "`project.lifecycle` with action updateservices"}},
 	}
 	for _, tt := range tests {
-		t.Run(tt.id, func(t *testing.T) {
-			s := spec(t, tt.id)
-			for _, want := range tt.related {
-				if !slices.Contains(s.RelatedActions, want) {
-					t.Errorf("related actions %v lack %s", s.RelatedActions, want)
-				}
-			}
-			steps := strings.Join(s.NextSteps, " ")
-			for _, want := range tt.steps {
-				if !strings.Contains(steps, want) {
-					t.Errorf("next steps lack %q: %s", want, steps)
-				}
-			}
-		})
+		t.Run(tt.id, tt.check)
 	}
 	for _, s := range updater.Specs() {
 		for _, text := range append(texts(s), s.RelatedActions...) {
@@ -231,6 +214,29 @@ func TestTexts_V3ActionNames(t *testing.T) {
 					t.Errorf("%s names the v2 action %s: %s", s.ID, stale, text)
 				}
 			}
+		}
+	}
+}
+
+// pointersCase is an action, and the actions its related list and its next
+// steps point at.
+type pointersCase struct {
+	id      string
+	related []string
+	steps   []string
+}
+
+func (tt pointersCase) check(t *testing.T) {
+	s := spec(t, tt.id)
+	for _, want := range tt.related {
+		if !slices.Contains(s.RelatedActions, want) {
+			t.Errorf("related actions %v lack %s", s.RelatedActions, want)
+		}
+	}
+	steps := strings.Join(s.NextSteps, " ")
+	for _, want := range tt.steps {
+		if !strings.Contains(steps, want) {
+			t.Errorf("next steps lack %q: %s", want, steps)
 		}
 	}
 }

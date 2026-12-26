@@ -53,10 +53,7 @@ func TestRunAndLifecycle_DestructiveOnlyForPruneAutoUpdateGitOpsSyncAndPlugins(t
 		if !s.Destructive || !s.Mutating {
 			t.Fatalf("%s Destructive=%v Mutating=%v, want both true", id, s.Destructive, s.Mutating)
 		}
-		for _, tc := range []struct {
-			args map[string]any
-			want bool
-		}{
+		for _, tc := range []jobRunCase{
 			{map[string]any{"jobId": "scheduled-prune", "action": "run"}, true},
 			{map[string]any{"jobId": "auto-update", "action": "retry"}, true},
 			{map[string]any{"jobId": " Auto-Update ", "action": "cancel"}, true},
@@ -78,18 +75,7 @@ func TestRunAndLifecycle_DestructiveOnlyForPruneAutoUpdateGitOpsSyncAndPlugins(t
 			{map[string]any{"jobId": "my-plugin-job", "action": "run"}, false},
 			{map[string]any{"action": "run"}, false},
 		} {
-			if got := s.DestructiveFor(tc.args); got != tc.want {
-				t.Errorf("%s DestructiveFor(%v) = %v, want %v", id, tc.args, got, tc.want)
-			}
-			note := s.ConfirmNoteFor(tc.args)
-			if containsAll(note, "scheduled-prune removes from the whole environment what the prune settings select",
-				"auto-update pulls newer images and recreates every container",
-				"auto-patch builds patched images and, when the imageAutoPatchDeploy setting is on, recreates the containers",
-				"A gitops-sync:<syncId> child runs that GitOps sync unless it is skipped",
-				"redeploys it when it is running or redeployAfterSync is on",
-				"A plugin-<pluginId>.<command> job runs a scheduled command of an installed plugin") != tc.want {
-				t.Errorf("%s ConfirmNoteFor(%v) = %q, want the note: %v", id, tc.args, note, tc.want)
-			}
+			tc.check(t, s)
 		}
 		if got := s.DestructiveWhenText(); got != `jobId is scheduled-prune or auto-update or auto-patch or jobId starts with "gitops-sync:" or jobId starts with "plugin-"` {
 			t.Errorf("%s DestructiveWhenText = %q", id, got)
@@ -100,6 +86,29 @@ func TestRunAndLifecycle_DestructiveOnlyForPruneAutoUpdateGitOpsSyncAndPlugins(t
 		if !strings.Contains(note, want) {
 			t.Errorf("job.run_lifecycle note %q lacks %q", note, want)
 		}
+	}
+}
+
+// jobRunCase is a call that runs a job, and whether it is destructive and
+// shows the note that names what those jobs do.
+type jobRunCase struct {
+	args map[string]any
+	want bool
+}
+
+func (tc jobRunCase) check(t *testing.T, s *toolutil.ActionSpec) {
+	t.Helper()
+	if got := s.DestructiveFor(tc.args); got != tc.want {
+		t.Errorf("%s DestructiveFor(%v) = %v, want %v", s.ID, tc.args, got, tc.want)
+	}
+	note := s.ConfirmNoteFor(tc.args)
+	if containsAll(note, "scheduled-prune removes from the whole environment what the prune settings select",
+		"auto-update pulls newer images and recreates every container",
+		"auto-patch builds patched images and, when the imageAutoPatchDeploy setting is on, recreates the containers",
+		"A gitops-sync:<syncId> child runs that GitOps sync unless it is skipped",
+		"redeploys it when it is running or redeployAfterSync is on",
+		"A plugin-<pluginId>.<command> job runs a scheduled command of an installed plugin") != tc.want {
+		t.Errorf("%s ConfirmNoteFor(%v) = %q, want the note: %v", s.ID, tc.args, note, tc.want)
 	}
 }
 
@@ -221,20 +230,7 @@ func TestSchedulesUpdate_IntervalNotes(t *testing.T) {
 		"vulnerabilityScanInterval":      "default 0 0 * * *",
 	}
 	for param, want := range defaults {
-		note, ok := s.ParamNotes[param]
-		if !ok {
-			t.Errorf("%s has no note", param)
-			continue
-		}
-		for _, w := range []string{want, "A standard five-field cron expression", "six fields included, fails the whole request", "an empty string restores the default"} {
-			if !strings.Contains(note.Description, w) {
-				t.Errorf("%s description lacks %q", param, w)
-			}
-		}
-		example, _ := note.Example.(string)
-		if fields := strings.Fields(example); len(fields) != 5 && !strings.HasPrefix(example, "@") {
-			t.Errorf("%s example %q is neither five fields nor a descriptor", param, example)
-		}
+		checkIntervalNote(t, s, param, want)
 	}
 	// The settings these jobs depend on belong to an environment
 	// (settings/model.go), so settings.update refuses them.
@@ -254,6 +250,26 @@ func TestSchedulesUpdate_IntervalNotes(t *testing.T) {
 		if fields := strings.Fields(v); len(fields) != 5 && !strings.HasPrefix(v, "@") {
 			t.Errorf("example %s = %q is neither five fields nor a descriptor", param, v)
 		}
+	}
+}
+
+// checkIntervalNote checks the note of one interval: its default, the
+// five-field rule and an example that follows it.
+func checkIntervalNote(t *testing.T, s *toolutil.ActionSpec, param, wantDefault string) {
+	t.Helper()
+	note, ok := s.ParamNotes[param]
+	if !ok {
+		t.Errorf("%s has no note", param)
+		return
+	}
+	for _, w := range []string{wantDefault, "A standard five-field cron expression", "six fields included, fails the whole request", "an empty string restores the default"} {
+		if !strings.Contains(note.Description, w) {
+			t.Errorf("%s description lacks %q", param, w)
+		}
+	}
+	example, _ := note.Example.(string)
+	if fields := strings.Fields(example); len(fields) != 5 && !strings.HasPrefix(example, "@") {
+		t.Errorf("%s example %q is neither five fields nor a descriptor", param, example)
 	}
 }
 

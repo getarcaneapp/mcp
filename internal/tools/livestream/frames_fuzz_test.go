@@ -96,22 +96,29 @@ func FuzzReadSSE_RoundTrip(f *testing.F) {
 		if reason != toolutil.StopClosed || len(events) != 2 {
 			t.Fatalf("%d events, %s, from %q", len(events), reason, b.String())
 		}
-		var want any = payload
-		var decoded any
-		if json.Unmarshal([]byte(payload), &decoded) == nil {
-			want = decoded
-		}
-		first, _ := events[0].(map[string]any)
-		if !reflect.DeepEqual(first["data"], want) {
-			t.Fatalf("data %#v, want %#v", first["data"], want)
-		}
-		if trimmed := strings.TrimSpace(name); trimmed != "" && first["event"] != trimmed || trimmed == "" && first["event"] != nil {
-			t.Fatalf("event %v for name %q", first["event"], name)
-		}
+		checkNamedEvent(t, events[0], name, payload)
 		if second, _ := events[1].(map[string]any); second["data"] != "second" || second["event"] != nil {
 			t.Fatalf("second event %v", second)
 		}
 	})
+}
+
+// checkNamedEvent checks that an event holds the payload sent, decoded when
+// it is JSON, and the name trimmed, if any is left.
+func checkNamedEvent(t *testing.T, event any, name, payload string) {
+	t.Helper()
+	var want any = payload
+	var decoded any
+	if json.Unmarshal([]byte(payload), &decoded) == nil {
+		want = decoded
+	}
+	first, _ := event.(map[string]any)
+	if !reflect.DeepEqual(first["data"], want) {
+		t.Fatalf("data %#v, want %#v", first["data"], want)
+	}
+	if trimmed := strings.TrimSpace(name); trimmed != "" && first["event"] != trimmed || trimmed == "" && first["event"] != nil {
+		t.Fatalf("event %v for name %q", first["event"], name)
+	}
 }
 
 // FuzzDecodeLogLine checks that a log frame always yields a message, never

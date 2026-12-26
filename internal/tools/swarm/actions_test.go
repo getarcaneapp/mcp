@@ -96,7 +96,14 @@ func TestDestructiveClassification(t *testing.T) {
 			t.Errorf("%s ConfirmNoteFor = %q, want %q", id, got, tc.note)
 		}
 	}
+	checkInitDestructiveWhenForced(t)
+	checkJoinAndReadsNeverAsk(t)
+}
 
+// checkInitDestructiveWhenForced checks that swarm.init asks only with
+// forceNewCluster true, and what its note says then.
+func checkInitDestructiveWhenForced(t *testing.T) {
+	t.Helper()
 	initSpec := spec(t, swarm.ActionInit)
 	if !initSpec.Mutating || !initSpec.Destructive {
 		t.Fatalf("swarm.init Mutating=%v Destructive=%v, want both true", initSpec.Mutating, initSpec.Destructive)
@@ -117,7 +124,12 @@ func TestDestructiveClassification(t *testing.T) {
 	if got := initSpec.ConfirmNoteFor(force); !strings.Contains(got, "every other manager is dropped from the cluster and has to join again") {
 		t.Errorf("swarm.init ConfirmNoteFor = %q", got)
 	}
+}
 
+// checkJoinAndReadsNeverAsk checks that the token join is a plain write and
+// that the reads are reads.
+func checkJoinAndReadsNeverAsk(t *testing.T) {
+	t.Helper()
 	if s := spec(t, swarm.ActionJoin); !s.Mutating || s.Destructive {
 		t.Errorf("swarm.join Mutating=%v Destructive=%v, want a plain write", s.Mutating, s.Destructive)
 	}

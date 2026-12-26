@@ -115,7 +115,29 @@ func TestConfirmNotes(t *testing.T) {
 	if plain := spec(t, variable.ActionUpdate).ConfirmNoteFor(map[string]any{"id": "v", "isSecret": true}); plain != "" {
 		t.Errorf("update without value shows a confirm note: %q", plain)
 	}
-	note = spec(t, variable.ActionProviderUpdate).ConfirmNoteFor(map[string]any{"id": "p", "inputs": map[string]any{}})
+	checkProviderUpdateNote(t)
+	// The reads, and validate, which only parses, change nothing. test
+	// stores nothing but sends credentials out or runs an image.
+	for id, mutating := range map[string]bool{
+		variable.ActionProviderList: false, variable.ActionProviderGet: false, variable.ActionProviderPresets: false,
+		variable.ActionProviderValidate: false, variable.ActionProviderTest: true, variable.ActionProviderRefresh: true,
+	} {
+		if got := spec(t, id).Mutating; got != mutating {
+			t.Errorf("%s mutating = %v, want %v", id, got, mutating)
+		}
+	}
+	for _, id := range []string{variable.ActionCreate, variable.ActionDelete, variable.ActionList, variable.ActionSync, variable.ActionSyncStatus} {
+		if s := spec(t, id); s.ConfirmNote != nil {
+			t.Errorf("%s has a confirm note: %q", id, s.ConfirmNote.Text)
+		}
+	}
+}
+
+// checkProviderUpdateNote checks what provider_update's note says, and that
+// it shows only when inputs are sent or the injection is turned off.
+func checkProviderUpdateNote(t *testing.T) {
+	t.Helper()
+	note := spec(t, variable.ActionProviderUpdate).ConfirmNoteFor(map[string]any{"id": "p", "inputs": map[string]any{}})
 	for _, w := range []string{"Stored credentials cannot be read back", "drops all that are not sent", "stop getting the provider's values at their next deploy", "a new keyPrefix renames every variable"} {
 		if !strings.Contains(note, w) {
 			t.Errorf("provider_update note lacks %q: %q", w, note)
@@ -133,21 +155,6 @@ func TestConfirmNotes(t *testing.T) {
 	// Null never reaches Arcane: the schema takes a boolean only.
 	if err := spec(t, variable.ActionProviderUpdate).ValidateArgs(map[string]any{"id": "p", "injectIntoContainers": nil}); err == nil {
 		t.Error("injectIntoContainers=null passed validation")
-	}
-	// The reads, and validate, which only parses, change nothing. test
-	// stores nothing but sends credentials out or runs an image.
-	for id, mutating := range map[string]bool{
-		variable.ActionProviderList: false, variable.ActionProviderGet: false, variable.ActionProviderPresets: false,
-		variable.ActionProviderValidate: false, variable.ActionProviderTest: true, variable.ActionProviderRefresh: true,
-	} {
-		if got := spec(t, id).Mutating; got != mutating {
-			t.Errorf("%s mutating = %v, want %v", id, got, mutating)
-		}
-	}
-	for _, id := range []string{variable.ActionCreate, variable.ActionDelete, variable.ActionList, variable.ActionSync, variable.ActionSyncStatus} {
-		if s := spec(t, id); s.ConfirmNote != nil {
-			t.Errorf("%s has a confirm note: %q", id, s.ConfirmNote.Text)
-		}
 	}
 }
 

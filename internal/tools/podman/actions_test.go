@@ -264,19 +264,25 @@ func TestNextSteps_V321Notes(t *testing.T) {
 func TestUsage_NoStaleClaims(t *testing.T) {
 	for _, stale := range []string{"podman:kube.", "Always answers 200", "Sends Arcane's update notifications for containers it updated", "instead of Podman's default network", "the pod names kube play derived", "v2.17", "When detected is false the engine is Docker", "remove what it created", "removes what this call created", "only that needs confirm", "Only true needs confirm", "true needs confirm", "cannot be read as kube documents", "the check", "reads every document before it plays any"} {
 		for _, s := range podman.Specs() {
-			if strings.Contains(s.Usage, stale) {
-				t.Errorf("%s usage still says %q", s.ID, stale)
-			}
-			for _, step := range s.NextSteps {
-				if strings.Contains(step, stale) {
-					t.Errorf("%s next step still says %q", s.ID, stale)
-				}
-			}
-			for name, p := range s.ParamNotes {
-				if strings.Contains(p.Description, stale) {
-					t.Errorf("%s %s still says %q", s.ID, name, stale)
-				}
-			}
+			checkClaimGone(t, s, stale)
+		}
+	}
+}
+
+// checkClaimGone checks that no text of an action's help says stale.
+func checkClaimGone(t *testing.T, s toolutil.ActionSpec, stale string) {
+	t.Helper()
+	if strings.Contains(s.Usage, stale) {
+		t.Errorf("%s usage still says %q", s.ID, stale)
+	}
+	for _, step := range s.NextSteps {
+		if strings.Contains(step, stale) {
+			t.Errorf("%s next step still says %q", s.ID, stale)
+		}
+	}
+	for name, p := range s.ParamNotes {
+		if strings.Contains(p.Description, stale) {
+			t.Errorf("%s %s still says %q", s.ID, name, stale)
 		}
 	}
 }

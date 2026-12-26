@@ -56,38 +56,45 @@ var stepLine = regexp.MustCompile(`(?m)^(\d+)\. `)
 
 func TestBuild_ConditionalSteps_FollowTheArguments_NumberedFromOne(t *testing.T) {
 	cat := buildCatalog(t, actioncatalog.Options{})
-	tests := []struct {
-		name    string
-		args    map[string]string
-		want    []string
-		notWant []string
-	}{
+	tests := []conditionalStepsCase{
 		{"without imageId: the estate-wide steps", nil, []string{"`vulnerability.summary`", "`vulnerability.overview`"}, []string{"`vulnerability.image_summary`", "`vulnerability.image_scan`"}},
 		{"with imageId: the image's steps", map[string]string{ArgImageID: "nginx"}, []string{"`vulnerability.image_summary`", "`vulnerability.image_list`"}, []string{"`vulnerability.summary`", "`vulnerability.overview`"}},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			msg := build(t, securityReport, cat, Options{}, tt.args)
-			for _, w := range tt.want {
-				if !strings.Contains(msg, w) {
-					t.Errorf("message lacks %s:\n%s", w, msg)
-				}
-			}
-			for _, w := range tt.notWant {
-				if strings.Contains(msg, w) {
-					t.Errorf("message has %s:\n%s", w, msg)
-				}
-			}
-			nums := stepLine.FindAllStringSubmatch(msg, -1)
-			if len(nums) < 2 {
-				t.Fatalf("steps = %v", nums)
-			}
-			for i, m := range nums {
-				if m[1] != strconv.Itoa(i+1) {
-					t.Errorf("step %d is numbered %s:\n%s", i+1, m[1], msg)
-				}
-			}
-		})
+		t.Run(tt.name, func(t *testing.T) { tt.check(t, cat) })
+	}
+}
+
+// conditionalStepsCase is a security report built with some arguments, and
+// the actions its message names and leaves out.
+type conditionalStepsCase struct {
+	name    string
+	args    map[string]string
+	want    []string
+	notWant []string
+}
+
+func (tt conditionalStepsCase) check(t *testing.T, cat *actioncatalog.Catalog) {
+	t.Helper()
+	msg := build(t, securityReport, cat, Options{}, tt.args)
+	for _, w := range tt.want {
+		if !strings.Contains(msg, w) {
+			t.Errorf("message lacks %s:\n%s", w, msg)
+		}
+	}
+	for _, w := range tt.notWant {
+		if strings.Contains(msg, w) {
+			t.Errorf("message has %s:\n%s", w, msg)
+		}
+	}
+	nums := stepLine.FindAllStringSubmatch(msg, -1)
+	if len(nums) < 2 {
+		t.Fatalf("steps = %v", nums)
+	}
+	for i, m := range nums {
+		if m[1] != strconv.Itoa(i+1) {
+			t.Errorf("step %d is numbered %s:\n%s", i+1, m[1], msg)
+		}
 	}
 }
 

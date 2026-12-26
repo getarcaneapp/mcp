@@ -99,13 +99,7 @@ func TestFind_ListPluralDomain_RanksDomainListFirst(t *testing.T) {
 	if len(domains) < 30 {
 		t.Fatalf("only %d domains with a list action; catalog derivation is broken", len(domains))
 	}
-	for name, table := range map[string]map[string]string{"pluralOverrides": pluralOverrides, "pluralKnownMisses": pluralKnownMisses} {
-		for d := range table {
-			if !slices.Contains(domains, d) {
-				t.Errorf("%s has %q, which is not a domain with a list action: remove the entry", name, d)
-			}
-		}
-	}
+	checkPluralTables(t, domains)
 	first := 0
 	for _, d := range domains {
 		query := "list " + domainPlural(d)
@@ -126,4 +120,17 @@ func TestFind_ListPluralDomain_RanksDomainListFirst(t *testing.T) {
 		})
 	}
 	t.Logf("%d/%d domains rank <domain>.list first for \"list <plural>\"", first, len(domains))
+}
+
+// checkPluralTables checks that every entry of the hand-written tables is a
+// domain with a list action.
+func checkPluralTables(t *testing.T, domains []string) {
+	t.Helper()
+	for name, table := range map[string]map[string]string{"pluralOverrides": pluralOverrides, "pluralKnownMisses": pluralKnownMisses} {
+		for d := range table {
+			if !slices.Contains(domains, d) {
+				t.Errorf("%s has %q, which is not a domain with a list action: remove the entry", name, d)
+			}
+		}
+	}
 }

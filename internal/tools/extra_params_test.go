@@ -419,32 +419,38 @@ func TestExtraRouteParams(t *testing.T) {
 			t.Errorf("%s: not in the catalog", id)
 			continue
 		}
-		t.Run(id, func(t *testing.T) {
-			for _, p := range extraParamProblems(id, extra[id], s.InputSchema, ownInputs[id], used) {
-				t.Error(p)
-			}
-			// Every property given, then only the required ones: the
-			// defaults are sent too (pprof_symbol takes its GET then).
-			full := sampleArgs(s.InputSchema)
-			minimal := map[string]any{}
-			for _, name := range stringsOf(s.InputSchema["required"]) {
-				minimal[name] = full[name]
-			}
-			for _, args := range []map[string]any{full, minimal} {
-				maps.Copy(args, wireArgs[id])
-				deps, sent := recordingArcane(t, firstReads[id])
-				if _, runErr := s.Run(context.Background(), deps, args); len(sent()) == 0 {
-					t.Logf("%s returned before any request: %v", id, runErr)
-				}
-				for _, p := range wireProblems(id, extra[id], sent(), args) {
-					t.Errorf("%s (args %v)", p, args)
-				}
-			}
-		})
+		t.Run(id, func(t *testing.T) { checkExtraRoutes(t, s, extra[id], used) })
 	}
 	checkOperationParams(t, cat, used)
 	for _, p := range ownInputProblems(ownInputs, used) {
 		t.Error(p)
+	}
+}
+
+// checkExtraRoutes checks the inputs an action serves against the parameters
+// of its routes, and the requests a call sends with them.
+func checkExtraRoutes(t *testing.T, s *toolutil.ActionSpec, routes []inventory.ExtraRoute, used map[string]bool) {
+	t.Helper()
+	id := s.ID
+	for _, p := range extraParamProblems(id, routes, s.InputSchema, ownInputs[id], used) {
+		t.Error(p)
+	}
+	// Every property given, then only the required ones: the
+	// defaults are sent too (pprof_symbol takes its GET then).
+	full := sampleArgs(s.InputSchema)
+	minimal := map[string]any{}
+	for _, name := range stringsOf(s.InputSchema["required"]) {
+		minimal[name] = full[name]
+	}
+	for _, args := range []map[string]any{full, minimal} {
+		maps.Copy(args, wireArgs[id])
+		deps, sent := recordingArcane(t, firstReads[id])
+		if _, runErr := s.Run(context.Background(), deps, args); len(sent()) == 0 {
+			t.Logf("%s returned before any request: %v", id, runErr)
+		}
+		for _, p := range wireProblems(id, routes, sent(), args) {
+			t.Errorf("%s (args %v)", p, args)
+		}
 	}
 }
 

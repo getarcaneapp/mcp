@@ -60,13 +60,7 @@ func lastRecord(t *testing.T, log *bytes.Buffer) map[string]any {
 }
 
 func TestHandler_ElicitsAndAudits(t *testing.T) {
-	tests := []struct {
-		name    string
-		answer  string
-		args    any
-		wantRun bool
-		want    map[string]any
-	}{
+	tests := []elicitCase{
 		{
 			"accepted", "accept",
 			map[string]any{"widgetId": "w"},
@@ -87,28 +81,40 @@ func TestHandler_ElicitsAndAudits(t *testing.T) {
 		},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			rec := &recorder{}
-			s := spec("widget.delete", true, rec.handle)
-			cat, err := actioncatalog.Build([]toolutil.ActionSpec{s}, actioncatalog.Options{})
-			if err != nil {
-				t.Fatal(err)
-			}
-			var log bytes.Buffer
-			cs := connectEliciting(t, cat, tt.answer, &log)
-			res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "arcane_widget_delete", Arguments: tt.args})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if ran := len(rec.args) == 1; ran != tt.wantRun {
-				t.Fatalf("ran = %v: %q", ran, resultText(res))
-			}
-			got := lastRecord(t, &log)
-			for k, v := range tt.want {
-				if got[k] != v {
-					t.Fatalf("%s = %v, want %v (record %v)", k, got[k], v, got)
-				}
-			}
-		})
+		t.Run(tt.name, tt.check)
+	}
+}
+
+// elicitCase is a call whose confirmation, if asked, gets answer: whether the
+// action ran and what the audit record holds.
+type elicitCase struct {
+	name    string
+	answer  string
+	args    any
+	wantRun bool
+	want    map[string]any
+}
+
+func (tt elicitCase) check(t *testing.T) {
+	rec := &recorder{}
+	s := spec("widget.delete", true, rec.handle)
+	cat, err := actioncatalog.Build([]toolutil.ActionSpec{s}, actioncatalog.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var log bytes.Buffer
+	cs := connectEliciting(t, cat, tt.answer, &log)
+	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "arcane_widget_delete", Arguments: tt.args})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ran := len(rec.args) == 1; ran != tt.wantRun {
+		t.Fatalf("ran = %v: %q", ran, resultText(res))
+	}
+	got := lastRecord(t, &log)
+	for k, v := range tt.want {
+		if got[k] != v {
+			t.Fatalf("%s = %v, want %v (record %v)", k, got[k], v, got)
+		}
 	}
 }

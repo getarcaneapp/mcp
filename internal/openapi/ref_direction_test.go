@@ -150,10 +150,7 @@ func branchOf(arr []any, i int) map[string]any {
 // and the component's own definition keeps the keyword for its other uses.
 func TestParse_RefRootReadOnly_LeavesNoReadOnlyInput(t *testing.T) {
 	s := refDirectionSpec(t)
-	tests := []struct {
-		id, prop, required string
-		want               map[string]any // keys the served property carries
-	}{
+	tests := []rootReadOnlyCase{
 		{id: "in-whole", prop: "body", required: "[body]", want: map[string]any{"type": "array"}},
 		{id: "in-alias", prop: "body", required: "[]", want: map[string]any{"type": "array"}},
 		{id: "in-allof", prop: "body", required: "[]"},
@@ -166,25 +163,35 @@ func TestParse_RefRootReadOnly_LeavesNoReadOnlyInput(t *testing.T) {
 		{id: "in-param", prop: "c", required: "[q]", want: map[string]any{"description": "Composed."}},
 	}
 	for _, tt := range tests {
-		t.Run(tt.id+"/"+tt.prop, func(t *testing.T) {
-			op, _ := s.Operation(tt.id)
-			sch := op.InputSchema()
-			if bindingOf(op, tt.prop) == nil {
-				t.Fatalf("%s not bound", tt.prop)
-			}
-			if servedMarked(t, sch, tt.prop, "readOnly") {
-				t.Errorf("input property %q is readOnly as served: %v (defs %v)", tt.prop, jsontree.Obj(t, sch, "properties", tt.prop), sch["$defs"])
-			}
-			ps := jsontree.Obj(t, sch, "properties", tt.prop)
-			for k, v := range tt.want {
-				if ps[k] != v {
-					t.Errorf("%s.%s = %v, want %v", tt.prop, k, ps[k], v)
-				}
-			}
-			if got := fmt.Sprint(requiredOf(sch)); got != tt.required {
-				t.Errorf("required = %s, want %s", got, tt.required)
-			}
-		})
+		t.Run(tt.id+"/"+tt.prop, func(t *testing.T) { tt.check(t, s) })
+	}
+}
+
+// rootReadOnlyCase is an input property that carries a component whose root
+// is readOnly.
+type rootReadOnlyCase struct {
+	id, prop, required string
+	want               map[string]any // keys the served property carries
+}
+
+func (tt rootReadOnlyCase) check(t *testing.T, s *openapi.Spec) {
+	t.Helper()
+	op, _ := s.Operation(tt.id)
+	sch := op.InputSchema()
+	if bindingOf(op, tt.prop) == nil {
+		t.Fatalf("%s not bound", tt.prop)
+	}
+	if servedMarked(t, sch, tt.prop, "readOnly") {
+		t.Errorf("input property %q is readOnly as served: %v (defs %v)", tt.prop, jsontree.Obj(t, sch, "properties", tt.prop), sch["$defs"])
+	}
+	ps := jsontree.Obj(t, sch, "properties", tt.prop)
+	for k, v := range tt.want {
+		if ps[k] != v {
+			t.Errorf("%s.%s = %v, want %v", tt.prop, k, ps[k], v)
+		}
+	}
+	if got := fmt.Sprint(requiredOf(sch)); got != tt.required {
+		t.Errorf("required = %s, want %s", got, tt.required)
 	}
 }
 
@@ -302,6 +309,14 @@ func TestParse_RefReadOnlyProperty_StaysAnInput(t *testing.T) {
 	if at := jsontree.Obj(t, sch, "properties", "owned", "properties", "at"); at["type"] != "string" {
 		t.Errorf("owned.at = %v, want RoObject's property in the inlined copy", at)
 	}
+	checkSharedDefinitionsKeepReadOnly(t, op, sch)
+}
+
+// checkSharedDefinitionsKeepReadOnly checks what the nested definition Inner
+// keeps and requires, and that readOnly stays on the shared definitions and
+// in the output.
+func checkSharedDefinitionsKeepReadOnly(t *testing.T, op *openapi.Operation, sch map[string]any) {
+	t.Helper()
 	inner := jsontree.Obj(t, sch, "$defs", "Inner")
 	innerProps := jsontree.Obj(t, inner, "properties")
 	if _, ok := innerProps["stamped"]; ok {
@@ -386,6 +401,14 @@ func TestParse_RefWriteOnly_LeavesTheOutput(t *testing.T) {
 			}
 		})
 	}
+	checkEnvelopeOutput(t, s)
+	checkNestedOutput(t, s)
+	checkInputKeepsWriteOnly(t, s)
+}
+
+// checkEnvelopeOutput checks which members of an envelope the output keeps.
+func checkEnvelopeOutput(t *testing.T, s *openapi.Spec) {
+	t.Helper()
 	envelope, _ := s.Operation("out-envelope")
 	props := jsontree.Obj(t, envelope.OutputSchema(), "properties")
 	if _, ok := props["hidden"]; ok {
@@ -399,10 +422,15 @@ func TestParse_RefWriteOnly_LeavesTheOutput(t *testing.T) {
 	if servedMarked(t, envelope.OutputSchema(), "token", "writeOnly") {
 		t.Errorf("the envelope's token, returned, is writeOnly as served: %v", props["token"])
 	}
+}
 
+// checkNestedOutput checks which nested properties the output keeps, at the
+// top level and inside the definition Inner.
+func checkNestedOutput(t *testing.T, s *openapi.Spec) {
+	t.Helper()
 	nested, _ := s.Operation("out-nested")
 	out := nested.OutputSchema()
-	props = jsontree.Obj(t, out, "properties")
+	props := jsontree.Obj(t, out, "properties")
 	if _, ok := props["hidden"]; ok {
 		t.Error("hidden, writeOnly beside its reference, in the output")
 	}
@@ -425,7 +453,12 @@ func TestParse_RefWriteOnly_LeavesTheOutput(t *testing.T) {
 			t.Errorf("Inner lost %s from the output", kept)
 		}
 	}
+}
 
+// checkInputKeepsWriteOnly checks that the input direction and the shared
+// definition keep writeOnly.
+func checkInputKeepsWriteOnly(t *testing.T, s *openapi.Spec) {
+	t.Helper()
 	secret, _ := s.Operation("in-secret")
 	in := secret.InputSchema()
 	if !servedMarked(t, in, "body", "writeOnly") {

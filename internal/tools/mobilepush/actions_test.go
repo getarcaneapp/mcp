@@ -94,6 +94,13 @@ func TestDestructiveClassification(t *testing.T) {
 			t.Errorf("%s mutating = %v, want %v", spec.ID, spec.Mutating, mutating)
 		}
 	}
+	checkOnlyDeleteConfirms(t)
+}
+
+// checkOnlyDeleteConfirms checks that a call of device_delete asks, with a
+// note that says what goes, and that the calls that change a device do not.
+func checkOnlyDeleteConfirms(t *testing.T) {
+	t.Helper()
 	del := lookup(t, mobilepush.ActionDeviceDelete)
 	if !del.DestructiveFor(map[string]any{"id": "d1"}) {
 		t.Error("mobile_push.device_delete is not destructive for a call")
@@ -252,7 +259,13 @@ func TestUsage_V342LiveActivities(t *testing.T) {
 			t.Errorf("%s %s = %q, want %q", c.id, c.name, got, c.want)
 		}
 	}
-	// The v3.4.1 claims that an empty map silences a device are gone.
+	checkNoSilentMapClaims(t)
+}
+
+// checkNoSilentMapClaims checks that the v3.4.1 claims that an empty events
+// map silences a device are gone.
+func checkNoSilentMapClaims(t *testing.T) {
+	t.Helper()
 	for _, id := range []string{mobilepush.ActionDeviceRegister, mobilepush.ActionDeviceUpdate} {
 		texts := []string{usageOf(t, id), paramNote(t, id, "events")}
 		for _, text := range texts {

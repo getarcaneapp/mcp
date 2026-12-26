@@ -103,31 +103,36 @@ func TestDo_DotSegmentPath_RefusedBeforeSending(t *testing.T) {
 	}
 	for name, opts := range clients {
 		for _, p := range paths {
-			t.Run(name+" "+p, func(t *testing.T) {
-				f := newFake(t)
-				opts.BaseURL = f.srv.URL
-				c := mustClient(t, opts)
-				for _, stream := range []bool{false, true} {
-					err := doErr(c, arcane.Request{Method: http.MethodDelete, Path: p, Stream: stream})
-					if !errors.Is(err, arcane.ErrDotSegment) {
-						t.Fatalf("Do stream=%v: err = %v, want ErrDotSegment", stream, err)
-					}
-				}
-				if err := c.JSON(context.Background(), arcane.Request{Path: p}, nil); !errors.Is(err, arcane.ErrDotSegment) {
-					t.Fatalf("JSON: err = %v, want ErrDotSegment", err)
-				}
-				conn, err := c.DialWebSocket(context.Background(), p, url.Values{"follow": {"true"}}, false)
-				if conn != nil || !errors.Is(err, arcane.ErrDotSegment) {
-					t.Fatalf("DialWebSocket: conn %v err %v, want ErrDotSegment", conn, err)
-				}
-				f.mu.Lock()
-				n := len(f.requests)
-				f.mu.Unlock()
-				if n != 0 {
-					t.Fatalf("%d requests reached the server", n)
-				}
-			})
+			t.Run(name+" "+p, func(t *testing.T) { checkDotSegmentRefused(t, opts, p) })
 		}
+	}
+}
+
+// checkDotSegmentRefused checks that a client with these options refuses the
+// path whichever way it is asked, before any request leaves.
+func checkDotSegmentRefused(t *testing.T, opts arcane.Options, p string) {
+	t.Helper()
+	f := newFake(t)
+	opts.BaseURL = f.srv.URL
+	c := mustClient(t, opts)
+	for _, stream := range []bool{false, true} {
+		err := doErr(c, arcane.Request{Method: http.MethodDelete, Path: p, Stream: stream})
+		if !errors.Is(err, arcane.ErrDotSegment) {
+			t.Fatalf("Do stream=%v: err = %v, want ErrDotSegment", stream, err)
+		}
+	}
+	if err := c.JSON(context.Background(), arcane.Request{Path: p}, nil); !errors.Is(err, arcane.ErrDotSegment) {
+		t.Fatalf("JSON: err = %v, want ErrDotSegment", err)
+	}
+	conn, err := c.DialWebSocket(context.Background(), p, url.Values{"follow": {"true"}}, false)
+	if conn != nil || !errors.Is(err, arcane.ErrDotSegment) {
+		t.Fatalf("DialWebSocket: conn %v err %v, want ErrDotSegment", conn, err)
+	}
+	f.mu.Lock()
+	n := len(f.requests)
+	f.mu.Unlock()
+	if n != 0 {
+		t.Fatalf("%d requests reached the server", n)
 	}
 }
 

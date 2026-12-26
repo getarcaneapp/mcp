@@ -151,29 +151,42 @@ func TestSchemas_LeaveOutTheFieldsArcaneDrops(t *testing.T) {
 		if req := toolutil.RequiredParams(spec.InputSchema); !slices.Equal(req, c.required) {
 			t.Errorf("%s required = %v, want %v", c.id, req, c.required)
 		}
-		username, _ := props["username"].(map[string]any)
-		if username["pattern"] != "^[^@]+$" || username["maxLength"] != 255.0 || username["minLength"] != 1.0 {
-			t.Errorf("%s username = %v", c.id, username)
+		checkFieldBounds(t, c.id, props)
+		checkDroppedFieldsRefused(t, spec)
+	}
+}
+
+// checkFieldBounds checks that the properties of a user keep Arcane's bounds.
+func checkFieldBounds(t *testing.T, id string, props map[string]any) {
+	t.Helper()
+	username, _ := props["username"].(map[string]any)
+	if username["pattern"] != "^[^@]+$" || username["maxLength"] != 255.0 || username["minLength"] != 1.0 {
+		t.Errorf("%s username = %v", id, username)
+	}
+	if p, _ := props["password"].(map[string]any); p["minLength"] != 8.0 {
+		t.Errorf("%s password = %v", id, p)
+	}
+	if d, _ := props["displayName"].(map[string]any); d["maxLength"] != 255.0 {
+		t.Errorf("%s displayName = %v", id, d)
+	}
+	if tf, _ := props["timeFormat"].(map[string]any); !reflect.DeepEqual(tf["enum"], []any{"auto", "12h", "24h"}) {
+		t.Errorf("%s timeFormat = %v", id, tf)
+	}
+}
+
+// checkDroppedFieldsRefused checks that the arguments of an action are
+// refused when they carry a field Arcane drops.
+func checkDroppedFieldsRefused(t *testing.T, spec *toolutil.ActionSpec) {
+	t.Helper()
+	for _, args := range []map[string]any{
+		{"username": "jdoe", "password": "Harbor-Lantern-42!", "preferences": map[string]any{"themeMode": "dark"}},
+		{"username": "jdoe", "password": "Harbor-Lantern-42!", "fontSize": 16},
+	} {
+		if spec.ID == user.ActionUpdate {
+			args["userId"] = "u1"
 		}
-		if p, _ := props["password"].(map[string]any); p["minLength"] != 8.0 {
-			t.Errorf("%s password = %v", c.id, p)
-		}
-		if d, _ := props["displayName"].(map[string]any); d["maxLength"] != 255.0 {
-			t.Errorf("%s displayName = %v", c.id, d)
-		}
-		if tf, _ := props["timeFormat"].(map[string]any); !reflect.DeepEqual(tf["enum"], []any{"auto", "12h", "24h"}) {
-			t.Errorf("%s timeFormat = %v", c.id, tf)
-		}
-		for _, args := range []map[string]any{
-			{"username": "jdoe", "password": "Harbor-Lantern-42!", "preferences": map[string]any{"themeMode": "dark"}},
-			{"username": "jdoe", "password": "Harbor-Lantern-42!", "fontSize": 16},
-		} {
-			if c.id == user.ActionUpdate {
-				args["userId"] = "u1"
-			}
-			if err := spec.ValidateArgs(args); err == nil {
-				t.Errorf("%s accepted %v", c.id, args)
-			}
+		if err := spec.ValidateArgs(args); err == nil {
+			t.Errorf("%s accepted %v", spec.ID, args)
 		}
 	}
 }

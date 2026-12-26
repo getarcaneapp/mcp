@@ -321,45 +321,51 @@ func sseServer(t *testing.T, body string, keepOpen bool) (*toolutil.Deps, *seen)
 const sseBody = ": heartbeat\n\nevent: dashboard\ndata: {\"containers\":3}\n\nevent: empty\n\ndata: line one\ndata: line two\n\n"
 
 func TestSSEHandler_StopReasons(t *testing.T) {
-	tests := []struct {
-		name       string
-		keepOpen   bool
-		maxBytes   int64
-		args       map[string]any
-		wantCount  int
-		wantReason toolutil.StopReason
-	}{
+	tests := []sseStopCase{
 		{"stream closed", false, 0, map[string]any{}, 2, toolutil.StopClosed},
 		{"event limit", false, 0, map[string]any{"maxEvents": 1}, 1, toolutil.StopMaxMessages},
 		{"byte limit", false, 5, map[string]any{}, 1, toolutil.StopMaxBytes},
 		{"window", true, 0, map[string]any{"seconds": 1}, 2, toolutil.StopWindow},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			deps, last := sseServer(t, sseBody, tt.keepOpen)
-			deps.MaxDownloadBytes = tt.maxBytes
-			res, err := livestream.SSEHandler("/stream")(context.Background(), deps, nil, tt.args)
-			if err != nil {
-				t.Fatalf("handler: %v", err)
-			}
-			if res.Data["count"] != tt.wantCount || res.Data["stopped"] != string(tt.wantReason) {
-				t.Fatalf("data = %v", res.Data)
-			}
-			fits(t, livestream.SSEOutputSchema(), res.Data)
-			events := jsontree.Arr(t, res.Data, "events")
-			first := jsontree.Obj(t, events[0])
-			if first["event"] != "dashboard" || jsontree.Obj(t, first, "data")["containers"] != float64(3) {
-				t.Fatalf("first event = %v", first)
-			}
-			if len(events) > 1 {
-				if second := jsontree.Obj(t, events[1]); second["data"] != "line one\nline two" || second["event"] != nil {
-					t.Fatalf("second event = %v", second)
-				}
-			}
-			if _, q := last.get(); q.Get("channels") != livestream.DefaultSSEChannels || q.Get("channels") != "environments,activities,events,version,arcane-upgrade" || q.Has("limit") {
-				t.Fatalf("query = %v", q)
-			}
-		})
+		t.Run(tt.name, tt.check)
+	}
+}
+
+// sseStopCase is a call that reads an event stream, how many events it
+// collects and why it stops.
+type sseStopCase struct {
+	name       string
+	keepOpen   bool
+	maxBytes   int64
+	args       map[string]any
+	wantCount  int
+	wantReason toolutil.StopReason
+}
+
+func (tt sseStopCase) check(t *testing.T) {
+	deps, last := sseServer(t, sseBody, tt.keepOpen)
+	deps.MaxDownloadBytes = tt.maxBytes
+	res, err := livestream.SSEHandler("/stream")(context.Background(), deps, nil, tt.args)
+	if err != nil {
+		t.Fatalf("handler: %v", err)
+	}
+	if res.Data["count"] != tt.wantCount || res.Data["stopped"] != string(tt.wantReason) {
+		t.Fatalf("data = %v", res.Data)
+	}
+	fits(t, livestream.SSEOutputSchema(), res.Data)
+	events := jsontree.Arr(t, res.Data, "events")
+	first := jsontree.Obj(t, events[0])
+	if first["event"] != "dashboard" || jsontree.Obj(t, first, "data")["containers"] != float64(3) {
+		t.Fatalf("first event = %v", first)
+	}
+	if len(events) > 1 {
+		if second := jsontree.Obj(t, events[1]); second["data"] != "line one\nline two" || second["event"] != nil {
+			t.Fatalf("second event = %v", second)
+		}
+	}
+	if _, q := last.get(); q.Get("channels") != livestream.DefaultSSEChannels || q.Get("channels") != "environments,activities,events,version,arcane-upgrade" || q.Has("limit") {
+		t.Fatalf("query = %v", q)
 	}
 }
 

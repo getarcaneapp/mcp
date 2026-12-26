@@ -234,13 +234,7 @@ func TestAttachHandler_AbnormalEnd(t *testing.T) {
 			}
 		}
 	}
-	tests := []struct {
-		name  string
-		serve func(context.Context, *websocket.Conn, *attached)
-		input string
-		want  []string
-		not   []string
-	}{
+	tests := []abnormalAttachCase{
 		{
 			"agent not reached", closeWith(websocket.StatusBadGateway, ""), "",
 			[]string{"nothing was sent to the container", "could not be reached, refused the session, or runs an Arcane older than v3.4.0", "status 1014"},
@@ -287,27 +281,39 @@ func TestAttachHandler_AbnormalEnd(t *testing.T) {
 		},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			deps, _ := attachServer(t, http.StatusOK, openStdin, tt.serve)
-			args := map[string]any{"containerId": "c"}
-			if tt.input != "" {
-				args["input"] = tt.input
-			}
-			res, err := attachHandler()(context.Background(), deps, nil, args)
-			if err == nil {
-				t.Fatalf("res = %v, want an error", res)
-			}
-			for _, w := range tt.want {
-				if !strings.Contains(err.Error(), w) {
-					t.Errorf("error lacks %q: %v", w, err)
-				}
-			}
-			for _, n := range tt.not {
-				if strings.Contains(err.Error(), n) {
-					t.Errorf("error says %q: %v", n, err)
-				}
-			}
-		})
+		t.Run(tt.name, tt.check)
+	}
+}
+
+// abnormalAttachCase is an attached session that ends as serve says, and what
+// its error must and must not say.
+type abnormalAttachCase struct {
+	name  string
+	serve func(context.Context, *websocket.Conn, *attached)
+	input string
+	want  []string
+	not   []string
+}
+
+func (tt abnormalAttachCase) check(t *testing.T) {
+	deps, _ := attachServer(t, http.StatusOK, openStdin, tt.serve)
+	args := map[string]any{"containerId": "c"}
+	if tt.input != "" {
+		args["input"] = tt.input
+	}
+	res, err := attachHandler()(context.Background(), deps, nil, args)
+	if err == nil {
+		t.Fatalf("res = %v, want an error", res)
+	}
+	for _, w := range tt.want {
+		if !strings.Contains(err.Error(), w) {
+			t.Errorf("error lacks %q: %v", w, err)
+		}
+	}
+	for _, n := range tt.not {
+		if strings.Contains(err.Error(), n) {
+			t.Errorf("error says %q: %v", n, err)
+		}
 	}
 }
 

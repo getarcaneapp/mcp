@@ -76,23 +76,12 @@ func TestCatalog_DotSegmentPathArgs_NeverSent(t *testing.T) {
 		s := &specs[i]
 		bindings := pathBindings(s)
 		for _, target := range bindings {
-			args := map[string]any{}
-			for _, b := range bindings {
-				args[b.Property] = "x"
-			}
-			args[target.Property] = ".."
-			if err = s.PathArgsError(args); !errors.Is(err, arcane.ErrDotSegment) {
-				t.Errorf("%s %s: PathArgsError = %v", s.ID, target.Property, err)
-			}
+			checkDotSegmentRefused(t, deps, s, bindings, target.Property)
 			checked++
-			if s.Handler != nil {
-				continue
+			if s.Handler == nil {
+				generic++
+				routes[s.Operation.Method+" "+s.Operation.Path] = true
 			}
-			if _, err = toolutil.ExecuteREST(context.Background(), deps, s, args); !errors.Is(err, arcane.ErrDotSegment) {
-				t.Errorf("%s %s: ExecuteREST = %v", s.ID, target.Property, err)
-			}
-			generic++
-			routes[s.Operation.Method+" "+s.Operation.Path] = true
 		}
 	}
 	t.Logf("%d path arguments checked, %d of them run on the generic executor", checked, generic)
@@ -106,5 +95,26 @@ func TestCatalog_DotSegmentPathArgs_NeverSent(t *testing.T) {
 		if !routes[route] {
 			t.Errorf("collision route %s is not run by the generic executor in this test", route)
 		}
+	}
+}
+
+// checkDotSegmentRefused checks that ".." in property, with a plain value in
+// the other path arguments, is refused by the dispatcher's check, and by the
+// generic executor when it runs the action.
+func checkDotSegmentRefused(t *testing.T, deps *toolutil.Deps, s *toolutil.ActionSpec, bindings []openapi.Binding, property string) {
+	t.Helper()
+	args := map[string]any{}
+	for _, b := range bindings {
+		args[b.Property] = "x"
+	}
+	args[property] = ".."
+	if err := s.PathArgsError(args); !errors.Is(err, arcane.ErrDotSegment) {
+		t.Errorf("%s %s: PathArgsError = %v", s.ID, property, err)
+	}
+	if s.Handler != nil {
+		return
+	}
+	if _, err := toolutil.ExecuteREST(context.Background(), deps, s, args); !errors.Is(err, arcane.ErrDotSegment) {
+		t.Errorf("%s %s: ExecuteREST = %v", s.ID, property, err)
 	}
 }

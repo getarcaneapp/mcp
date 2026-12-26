@@ -280,6 +280,13 @@ func TestCanonicalURL(t *testing.T) {
 			t.Errorf("CanonicalURL(%q) = %q, %v, want %q", in, got, err, want)
 		}
 	}
+	checkCanonicalURLRefusals(t)
+}
+
+// checkCanonicalURLRefusals checks the addresses CanonicalURL refuses, with an
+// error that does not quote the value.
+func checkCanonicalURLRefusals(t *testing.T) {
+	t.Helper()
 	bad := []string{
 		"", "arcane.example.com", "ftp://arcane.example.com", "https://", "https://user:pw@arcane.example.com",
 		"https://arcane.example.com/?x=1", "https://arcane.example.com/?", "https://arcane.example.com/#f", "https://arcane.example.com#",

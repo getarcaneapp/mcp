@@ -247,31 +247,39 @@ func TestFind_TopMatchesCarrySchema_RestCarrySummary(t *testing.T) {
 		t.Fatalf("Find: %v", err)
 	}
 	for i, m := range out.Results {
-		if m.SchemaURI != "arcane://tools/"+m.ID || m.Title == "" || m.Description == "" {
-			t.Errorf("result %d = %+v", i, m)
-		}
-		if i < 5 {
-			if m.InputSchema == nil || m.Params != nil {
-				t.Errorf("result %d (%s): schema=%v params=%v, want full schema", i, m.ID, m.InputSchema != nil, m.Params)
-			}
-			continue
-		}
-		if m.InputSchema != nil {
-			t.Errorf("result %d (%s) carries a full schema", i, m.ID)
-		}
-		for name, v := range m.Params {
-			s, _ := v.(string)
-			typ, desc, _ := strings.Cut(s, ": ")
-			if typ == "" || typ == "<nil>" || len(desc) > 80 {
-				t.Errorf("result %d (%s) param %s summary = %q", i, m.ID, name, s)
-			}
-		}
+		checkSchemaOrSummary(t, i, m)
 	}
 	// The destructive delete reports itself as such, with its required params.
 	out, _ = registry(t).Find(dynamic.FindInput{Query: "container.delete", Limit: 1})
 	m := out.Results[0]
 	if m.ID != "container.delete" || !m.Destructive || !m.Mutating || len(m.RequiredParams) == 0 {
 		t.Fatalf("container.delete match = %+v", m)
+	}
+}
+
+// checkSchemaOrSummary checks that the match at index i carries its full
+// input schema when it is one of the first five, else a summary of its
+// parameters.
+func checkSchemaOrSummary(t *testing.T, i int, m dynamic.Match) {
+	t.Helper()
+	if m.SchemaURI != "arcane://tools/"+m.ID || m.Title == "" || m.Description == "" {
+		t.Errorf("result %d = %+v", i, m)
+	}
+	if i < 5 {
+		if m.InputSchema == nil || m.Params != nil {
+			t.Errorf("result %d (%s): schema=%v params=%v, want full schema", i, m.ID, m.InputSchema != nil, m.Params)
+		}
+		return
+	}
+	if m.InputSchema != nil {
+		t.Errorf("result %d (%s) carries a full schema", i, m.ID)
+	}
+	for name, v := range m.Params {
+		s, _ := v.(string)
+		typ, desc, _ := strings.Cut(s, ": ")
+		if typ == "" || typ == "<nil>" || len(desc) > 80 {
+			t.Errorf("result %d (%s) param %s summary = %q", i, m.ID, name, s)
+		}
 	}
 }
 
@@ -282,13 +290,7 @@ func TestResolve(t *testing.T) {
 		t.Fatalf("BuildCatalog: %v", err)
 	}
 	readOnly := dynamic.NewRegistry(roCat)
-	tests := []struct {
-		name    string
-		reg     *dynamic.Registry
-		in      string
-		wantID  string
-		wantMsg []string
-	}{
+	tests := []resolveCase{
 		{"empty", full, "  ", "", []string{"action is required"}},
 		{"canonical", full, "container.list", "container.list", nil},
 		{"canonical with spaces", full, " container.list ", "container.list", nil},
@@ -302,28 +304,40 @@ func TestResolve(t *testing.T) {
 		{"nothing similar", full, "qqqq", "", []string{`unknown action "qqqq". Use arcane_find_action to search.`}},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			spec, msg := tt.reg.Resolve(tt.in)
-			if tt.wantID != "" {
-				if spec == nil || spec.ID != tt.wantID || msg != "" {
-					t.Fatalf("Resolve(%q) = %v, %q; want %s", tt.in, spec, msg, tt.wantID)
-				}
-				return
-			}
-			if spec != nil {
-				t.Fatalf("Resolve(%q) = %s, want nil", tt.in, spec.ID)
-			}
-			for _, w := range tt.wantMsg {
-				if !strings.Contains(msg, w) {
-					t.Errorf("msg = %q, want containing %q", msg, w)
-				}
-			}
-		})
+		t.Run(tt.name, tt.check)
 	}
 	// At most five suggestions.
 	_, msg := full.Resolve("container")
 	if _, list, ok := strings.Cut(msg, "Did you mean: "); !ok || strings.Count(strings.SplitN(list, "?", 2)[0], ",") != 4 {
 		t.Fatalf("suggestions = %q, want five", msg)
+	}
+}
+
+// resolveCase is a name given for an action, and the action or the message a
+// registry resolves it to.
+type resolveCase struct {
+	name    string
+	reg     *dynamic.Registry
+	in      string
+	wantID  string
+	wantMsg []string
+}
+
+func (tt resolveCase) check(t *testing.T) {
+	spec, msg := tt.reg.Resolve(tt.in)
+	if tt.wantID != "" {
+		if spec == nil || spec.ID != tt.wantID || msg != "" {
+			t.Fatalf("Resolve(%q) = %v, %q; want %s", tt.in, spec, msg, tt.wantID)
+		}
+		return
+	}
+	if spec != nil {
+		t.Fatalf("Resolve(%q) = %s, want nil", tt.in, spec.ID)
+	}
+	for _, w := range tt.wantMsg {
+		if !strings.Contains(msg, w) {
+			t.Errorf("msg = %q, want containing %q", msg, w)
+		}
 	}
 }
 
@@ -400,13 +414,7 @@ func TestRegister_FindAndExecuteTools(t *testing.T) {
 		t.Fatalf("execute annotations over the full catalog = %+v", ex)
 	}
 
-	calls := []struct {
-		name    string
-		tool    string
-		args    map[string]any
-		isError bool
-		want    []string
-	}{
+	calls := []toolCallCase{
 		{"find", dynamic.FindToolName, map[string]any{"query": "list containers", "limit": 2}, false, []string{`Found `, `"list containers"`, `"id":"container.list"`, "Showing the best 2"}},
 		{"find empty", dynamic.FindToolName, map[string]any{"query": ""}, true, []string{"query is required"}},
 		{"execute", dynamic.ExecuteToolName, map[string]any{"action": "arcane_container_list", "params": map[string]any{"limit": 5}}, false, []string{"1 item(s)", "| id | name |", "| c1 | web |"}},
@@ -415,26 +423,38 @@ func TestRegister_FindAndExecuteTools(t *testing.T) {
 		{"execute bad params", dynamic.ExecuteToolName, map[string]any{"action": "container.list", "params": map[string]any{"nope": 1}}, true, []string{"invalid params for container.list"}},
 	}
 	for _, c := range calls {
-		t.Run(c.name, func(t *testing.T) {
-			res, callErr := cs.CallTool(ctx, &mcp.CallToolParams{Name: c.tool, Arguments: c.args})
-			if callErr != nil {
-				t.Fatalf("CallTool: %v", callErr)
-			}
-			got := text(t, res)
-			if res.IsError != c.isError {
-				t.Fatalf("IsError = %v, want %v: %s", res.IsError, c.isError, got)
-			}
-			for _, w := range c.want {
-				if !strings.Contains(got, w) {
-					t.Errorf("text missing %q:\n%s", w, got)
-				}
-			}
-		})
+		t.Run(c.name, func(t *testing.T) { c.check(t, cs) })
 	}
 	mu.Lock()
 	defer mu.Unlock()
 	if len(hits) != 1 || hits[0] != "GET /api/agents/0/containers" {
 		t.Fatalf("Arcane saw %v, want exactly the one list call", hits)
+	}
+}
+
+// toolCallCase is a call of one of the two tools and what its text says.
+type toolCallCase struct {
+	name    string
+	tool    string
+	args    map[string]any
+	isError bool
+	want    []string
+}
+
+func (c toolCallCase) check(t *testing.T, cs *mcp.ClientSession) {
+	t.Helper()
+	res, callErr := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: c.tool, Arguments: c.args})
+	if callErr != nil {
+		t.Fatalf("CallTool: %v", callErr)
+	}
+	got := text(t, res)
+	if res.IsError != c.isError {
+		t.Fatalf("IsError = %v, want %v: %s", res.IsError, c.isError, got)
+	}
+	for _, w := range c.want {
+		if !strings.Contains(got, w) {
+			t.Errorf("text missing %q:\n%s", w, got)
+		}
 	}
 }
 
@@ -568,6 +588,17 @@ func checkExecuteOutputSchema(t *testing.T, cs *mcp.ClientSession, off bool) {
 	}
 }
 
+// checkOneOutputSchema checks that the match at index i carries its output
+// schema in one form when it carries its input schema, and none otherwise or
+// when off.
+func checkOneOutputSchema(t *testing.T, off bool, i int, m dynamic.Match) {
+	t.Helper()
+	carries := m.OutputSchema != nil || m.OutputSchemaURI != ""
+	if want := !off && m.InputSchema != nil; carries != want || (m.OutputSchema != nil && m.OutputSchemaURI != "") {
+		t.Errorf("off=%v: match %d (%s) outputSchema %v outputSchemaUri %q, want one of them %v", off, i, m.ID, m.OutputSchema != nil, m.OutputSchemaURI, want)
+	}
+}
+
 // checkFindOutputSchemas checks which find matches carry an output schema:
 // the ones with inputSchema, inline or (project.compose's, over the inline
 // bound) as outputSchemaUri, none when off.
@@ -583,10 +614,7 @@ func checkFindOutputSchemas(t *testing.T, cs *mcp.ClientSession, off bool) {
 	}
 	pointers := 0
 	for i, m := range out.Results {
-		carries := m.OutputSchema != nil || m.OutputSchemaURI != ""
-		if want := !off && m.InputSchema != nil; carries != want || (m.OutputSchema != nil && m.OutputSchemaURI != "") {
-			t.Errorf("off=%v: match %d (%s) outputSchema %v outputSchemaUri %q, want one of them %v", off, i, m.ID, m.OutputSchema != nil, m.OutputSchemaURI, want)
-		}
+		checkOneOutputSchema(t, off, i, m)
 		if m.OutputSchemaURI != "" {
 			pointers++
 		}

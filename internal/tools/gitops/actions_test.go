@@ -107,6 +107,13 @@ func TestTexts_V321(t *testing.T) {
 	if u := spec(t, gitops.ActionSync).Usage; !strings.Contains(u, "gitSyncTimeout") || strings.Contains(u, "5 minutes") {
 		t.Errorf("gitops.sync usage does not name gitSyncTimeout: %s", u)
 	}
+	checkNoV320Texts(t)
+}
+
+// checkNoV320Texts checks that no text of the domain describes the v3.2.0
+// behavior.
+func checkNoV320Texts(t *testing.T) {
+	t.Helper()
 	for _, s := range gitops.Specs() {
 		texts := []string{s.Usage}
 		for _, p := range s.ParamNotes {
@@ -176,17 +183,24 @@ func TestTexts_V341(t *testing.T) {
 			}
 		}
 	}
+	checkSavedLimitNotes(t)
+	for _, id := range []string{gitops.ActionCreate, gitops.ActionUpdate} {
+		if n := spec(t, id).ParamNotes["composeOverridePath"].Description; !strings.Contains(n, "takes the place of the standard override files") || strings.Contains(n, "Refused with syncDirectory") {
+			t.Errorf("%s composeOverridePath note is not v3.4.1's: %s", id, n)
+		}
+	}
+}
+
+// checkSavedLimitNotes checks that the note of every limit of a sync says a
+// saved setting overrides it.
+func checkSavedLimitNotes(t *testing.T) {
+	t.Helper()
 	for _, c := range []struct{ id, prefix string }{{gitops.ActionCreate, ""}, {gitops.ActionUpdate, ""}, {gitops.ActionImport, "body[]."}} {
 		notes := spec(t, c.id).ParamNotes
 		for _, p := range []string{"maxSyncFiles", "maxSyncTotalSize", "maxSyncBinarySize"} {
 			if n := notes[c.prefix+p].Description; !strings.Contains(n, "since Arcane v3.4.0 a saved setting, even one at its default, applies to every") {
 				t.Errorf("%s %s note does not say a saved setting wins: %s", c.id, p, n)
 			}
-		}
-	}
-	for _, id := range []string{gitops.ActionCreate, gitops.ActionUpdate} {
-		if n := spec(t, id).ParamNotes["composeOverridePath"].Description; !strings.Contains(n, "takes the place of the standard override files") || strings.Contains(n, "Refused with syncDirectory") {
-			t.Errorf("%s composeOverridePath note is not v3.4.1's: %s", id, n)
 		}
 	}
 }

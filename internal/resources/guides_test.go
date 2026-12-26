@@ -45,22 +45,27 @@ func TestUnit_Guides_EveryActionIDExistsInTheCatalog(t *testing.T) {
 		ids[s.ID] = true
 	}
 	for _, g := range Guides {
-		t.Run(g.Slug, func(t *testing.T) {
-			named := 0
-			for _, m := range codeSpan.FindAllStringSubmatch(g.Body(), -1) {
-				span := m[1]
-				if !actionLike.MatchString(span) || fieldPaths[span] {
-					continue
-				}
-				named++
-				if !ids[span] {
-					t.Errorf("%s names %q, which is not a catalog action", g.Slug, span)
-				}
-			}
-			if named < 8 {
-				t.Errorf("%s names %d actions; a guide should lead through real actions", g.Slug, named)
-			}
-		})
+		t.Run(g.Slug, func(t *testing.T) { checkGuideActionIDs(t, g, ids) })
+	}
+}
+
+// checkGuideActionIDs checks that every action a guide names is one of ids,
+// and that it names enough of them.
+func checkGuideActionIDs(t *testing.T, g Guide, ids map[string]bool) {
+	t.Helper()
+	named := 0
+	for _, m := range codeSpan.FindAllStringSubmatch(g.Body(), -1) {
+		span := m[1]
+		if !actionLike.MatchString(span) || fieldPaths[span] {
+			continue
+		}
+		named++
+		if !ids[span] {
+			t.Errorf("%s names %q, which is not a catalog action", g.Slug, span)
+		}
+	}
+	if named < 8 {
+		t.Errorf("%s names %d actions; a guide should lead through real actions", g.Slug, named)
 	}
 }
 

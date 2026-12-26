@@ -252,11 +252,7 @@ func TestLoginBegin_SendsNoCredential(t *testing.T) {
 func TestStepUpRefusals_SentOnce(t *testing.T) {
 	const stepUp = "fresh step-up authentication is required"
 	const expired = "Invalid or expired token"
-	for _, tc := range []struct {
-		id, detail, hint string
-		renewed          []string
-		args             map[string]any
-	}{
+	for _, tc := range []stepUpCase{
 		{passkey.ActionRename, stepUp, "refused the stepUpToken", []string{expired}, map[string]any{"id": "p1", "name": "n", "stepUpToken": "old"}},
 		{passkey.ActionDelete, stepUp, "refused the stepUpToken", []string{expired}, map[string]any{"id": "p1", "stepUpToken": "old"}},
 		{passkey.ActionRegistrationBegin, stepUp, "refused the stepUpToken", []string{expired}, map[string]any{"stepUpToken": "old"}},
@@ -265,26 +261,42 @@ func TestStepUpRefusals_SentOnce(t *testing.T) {
 		{passkey.ActionRecoveryCodesRegenerate, stepUp, "refused the stepUpToken", []string{expired}, map[string]any{"stepUpToken": "old"}},
 		{passkey.ActionStepUpPassword, "password is incorrect", "refused the password passed", []string{expired, stepUp}, map[string]any{"password": "Wrong-1"}},
 	} {
-		t.Run(tc.id+"/"+tc.detail, func(t *testing.T) {
-			hits, renewals, text := stepUpCall(t, tc.id, tc.detail, tc.args)
-			if hits != 1 || renewals != 1 {
-				t.Fatalf("route reached %d times, logins and refreshes %d, want 1 and 1", hits, renewals)
-			}
-			if !strings.Contains(text, tc.hint) || !strings.Contains(text, "without renewing its session") || strings.Contains(text, "Check ARCANE_API_KEY") {
-				t.Errorf("hint of the refused argument = %q", text)
-			}
-		})
+		t.Run(tc.id+"/"+tc.detail, tc.checkSentOnce)
 		for _, detail := range tc.renewed {
-			t.Run(tc.id+"/"+detail, func(t *testing.T) {
-				hits, renewals, text := stepUpCall(t, tc.id, detail, tc.args)
-				if hits != 2 || renewals != 2 {
-					t.Fatalf("route reached %d times, logins and refreshes %d, want 2 and 2", hits, renewals)
-				}
-				if !strings.Contains(text, "Check ARCANE_API_KEY") {
-					t.Errorf("a renewed 401 lost the credential hint: %q", text)
-				}
-			})
+			t.Run(tc.id+"/"+detail, func(t *testing.T) { tc.checkRenewed(t, detail) })
 		}
+	}
+}
+
+// stepUpCase is a call whose argument Arcane refuses with a 401 that says
+// detail, the hint it gets, and the details of the 401s that are renewed.
+type stepUpCase struct {
+	id, detail, hint string
+	renewed          []string
+	args             map[string]any
+}
+
+// checkSentOnce checks that the refusal of the argument is not replayed.
+func (tc stepUpCase) checkSentOnce(t *testing.T) {
+	hits, renewals, text := stepUpCall(t, tc.id, tc.detail, tc.args)
+	if hits != 1 || renewals != 1 {
+		t.Fatalf("route reached %d times, logins and refreshes %d, want 1 and 1", hits, renewals)
+	}
+	if !strings.Contains(text, tc.hint) || !strings.Contains(text, "without renewing its session") || strings.Contains(text, "Check ARCANE_API_KEY") {
+		t.Errorf("hint of the refused argument = %q", text)
+	}
+}
+
+// checkRenewed checks that a 401 that says detail is renewed and replayed
+// once.
+func (tc stepUpCase) checkRenewed(t *testing.T, detail string) {
+	t.Helper()
+	hits, renewals, text := stepUpCall(t, tc.id, detail, tc.args)
+	if hits != 2 || renewals != 2 {
+		t.Fatalf("route reached %d times, logins and refreshes %d, want 2 and 2", hits, renewals)
+	}
+	if !strings.Contains(text, "Check ARCANE_API_KEY") {
+		t.Errorf("a renewed 401 lost the credential hint: %q", text)
 	}
 }
 

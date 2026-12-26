@@ -595,23 +595,7 @@ func TestUnit_Redact_SchemaGolden(t *testing.T) {
 	if err := json.Unmarshal(api.OpenAPI, &spec); err != nil {
 		t.Fatal(err)
 	}
-	responses := map[string]map[string]any{}
-	for _, ops := range spec.Paths {
-		for _, raw := range ops {
-			var op struct {
-				OperationID string `json:"operationId"`
-				Responses   map[string]struct {
-					Content map[string]struct {
-						Schema map[string]any `json:"schema"`
-					} `json:"content"`
-				} `json:"responses"`
-			}
-			if json.Unmarshal(raw, &op) != nil {
-				continue
-			}
-			responses[op.OperationID] = op.Responses["200"].Content["application/json"].Schema
-		}
-	}
+	responses := okResponseSchemas(spec.Paths)
 	g := &fixtureGen{schemas: spec.Components.Schemas}
 	var b strings.Builder
 	actions := make([]string, 0, len(resourceOperations))
@@ -642,12 +626,42 @@ func TestUnit_Redact_SchemaGolden(t *testing.T) {
 			b.WriteString(l + "\n")
 		}
 	}
+	checkRedactionGolden(t, b.String())
+}
+
+// okResponseSchemas returns the JSON schema of the 200 answer of every
+// operation of the document's paths, by operation ID.
+func okResponseSchemas(paths map[string]map[string]json.RawMessage) map[string]map[string]any {
+	responses := map[string]map[string]any{}
+	for _, ops := range paths {
+		for _, raw := range ops {
+			var op struct {
+				OperationID string `json:"operationId"`
+				Responses   map[string]struct {
+					Content map[string]struct {
+						Schema map[string]any `json:"schema"`
+					} `json:"content"`
+				} `json:"responses"`
+			}
+			if json.Unmarshal(raw, &op) != nil {
+				continue
+			}
+			responses[op.OperationID] = op.Responses["200"].Content["application/json"].Schema
+		}
+	}
+	return responses
+}
+
+// checkRedactionGolden compares the redaction of the schema fields with
+// testdata/redaction.golden, which -update writes first.
+func checkRedactionGolden(t *testing.T, got string) {
+	t.Helper()
 	golden := filepath.Join("testdata", "redaction.golden")
 	if *updateGolden {
 		if err := os.MkdirAll("testdata", 0o750); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(golden, []byte(b.String()), 0o600); err != nil {
+		if err := os.WriteFile(golden, []byte(got), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -655,8 +669,8 @@ func TestUnit_Redact_SchemaGolden(t *testing.T) {
 	if err != nil {
 		t.Fatalf("%v (run with -update to create it)", err)
 	}
-	if string(want) != b.String() {
-		t.Errorf("the redaction of the schema fields changed (review it, then run with -update):\n%s", lineDiff(string(want), b.String()))
+	if string(want) != got {
+		t.Errorf("the redaction of the schema fields changed (review it, then run with -update):\n%s", lineDiff(string(want), got))
 	}
 }
 

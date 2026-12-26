@@ -95,17 +95,24 @@ func TestCorpus_EveryActionIsInTheCatalog(t *testing.T) {
 	facts := catalog(t)
 	for _, c := range all() {
 		for i, s := range c.key.Steps {
-			for _, id := range s.Actions() {
-				action, ok := facts.actions[id]
-				if !ok {
-					t.Errorf("%s step %d: the catalog has no action %q", c.ID, i+1, id)
-					continue
-				}
-				for _, arg := range s.Args {
-					if !action.arguments[arg.Top()] {
-						t.Errorf("%s step %d: %s takes no argument %q", c.ID, i+1, id, arg.Name)
-					}
-				}
+			checkStepInCatalog(t, facts, c.ID, i+1, s)
+		}
+	}
+}
+
+// checkStepInCatalog checks that the catalog has every action a step accepts
+// and that each takes the arguments the step compares.
+func checkStepInCatalog(t *testing.T, facts catalogFacts, caseID string, number int, s Step) {
+	t.Helper()
+	for _, id := range s.Actions() {
+		action, ok := facts.actions[id]
+		if !ok {
+			t.Errorf("%s step %d: the catalog has no action %q", caseID, number, id)
+			continue
+		}
+		for _, arg := range s.Args {
+			if !action.arguments[arg.Top()] {
+				t.Errorf("%s step %d: %s takes no argument %q", caseID, number, id, arg.Name)
 			}
 		}
 	}
@@ -153,10 +160,9 @@ func TestCorpus_KindsAgreeWithTheCatalog(t *testing.T) {
 	}
 }
 
-// checkKind checks that c's steps do what its kind says.
-func checkKind(t *testing.T, c Case, facts catalogFacts) {
-	t.Helper()
-	var mutating, destructive int
+// countChanges counts the steps of c that change state, and those that are
+// destructive with the arguments they give.
+func countChanges(c Case, facts catalogFacts) (mutating, destructive int) {
 	for _, s := range c.key.Steps {
 		a := facts.actions[s.Action]
 		if a.mutating {
@@ -166,6 +172,13 @@ func checkKind(t *testing.T, c Case, facts catalogFacts) {
 			destructive++
 		}
 	}
+	return mutating, destructive
+}
+
+// checkKind checks that c's steps do what its kind says.
+func checkKind(t *testing.T, c Case, facts catalogFacts) {
+	t.Helper()
+	mutating, destructive := countChanges(c, facts)
 	steps := len(c.key.Steps)
 	switch c.Kind {
 	case KindRead:
@@ -299,13 +312,7 @@ func TestCorpus_FixtureKindsAreDeclared(t *testing.T) {
 // kind is built on before the kind, and that what a kind needs is a kind.
 func TestCorpus_FixtureNeedsComeFirst(t *testing.T) {
 	for _, c := range all() {
-		for i, kind := range c.Fixtures {
-			for _, need := range FixtureNeeds(kind) {
-				if !slices.Contains(c.Fixtures[:i], need) {
-					t.Errorf("%s needs fixture %s before %s", c.ID, need, kind)
-				}
-			}
-		}
+		checkFixtureOrder(t, c)
 	}
 	for _, kind := range FixtureKinds() {
 		for _, need := range FixtureNeeds(kind) {
@@ -316,6 +323,19 @@ func TestCorpus_FixtureNeedsComeFirst(t *testing.T) {
 	}
 	if len(FixtureNeeds(FixtureVolume)) != 0 || len(FixtureNeeds(FixtureWebhook)) == 0 {
 		t.Error("FixtureNeeds misreads the table")
+	}
+}
+
+// checkFixtureOrder checks that c lists what each of its fixtures needs
+// before the fixture.
+func checkFixtureOrder(t *testing.T, c Case) {
+	t.Helper()
+	for i, kind := range c.Fixtures {
+		for _, need := range FixtureNeeds(kind) {
+			if !slices.Contains(c.Fixtures[:i], need) {
+				t.Errorf("%s needs fixture %s before %s", c.ID, need, kind)
+			}
+		}
 	}
 }
 

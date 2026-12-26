@@ -60,38 +60,44 @@ func read(t *testing.T, cs *mcp.ClientSession, uri string) (map[string]any, erro
 }
 
 func TestList_CallShapePerSurface(t *testing.T) {
-	tests := []struct {
-		surface      string
-		wantTool     string
-		wantCall     string
-		wantDestCall string
-	}{
+	tests := []callShapeCase{
 		{config.SurfaceDynamic, "arcane_execute_action", `arcane_execute_action {"action":"container.list","params":{...}}`, `arcane_execute_action {"action":"container.delete","params":{...},"confirm":true}`},
 		{config.SurfaceMeta, "arcane_container", `arcane_container {"action":"list","params":{...}}`, `arcane_container {"action":"delete","params":{...},"confirm":true}`},
 		{config.SurfaceIndividual, "arcane_container_list", `arcane_container_list {...params}`, `arcane_container_delete {...params,"confirm":true}`},
 	}
 	for _, tt := range tests {
-		t.Run(tt.surface, func(t *testing.T) {
-			list, err := read(t, session(t, tt.surface, actioncatalog.Options{}), manifest.ListURI)
-			if err != nil {
-				t.Fatalf("read: %v", err)
-			}
-			actions := jsontree.Arr(t, list, "actions")
-			if list["surface"] != tt.surface || int(jsontree.At[float64](t, list, "count")) != len(actions) || len(actions) < 400 {
-				t.Fatalf("list header = %v %v", list["surface"], list["count"])
-			}
-			byID := map[string]map[string]any{}
-			for _, a := range actions {
-				m := jsontree.Obj(t, a)
-				byID[jsontree.Str(t, m, "id")] = m
-			}
-			if got := byID["container.list"]; got["tool"] != tt.wantTool || got["call"] != tt.wantCall {
-				t.Errorf("container.list = %v", got)
-			}
-			if got := byID["container.delete"]; got["call"] != tt.wantDestCall || got["destructive"] != true {
-				t.Errorf("container.delete = %v", got)
-			}
-		})
+		t.Run(tt.surface, tt.check)
+	}
+}
+
+// callShapeCase is a surface, and how its list spells the call of a read and
+// of a destructive action.
+type callShapeCase struct {
+	surface      string
+	wantTool     string
+	wantCall     string
+	wantDestCall string
+}
+
+func (tt callShapeCase) check(t *testing.T) {
+	list, err := read(t, session(t, tt.surface, actioncatalog.Options{}), manifest.ListURI)
+	if err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	actions := jsontree.Arr(t, list, "actions")
+	if list["surface"] != tt.surface || int(jsontree.At[float64](t, list, "count")) != len(actions) || len(actions) < 400 {
+		t.Fatalf("list header = %v %v", list["surface"], list["count"])
+	}
+	byID := map[string]map[string]any{}
+	for _, a := range actions {
+		m := jsontree.Obj(t, a)
+		byID[jsontree.Str(t, m, "id")] = m
+	}
+	if got := byID["container.list"]; got["tool"] != tt.wantTool || got["call"] != tt.wantCall {
+		t.Errorf("container.list = %v", got)
+	}
+	if got := byID["container.delete"]; got["call"] != tt.wantDestCall || got["destructive"] != true {
+		t.Errorf("container.delete = %v", got)
 	}
 }
 

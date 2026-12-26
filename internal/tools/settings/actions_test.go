@@ -124,18 +124,7 @@ func TestDestructiveClassification_Secrets(t *testing.T) {
 		spec := lookup(t, id)
 		for _, key := range all {
 			for _, value := range []string{"new-secret", "", "XXXXXXXXXX"} {
-				args := map[string]any{"environmentId": "0", "body": map[string]any{"autoUpdate": "true", key: value}}
-				want := slices.Contains(own, key)
-				if got := spec.DestructiveFor(args); got != want {
-					t.Errorf("%s DestructiveFor(%s=%q) = %v, want %v", id, key, value, got, want)
-				}
-				wantNote := ""
-				if want {
-					wantNote = notes[id]
-				}
-				if got := spec.ConfirmNoteFor(args); got != wantNote {
-					t.Errorf("%s ConfirmNoteFor(%s=%q) = %q, want %q", id, key, value, got, wantNote)
-				}
+				checkSecretConfirmation(t, spec, key, value, slices.Contains(own, key), notes[id])
 			}
 		}
 	}
@@ -147,6 +136,23 @@ func TestDestructiveClassification_Secrets(t *testing.T) {
 		if got := lookup(t, id).DestructiveWhenText(); got != want {
 			t.Errorf("%s DestructiveWhenText = %q, want %q", id, got, want)
 		}
+	}
+}
+
+// checkSecretConfirmation checks whether an update that sends value for the
+// secret key is destructive, and that it then shows note and otherwise none.
+func checkSecretConfirmation(t *testing.T, spec *toolutil.ActionSpec, key, value string, want bool, note string) {
+	t.Helper()
+	args := map[string]any{"environmentId": "0", "body": map[string]any{"autoUpdate": "true", key: value}}
+	if got := spec.DestructiveFor(args); got != want {
+		t.Errorf("%s DestructiveFor(%s=%q) = %v, want %v", spec.ID, key, value, got, want)
+	}
+	wantNote := ""
+	if want {
+		wantNote = note
+	}
+	if got := spec.ConfirmNoteFor(args); got != wantNote {
+		t.Errorf("%s ConfirmNoteFor(%s=%q) = %q, want %q", spec.ID, key, value, got, wantNote)
 	}
 }
 
@@ -329,6 +335,18 @@ func TestJobSchedules_SentToTheirAction(t *testing.T) {
 			t.Errorf("job.schedules_update takes no %s", key)
 		}
 	}
+	checkNoExampleSendsJobSchedules(t)
+	for _, id := range []string{settings.ActionEnvironmentGet, settings.ActionEnvironmentUpdate} {
+		if steps := strings.Join(lookup(t, id).NextSteps, " "); !strings.Contains(steps, "`job.schedules_update`") {
+			t.Errorf("%s next steps = %q, want job.schedules_update", id, steps)
+		}
+	}
+}
+
+// checkNoExampleSendsJobSchedules checks that no example body of the domain
+// holds a job interval.
+func checkNoExampleSendsJobSchedules(t *testing.T) {
+	t.Helper()
 	for _, s := range settings.Specs() {
 		examples := []any{s.Example["body"], s.ParamNotes["body"].Example}
 		for _, e := range examples {
@@ -338,11 +356,6 @@ func TestJobSchedules_SentToTheirAction(t *testing.T) {
 					t.Errorf("%s has an example that sends %s, which Arcane refuses", s.ID, key)
 				}
 			}
-		}
-	}
-	for _, id := range []string{settings.ActionEnvironmentGet, settings.ActionEnvironmentUpdate} {
-		if steps := strings.Join(lookup(t, id).NextSteps, " "); !strings.Contains(steps, "`job.schedules_update`") {
-			t.Errorf("%s next steps = %q, want job.schedules_update", id, steps)
 		}
 	}
 }

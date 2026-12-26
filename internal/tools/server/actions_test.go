@@ -37,43 +37,50 @@ func TestReady_PublicProbe(t *testing.T) {
 	if spec.Mutating || spec.Destructive || !spec.Idempotent || spec.Since != "" {
 		t.Fatalf("server.ready: mutating=%v destructive=%v idempotent=%v since=%q", spec.Mutating, spec.Destructive, spec.Idempotent, spec.Since)
 	}
-	tests := []struct {
-		name    string
-		status  int
-		body    string
-		wantErr string
-	}{
+	tests := []readyCase{
 		{"ready", http.StatusOK, `{"status":"ready","checks":{"database":"ok","docker":"ok"}}`, ""},
 		{"docker down", http.StatusServiceUnavailable, `{"status":"not_ready","checks":{"database":"ok","docker":"connect to Docker: refused"}}`, `503 {"status":"not_ready","checks":{"database":"ok","docker":"connect to Docker: refused"}}`},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if r.Method != http.MethodGet || r.URL.Path != "/api/health/ready" || r.Header.Get("X-API-Key") != "" || r.Header.Get("Authorization") != "" {
-					t.Errorf("request = %s %s with credentials %q %q", r.Method, r.URL, r.Header.Get("X-API-Key"), r.Header.Get("Authorization"))
-				}
-				w.Header().Set("Content-Type", "application/json")
-				w.WriteHeader(tt.status)
-				_, _ = io.WriteString(w, tt.body)
-			}))
-			defer srv.Close()
-			c, _ := arcane.New(arcane.Options{BaseURL: srv.URL, APIKey: "k"})
-			res, runErr := spec.Run(context.Background(), &toolutil.Deps{Client: c, EnvironmentID: "0"}, map[string]any{})
-			if tt.wantErr != "" {
-				if runErr == nil || !strings.Contains(runErr.Error(), tt.wantErr) {
-					t.Fatalf("err = %v, want %q", runErr, tt.wantErr)
-				}
-				return
-			}
-			if runErr != nil {
-				t.Fatalf("Run: %v", runErr)
-			}
-			if res.Data["status"] != "ready" || jsontree.Obj(t, res.Data, "checks")["docker"] != "ok" {
-				t.Fatalf("data = %v", res.Data)
-			}
-			outputfit.Check(t, server.ActionReady, res.Data)
-		})
+		t.Run(tt.name, func(t *testing.T) { tt.check(t, spec) })
 	}
+}
+
+// readyCase is Arcane's answer to the readiness probe, and the error the call
+// ends in, if any.
+type readyCase struct {
+	name    string
+	status  int
+	body    string
+	wantErr string
+}
+
+func (tt readyCase) check(t *testing.T, spec *toolutil.ActionSpec) {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/api/health/ready" || r.Header.Get("X-API-Key") != "" || r.Header.Get("Authorization") != "" {
+			t.Errorf("request = %s %s with credentials %q %q", r.Method, r.URL, r.Header.Get("X-API-Key"), r.Header.Get("Authorization"))
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(tt.status)
+		_, _ = io.WriteString(w, tt.body)
+	}))
+	defer srv.Close()
+	c, _ := arcane.New(arcane.Options{BaseURL: srv.URL, APIKey: "k"})
+	res, runErr := spec.Run(context.Background(), &toolutil.Deps{Client: c, EnvironmentID: "0"}, map[string]any{})
+	if tt.wantErr != "" {
+		if runErr == nil || !strings.Contains(runErr.Error(), tt.wantErr) {
+			t.Fatalf("err = %v, want %q", runErr, tt.wantErr)
+		}
+		return
+	}
+	if runErr != nil {
+		t.Fatalf("Run: %v", runErr)
+	}
+	if res.Data["status"] != "ready" || jsontree.Obj(t, res.Data, "checks")["docker"] != "ok" {
+		t.Fatalf("data = %v", res.Data)
+	}
+	outputfit.Check(t, server.ActionReady, res.Data)
 }
 
 // buildCatalog builds the full catalog once for the tests that read it.

@@ -61,14 +61,7 @@ func lastRecord(t *testing.T, log *bytes.Buffer) map[string]any {
 }
 
 func TestRegister_ElicitsAndAudits(t *testing.T) {
-	tests := []struct {
-		name    string
-		answer  string
-		tool    string
-		args    map[string]any
-		wantRun bool
-		want    map[string]any
-	}{
+	tests := []elicitCase{
 		{
 			"accepted", "accept", dynamic.ExecuteToolName,
 			map[string]any{"action": "widget.delete"},
@@ -113,37 +106,77 @@ func TestRegister_ElicitsAndAudits(t *testing.T) {
 		},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			var runs atomic.Int32
-			del := toolutil.ActionSpec{
-				ID: "widget.delete", Domain: "widget", Action: "delete", OperationID: "op-delete", Title: "Delete a widget", Description: "Delete a widget.",
-				Mutating: true, Destructive: true, InputSchema: map[string]any{"type": "object"},
-				Handler: func(context.Context, *toolutil.Deps, *toolutil.ActionSpec, map[string]any) (*toolutil.Result, error) {
-					runs.Add(1)
-					return &toolutil.Result{Text: "ran"}, nil
-				},
-			}
-			cat, err := actioncatalog.Build([]toolutil.ActionSpec{del}, actioncatalog.Options{})
-			if err != nil {
-				t.Fatal(err)
-			}
-			var log bytes.Buffer
-			cs := connectEliciting(t, cat, tt.answer, &log)
-			res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: tt.tool, Arguments: tt.args})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if ran := runs.Load() == 1; ran != tt.wantRun {
-				t.Fatalf("ran = %v: %q", ran, text(t, res))
-			}
-			got := lastRecord(t, &log)
-			for k, v := range tt.want {
-				if got[k] != v {
-					t.Fatalf("%s = %v, want %v (record %v)", k, got[k], v, got)
-				}
-			}
-		})
+		t.Run(tt.name, tt.check)
 	}
+}
+
+// elicitCase is a call whose confirmation, if asked, gets answer: whether the
+// action ran and what the audit record holds.
+type elicitCase struct {
+	name    string
+	answer  string
+	tool    string
+	args    map[string]any
+	wantRun bool
+	want    map[string]any
+}
+
+func (tt elicitCase) check(t *testing.T) {
+	var runs atomic.Int32
+	del := toolutil.ActionSpec{
+		ID: "widget.delete", Domain: "widget", Action: "delete", OperationID: "op-delete", Title: "Delete a widget", Description: "Delete a widget.",
+		Mutating: true, Destructive: true, InputSchema: map[string]any{"type": "object"},
+		Handler: func(context.Context, *toolutil.Deps, *toolutil.ActionSpec, map[string]any) (*toolutil.Result, error) {
+			runs.Add(1)
+			return &toolutil.Result{Text: "ran"}, nil
+		},
+	}
+	cat, err := actioncatalog.Build([]toolutil.ActionSpec{del}, actioncatalog.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var log bytes.Buffer
+	cs := connectEliciting(t, cat, tt.answer, &log)
+	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: tt.tool, Arguments: tt.args})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ran := runs.Load() == 1; ran != tt.wantRun {
+		t.Fatalf("ran = %v: %q", ran, text(t, res))
+	}
+	got := lastRecord(t, &log)
+	for k, v := range tt.want {
+		if got[k] != v {
+			t.Fatalf("%s = %v, want %v (record %v)", k, got[k], v, got)
+		}
+	}
+}
+
+// sendRaw sends a JSON-RPC message written by hand.
+func sendRaw(t *testing.T, conn mcp.Connection, raw string) {
+	t.Helper()
+	msg, decodeErr := jsonrpc.DecodeMessage([]byte(raw))
+	if decodeErr != nil {
+		t.Fatal(decodeErr)
+	}
+	if writeErr := conn.Write(context.Background(), msg); writeErr != nil {
+		t.Fatal(writeErr)
+	}
+}
+
+// readResponse reads the next message, which must be a response without an
+// error.
+func readResponse(t *testing.T, conn mcp.Connection) *jsonrpc.Response {
+	t.Helper()
+	msg, readErr := conn.Read(context.Background())
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	resp, ok := msg.(*jsonrpc.Response)
+	if !ok || resp.Error != nil {
+		t.Fatalf("message %#v, want a response", msg)
+	}
+	return resp
 }
 
 // TestExecute_RawArguments_Refused: a tools/call that leaves arguments out
@@ -172,31 +205,9 @@ func TestExecute_RawArguments_Refused(t *testing.T) {
 		_ = conn.Close()
 		_ = ss.Wait()
 	})
-	send := func(t *testing.T, raw string) {
-		t.Helper()
-		msg, decodeErr := jsonrpc.DecodeMessage([]byte(raw))
-		if decodeErr != nil {
-			t.Fatal(decodeErr)
-		}
-		if writeErr := conn.Write(ctx, msg); writeErr != nil {
-			t.Fatal(writeErr)
-		}
-	}
-	answer := func(t *testing.T) *jsonrpc.Response {
-		t.Helper()
-		msg, readErr := conn.Read(ctx)
-		if readErr != nil {
-			t.Fatal(readErr)
-		}
-		resp, ok := msg.(*jsonrpc.Response)
-		if !ok || resp.Error != nil {
-			t.Fatalf("message %#v, want a response", msg)
-		}
-		return resp
-	}
-	send(t, `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"raw","version":"test"}}}`)
-	answer(t)
-	send(t, `{"jsonrpc":"2.0","method":"notifications/initialized","params":{}}`)
+	sendRaw(t, conn, `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"raw","version":"test"}}}`)
+	readResponse(t, conn)
+	sendRaw(t, conn, `{"jsonrpc":"2.0","method":"notifications/initialized","params":{}}`)
 	for i, tt := range []struct {
 		name, arguments, want, not string
 	}{
@@ -204,9 +215,9 @@ func TestExecute_RawArguments_Refused(t *testing.T) {
 		{"a list", `,"arguments":[1]`, "arguments must be {action, params, confirm}: json: cannot unmarshal array", "invalid params"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			send(t, fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":%q%s}}`, i+2, dynamic.ExecuteToolName, tt.arguments))
+			sendRaw(t, conn, fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":%q%s}}`, i+2, dynamic.ExecuteToolName, tt.arguments))
 			var res mcp.CallToolResult
-			if decodeErr := json.Unmarshal(answer(t).Result, &res); decodeErr != nil {
+			if decodeErr := json.Unmarshal(readResponse(t, conn).Result, &res); decodeErr != nil {
 				t.Fatal(decodeErr)
 			}
 			got := text(t, &res)

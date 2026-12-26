@@ -92,41 +92,46 @@ func TestRegister_NextStepsSpelledForTheSurface(t *testing.T) {
 	quiet := toolutil.Policy{Audit: toolutil.AuditOptions{Disabled: true}}
 	safe := quiet
 	safe.SafeMode = true
-	tests := []struct {
-		name    string
-		policy  toolutil.Policy
-		action  string
-		isError bool
-		want    []string // empty: no Next steps section
-	}{
+	tests := []nextStepsCase{
 		{"successful read", quiet, "get", false, []string{"- List the others with `arcane_widget_list`.", "- `arcane_widget_delete`: Delete a widget (destructive: needs confirm)"}},
 		{"safe-mode preview", safe, "update", true, nil},
 		{"error", quiet, "fail", true, nil},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			cs := connectPolicy(t, nextStepsCatalog(t), tt.policy)
-			res, err := cs.CallTool(context.Background(), callFor(tt.action))
-			if err != nil {
-				t.Fatal(err)
-			}
-			text := textOf(res)
-			if res.IsError != tt.isError {
-				t.Fatalf("IsError = %v: %q", res.IsError, text)
-			}
-			if len(tt.want) == 0 {
-				if strings.Contains(text, "Next steps") {
-					t.Fatalf("unexpected next steps:\n%s", text)
-				}
-				return
-			}
-			_, section, found := strings.Cut(text, "### Next steps\n\n")
-			if !found {
-				t.Fatalf("no next steps:\n%s", text)
-			}
-			if got := strings.TrimSpace(section); got != strings.Join(tt.want, "\n") {
-				t.Fatalf("next steps:\n%s\nwant:\n%s", got, strings.Join(tt.want, "\n"))
-			}
-		})
+		t.Run(tt.name, tt.check)
+	}
+}
+
+// nextStepsCase is a call and the next steps its result ends with.
+type nextStepsCase struct {
+	name    string
+	policy  toolutil.Policy
+	action  string
+	isError bool
+	want    []string // empty: no Next steps section
+}
+
+func (tt nextStepsCase) check(t *testing.T) {
+	cs := connectPolicy(t, nextStepsCatalog(t), tt.policy)
+	res, err := cs.CallTool(context.Background(), callFor(tt.action))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := textOf(res)
+	if res.IsError != tt.isError {
+		t.Fatalf("IsError = %v: %q", res.IsError, text)
+	}
+	if len(tt.want) == 0 {
+		if strings.Contains(text, "Next steps") {
+			t.Fatalf("unexpected next steps:\n%s", text)
+		}
+		return
+	}
+	_, section, found := strings.Cut(text, "### Next steps\n\n")
+	if !found {
+		t.Fatalf("no next steps:\n%s", text)
+	}
+	if got := strings.TrimSpace(section); got != strings.Join(tt.want, "\n") {
+		t.Fatalf("next steps:\n%s\nwant:\n%s", got, strings.Join(tt.want, "\n"))
 	}
 }

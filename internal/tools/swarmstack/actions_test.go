@@ -91,7 +91,15 @@ func TestUsage_V321Notes(t *testing.T) {
 			}
 		}
 	}
-	// The sort keys Arcane v3.5.0 added (#5822).
+	checkSortNotes(t)
+	checkSourceUpdateNotes(t)
+	checkResolveImageCaveats(t)
+}
+
+// checkSortNotes checks that the sort keys Arcane v3.5.0 added (#5822) are
+// named.
+func checkSortNotes(t *testing.T) {
+	t.Helper()
 	for id, want := range map[string]string{
 		swarmstack.ActionList:     "createdAt and updatedAt",
 		swarmstack.ActionServices: "since Arcane v3.5.0, stackName",
@@ -101,12 +109,24 @@ func TestUsage_V321Notes(t *testing.T) {
 			t.Errorf("%s sort note lacks %q: %q", id, want, d)
 		}
 	}
+}
+
+// checkSourceUpdateNotes checks that the note of every part of a source says
+// what leaving it out keeps.
+func checkSourceUpdateNotes(t *testing.T) {
+	t.Helper()
 	notes := spec(t, swarmstack.ActionSourceUpdate).ParamNotes
 	for _, p := range []string{"composeContent", "overrideContent", "envContent", "files"} {
 		if d := notes[p].Description; !strings.Contains(d, "Left out, the saved") {
 			t.Errorf("source_update %s note = %q, want the partial-update rule", p, d)
 		}
 	}
+}
+
+// checkResolveImageCaveats checks what the texts say an Arcane older than
+// v3.3.0 does to a service whose pinned digest is kept.
+func checkResolveImageCaveats(t *testing.T) {
+	t.Helper()
 	if d := spec(t, swarmstack.ActionDeploy).ParamNotes["resolveImage"].Description; !strings.Contains(d, "Placement.Platforms") || !strings.Contains(d, "Since Arcane v3.3.0 an update that keeps a service's pinned digest also keeps the platform constraints") {
 		t.Errorf("deploy resolveImage note lacks the platforms caveat of the releases before v3.3.0 (#5214): %q", d)
 	}

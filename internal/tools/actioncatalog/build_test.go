@@ -92,13 +92,7 @@ func TestBuild_Invalid_ReturnsError(t *testing.T) {
 }
 
 func TestBuild_Exclude_EveryNameForm(t *testing.T) {
-	const reason = "excluded by the server configuration (ARCANE_MCP_EXCLUDE_TOOLS)"
-	tests := []struct {
-		name    string
-		exclude []string
-		want    string
-		gone    []string
-	}{
+	tests := []exclusionCase{
 		{"canonical ID", []string{"container.get"}, "container.list,container.restart,image.list,volume.list", []string{"container.get"}},
 		{"domain", []string{"container"}, "image.list,volume.list", []string{"container.get", "container.list", "container.restart"}},
 		{"meta tool", []string{"arcane_image"}, "container.get,container.list,container.restart,volume.list", []string{"image.list"}},
@@ -107,23 +101,35 @@ func TestBuild_Exclude_EveryNameForm(t *testing.T) {
 		{"unknown names ignored", []string{"nothing"}, "container.get,container.list,container.restart,image.list,volume.list", nil},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			cat, err := actioncatalog.Build(sample(), actioncatalog.Options{Exclude: tt.exclude})
-			if err != nil {
-				t.Fatalf("Build: %v", err)
-			}
-			if got := ids(cat.Actions()); got != tt.want {
-				t.Fatalf("Actions = %s, want %s", got, tt.want)
-			}
-			for _, id := range tt.gone {
-				if r, ok := cat.Withheld(id); !ok || r != reason {
-					t.Errorf("Withheld(%q) = %q, %v", id, r, ok)
-				}
-				if _, ok := cat.Lookup(id); ok {
-					t.Errorf("Lookup(%q) found an excluded action", id)
-				}
-			}
-		})
+		t.Run(tt.name, tt.check)
+	}
+}
+
+// exclusionCase is a list of exclusions, the actions it leaves and those it
+// withholds.
+type exclusionCase struct {
+	name    string
+	exclude []string
+	want    string
+	gone    []string
+}
+
+func (tt exclusionCase) check(t *testing.T) {
+	const reason = "excluded by the server configuration (ARCANE_MCP_EXCLUDE_TOOLS)"
+	cat, err := actioncatalog.Build(sample(), actioncatalog.Options{Exclude: tt.exclude})
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	if got := ids(cat.Actions()); got != tt.want {
+		t.Fatalf("Actions = %s, want %s", got, tt.want)
+	}
+	for _, id := range tt.gone {
+		if r, ok := cat.Withheld(id); !ok || r != reason {
+			t.Errorf("Withheld(%q) = %q, %v", id, r, ok)
+		}
+		if _, ok := cat.Lookup(id); ok {
+			t.Errorf("Lookup(%q) found an excluded action", id)
+		}
 	}
 }
 
@@ -202,37 +208,42 @@ func TestToolNames(t *testing.T) {
 // that does exclude something is not. Not parallel: it swaps the default
 // logger.
 func TestBuild_Exclude_UnmatchedEntriesWarn(t *testing.T) {
-	tests := []struct {
-		name    string
-		exclude []string
-		want    []string
-	}{
+	tests := []unmatchedCase{
 		{"every matching form", []string{"container.get", "image", "arcane_volume", "arcane_container_list"}, nil},
 		{"a typo", []string{"containers", "image"}, []string{"containers"}},
 		{"names that are aliases, not exclusion forms", []string{"arcane_container.get", "list-images", "  "}, []string{"arcane_container.get", "list-images"}},
 		{"several, sorted, once each", []string{"zzz", "aaa", "zzz"}, []string{"aaa", "zzz"}},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			var log bytes.Buffer
-			prev := slog.Default()
-			slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
-			t.Cleanup(func() { slog.SetDefault(prev) })
-			cat, err := actioncatalog.Build(sample(), actioncatalog.Options{Exclude: tt.exclude})
-			if err != nil {
-				t.Fatalf("Build: %v", err)
-			}
-			if got := cat.UnmatchedExclusions(); !slices.Equal(got, tt.want) {
-				t.Fatalf("UnmatchedExclusions = %q, want %q", got, tt.want)
-			}
-			if n := strings.Count(log.String(), "level=WARN"); n != len(tt.want) {
-				t.Fatalf("%d warnings, want %d:\n%s", n, len(tt.want), log.String())
-			}
-			for _, e := range tt.want {
-				if !strings.Contains(log.String(), "entry="+e) {
-					t.Errorf("no warning names %q:\n%s", e, log.String())
-				}
-			}
-		})
+		t.Run(tt.name, tt.check)
+	}
+}
+
+// unmatchedCase is a list of exclusions and those of them that match nothing.
+type unmatchedCase struct {
+	name    string
+	exclude []string
+	want    []string
+}
+
+func (tt unmatchedCase) check(t *testing.T) {
+	var log bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	cat, err := actioncatalog.Build(sample(), actioncatalog.Options{Exclude: tt.exclude})
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	if got := cat.UnmatchedExclusions(); !slices.Equal(got, tt.want) {
+		t.Fatalf("UnmatchedExclusions = %q, want %q", got, tt.want)
+	}
+	if n := strings.Count(log.String(), "level=WARN"); n != len(tt.want) {
+		t.Fatalf("%d warnings, want %d:\n%s", n, len(tt.want), log.String())
+	}
+	for _, e := range tt.want {
+		if !strings.Contains(log.String(), "entry="+e) {
+			t.Errorf("no warning names %q:\n%s", e, log.String())
+		}
 	}
 }

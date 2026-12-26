@@ -106,6 +106,14 @@ func TestParse_FoldsProseKeepsValues(t *testing.T) {
 			t.Errorf("schemas lack %q:\n%s", want, all)
 		}
 	}
+	checkValuesKept(t, in, comp)
+}
+
+// checkValuesKept checks that the enums, constants, defaults, examples and
+// patterns of the input schema and of the component are as the document
+// wrote them.
+func checkValuesKept(t *testing.T, in, comp []byte) {
+	t.Helper()
 	if got := strings.Count(string(comp), `a\u2192b`) + strings.Count(string(comp), "a\u2192b"); got != 2 {
 		t.Errorf("enum and default changed (%d left): %s", got, comp)
 	}

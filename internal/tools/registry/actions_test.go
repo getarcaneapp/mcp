@@ -60,7 +60,13 @@ func TestDestructive_RegistryActions(t *testing.T) {
 			}
 		}
 	}
+	checkUpdateDestructiveWhen(t)
+}
 
+// checkUpdateDestructiveWhen checks which arguments make registry.update
+// destructive.
+func checkUpdateDestructiveWhen(t *testing.T) {
+	t.Helper()
 	upd := spec(t, registry.ActionUpdate)
 	if !upd.Mutating || !upd.Destructive || !upd.ConditionallyDestructive() {
 		t.Fatalf("update Mutating=%v Destructive=%v conditional=%v, want all true", upd.Mutating, upd.Destructive, upd.ConditionallyDestructive())

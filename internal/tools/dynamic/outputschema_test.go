@@ -36,10 +36,7 @@ func schemaOfSize(t *testing.T, n int) map[string]any {
 // schema carries neither, nor does a match beyond the top five.
 func TestFind_OutputSchemaInlineOnlyUpToBound(t *testing.T) {
 	limit := dynamic.MaxInlineOutputSchema
-	specs := []struct {
-		id   string
-		size int // 0: no output schema
-	}{
+	specs := []sizedAction{
 		{"a.frob", limit},
 		{"b.frob", limit + 1},
 		{"c.frob", 0},
@@ -63,26 +60,39 @@ func TestFind_OutputSchemaInlineOnlyUpToBound(t *testing.T) {
 		t.Fatalf("results = %d", len(out.Results))
 	}
 	for i, m := range out.Results {
-		s := specs[i]
-		if m.ID != s.id {
-			t.Fatalf("result %d is %s, want %s", i, m.ID, s.id)
-		}
-		inline := i < 5 && s.size > 0 && s.size <= limit
-		pointer := i < 5 && s.size > limit
-		if (m.OutputSchema != nil) != inline {
-			t.Errorf("%s (%d bytes): outputSchema inline %v, want %v", m.ID, s.size, m.OutputSchema != nil, inline)
-		}
-		if inline && toJSON(t, m.OutputSchema) != toJSON(t, schemaOfSize(t, s.size)) {
-			t.Errorf("%s: outputSchema is not the action's", m.ID)
-		}
-		wantURI, wantNote := "", ""
-		if pointer {
-			wantURI = "arcane://tools/" + s.id
-			wantNote = fmt.Sprintf("The output schema is %d bytes, more than the %d a match carries inline: read outputSchemaUri for the shape of the result, which the call returns either way.", s.size, limit)
-		}
-		if m.OutputSchemaURI != wantURI || m.OutputSchemaNote != wantNote {
-			t.Errorf("%s (%d bytes): outputSchemaUri %q note %q, want %q %q", m.ID, s.size, m.OutputSchemaURI, m.OutputSchemaNote, wantURI, wantNote)
-		}
+		specs[i].checkMatch(t, i, m)
+	}
+}
+
+// sizedAction is an action whose output schema is size bytes of JSON.
+type sizedAction struct {
+	id   string
+	size int // 0: no output schema
+}
+
+// checkMatch checks that m, the match at index i, is the action, with its
+// output schema inline, pointed to or left out as its size and index ask.
+func (s sizedAction) checkMatch(t *testing.T, i int, m dynamic.Match) {
+	t.Helper()
+	limit := dynamic.MaxInlineOutputSchema
+	if m.ID != s.id {
+		t.Fatalf("result %d is %s, want %s", i, m.ID, s.id)
+	}
+	inline := i < 5 && s.size > 0 && s.size <= limit
+	pointer := i < 5 && s.size > limit
+	if (m.OutputSchema != nil) != inline {
+		t.Errorf("%s (%d bytes): outputSchema inline %v, want %v", m.ID, s.size, m.OutputSchema != nil, inline)
+	}
+	if inline && toJSON(t, m.OutputSchema) != toJSON(t, schemaOfSize(t, s.size)) {
+		t.Errorf("%s: outputSchema is not the action's", m.ID)
+	}
+	wantURI, wantNote := "", ""
+	if pointer {
+		wantURI = "arcane://tools/" + s.id
+		wantNote = fmt.Sprintf("The output schema is %d bytes, more than the %d a match carries inline: read outputSchemaUri for the shape of the result, which the call returns either way.", s.size, limit)
+	}
+	if m.OutputSchemaURI != wantURI || m.OutputSchemaNote != wantNote {
+		t.Errorf("%s (%d bytes): outputSchemaUri %q note %q, want %q %q", m.ID, s.size, m.OutputSchemaURI, m.OutputSchemaNote, wantURI, wantNote)
 	}
 }
 
@@ -136,29 +146,36 @@ func TestFindTool_TextIsCompactResultsJSON(t *testing.T) {
 	}
 	cs := connect(t, cat, &toolutil.Deps{}, toolutil.Policy{})
 	for _, q := range []string{"project compose", "list containers"} {
-		res, callErr := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: dynamic.FindToolName, Arguments: map[string]any{"query": q}})
-		if callErr != nil || res.IsError {
-			t.Fatalf("find %q: %v %v", q, callErr, res)
-		}
-		txt := text(t, res)
-		_, rest, ok := strings.Cut(txt, "\n\n```json\n")
-		block, tail, ok2 := strings.Cut(rest, "\n```\n")
-		if !ok || !ok2 || tail != "" || strings.Contains(block, "\n") {
-			t.Fatalf("%q: the text is not a sentence and one line of JSON: %.300q", q, txt)
-		}
-		var fromText, fromStructured any
-		if err = json.Unmarshal([]byte(block), &fromText); err != nil {
-			t.Fatal(err)
-		}
-		structured, _ := res.StructuredContent.(map[string]any)
-		if err = json.Unmarshal([]byte(toJSON(t, structured["results"])), &fromStructured); err != nil {
-			t.Fatal(err)
-		}
-		if !reflect.DeepEqual(fromText, fromStructured) {
-			t.Fatalf("%q: the text's JSON is not structuredContent's results", q)
-		}
-		if size := len(toJSON(t, structured)); len(txt) > size+200 {
-			t.Fatalf("%q: text %d bytes, structuredContent %d", q, len(txt), size)
-		}
+		checkTextIsResultsJSON(t, cs, q)
+	}
+}
+
+// checkTextIsResultsJSON checks that the text of a search for q is a sentence
+// and one line of JSON, the results of its structuredContent.
+func checkTextIsResultsJSON(t *testing.T, cs *mcp.ClientSession, q string) {
+	t.Helper()
+	res, callErr := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: dynamic.FindToolName, Arguments: map[string]any{"query": q}})
+	if callErr != nil || res.IsError {
+		t.Fatalf("find %q: %v %v", q, callErr, res)
+	}
+	txt := text(t, res)
+	_, rest, ok := strings.Cut(txt, "\n\n```json\n")
+	block, tail, ok2 := strings.Cut(rest, "\n```\n")
+	if !ok || !ok2 || tail != "" || strings.Contains(block, "\n") {
+		t.Fatalf("%q: the text is not a sentence and one line of JSON: %.300q", q, txt)
+	}
+	var fromText, fromStructured any
+	if err := json.Unmarshal([]byte(block), &fromText); err != nil {
+		t.Fatalf("%q: the text's JSON: %v", q, err)
+	}
+	structured, _ := res.StructuredContent.(map[string]any)
+	if err := json.Unmarshal([]byte(toJSON(t, structured["results"])), &fromStructured); err != nil {
+		t.Fatalf("%q: structuredContent's results: %v", q, err)
+	}
+	if !reflect.DeepEqual(fromText, fromStructured) {
+		t.Fatalf("%q: the text's JSON is not structuredContent's results", q)
+	}
+	if size := len(toJSON(t, structured)); len(txt) > size+200 {
+		t.Fatalf("%q: text %d bytes, structuredContent %d", q, len(txt), size)
 	}
 }

@@ -88,6 +88,13 @@ func TestDestructiveClassification(t *testing.T) {
 			t.Errorf("%s is destructive without a ConfirmNote", spec.ID)
 		}
 	}
+	checkUpdateDestructiveWhen(t)
+}
+
+// checkUpdateDestructiveWhen checks which arguments make group.update
+// destructive, and that its confirmation note is shown for the same ones.
+func checkUpdateDestructiveWhen(t *testing.T) {
+	t.Helper()
 	update := lookup(t, group.ActionUpdate)
 	for _, c := range []struct {
 		args map[string]any

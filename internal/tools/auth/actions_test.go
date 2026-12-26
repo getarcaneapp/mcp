@@ -119,11 +119,7 @@ func TestConfirmNotes(t *testing.T) {
 // text said: the per-user background image, the bootstrap answer without a
 // permission manifest, the LDAP sign-in, the password policy settings.
 func TestUsage_ArcaneV321(t *testing.T) {
-	cases := []struct {
-		id   string
-		want []string
-		not  []string
-	}{
+	cases := []usageCase{
 		{auth.ActionMe, []string{"groups", "resourcePermissionsByEnv", "isGlobalAdmin", "backdropUrl"}, nil},
 		{auth.ActionLogin, []string{"synced from LDAP", "authSessionTimeout", "disabled account with 403", "both off", "5 calls per minute"}, []string{"fails when local authentication is disabled"}},
 		{auth.ActionRefresh, []string{"rotates", "account is disabled", "30 calls per minute"}, nil},
@@ -137,17 +133,7 @@ func TestUsage_ArcaneV321(t *testing.T) {
 		{auth.ActionBackdropDelete, []string{"Other users keep their own", "without backdropUrl"}, nil},
 	}
 	for _, c := range cases {
-		s := spec(t, c.id)
-		for _, w := range c.want {
-			if !strings.Contains(s.Usage, w) {
-				t.Errorf("%s usage lacks %q: %s", c.id, w, s.Usage)
-			}
-		}
-		for _, n := range c.not {
-			if strings.Contains(s.Usage, n) {
-				t.Errorf("%s usage still says %q", c.id, n)
-			}
-		}
+		c.check(t)
 	}
 	me := spec(t, auth.ActionMe)
 	if len(me.NextSteps) != 1 || !strings.Contains(me.NextSteps[0], "403 password change required") || strings.Contains(me.NextSteps[0], "does not insist") {
@@ -166,17 +152,35 @@ func TestUsage_ArcaneV321(t *testing.T) {
 	}
 }
 
+// usageCase is an action, what its usage note says and what it must not say.
+type usageCase struct {
+	id   string
+	want []string
+	not  []string
+}
+
+func (c usageCase) check(t *testing.T) {
+	t.Helper()
+	s := spec(t, c.id)
+	for _, w := range c.want {
+		if !strings.Contains(s.Usage, w) {
+			t.Errorf("%s usage lacks %q: %s", c.id, w, s.Usage)
+		}
+	}
+	for _, n := range c.not {
+		if strings.Contains(s.Usage, n) {
+			t.Errorf("%s usage still says %q", c.id, n)
+		}
+	}
+}
+
 // TestParamNotes_ArcaneV321 holds the parameter notes v3.2.1 needs: the
 // ignored username and password of the profile route, the custom theme
 // palette (every token of types.ThemePalette described once), the
 // dashboard layout as normalizeDashboardLayout keeps it, and the password
 // policy that replaced authPasswordPolicy.
 func TestParamNotes_ArcaneV321(t *testing.T) {
-	cases := []struct {
-		id, param string
-		want      []string
-		not       []string
-	}{
+	cases := []paramNoteCase{
 		{auth.ActionProfileUpdate, "username", []string{"Ignored here", "`user.update`"}, nil},
 		{auth.ActionProfileUpdate, "password", []string{"Ignored here", "`auth.change_password`"}, nil},
 		{auth.ActionProfileUpdate, "displayName", []string{"at most 255 characters"}, []string{"no length limit"}},
@@ -203,21 +207,7 @@ func TestParamNotes_ArcaneV321(t *testing.T) {
 		{auth.ActionBackdropUpload, "file", []string{"10 MB", "PNG, JPEG or WebP"}, nil},
 	}
 	for _, c := range cases {
-		note, ok := spec(t, c.id).ParamNotes[c.param]
-		if !ok {
-			t.Errorf("%s has no note on %s", c.id, c.param)
-			continue
-		}
-		for _, w := range c.want {
-			if !strings.Contains(note.Description, w) {
-				t.Errorf("%s %s lacks %q: %s", c.id, c.param, w, note.Description)
-			}
-		}
-		for _, n := range c.not {
-			if strings.Contains(note.Description, n) {
-				t.Errorf("%s %s still says %q", c.id, c.param, n)
-			}
-		}
+		c.check(t)
 	}
 	var tokens int
 	for param, note := range spec(t, auth.ActionProfileUpdate).ParamNotes {
@@ -230,6 +220,33 @@ func TestParamNotes_ArcaneV321(t *testing.T) {
 	}
 	if tokens != 33 {
 		t.Errorf("custom theme palette notes = %d, want the 33 tokens of types.ThemePalette", tokens)
+	}
+}
+
+// paramNoteCase is a parameter of an action, what its note says and what it
+// must not say.
+type paramNoteCase struct {
+	id, param string
+	want      []string
+	not       []string
+}
+
+func (c paramNoteCase) check(t *testing.T) {
+	t.Helper()
+	note, ok := spec(t, c.id).ParamNotes[c.param]
+	if !ok {
+		t.Errorf("%s has no note on %s", c.id, c.param)
+		return
+	}
+	for _, w := range c.want {
+		if !strings.Contains(note.Description, w) {
+			t.Errorf("%s %s lacks %q: %s", c.id, c.param, w, note.Description)
+		}
+	}
+	for _, n := range c.not {
+		if strings.Contains(note.Description, n) {
+			t.Errorf("%s %s still says %q", c.id, c.param, n)
+		}
 	}
 }
 
@@ -282,47 +299,53 @@ func logoutSpec(t *testing.T) *toolutil.ActionSpec {
 }
 
 func TestLogout_CredentialSent(t *testing.T) {
-	tests := []struct {
-		name       string
-		opts       arcane.Options
-		wantBearer bool
-	}{
+	tests := []logoutCredentialCase{
 		{"api key and session uses the session", arcane.Options{APIKey: "k", Username: "u", Password: "p"}, true},
 		{"session only uses the session", arcane.Options{Username: "u", Password: "p"}, true},
 		{"api key only sends no credential", arcane.Options{APIKey: "k"}, false},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			var gotKey, gotAuth string
-			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				w.Header().Set("Content-Type", "application/json")
-				switch r.URL.Path {
-				case "/api/auth/login":
-					_, _ = io.WriteString(w, `{"success":true,"data":{"status":"authenticated","token":"tok","refreshToken":"ref"}}`)
-				case "/api/auth/logout":
-					gotKey, gotAuth = r.Header.Get("X-API-Key"), r.Header.Get("Authorization")
-					_, _ = io.WriteString(w, `{"success":true,"data":{"message":"Logged out successfully"}}`)
-				default:
-					http.NotFound(w, r)
-				}
-			}))
-			defer srv.Close()
-			tt.opts.BaseURL = srv.URL
-			c, err := arcane.New(tt.opts)
-			if err != nil {
-				t.Fatal(err)
-			}
-			res, err := logoutSpec(t).Run(context.Background(), &toolutil.Deps{Client: c}, map[string]any{})
-			if err != nil || res.Data["message"] != "Logged out successfully" {
-				t.Fatalf("res = %v, err = %v", res, err)
-			}
-			if tt.wantBearer && (gotAuth != "Bearer tok" || gotKey != "") {
-				t.Errorf("want the session: Authorization=%q X-API-Key=%q", gotAuth, gotKey)
-			}
-			if !tt.wantBearer && (gotKey != "" || gotAuth != "") {
-				t.Errorf("want no credential: Authorization=%q X-API-Key=%q", gotAuth, gotKey)
-			}
-		})
+		t.Run(tt.name, tt.check)
+	}
+}
+
+// logoutCredentialCase is a client's credentials and whether its logout
+// carries the session's.
+type logoutCredentialCase struct {
+	name       string
+	opts       arcane.Options
+	wantBearer bool
+}
+
+func (tt logoutCredentialCase) check(t *testing.T) {
+	var gotKey, gotAuth string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/auth/login":
+			_, _ = io.WriteString(w, `{"success":true,"data":{"status":"authenticated","token":"tok","refreshToken":"ref"}}`)
+		case "/api/auth/logout":
+			gotKey, gotAuth = r.Header.Get("X-API-Key"), r.Header.Get("Authorization")
+			_, _ = io.WriteString(w, `{"success":true,"data":{"message":"Logged out successfully"}}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	tt.opts.BaseURL = srv.URL
+	c, err := arcane.New(tt.opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := logoutSpec(t).Run(context.Background(), &toolutil.Deps{Client: c}, map[string]any{})
+	if err != nil || res.Data["message"] != "Logged out successfully" {
+		t.Fatalf("res = %v, err = %v", res, err)
+	}
+	if tt.wantBearer && (gotAuth != "Bearer tok" || gotKey != "") {
+		t.Errorf("want the session: Authorization=%q X-API-Key=%q", gotAuth, gotKey)
+	}
+	if !tt.wantBearer && (gotKey != "" || gotAuth != "") {
+		t.Errorf("want no credential: Authorization=%q X-API-Key=%q", gotAuth, gotKey)
 	}
 }
 

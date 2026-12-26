@@ -357,11 +357,7 @@ func runUpdate(t *testing.T, u *updateServer, args map[string]any) (*toolutil.Re
 // as it is, and the other arguments are sent unchanged.
 func TestUpdate_PadsShorterContent(t *testing.T) {
 	extra := []any{map[string]any{"name": "web.env", "content": "A=1\n"}}
-	tests := []struct {
-		name, env, path, current string
-		args                     map[string]any
-		want                     any
-	}{
+	tests := []paddingCase{
 		{"shorter is padded", "0", "web.container", "[Container]\nImage=a\nExec=sleep 1\n", map[string]any{"name": "web.container", "content": "[Container]\nImage=a\n", "extraFiles": extra}, "[Container]\nImage=a\n" + strings.Repeat("\n", 13)},
 		{"one byte shorter", "0", "web.container", "[Container]\nX\n", map[string]any{"name": "web.container", "content": "[Container]\n\n"}, "[Container]\n\n\n"},
 		{"same length is sent as is", "0", "web.container", "[Container]\nA\n", map[string]any{"name": "web.container", "content": "[Container]\nB\n"}, "[Container]\nB\n"},
@@ -371,28 +367,38 @@ func TestUpdate_PadsShorterContent(t *testing.T) {
 		{"content that is not a string", "0", "web.container", "[Container]\nImage=a\n", map[string]any{"name": "web.container", "content": float64(7)}, float64(7)},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			u := &updateServer{t: t, env: tt.env, name: tt.path, current: tt.current}
-			res, err := runUpdate(t, u, tt.args)
-			if err != nil {
-				t.Fatalf("Run: %v", err)
-			}
-			if u.reads != 1 || u.updates != 1 {
-				t.Fatalf("reads=%d updates=%d, want one of each", u.reads, u.updates)
-			}
-			if got := u.body["content"]; got != tt.want {
-				t.Errorf("content sent = %q, want %q", got, tt.want)
-			}
-			if s, ok := tt.want.(string); ok && len(s) < len(tt.current) {
-				t.Errorf("content sent is %d bytes, shorter than the current file's %d", len(s), len(tt.current))
-			}
-			if _, has := tt.args["extraFiles"]; has {
-				checkExtraFilesUnchanged(t, u.body["extraFiles"])
-			}
-			if _, ok := res.Data["installedQuadlets"]; !ok {
-				t.Errorf("result = %+v, want Arcane's install report", res)
-			}
-		})
+		t.Run(tt.name, tt.check)
+	}
+}
+
+// paddingCase is an update of a quadlet file that holds current, and the
+// content it sends.
+type paddingCase struct {
+	name, env, path, current string
+	args                     map[string]any
+	want                     any
+}
+
+func (tt paddingCase) check(t *testing.T) {
+	u := &updateServer{t: t, env: tt.env, name: tt.path, current: tt.current}
+	res, err := runUpdate(t, u, tt.args)
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if u.reads != 1 || u.updates != 1 {
+		t.Fatalf("reads=%d updates=%d, want one of each", u.reads, u.updates)
+	}
+	if got := u.body["content"]; got != tt.want {
+		t.Errorf("content sent = %q, want %q", got, tt.want)
+	}
+	if s, ok := tt.want.(string); ok && len(s) < len(tt.current) {
+		t.Errorf("content sent is %d bytes, shorter than the current file's %d", len(s), len(tt.current))
+	}
+	if _, has := tt.args["extraFiles"]; has {
+		checkExtraFilesUnchanged(t, u.body["extraFiles"])
+	}
+	if _, ok := res.Data["installedQuadlets"]; !ok {
+		t.Errorf("result = %+v, want Arcane's install report", res)
 	}
 }
 
@@ -461,16 +467,7 @@ func TestPadContent_CopiesOnlyWhenPadding(t *testing.T) {
 // current file cannot be read: an update written over an unread file
 // could keep the old tail.
 func TestUpdate_Errors(t *testing.T) {
-	t.Run("file read fails", func(t *testing.T) {
-		u := &updateServer{t: t, env: "0", name: "web.container", failFile: true}
-		_, err := runUpdate(t, u, map[string]any{"name": "web.container", "content": "[Container]\n"})
-		if err == nil || !strings.Contains(err.Error(), "reading the current quadlet file") || !strings.Contains(err.Error(), "no such quadlet") {
-			t.Fatalf("err = %v, want the read failure with Arcane's reason", err)
-		}
-		if u.updates != 0 {
-			t.Error("the update was sent after the read failed")
-		}
-	})
+	t.Run("file read fails", checkReadFailureSendsNothing)
 	t.Run("update fails", func(t *testing.T) {
 		u := &updateServer{t: t, env: "0", name: "web.container", current: "x", failUpdate: true}
 		_, err := runUpdate(t, u, map[string]any{"name": "web.container", "content": "[Container]\n"})
@@ -498,4 +495,17 @@ func TestUpdate_Errors(t *testing.T) {
 			t.Fatalf("err = %v, want the connection failure on the read", runErr)
 		}
 	})
+}
+
+// checkReadFailureSendsNothing checks that an update whose read of the
+// current file fails ends in that failure and sends no update.
+func checkReadFailureSendsNothing(t *testing.T) {
+	u := &updateServer{t: t, env: "0", name: "web.container", failFile: true}
+	_, err := runUpdate(t, u, map[string]any{"name": "web.container", "content": "[Container]\n"})
+	if err == nil || !strings.Contains(err.Error(), "reading the current quadlet file") || !strings.Contains(err.Error(), "no such quadlet") {
+		t.Fatalf("err = %v, want the read failure with Arcane's reason", err)
+	}
+	if u.updates != 0 {
+		t.Error("the update was sent after the read failed")
+	}
 }

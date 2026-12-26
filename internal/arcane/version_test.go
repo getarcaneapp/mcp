@@ -109,14 +109,7 @@ func TestVersion_SameMinor(t *testing.T) {
 }
 
 func TestReadVersion(t *testing.T) {
-	tests := []struct {
-		name    string
-		status  int
-		body    string
-		want    string
-		known   bool
-		wantErr string
-	}{
+	tests := []readVersionCase{
 		{name: "release", status: http.StatusOK, body: `{"currentVersion":"v2.17.0","updateAvailable":false}`, want: "v2.17.0", known: true},
 		{name: "dev build", status: http.StatusOK, body: `{"currentVersion":"next","updateAvailable":false}`, want: "next"},
 		{name: "no currentVersion", status: http.StatusOK, body: `{"updateAvailable":false}`, wantErr: "no currentVersion"},
@@ -124,23 +117,36 @@ func TestReadVersion(t *testing.T) {
 		{name: "not found", status: http.StatusNotFound, body: `{}`, wantErr: "answered 404"},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			srv := versionServer(t, tt.status, tt.body)
-			// A trailing /api and slash are accepted, as in ARCANE_URL.
-			v, err := ReadVersion(t.Context(), srv.Client(), srv.URL+"/api/", "ua/1")
-			if tt.wantErr != "" {
-				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
-					t.Fatalf("err = %v, want %q", err, tt.wantErr)
-				}
-				if v.Known() || v.String() != "" {
-					t.Fatalf("a failed read returned %+v", v)
-				}
-				return
-			}
-			if err != nil || v.String() != tt.want || v.Known() != tt.known {
-				t.Fatalf("ReadVersion = %+v, %v", v, err)
-			}
-		})
+		t.Run(tt.name, tt.check)
+	}
+}
+
+// readVersionCase is one answer of the version route and what ReadVersion
+// makes of it.
+type readVersionCase struct {
+	name    string
+	status  int
+	body    string
+	want    string
+	known   bool
+	wantErr string
+}
+
+func (tt readVersionCase) check(t *testing.T) {
+	srv := versionServer(t, tt.status, tt.body)
+	// A trailing /api and slash are accepted, as in ARCANE_URL.
+	v, err := ReadVersion(t.Context(), srv.Client(), srv.URL+"/api/", "ua/1")
+	if tt.wantErr != "" {
+		if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+			t.Fatalf("err = %v, want %q", err, tt.wantErr)
+		}
+		if v.Known() || v.String() != "" {
+			t.Fatalf("a failed read returned %+v", v)
+		}
+		return
+	}
+	if err != nil || v.String() != tt.want || v.Known() != tt.known {
+		t.Fatalf("ReadVersion = %+v, %v", v, err)
 	}
 }
 
