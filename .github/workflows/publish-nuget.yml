@@ -64,7 +64,7 @@ permissions: {}
 
 env:
   # The same cosign as release.yml (test/release holds them equal).
-  COSIGN_VERSION: "v3.1.6"
+  COSIGN_VERSION: "v3.1.7"
   # The SDK the validation installs the tool with, and its published
   # SHA-512 (builds.dotnet.microsoft.com/dotnet/release-metadata/11.0/releases.json):
   # the newest SDK, the one upload-nuget pushes with.

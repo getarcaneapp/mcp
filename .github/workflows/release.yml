@@ -128,7 +128,7 @@ env:
   # v2: .goreleaser.yml is a version 2 config); mk/release.mk names the
   # same versions for local runs.
   GORELEASER_VERSION: "v2.20.6"
-  COSIGN_VERSION: "v3.1.6"
+  COSIGN_VERSION: "v3.1.7"
   SYFT_VERSION: "v1.58.0"
   SYFT_SHA256: "8bf6b1b9f1cd0b9eaca595f8f4b45f5d2815850a5b0f78d31fac0023772d24e8"
 

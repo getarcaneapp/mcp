@@ -21,7 +21,8 @@
 # the one of 2026-11-10 with 2026-11-03T23:53:03Z; the one of 2026-12-13
 # without a cutoff, a one-time exception to the cooldown (pip 26.3.1,
 # pip-tools 7.7.0, Python 3.12.16); the one of 2026-12-24 with
-# 2026-12-17T01:00:00Z and the same three versions.
+# 2026-12-17T01:00:00Z and the same three versions, the one of 2026-12-27
+# with 2026-12-20T02:00:00Z and the same three versions.
 #
 # The lock is compiled for the runner's own python3, which upload-pypi uses:
 # 3.12 on ubuntu-latest (Ubuntu 24.04). pip-compile writes the hashes of

@@ -14,7 +14,7 @@
 # ships in images with systemd 258+, which no longer boots on cgroup v1 hosts;
 # Fedora 42 has Podman 5.8 with systemd 257, which still does when asked to
 # (SYSTEMD_PROC_CMDLINE, set by up.sh on cgroup v1 hosts only).
-FROM fedora:42
+FROM fedora:42@sha256:99e203b80b1c3d8f7e161ec10a68fd02b081ef83a3963553e513c82846b97814
 
 # up.sh writes extra-ca.crt (empty unless E2E_CA_BUNDLE is set), so dnf works
 # behind a TLS-intercepting proxy. qemu-user-static (recommended by

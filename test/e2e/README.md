@@ -16,7 +16,8 @@ The first run also builds the Podman leg's image (about 2.5 minutes: Fedora
 and `dnf install podman systemd`); later runs reuse it.
 
 Images (digests checked against the registry, the Arcane images on 2026-12-25
-and the others on 2026-11-16; the tags are what the compose file names):
+and the others on 2026-12-27; the tags are what the compose file names, and
+the Podman leg's Dockerfile pins its base by this digest):
 
 | Image | Index digest |
 |-------|--------------|

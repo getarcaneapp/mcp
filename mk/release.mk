@@ -18,7 +18,7 @@
 # workflow's OIDC identity, so they only exist in a release run on GitHub.
 
 GORELEASER_VERSION := v2.20.6
-COSIGN_VERSION     := v3.1.6
+COSIGN_VERSION     := v3.1.7
 SYFT_VERSION       := v1.58.0
 
 .PHONY: check-workflow-pins gen-third-party-notices check-third-party-notices \

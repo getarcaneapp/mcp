@@ -63,7 +63,7 @@ permissions: {}
 
 env:
   # The same cosign as release.yml (test/release holds them equal).
-  COSIGN_VERSION: "v3.1.6"
+  COSIGN_VERSION: "v3.1.7"
   WINGET_IDENTIFIER: jmrplens.arcane-mcp
   # komac, pinned: version and the SHA-256 of its Linux build, from the
   # release's SHA256SUMS. A bump is a hand edit of both.

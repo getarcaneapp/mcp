@@ -14,7 +14,7 @@
 # package's trusted publisher, which must name this repository, the CALLING
 # workflow file (release.yml: npm checks workflow_ref, not this file) and the
 # `release` environment this job runs in. npm >= 11.5.1 performs the exchange
-# (Node 26.15.0 bundles npm 11.21.3; the job runs the exact npm pinned
+# (Node 26.15.1 bundles npm 11.21.3; the job runs the exact npm pinned
 # below instead). The packages must exist before a trusted publisher can be
 # configured: the one-time bootstrap is on the release page (site:
 # development/release, "npm").
@@ -56,7 +56,7 @@ permissions: {}
 
 env:
   # The same cosign as release.yml (test/release holds them equal).
-  COSIGN_VERSION: "v3.1.6"
+  COSIGN_VERSION: "v3.1.7"
   # The npm that publishes, fetched as the registry's tarball and held to the
   # SHA-512 the registry lists for it (dist.integrity of npm@NPM_VERSION),
   # not resolved by `npm install -g npm@…` in a job that holds the OIDC
@@ -118,8 +118,10 @@ jobs:
           # Actions cache another run wrote (D44, rule cache).
           package-manager-cache: false
 
-      # npm's tarball bundles its dependencies, so installing the checked
-      # file resolves nothing from the registry.
+      # npm's tarball bundles its dependencies, so the checked file is all
+      # there is to install: it is unpacked, and npm and npx are linked to
+      # its two entry points (what `npm install -g` would link; the
+      # package's bin/npm script runs the npm beside node instead).
       - name: npm ${{ env.NPM_VERSION }}
         run: |
           set -euo pipefail
@@ -127,9 +129,13 @@ jobs:
           cd "$RUNNER_TEMP"
           curl -fsSL --proto '=https' --tlsv1.2 --retry 3 -o "$TARBALL" "https://registry.npmjs.org/npm/-/${TARBALL}"
           echo "${NPM_SHA512}  ${TARBALL}" | sha512sum -c -
-          npm install -g --ignore-scripts "$RUNNER_TEMP/$TARBALL"
+          mkdir -p npm-pinned/bin
+          tar xzf "$TARBALL" -C npm-pinned
           rm -f "$TARBALL"
-          npm --version
+          ln -s ../package/bin/npm-cli.js npm-pinned/bin/npm
+          ln -s ../package/bin/npx-cli.js npm-pinned/bin/npx
+          test "$(npm-pinned/bin/npm --version)" = "$NPM_VERSION"
+          echo "$RUNNER_TEMP/npm-pinned/bin" >> "$GITHUB_PATH"
 
       - name: Build the packages
         run: node scripts/build-npm.mjs --binaries dist/assets --version "$VERSION" --out dist/npm

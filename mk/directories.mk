@@ -39,7 +39,7 @@ audit-package-names:
 # LobeHub Marketplace: a manual step on a maintainer's machine after a release (the CLI needs an
 # interactive `lhm login` and `lhm github connect` once; site: development/directories).
 # Never run in CI. The CLI needs Node.js 22 or later.
-LOBEHUB_MARKET_CLI_VERSION := 0.0.50
+LOBEHUB_MARKET_CLI_VERSION := 0.3.1
 
 .PHONY: publish-lobehub
 

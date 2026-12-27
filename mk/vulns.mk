@@ -10,8 +10,8 @@
 # (test/release holds the three equal). Bump the version with the SHA-256 of
 # osv-scanner_linux_amd64 from the release's osv-scanner_SHA256SUMS, once the
 # release is 7 days old.
-OSV_SCANNER_VERSION ?= 2.7.1
-OSV_SCANNER_SHA256 ?= fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8
+OSV_SCANNER_VERSION ?= 2.8.0
+OSV_SCANNER_SHA256 ?= 8ef2f8645e489d8801cfa658c6e7baca2a51e8972170a09e80bedd4ccb768494
 OSV_SCANNER_CACHE ?= $(or $(XDG_CACHE_HOME),$(HOME)/.cache)/arcane-mcp/osv-scanner-$(OSV_SCANNER_VERSION)
 
 ## check-dependency-vulns: scan go.mod, site/pnpm-lock.yaml and the pip lock

@@ -10,7 +10,7 @@
 #   make lint-md           # markdownlint over every .md/.mdx (needs Node; docs-ci.yml runs it)
 #   make audit-site-headers  # the published site's security headers (network; pages.yml runs it after each deploy, not part of make check)
 
-MARKDOWNLINT_CLI2_VERSION := 0.24.2
+MARKDOWNLINT_CLI2_VERSION := 0.25.0
 
 .PHONY: audit-doc-names audit-tokens gen-site-stats check-site-stats lint-md audit-site-headers
 

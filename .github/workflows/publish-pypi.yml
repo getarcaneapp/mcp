@@ -59,7 +59,7 @@ permissions: {}
 
 env:
   # The same cosign as release.yml (test/release holds them equal).
-  COSIGN_VERSION: "v3.1.6"
+  COSIGN_VERSION: "v3.1.7"
 
 jobs:
   pypi:
