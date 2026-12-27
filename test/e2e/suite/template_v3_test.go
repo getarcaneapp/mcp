@@ -10,6 +10,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/jmrplens/arcane-mcp/v3/internal/surfacecall"
 )
 
 // Scenarios of the template domain on Arcane v3.2.1. Templates and
@@ -479,11 +481,35 @@ func tplIsRemoteOrder(t *T) {
 	}
 }
 
+// tplAttemptServed is projAttempt for an action that fetches remote template
+// remoteID, which has an env file: Arcane answers without an error and with
+// an empty envContent when the host did not serve that file, so an empty one
+// is tried again too. One that stays empty is left for the scenario to fail.
+func tplAttemptServed(t *T, id, remoteID string, confirm bool) (res *surfacecall.Result) {
+	t.Helper()
+	projWhenServed(t, id, func() string {
+		res = t.Attempt(id, map[string]any{"id": remoteID}, confirm)
+		switch {
+		case res.IsError:
+			return res.Text
+		case Str(res.Data, "envContent") == "":
+			// A download made its local copy all the same: a later try that
+			// fails would leave it to the other scenarios.
+			if localID := Str(res.Data, "id"); tplUUID.MatchString(localID) {
+				t.Cleanup("template.delete", map[string]any{"id": localID})
+			}
+			return "request failed: envContent was left empty"
+		}
+		return ""
+	})
+	return res
+}
+
 // tplRemoteContent reads the remote template's content, or reports false
 // when the template host failed to answer (templateHostDown).
 func tplRemoteContent(t *T, remoteID string) (map[string]any, bool) {
 	t.Helper()
-	res := projAttempt(t, "template.content", map[string]any{"id": remoteID}, false)
+	res := tplAttemptServed(t, "template.content", remoteID, false)
 	if res.IsError {
 		if templateHostDown.MatchString(res.Text) {
 			t.Logf("template.content of %s excused: the template host failed to answer: %s", remoteID, res.Text)
@@ -511,7 +537,7 @@ func tplDownloadChecks(t *T, regID, remoteID string) string {
 		!strings.Contains(Str(rc, "envVariables"), `"key":"APP_PORT"`) || Str(rc, "template.id") != remoteID {
 		t.Fatalf("template.content %s = %s", remoteID, coreJSON(rc))
 	}
-	res := projAttempt(t, "template.download", map[string]any{"id": remoteID}, true)
+	res := tplAttemptServed(t, "template.download", remoteID, true)
 	if res.IsError {
 		if templateHostDown.MatchString(res.Text) {
 			t.Logf("template.download excused: the template host failed to answer: %s", res.Text)
@@ -553,7 +579,7 @@ func tplDownloadedCopy(t *T, remoteID, localID string, rc map[string]any) {
 		t.Fatalf("template.content after the env update = %s", coreJSON(tc))
 	}
 	// A second download keeps the id and brings the registry's env back.
-	res := projAttempt(t, "template.download", map[string]any{"id": remoteID}, true)
+	res := tplAttemptServed(t, "template.download", remoteID, true)
 	switch {
 	case res.IsError && templateHostDown.MatchString(res.Text):
 		t.Logf("second template.download excused: the template host failed to answer: %s", res.Text)
