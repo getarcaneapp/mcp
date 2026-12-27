@@ -2,11 +2,11 @@
   "schemaVersion": 2,
   "note": "What the live e2e suite exercised, per catalog action and tool surface, in one full run against the Docker-in-Docker Arcane estate. Folded from test/e2e/.ledger.json by `make e2e-coverage-record`; statuses and the pages site/src/content/docs/{,es/}testing/e2e-coverage.md are redrawn from it by `make gen-e2e-coverage-page`; `make check-e2e-coverage` checks it offline. See cmd/audit_e2e_coverage/doc.go.",
   "run": {
-    "date": "2026-12-25",
-    "started": "2026-12-25T09:53:23Z",
-    "finished": "2026-12-25T11:10:11Z",
-    "durationSeconds": 4608,
-    "commit": "a7e660893687169372a6ddba5c2a59c954639422",
+    "date": "2026-12-27",
+    "started": "2026-12-27T18:13:42Z",
+    "finished": "2026-12-27T19:36:54Z",
+    "durationSeconds": 4992,
+    "commit": "53fc477316ff4a167e09a3e583af2e379e941ed2",
     "dirty": false,
     "arcaneVersion": "v3.5.0",
     "goVersion": "go1.27.5",
@@ -21,7 +21,7 @@
     },
     "ci": {
       "repository": "jmrplens/arcane-mcp",
-      "runId": "51765861233",
+      "runId": "52150337762",
       "runAttempt": "1",
       "workflow": ".github/workflows/e2e.yml",
       "public": true

@@ -12,15 +12,15 @@ What the live end-to-end suite exercised in its last recorded full run: every ca
 
 | | |
 | --- | --- |
-| Date | 2026-12-25 |
-| Commit | `a7e660893687` |
+| Date | 2026-12-27 |
+| Commit | `53fc477316ff` |
 | Working tree | clean |
 | Arcane | v3.5.0 |
 | Go | 1.27.5 |
 | Transport | stdio: the `arcane-mcp` binary over its stdin and stdout |
 | Host | Ubuntu 26.04.1 LTS, kernel 7.0, x86_64, Docker 29.4.2, cgroup v2 |
-| CI run | [51765861233](https://github.com/jmrplens/arcane-mcp/actions/runs/51765861233), attempt 1 |
-| Duration | 76 min 48 s |
+| CI run | [52150337762](https://github.com/jmrplens/arcane-mcp/actions/runs/52150337762), attempt 1 |
+| Duration | 83 min 12 s |
 | Scenario subtests | 709: 709 passed, 0 failed, 0 skipped |
 
 ## Summary

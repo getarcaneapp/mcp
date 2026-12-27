@@ -3,7 +3,7 @@
   "name": "io.github.jmrplens/arcane-mcp",
   "title": "Arcane MCP Server",
   "description": "Every Arcane (Docker management) capability as MCP tools: containers, Compose, images, Swarm.",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "repository": {
     "url": "https://github.com/jmrplens/arcane-mcp",
     "source": "github",
@@ -29,8 +29,8 @@
   "packages": [
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/jmrplens/arcane-mcp/releases/download/v3.0.0/arcane-mcp-darwin.mcpb",
-      "version": "3.0.0",
+      "identifier": "https://github.com/jmrplens/arcane-mcp/releases/download/v3.1.0/arcane-mcp-darwin.mcpb",
+      "version": "3.1.0",
       "fileSha256": "0000000000000000000000000000000000000000000000000000000000000000",
       "transport": {
         "type": "stdio"
@@ -121,8 +121,8 @@
     },
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/jmrplens/arcane-mcp/releases/download/v3.0.0/arcane-mcp-windows.mcpb",
-      "version": "3.0.0",
+      "identifier": "https://github.com/jmrplens/arcane-mcp/releases/download/v3.1.0/arcane-mcp-windows.mcpb",
+      "version": "3.1.0",
       "fileSha256": "0000000000000000000000000000000000000000000000000000000000000000",
       "transport": {
         "type": "stdio"
@@ -213,8 +213,8 @@
     },
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/jmrplens/arcane-mcp/releases/download/v3.0.0/arcane-mcp-linux.mcpb",
-      "version": "3.0.0",
+      "identifier": "https://github.com/jmrplens/arcane-mcp/releases/download/v3.1.0/arcane-mcp-linux.mcpb",
+      "version": "3.1.0",
       "fileSha256": "0000000000000000000000000000000000000000000000000000000000000000",
       "transport": {
         "type": "stdio"
@@ -305,7 +305,7 @@
     },
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/jmrplens/arcane-mcp:3.0.0@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "identifier": "ghcr.io/jmrplens/arcane-mcp:3.1.0@sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "transport": {
         "type": "stdio"
       },
@@ -432,7 +432,7 @@
     },
     {
       "registryType": "oci",
-      "identifier": "docker.io/jmrplens/arcane-mcp:3.0.0@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "identifier": "docker.io/jmrplens/arcane-mcp:3.1.0@sha256:0000000000000000000000000000000000000000000000000000000000000000",
       "transport": {
         "type": "stdio"
       },
@@ -560,7 +560,7 @@
     {
       "registryType": "npm",
       "identifier": "@jmrp.io/arcane-mcp",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "runtimeHint": "npx",
       "transport": {
         "type": "stdio"
@@ -689,7 +689,7 @@
     {
       "registryType": "pypi",
       "identifier": "jmrplens-arcane-mcp",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"
@@ -819,7 +819,7 @@
       "registryType": "nuget",
       "registryBaseUrl": "https://api.nuget.org/v3/index.json",
       "identifier": "jmrplens-arcane-mcp",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "runtimeHint": "dnx",
       "transport": {
         "type": "stdio"

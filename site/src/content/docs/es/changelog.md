@@ -7,6 +7,14 @@ Esta página es para quien instala y ejecuta arcane-mcp. Describe cada versión 
 
 ## Sin publicar
 
+## v3.1.0 (2026-12-27)
+
+### Cambios de comportamiento
+
+- **`ARCANE_URL` o `ARCANE_API_KEY` solo con comas se rechaza.** El servidor ya no arranca con un valor así, que es el que da una plantilla cuando sus variables están vacías. Antes podía arrancar por HTTP sin ningún Arcane con el que hablar, o enviar la coma como clave de API.
+- **`ARCANE_SKIP_TLS_VERIFY` avisa ahora al arrancar**, y el servidor no arranca con él y el nuevo `ARCANE_CA_CERT` a la vez. Si lo usabas por un certificado autofirmado, usa `ARCANE_CA_CERT` en su lugar ([más abajo](#certificados-privados-y-autofirmados)).
+- **Los intervalos de los trabajos de un entorno** ya no se cambian con `settings.environment_update` en Arcane v3.5.0, que los rechaza. Usa `job.schedules_update`.
+
 ### Versión de Arcane
 
 - Hecha para **Arcane v3.5.0** (antes, v3.4.2). Un Arcane 3.x anterior sigue funcionando: las acciones nuevas se rechazan allí indicando la versión que las añadió, y la ayuda indica las principales diferencias de una versión anterior.
@@ -41,10 +49,6 @@ Esta página es para quien instala y ejecuta arcane-mcp. Describe cada versión 
 
 - **`ARCANE_CA_CERT`** (`--ca-cert`) nombra un fichero PEM con los certificados en los que confiar para Arcane, además de los del sistema. Permite conectar con un Arcane que tiene un certificado autofirmado o de tu propia autoridad de certificación sin desactivar la verificación, en Linux, macOS y Windows. Consulta [Un certificado privado o autofirmado](/arcane-mcp/es/configuration/#un-certificado-privado-o-autofirmado), y [Docker](/arcane-mcp/es/install/docker/#un-arcane-con-un-certificado-privado) para montar el fichero.
 - **`ARCANE_SKIP_TLS_VERIFY` está desaconsejado.** Sigue funcionando, y el servidor avisa ahora al arrancar cuando está activado. El servidor no arranca con los dos ajustes.
-
-### Configuración
-
-- **`ARCANE_URL` o `ARCANE_API_KEY` solo con comas se rechaza.** El servidor ya no arranca con un valor así, que es el que da una plantilla cuando sus variables están vacías. Antes podía arrancar por HTTP sin ningún Arcane con el que hablar, o enviar la coma como clave de API.
 
 ### Mejor ayuda y mejores pistas
 

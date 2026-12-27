@@ -7,6 +7,14 @@ This page is for the people who install and run arcane-mcp. It describes each re
 
 ## Unreleased
 
+## v3.1.0 (2026-12-27)
+
+### Behaviour changes
+
+- **`ARCANE_URL` or `ARCANE_API_KEY` with only commas is refused.** The server no longer starts with such a value, which a template gives when its variables are empty. Before, it could start over HTTP with no Arcane to talk to, or send the comma as the API key.
+- **`ARCANE_SKIP_TLS_VERIFY` now warns at startup**, and the server refuses to start with it and the new `ARCANE_CA_CERT` together. If you used it for a self-signed certificate, use `ARCANE_CA_CERT` instead ([below](#private-and-self-signed-certificates)).
+- **An environment's job intervals** are no longer changed with `settings.environment_update` on Arcane v3.5.0, which refuses them. Use `job.schedules_update`.
+
 ### Arcane version
 
 - Made for **Arcane v3.5.0** (v3.4.2 before). An older Arcane 3.x still works: the new actions are refused there with the release that added them, and the help names the main differences of an older release.
@@ -41,10 +49,6 @@ This page is for the people who install and run arcane-mcp. It describes each re
 
 - **`ARCANE_CA_CERT`** (`--ca-cert`) names a PEM file with the certificates to trust for Arcane, besides the system's. It lets you connect to an Arcane with a self-signed certificate or your own certificate authority without turning verification off, on Linux, macOS and Windows. See [A private or self-signed certificate](/arcane-mcp/configuration/#a-private-or-self-signed-certificate), and [Docker](/arcane-mcp/install/docker/#an-arcane-with-a-private-certificate) to mount the file.
 - **`ARCANE_SKIP_TLS_VERIFY` is discouraged.** It still works, and the server now warns at startup when it is on. The server refuses to start with both settings.
-
-### Configuration
-
-- **`ARCANE_URL` or `ARCANE_API_KEY` with only commas is refused.** The server no longer starts with such a value, which a template gives when its variables are empty. Before, it could start over HTTP with no Arcane to talk to, or send the comma as the API key.
 
 ### Better help and hints
 

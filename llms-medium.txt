@@ -1,6 +1,6 @@
 # arcane-mcp: medium reference
 
-> Version 3.0.0 for Arcane v3.5.0 | 549 actions in 55 domains | 2 dynamic tools, 55 meta tools, 549 individual tools | 7 resources, 7 resource templates | 7 prompts
+> Version 3.1.0 for Arcane v3.5.0 | 549 actions in 55 domains | 2 dynamic tools, 55 meta tools, 549 individual tools | 7 resources, 7 resource templates | 7 prompts
 
 Every action with its title, description and parameter names (required ones marked *), without schemas. The schemas of one action: the resource `arcane://tools/{id}`, or llms-full.txt.
 

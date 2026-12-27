@@ -12,15 +12,15 @@ Lo que la batería end-to-end en vivo ejercitó en su última ejecución complet
 
 | | |
 | --- | --- |
-| Fecha | 2026-12-25 |
-| Commit | `a7e660893687` |
+| Fecha | 2026-12-27 |
+| Commit | `53fc477316ff` |
 | Árbol de trabajo | limpio |
 | Arcane | v3.5.0 |
 | Go | 1.27.5 |
 | Transporte | stdio: el binario `arcane-mcp` por su entrada y su salida estándar |
 | Equipo | Ubuntu 26.04.1 LTS, kernel 7.0, x86_64, Docker 29.4.2, cgroup v2 |
-| Ejecución de CI | [51765861233](https://github.com/jmrplens/arcane-mcp/actions/runs/51765861233), intento 1 |
-| Duración | 76 min 48 s |
+| Ejecución de CI | [52150337762](https://github.com/jmrplens/arcane-mcp/actions/runs/52150337762), intento 1 |
+| Duración | 83 min 12 s |
 | Subtests de escenarios | 709: 709 correctos, 0 fallidos, 0 omitidos |
 
 ## Resumen
