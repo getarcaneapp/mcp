@@ -84,6 +84,35 @@ func TestServerErrorLog_ThrottlesHandshakeFailuresOnly(t *testing.T) {
 	}
 }
 
+// TestServerErrorLog_WarnsOnceTheIntervalHasPassed: a failure exactly one
+// interval after the last warning is a warning again, and a flush with
+// nothing left to say is not a warning: it does not start an interval.
+func TestServerErrorLog_WarnsOnceTheIntervalHasPassed(t *testing.T) {
+	logs := debugLogger(t)
+	start := time.Unix(1000, 0)
+	now := start
+	var flush func()
+	l := &serverErrorLog{every: time.Minute, now: func() time.Time { return now }, after: func(_ time.Duration, f func()) { flush = f }}
+	failAt := func(d time.Duration, level string) {
+		t.Helper()
+		before := len(logs.String())
+		now = start.Add(d)
+		if _, err := l.Write([]byte(handshakeErrorPrefix + "10.0.0.1:4000: EOF\n")); err != nil {
+			t.Fatal(err)
+		}
+		if line := logs.String()[before:]; !strings.Contains(line, "level="+level+" ") {
+			t.Fatalf("a failure %v after the first logged %q, want level %s", d, line, level)
+		}
+	}
+	failAt(0, "WARN")
+	failAt(time.Second, "DEBUG")
+	failAt(time.Minute, "WARN")
+	// The flush of the failure left out comes late, with its count logged.
+	now = start.Add(time.Minute + time.Second)
+	flush()
+	failAt(2*time.Minute, "WARN")
+}
+
 // TestNewHTTPServer_TLSHandshakeFailuresLoggedOncePerInterval drives real
 // failed handshakes against a TLS listener (plain HTTP, a connection closed
 // at once, a client refusing the self-signed certificate): one warning,

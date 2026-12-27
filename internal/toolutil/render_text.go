@@ -106,7 +106,7 @@ func inSequence(b *strings.Builder, c byte) bool {
 		b.WriteByte(c)
 		return true
 	}
-	return c < 0x20 || c == 0x7f
+	return c <= 0x1f || c == 0x7f
 }
 
 // skipEscape is the length of the escape sequence that follows an ESC byte
@@ -126,8 +126,8 @@ func skipEscape(b *strings.Builder, s string) int {
 		return i + 1 + skipCSI(b, s[i+1:])
 	case s[i] == ']' && !hasIntermediate(s[:i]):
 		return i + 1 + oscLength(s[i+1:])
-	case s[i] < 0x20:
-		return i // a line break, CAN, SUB or ESC ends the sequence
+	case s[i] <= 0x1b:
+		return i // a line break, CAN, SUB or ESC (0x1b) ends the sequence
 	}
 	_, size := utf8.DecodeRuneInString(s[i:])
 	return i + size
@@ -323,31 +323,32 @@ func escapeConstructs(s string) string {
 // pair.
 func constructMarks(s string) []bool {
 	mark := make([]bool, len(s))
-	// A "[" opens a link when a "](" or "][" follows it anywhere later.
-	linkEnd := max(strings.LastIndex(s, "]("), strings.LastIndex(s, "]["))
 	for i := range len(s) {
-		switch s[i] {
-		case '<':
+		if s[i] == '<' {
 			mark[i] = i+1 < len(s) && opensTag(s[i+1])
-		case '[':
-			mark[i] = i < linkEnd
 		}
 	}
-	for _, c := range []byte{'*', '_', '`'} {
-		pairs := hasCodeSpan(s)
-		if c != '`' {
-			pairs = hasEmphasis(s, c)
+	// A "[" opens a link when a "](" or "][" follows it anywhere later: up to
+	// the last of them, so nowhere without one (-1).
+	markEvery(mark, s[:max(0, strings.LastIndex(s, "]("), strings.LastIndex(s, "]["))], '[')
+	for _, c := range []byte{'*', '_'} {
+		if hasEmphasis(s, c) {
+			markEvery(mark, s, c)
 		}
-		if !pairs {
-			continue
-		}
-		for i := range len(s) {
-			if s[i] == c {
-				mark[i] = true
-			}
-		}
+	}
+	if hasCodeSpan(s) {
+		markEvery(mark, s, '`')
 	}
 	return mark
+}
+
+// markEvery marks each c of s.
+func markEvery(mark []bool, s string, c byte) {
+	for i := range len(s) {
+		if s[i] == c {
+			mark[i] = true
+		}
+	}
 }
 
 // opensTag reports a character after "<" that starts raw HTML (a tag, a

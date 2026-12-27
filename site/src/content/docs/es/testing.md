@@ -146,7 +146,7 @@ Reparte el trabajo en partes que se ejecutan a la vez: un paquete grande por fic
 
 Los supervivientes de gremlins se vuelven a comprobar a mano, porque gremlins nunca ejecuta un mutante en el inicializador de una constante o variable de paquete (el perfil de cobertura de Go no tiene ahí ningún bloque, así que aparece como NOT COVERED; antes de la v0.7.0 una expresión `case` también), y un mutante que vive merece confirmarse en una ejecución propia. `make coverage-mutants-hand PKG=./internal/config REPORT=gremlins.txt`, con la salida de `make coverage-mutants` guardada en `gremlins.txt` (también sirve su informe JSON), aplica cada mutante LIVED y NOT COVERED solo, en una copia de trabajo del módulo, ejecuta sobre él los tests del paquete (`go test -failfast`, que ejecuta `go vet`) e imprime KILLED, LIVED, NOT VIABLE (no compila, o `go vet` lo rechaza) o NOT APPLIED para cada uno. Los tests se ejecutan antes una vez sin ningún mutante, y si fallan no se ejecuta nada más, porque todos los mutantes aparecerían como KILLED. Un mutante se aplica como lo aplica gremlins, a través del AST y `go/printer`, que añade los paréntesis que pide la nueva precedencia: el primer `&&` de `a && b && c` convertido en `||` es `(a || b) && c`, no `a || b && c`; `MUTANT_WORKERS` fija cuántos se ejecutan a la vez. Parte del código solo lo ejecutan los módulos de transporte, a los que no llegan los tests propios de un paquete: el lanzador del harness e2e sobre HTTP, por ejemplo. `HAND_TRANSPORT=1` ejecuta también contra ellos cada mutante que los tests del paquete dejan vivo, como lo hace `make test-e2e-transport`: el binario se compila desde la copia mutada y sobre él se ejecutan `test/e2e/stdio` (etiqueta `stdioe2e`) y `test/e2e/http` (etiqueta `httpe2e`); un mutante que eliminan sale como KILLED con el módulo nombrado (`KILLED ... by test/e2e/http`).
 
-**Un cambio que toca un paquete** (decisión D48) mantiene sus condiciones evaluadas en ambos sentidos igual o mejor, ejecuta gremlins sobre los ficheros que cambió y clasifica cada superviviente: eliminado por un test nuevo, o registrado como equivalente, con su motivo, en la pull request, y en [Lo que queda, y por qué](#lo-que-queda-y-por-qué) cuando su tipo es nuevo allí. El objetivo no es un cero literal, por los motivos de arriba.
+**Un cambio que toca un paquete** (decisión D48) mantiene todas sus condiciones evaluadas en ambos sentidos, ejecuta gremlins sobre los ficheros que cambió y resuelve cada superviviente: un test nuevo lo elimina, o un código más sencillo deja de tenerlo. El que no se puede quitar de ninguna de las dos formas se anota con su motivo en la pull request y en [Lo que queda, y por qué](#lo-que-queda-y-por-qué).
 
 ```bash
 make coverage-conditions PKG=./internal/toolutil
@@ -161,56 +161,30 @@ Un mutante puede hacer que un bucle no termine nunca y reserve memoria en cada v
 
 ### Cifras actuales
 
-Los tests unitarios cubren el 98,5 % de las sentencias de `internal/...` y `cmd/...` (medido el 2026-12-22). La tabla recoge las condiciones de los paquetes principales que sus propios tests evalúan en ambos sentidos, según la última medición, de diciembre de 2026, con gobco v1.3.4. Lo que queda en cada uno se explica más abajo.
+El repositorio entero se midió el 2026-12-27: las sentencias con `go test`, las condiciones con gobco v1.3.4 y los mutantes con gremlins v0.8.0, cada paquete con sus propios tests.
 
-| Paquete | Condiciones evaluadas en ambos sentidos | Quedan |
-| --- | ---: | ---: |
-| `cmd/arcane-mcp` | 534 de 534 | 0 |
-| `internal/arcane` | 463 de 472 | 9 |
-| `internal/completions` | 178 de 178 | 0 |
-| `internal/config` | 741 de 746 | 5 |
-| `internal/openapi` | 586 de 604 | 18 |
-| `internal/prompts` | 92 de 92 | 0 |
-| `internal/resources` | 134 de 134 | 0 |
-| `internal/toolutil` | 3083 de 3104 | 21 |
-| `internal/tools/container` | 92 de 92 | 0 |
-| `internal/tools/dynamic` | 172 de 172 | 0 |
-| `internal/tools/livestream` | 248 de 248 | 0 |
-| `internal/wiring` | 986 de 986 | 0 |
+| Medida | Resultado |
+| --- | ---: |
+| Sentencias que ejecutan los tests unitarios | 100 % |
+| Condiciones evaluadas en ambos sentidos | 16.942 de 16.942 |
+| Mutantes creados | 10.761 |
+| Mutantes que detecta un test | 7.978 |
+| Mutantes que no compilan | 2.783 |
+| Mutantes que viven | 0 |
 
-Los mutantes se midieron con gremlins v0.8.0, sobre paquetes enteros o sobre los ficheros que tocaba un cambio, y cada mutante que gremlins no eliminó se volvió a ejecutar a mano. Los tests eliminan todos los que cambian lo que hace el código, salvo las carencias conocidas que se enumeran más abajo. Los mutantes que quedan son equivalentes: ningún test puede distinguirlos del código original. Un mutante que agota el tiempo cuenta como detectado, porque hace que un test espere hasta su plazo. Uno que no compila (a menudo un `+` entre dos cadenas convertido en `-`) no cuenta ni como detectado ni como vivo.
+Cada mutante que gremlins no eliminó se volvió a ejecutar a mano. Uno que agota el tiempo cuenta como detectado, porque hace que un test espere hasta su plazo. Uno que no compila (a menudo un `+` entre dos cadenas convertido en `-`) no cuenta ni como detectado ni como vivo.
 
-Una ejecución es lenta. Con dos procesos en cuatro núcleos compartidos, `internal/toolutil` e `internal/wiring` tardaron más de una hora cada uno, y la mayoría de los demás paquetes tarda unos minutos.
+Las cifras no incluyen los ficheros generados (`zz_generated_*`), los pocos ficheros que solo se compilan en Windows u otro sistema, que prueba el flujo `Cross-platform`, ni la suite en vivo, que necesita un Arcane.
+
+Una ejecución es lenta en una sola máquina. Con dos procesos en cuatro núcleos compartidos, `internal/toolutil` e `internal/wiring` tardaron más de una hora cada uno, y la mayoría de los demás paquetes tarda unos minutos. El flujo `conditions` lo mide todo a la vez.
 
 ### Lo que queda, y por qué
 
-**Mutantes equivalentes**, por tipo:
+Nada. No vive ningún mutante y ninguna condición tiene un solo resultado. Un cambio lo mantiene así, en este orden:
 
-- **Ordenaciones por una clave que nunca empata**, así que `<` y `<=` dan el mismo orden: el catálogo por ID de acción, las rutas de una acción, las operaciones del documento OpenAPI por ruta y método, y las entradas de los ficheros generados por nombre.
-- **Un límite que recibe el valor que ya tiene**: `limit > maxLimit` en `find`, `seconds > MaxStreamSeconds` en la ventana de un flujo, `ActionTimeout < Timeout` en `config`, las listas cortadas a la longitud que ya tienen, y el 1.000 en el que `cmd/gen_site_stats` cambia su paso de redondeo, que ambos pasos dejan como está.
-- **Un valor vacío que no hace nada**: `len(x) > 0` frente a `>= 0` antes de un bucle, una copia o una fusión, como la consulta de `Client.URL` en `arcane`, las notas de los parámetros de una acción y las condiciones de una ruta. También es de este tipo, en `toolutil`, la ruta de un campo que empieza por un separador: no nombra ningún argumento, se divida como se divida.
-- **Sugerencias de capacidad** en `make`, que cambian cómo se reserva la memoria y nada más.
-- **Posiciones y profundidades en los analizadores de código y de texto.** Dos sentencias, o una cifra y la palabra a la que sigue, nunca empiezan en el mismo sitio, un mapa YAML siempre tiene un número par de nodos, y un límite de profundidad que existe para cortar un ciclo puede moverse un nivel.
-- **Caracteres y rutas que se rechazan en ambos casos**: DEL frente a `unicode.MaxASCII`, y `filepath.Separator` junto a `/` en Linux, donde ambos son el mismo byte.
-- **Tiempos que nunca deciden**: el tiempo de espera de una conexión cuyos llamadores fijan todos un plazo más corto, y los intervalos de sondeo del harness de pruebas.
-- **Una guarda sin la cual la respuesta es la misma**: `sameValue`, en `toolutil`, separa primero las cadenas, los números y los demás tipos, y dos valores de tipos distintos también son desiguales sin ese paso.
-- **Una guarda que siempre se cumple**: la descarga de un texto, en `toolutil`, siempre tiene un tipo de contenido y un tamaño que mostrar, así que su `len(rest) > 0` nunca es falso.
-- **Una lista que solo se lee donde ambas formas la llenan igual**: `cmd/audit_e2e_coverage` anota los tests que llamaron a una acción fuera de una limpieza, y lee esa lista solo para una acción sin llamadas de limpieza, donde cada test registrado tiene alguna llamada.
-- **El generador de la marca** (`cmd/gen_brand`). Su única entrada es su diseño fijo, y un test compara toda su salida con los ficheros versionados, así que un mutante que vive deja todos los ficheros como estaban.
-
-**Carencias conocidas**, que no son equivalentes:
-
-- En `toolutil`, una notificación de progreso enviada en el instante exacto en que termina su intervalo. El código lee el reloj del sistema, así que un test no puede producir ese instante.
-- En `config`, una lista de claves o tokens hecha solo de comas (`ARCANE_API_KEY=,`), que no corresponde a ninguna configuración con sentido.
-
-**Condiciones con un solo resultado posible:**
-
-- **Errores que no pueden ocurrir**: escribir en un búfer en memoria, codificar un valor JSON recién decodificado o compilar un esquema que ya se había compilado.
-- **Comprobaciones defensivas** que el código en producción nunca activa: en `arcane`, una respuesta siempre tiene un cuerpo que leer, aunque esté vacío.
-- **Combinaciones rechazadas antes**: una acción destructiva que no cambia el estado, que el catálogo rechaza.
-- **Un límite de la herramienta**: gobco no registra la rama de panic de `SchemaFor`, aunque `TestSchemaFor_UnsupportedType_Panics` la recorre.
-
-Un cambio que deja un mutante o una condición de un tipo nuevo lo añade a esta lista, en inglés y en español.
+1. **Un mutante que cambia lo que hace el código** recibe un test que falla con él.
+2. **Un mutante que no cambia nada** suele señalar código que sobra: una guarda antes de un bucle que tampoco se ejecutaría, o una comparación donde `min`, `max`, `cmp.Compare` o `strings.Cut` dicen lo mismo. Escribe la forma más sencilla.
+3. **Lo que quede** se anota aquí, en inglés y en español, con la razón por la que ningún test puede distinguirlo. Un código más difícil de leer no compensa un mutante menos.
 
 ## Fuzzing
 

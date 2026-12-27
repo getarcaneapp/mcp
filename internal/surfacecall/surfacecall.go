@@ -103,8 +103,7 @@ func (c *Caller) Call(ctx context.Context, id string, params map[string]any, con
 		}
 	case config.SurfaceIndividual:
 		name = actioncatalog.IndividualToolName(id)
-		args = make(map[string]any, len(params)+1)
-		maps.Copy(args, params)
+		args = maps.Clone(params)
 		if confirm {
 			args["confirm"] = true
 		}

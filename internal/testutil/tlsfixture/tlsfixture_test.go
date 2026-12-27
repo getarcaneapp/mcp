@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // trust is a certificate pool that holds only c.
@@ -97,6 +98,25 @@ func is[E error](err error) bool {
 func expired(err error) bool {
 	invalid, ok := errors.AsType[x509.CertificateInvalidError](err)
 	return ok && invalid.Reason == x509.Expired
+}
+
+// Every certificate was already valid yesterday, so a client whose clock
+// runs late accepts it, and an expired one is a certificate that was good
+// until it ended.
+func TestNew_ValidSinceTheDayBeforeYesterday(t *testing.T) {
+	for name, opts := range map[string]Options{"valid": {}, "expired": {Expired: true}} {
+		t.Run(name, func(t *testing.T) {
+			c := New(t, opts)
+			for _, ago := range []time.Duration{47 * time.Hour, 2 * time.Hour} {
+				if _, err := c.cert.Verify(x509.VerifyOptions{Roots: trust(t, c), CurrentTime: time.Now().Add(-ago)}); err != nil {
+					t.Errorf("%v ago: %v", ago, err)
+				}
+			}
+			if _, err := c.cert.Verify(x509.VerifyOptions{Roots: trust(t, c), CurrentTime: time.Now().Add(-49 * time.Hour)}); !expired(err) {
+				t.Errorf("before its validity: %v, want a refusal", err)
+			}
+		})
+	}
 }
 
 // The PEM forms are a pair that crypto/tls loads, and File keeps what it is

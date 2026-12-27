@@ -110,7 +110,8 @@ func NewServerCardHandler(opts ServerCardOptions) (http.Handler, error) {
 	}
 	body := []byte(toolutil.JSONText(buildServerCard(opts), "  ") + "\n")
 	c := &serverCard{body: body, etag: entityTag(body), addr: addr}
-	if opts.RateLimitRPS > 0 && opts.RateLimitBurst > 0 {
+	if opts.RateLimitBurst > 0 {
+		// newKeyRates returns nil (no limit) when the rate is 0.
 		c.rates = newKeyRates(opts.RateLimitRPS, opts.RateLimitBurst)
 	}
 	return c, nil

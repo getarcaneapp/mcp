@@ -146,7 +146,7 @@ It splits the work into parts that run at the same time: a large package by file
 
 gremlins' survivors are re-checked by hand, because gremlins never runs a mutant in a constant or package-level variable initializer (Go's coverage profile has no block there, so it reads NOT COVERED; before v0.7.0 a `case` expression read NOT COVERED too), and a mutant that lives is worth confirming in a run of its own. `make coverage-mutants-hand PKG=./internal/config REPORT=gremlins.txt`, with the output of `make coverage-mutants` saved to `gremlins.txt` (its JSON report works too), applies each LIVED and NOT COVERED mutant alone in a scratch copy of the module, runs the package's tests on it (`go test -failfast`, which runs `go vet`), and prints KILLED, LIVED, NOT VIABLE (it does not build, or `go vet` refuses it) or NOT APPLIED for each. The tests run once without any mutant first, and nothing else runs if they fail, because every mutant would read KILLED. A mutant is applied the way gremlins applies it, through the AST and `go/printer`, which adds the parentheses the new precedence needs: the first `&&` of `a && b && c` turned into `||` is `(a || b) && c`, not `a || b && c`; `MUTANT_WORKERS` sets how many run at once. Some code is run only by the transport modules, which a package's own tests do not reach: the e2e harness's launcher over HTTP, say. `HAND_TRANSPORT=1` runs each mutant the package's tests leave alive against them too, as `make test-e2e-transport` does: the binary is built from the mutated copy and `test/e2e/stdio` (tag `stdioe2e`) and `test/e2e/http` (tag `httpe2e`) run on it; a mutant they kill is KILLED with the module named (`KILLED ... by test/e2e/http`).
 
-**A change that touches a package** (decision D48) keeps its conditions evaluated both ways as they were or better, runs gremlins on the files it changed, and triages every survivor: killed by a new test, or recorded as equivalent, with its reason, in the pull request, and in [What is left, and why](#what-is-left-and-why) when its kind is new there. The aim is not a literal zero, for the reasons above.
+**A change that touches a package** (decision D48) keeps every condition evaluated both ways, runs gremlins on the files it changed, and deals with every survivor: a new test kills it, or simpler code no longer has it. One that neither can remove is recorded with its reason in the pull request and in [What is left, and why](#what-is-left-and-why).
 
 ```bash
 make coverage-conditions PKG=./internal/toolutil
@@ -161,56 +161,30 @@ A mutant can make a loop endless and allocate on every pass, and its deadline do
 
 ### Current figures
 
-Unit tests cover 98.5% of the statements of `internal/...` and `cmd/...` (measured on 2026-12-22). The table gives the conditions of the main packages that their own tests evaluate both ways, as last measured in December 2026 with gobco v1.3.4. What is left in each is explained below.
+The whole repository was measured on 2026-12-27: the statements with `go test`, the conditions with gobco v1.3.4 and the mutants with gremlins v0.8.0, each package by its own tests.
 
-| Package | Conditions evaluated both ways | Left |
-| --- | ---: | ---: |
-| `cmd/arcane-mcp` | 534 of 534 | 0 |
-| `internal/arcane` | 463 of 472 | 9 |
-| `internal/completions` | 178 of 178 | 0 |
-| `internal/config` | 741 of 746 | 5 |
-| `internal/openapi` | 586 of 604 | 18 |
-| `internal/prompts` | 92 of 92 | 0 |
-| `internal/resources` | 134 of 134 | 0 |
-| `internal/toolutil` | 3083 of 3104 | 21 |
-| `internal/tools/container` | 92 of 92 | 0 |
-| `internal/tools/dynamic` | 172 of 172 | 0 |
-| `internal/tools/livestream` | 248 of 248 | 0 |
-| `internal/wiring` | 986 of 986 | 0 |
+| Measure | Result |
+| --- | ---: |
+| Statements run by the unit tests | 100% |
+| Conditions evaluated both ways | 16,942 of 16,942 |
+| Mutants made | 10,761 |
+| Mutants a test detects | 7,978 |
+| Mutants that do not compile | 2,783 |
+| Mutants that live | 0 |
 
-The mutants were measured with gremlins v0.8.0, over whole packages or over the files a change touched, and every mutant that gremlins did not kill was run again by hand. The tests kill every one that changes what the code does, except the known gaps listed below. The mutants that remain are equivalent: no test can tell them from the original code. A mutant that times out counts as detected, because it makes a test wait until its deadline. A mutant that does not compile (often a `+` between two strings turned into `-`) counts as neither.
+A mutant that gremlins did not kill was run again by hand. One that times out counts as detected, because it makes a test wait until its deadline. One that does not compile (often a `+` between two strings turned into `-`) counts as neither.
 
-A run is slow. With two workers on four shared cores, `internal/toolutil` and `internal/wiring` took more than an hour each, and most other packages take a few minutes.
+The figures leave out generated files (`zz_generated_*`), the few files that only build on Windows or another system, which the `Cross-platform` workflow tests, and the live suite, which needs an Arcane.
+
+A run is slow on one machine. With two workers on four shared cores, `internal/toolutil` and `internal/wiring` took more than an hour each, and most other packages take a few minutes. The `conditions` workflow measures everything at once.
 
 ### What is left, and why
 
-**Equivalent mutants**, by kind:
+Nothing. No mutant lives and no condition goes one way only. A change keeps it so, in this order:
 
-- **Sorts by a key that never ties**, so `<` and `<=` give the same order: the catalog by action ID, the routes of an action, the operations of the OpenAPI document by path and method, the entries of the generated files by name.
-- **A limit set to the value it already has**: `limit > maxLimit` in `find`, `seconds > MaxStreamSeconds` in the stream window, `ActionTimeout < Timeout` in `config`, lists cut to the length they already have, and the 1,000 at which `cmd/gen_site_stats` changes its rounding step, which both steps leave as it is.
-- **An empty value that does nothing**: `len(x) > 0` against `>= 0` before a loop, a copy or a merge, such as the query of `Client.URL` in `arcane`, the parameter notes of an action and the conditions of a route. A field path that starts with a separator, in `toolutil`, is of this kind too: it names no argument, however it is split.
-- **Capacity hints** in `make`, which change how memory is reserved and nothing else.
-- **Positions and depths in the code and text scanners.** Two statements, or a figure and the word it follows, never start at the same place, a YAML mapping always has an even number of nodes, and a depth limit that exists to stop a cycle can move by one level.
-- **Characters and paths refused either way**: DEL against `unicode.MaxASCII`, and `filepath.Separator` beside `/` on Linux, where both are the same byte.
-- **Times that never decide**: the timeout of a dialer whose callers all set a shorter deadline, and the polling intervals of the test harness.
-- **A guard whose fall-through gives the same answer**: `sameValue` in `toolutil` tells strings, numbers and other kinds apart first, and two values of different kinds are unequal without that step too.
-- **A guard that always holds**: a text download in `toolutil` always has a content type and a size to show, so its `len(rest) > 0` is never false.
-- **A list read only where both forms fill it alike**: `cmd/audit_e2e_coverage` lists the tests that called an action outside a cleanup, and reads the list only for an action without cleanup calls, where every recorded test has a call.
-- **The brand generator** (`cmd/gen_brand`). Its only input is its fixed design, and a test compares all its output with the committed files, so a mutant that lives leaves every file as it was.
-
-**Known gaps**, which are not equivalent:
-
-- In `toolutil`, a progress notification sent at the exact instant its interval ends. The code reads the system clock, so a test cannot produce that instant.
-- In `config`, a list of keys or tokens made only of commas (`ARCANE_API_KEY=,`), which no configuration means.
-
-**Conditions with one outcome only:**
-
-- **Errors that cannot happen**: writing to a buffer in memory, encoding a JSON value that was just decoded, compiling a schema that was compiled before.
-- **Defensive checks** that production code never triggers: in `arcane`, an answer always has a body to read, even when it is empty.
-- **Combinations refused earlier**: an action that is destructive but does not change state, which the catalog refuses.
-- **A limit of the tool**: gobco does not record the panic branch of `SchemaFor`, although `TestSchemaFor_UnsupportedType_Panics` takes it.
-
-A change that leaves a mutant or a condition of a new kind adds it to this list, in English and in Spanish.
+1. **A mutant that changes what the code does** gets a test that fails with it.
+2. **A mutant that changes nothing** often shows code that is not needed: a guard before a loop that would not run anyway, or a comparison where `min`, `max`, `cmp.Compare` or `strings.Cut` says the same. Write the simpler form.
+3. **What is left** is written here, in English and in Spanish, with the reason why no test can tell it apart. Code that is harder to read is not worth one mutant less.
 
 ## Fuzzing
 

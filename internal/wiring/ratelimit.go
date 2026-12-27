@@ -82,8 +82,9 @@ func (k *keyRates) makeRoomLocked(now time.Time) {
 			delete(k.buckets, id)
 			continue
 		}
-		if tokens > most {
-			fullest, most = id, tokens
+		most = max(most, tokens)
+		if tokens == most {
+			fullest = id
 		}
 	}
 	if len(k.buckets) >= maxRateBuckets {
@@ -170,11 +171,11 @@ func (h *HTTPHandler) peekRequests(r *http.Request) (n int, parsed bool) {
 	}
 	src := io.LimitReader(r.Body, limit+1)
 	head, _ := io.ReadAll(io.LimitReader(src, maxIDProbeBytes+1))
-	// Leading blanks may run past the first read: read on (within the cap)
-	// until the first byte that is not one. Only each new chunk is scanned,
-	// so a cap-sized run of blanks costs one pass over it.
+	// Leading blanks may run past the first read: read on, until the first
+	// byte that is not one or src ends (at the cap). Only each new chunk is
+	// scanned, so a cap-sized run of blanks costs one pass over it.
 	start := blanks(head)
-	for start == len(head) && len(head) > maxIDProbeBytes && int64(len(head)) <= limit {
+	for start == len(head) {
 		more, _ := io.ReadAll(io.LimitReader(src, maxIDProbeBytes))
 		if len(more) == 0 {
 			break

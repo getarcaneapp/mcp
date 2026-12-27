@@ -5,9 +5,12 @@ package inventory
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
+	"strings"
 
 	"go.yaml.in/yaml/v3"
 
@@ -144,13 +147,14 @@ func (s *Since) Marshal() []byte {
 			later = append(later, entry{id, v})
 		}
 	}
-	sort.Slice(floor, func(i, j int) bool { return floor[i].id < floor[j].id })
-	sort.Slice(later, func(i, j int) bool {
-		vi, vj := arcane.ParseVersion(later[i].v), arcane.ParseVersion(later[j].v)
-		if later[i].v != later[j].v {
-			return !vi.AtLeast(vj.Major, vj.Minor, vj.Patch)
-		}
-		return later[i].id < later[j].id
+	slices.SortFunc(floor, func(a, b entry) int { return strings.Compare(a.id, b.id) })
+	slices.SortFunc(later, func(a, b entry) int {
+		va, vb := arcane.ParseVersion(a.v), arcane.ParseVersion(b.v)
+		return cmp.Or(
+			cmp.Compare(va.Major, vb.Major), cmp.Compare(va.Minor, vb.Minor), cmp.Compare(va.Patch, vb.Patch),
+			strings.Compare(a.v, b.v), // one release spelled two ways: a group each
+			strings.Compare(a.id, b.id),
+		)
 	})
 	fmt.Fprintf(&b, "  # --- at or before the floor (%d) ---\n", len(floor))
 	for _, e := range floor {

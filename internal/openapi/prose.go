@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // proseASCII spells the typographic characters Arcane's API description
@@ -31,12 +32,10 @@ var proseASCII = strings.NewReplacer(
 // ASCIIProse returns s with the typographic characters of proseASCII in
 // ASCII. Other characters are kept.
 func ASCIIProse(s string) string {
-	for i := range len(s) {
-		if s[i] >= 0x80 {
-			return proseASCII.Replace(s)
-		}
+	if utf8.RuneCountInString(s) == len(s) {
+		return s // every character is one byte, and those proseASCII replaces are not
 	}
-	return s
+	return proseASCII.Replace(s)
 }
 
 // NoSemicolons rewrites every semicolon in prose, because some MCP gateways
@@ -80,7 +79,7 @@ func NoSemicolons(s string, values ...string) string {
 		rest := s[i+1:]
 		trimmed := strings.TrimLeft(rest, " \t\n")
 		switch {
-		case depth > 0 || (len(trimmed) < len(rest) && valueWord(nextWord(trimmed), values)):
+		case depth > 0 || (len(trimmed) != len(rest) && valueWord(nextWord(trimmed), values)):
 			b.WriteByte(',')
 		case trimmed == "":
 			b.WriteByte('.')

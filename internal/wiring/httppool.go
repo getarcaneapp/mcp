@@ -6,6 +6,7 @@ package wiring
 import (
 	"errors"
 	"log/slog"
+	"math"
 	"sync"
 	"time"
 
@@ -340,9 +341,13 @@ func (p *serverPool) victimLocked() *poolEntry {
 // every server).
 func (p *serverPool) victimOfLocked(owner string) *poolEntry {
 	var victim *poolEntry
+	oldest := uint64(math.MaxUint64)
 	for _, e := range p.entries {
-		if (owner == "" || e.owner == owner) && unusedLocked(e) && (victim == nil || e.lastUse < victim.lastUse) {
-			victim = e
+		if (owner == "" || e.owner == owner) && unusedLocked(e) {
+			oldest = min(oldest, e.lastUse)
+			if e.lastUse == oldest {
+				victim = e
+			}
 		}
 	}
 	return victim

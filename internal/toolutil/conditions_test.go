@@ -306,8 +306,8 @@ func TestReadResponse_EnvelopeExtraKeys(t *testing.T) {
 }
 
 func TestReadResponse_MediaTypes_Classified(t *testing.T) {
-	big := strings.Repeat("a", 9000)
-	bigWithLateNUL := big + "\x00"
+	// Only the first 8192 bytes of an octet-stream are searched for a NUL.
+	nulAt := func(i int) string { return strings.Repeat("a", i) + "\x00" }
 	tests := []struct {
 		name, ct, body string
 		extra          []string
@@ -315,7 +315,8 @@ func TestReadResponse_MediaTypes_Classified(t *testing.T) {
 	}{
 		{"octet-stream that is text", "application/octet-stream", "log line\n", nil, true},
 		{"octet-stream with NUL", "application/octet-stream", "a\x00b", nil, false},
-		{"large octet-stream with NUL past the sniffed head", "application/octet-stream", bigWithLateNUL, nil, true},
+		{"octet-stream with NUL as the last byte searched", "application/octet-stream", nulAt(8191), nil, false},
+		{"octet-stream with NUL just past the bytes searched", "application/octet-stream", nulAt(8192), nil, true},
 		{"xml", "application/xml", "<a/>", nil, true},
 		{"yaml", "application/yaml", "a: 1", nil, true},
 		{"x509 certificate", "application/x-x509-ca-cert", "-----BEGIN CERTIFICATE-----", nil, true},

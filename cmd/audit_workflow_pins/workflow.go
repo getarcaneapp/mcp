@@ -4,6 +4,7 @@
 package main
 
 import (
+	"iter"
 	"slices"
 	"strings"
 
@@ -64,12 +65,8 @@ func workflowFromNode(path string, doc *yaml.Node) *workflowFile {
 	wf.cacheMode = mapGet(root, "cache-mode")
 	wf.on = mapGet(root, "on")
 	wf.env = scalarMap(mapGet(root, "env"))
-	jobs := mapGet(root, "jobs")
-	if jobs == nil || jobs.Kind != yaml.MappingNode {
-		return wf
-	}
-	for i := 0; i+1 < len(jobs.Content); i += 2 {
-		wf.jobs = append(wf.jobs, parseJob(jobs.Content[i], jobs.Content[i+1]))
+	for id, n := range pairs(mapGet(root, "jobs")) {
+		wf.jobs = append(wf.jobs, parseJob(id, n))
 	}
 	return wf
 }
@@ -123,20 +120,29 @@ func (s *step) action() string {
 		return ""
 	}
 	parts := strings.SplitN(ref, "/", 3)
-	if len(parts) < 2 {
-		return ref
+	return strings.Join(parts[:min(len(parts), 2)], "/")
+}
+
+// pairs yields each key of mapping n with its value, in order; nothing when
+// n is nil or no mapping. A mapping's Content holds them in turns.
+func pairs(n *yaml.Node) iter.Seq2[*yaml.Node, *yaml.Node] {
+	return func(yield func(key, value *yaml.Node) bool) {
+		if n == nil || n.Kind != yaml.MappingNode {
+			return
+		}
+		for kv := range slices.Chunk(n.Content, 2) {
+			if !yield(kv[0], kv[1]) {
+				return
+			}
+		}
 	}
-	return parts[0] + "/" + parts[1]
 }
 
 // mapGet returns the value of key in mapping n, or nil.
 func mapGet(n *yaml.Node, key string) *yaml.Node {
-	if n == nil || n.Kind != yaml.MappingNode {
-		return nil
-	}
-	for i := 0; i+1 < len(n.Content); i += 2 {
-		if n.Content[i].Value == key {
-			return n.Content[i+1]
+	for k, v := range pairs(n) {
+		if k.Value == key {
+			return v
 		}
 	}
 	return nil
@@ -161,11 +167,8 @@ func scalarAt(n *yaml.Node) scalar {
 // scalarMap reads a mapping of scalars (an env block).
 func scalarMap(n *yaml.Node) map[string]scalar {
 	m := map[string]scalar{}
-	if n == nil || n.Kind != yaml.MappingNode {
-		return m
-	}
-	for i := 0; i+1 < len(n.Content); i += 2 {
-		m[n.Content[i].Value] = scalar{value: n.Content[i+1].Value, line: n.Content[i].Line}
+	for k, v := range pairs(n) {
+		m[k.Value] = scalar{value: v.Value, line: k.Line}
 	}
 	return m
 }

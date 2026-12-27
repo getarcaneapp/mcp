@@ -10,7 +10,7 @@ package actioncatalog
 import (
 	"fmt"
 	"log/slog"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/jmrplens/arcane-mcp/v3/internal/toolutil"
@@ -110,7 +110,7 @@ func (x exclusions) unmatched() []string {
 			out = append(out, e)
 		}
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }
 
@@ -157,12 +157,13 @@ func (c *Catalog) place(s *toolutil.ActionSpec, exclude exclusions, readOnly boo
 // index orders the actions placed, lists their domains and records every
 // surface's name for each action.
 func (c *Catalog) index() {
-	sort.Slice(c.ordered, func(i, j int) bool { return c.ordered[i].ID < c.ordered[j].ID })
+	byID := func(a, b *toolutil.ActionSpec) int { return strings.Compare(a.ID, b.ID) }
+	slices.SortFunc(c.ordered, byID)
 	for d, list := range c.byDomain {
-		sort.Slice(list, func(i, j int) bool { return list[i].ID < list[j].ID })
+		slices.SortFunc(list, byID)
 		c.domains = append(c.domains, d)
 	}
-	sort.Strings(c.domains)
+	slices.Sort(c.domains)
 	for _, s := range c.ordered {
 		// Every surface's name for an action resolves on execute, so a model
 		// that learnt a tool name on one surface can still call it here.

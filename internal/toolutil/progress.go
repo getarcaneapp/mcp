@@ -101,7 +101,8 @@ func (p *Progress) Update(ctx context.Context, current, total float64, msg strin
 	if total > 0 {
 		total += p.base
 	}
-	if p.started && (current <= p.sent || (p.interval > 0 && time.Since(p.last) < p.interval)) {
+	// With a negative interval no time passed is too short.
+	if p.started && (current <= p.sent || time.Since(p.last) < p.interval) {
 		return
 	}
 	p.send(ctx, current, total, msg)
@@ -119,15 +120,11 @@ func (p *Progress) Done(ctx context.Context, current, total float64, msg string)
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	current += p.base
-	if total > 0 {
-		total += p.base
-	}
 	if p.started && current <= p.sent {
 		current = math.Floor(p.sent) + 1
 	}
-	if total < current {
-		total = current
-	}
+	// An unknown total (0) becomes the stage's start, never above current.
+	total = max(total+p.base, current)
 	p.send(ctx, current, total, msg)
 	p.base = current
 }

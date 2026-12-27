@@ -31,8 +31,8 @@ func (b Backoff) Next(cur time.Duration) time.Duration {
 		return b.Initial
 	}
 	next := max(time.Duration(float64(cur)*b.Factor), b.Initial)
-	if b.Max > 0 && next > b.Max {
-		next = b.Max
+	if b.Max > 0 {
+		return min(next, b.Max)
 	}
 	return next
 }

@@ -173,3 +173,36 @@ func TestSince_Marshal_IDOrder(t *testing.T) {
 		t.Fatalf("Marshal order:\n%s", got)
 	}
 }
+
+// TestSince_Marshal_ReleaseOrder groups the entries after the floor by
+// release, in the order of the numbers and not of their digits, whatever the
+// IDs. A release spelled in two ways gets a group for each, so the file is
+// the same on every run.
+func TestSince_Marshal_ReleaseOrder(t *testing.T) {
+	s := &inventory.Since{Floor: "v2.9.0", Routes: map[string]string{
+		"a": "v10.0.0", "b": "v3.0.0", "c": "v2.11.0", "d": "v2.10.10", "e": "v2.10.9", "f": "v2.9.0",
+		"g": "v2.11", "h": "v2.11.0", "i": "v2.11", "j": "v2.10.9", "k": "v3.0.0",
+	}}
+	want := `  # --- at or before the floor (1) ---
+  f: v2.9.0
+  # --- v2.10.9 ---
+  e: v2.10.9
+  j: v2.10.9
+  # --- v2.10.10 ---
+  d: v2.10.10
+  # --- v2.11 ---
+  g: v2.11
+  i: v2.11
+  # --- v2.11.0 ---
+  c: v2.11.0
+  h: v2.11.0
+  # --- v3.0.0 ---
+  b: v3.0.0
+  k: v3.0.0
+  # --- v10.0.0 ---
+  a: v10.0.0
+`
+	if got := string(s.Marshal()); !strings.HasSuffix(got, "routes:\n"+want) {
+		t.Fatalf("Marshal order:\n%s\nwant it to end\n%s", got, want)
+	}
+}

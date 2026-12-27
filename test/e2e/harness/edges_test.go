@@ -500,10 +500,7 @@ func TestXFFProxy_CloseError(t *testing.T) {
 			}
 			l := &closeFails{Listener: ln, accepting: make(chan struct{}), err: tt.err}
 			p := &XFFProxy{srv: &http.Server{ReadHeaderTimeout: 30 * time.Second}, tr: &http.Transport{}, done: make(chan struct{})}
-			go func() {
-				defer close(p.done)
-				_ = p.srv.Serve(l)
-			}()
+			go p.serve(l)
 			select {
 			case <-l.accepting: // the server knows its listener from here on
 			case <-ctx.Done():

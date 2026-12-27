@@ -23,10 +23,7 @@ func renderList(b *strings.Builder, spec *ActionSpec, items []any, pageLine stri
 		b.WriteString(emptyListText(spec, ref) + "\n")
 		return
 	}
-	shown := items
-	if len(shown) > MaxListRows {
-		shown = shown[:MaxListRows]
-	}
+	shown := items[:min(len(items), MaxListRows)]
 	rows, ok := objectRows(shown)
 	switch {
 	case ok:
@@ -151,17 +148,13 @@ func allScalars(items []any) bool {
 // that fit in a cell; then pruneColumns drops the ones that add nothing, and
 // the identity columns it dropped as repeats are returned too.
 func listColumns(hint []string, rows []map[string]any) (cols, repeated []string) {
-	sample := rows
-	if len(sample) > columnSample {
-		sample = sample[:columnSample]
-	}
+	sample := rows[:min(len(rows), columnSample)]
 	cols = presentColumns(hint, sample, len(hint))
 	if len(cols) < 2 {
 		// The items are not the shape the hint was written for.
 		cols = presentColumns(slices.Concat(identityFields, describeFields), sample, maxColumns)
-		if len(cols) < minColumns {
-			cols = append(cols, presentColumns(otherKeys(sample, cols), sample, minColumns-len(cols))...)
-		}
+		missing := max(0, minColumns-len(cols))
+		cols = append(cols, presentColumns(otherKeys(sample, cols), sample, missing)...)
 	}
 	return pruneColumns(cols, rows)
 }

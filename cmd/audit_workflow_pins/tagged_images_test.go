@@ -42,6 +42,7 @@ func TestTaggedImages_DeclaredJob_HeldToItsLimits(t *testing.T) {
 		{"a secret", top + "jobs:\n  scan:\n" + identity + noCache + steps + "        with:\n          repo_token: ${{ secrets.SCORECARD_TOKEN }}\n", []string{"reads a secret"}},
 		{"a read-only secret", top + "jobs:\n  scan:\n" + identity + noCache + steps + "        with:\n          repo_token: ${{ secrets.GITHUB_TOKEN }}\n", []string{"reads a secret"}},
 		{"a secret of the workflow's env", top + "env:\n  A: b\n  T: ${{ secrets.GITHUB_TOKEN }}\njobs:\n  scan:\n" + identity + noCache + steps, []string{"reads a secret"}},
+		{"a workflow's env without a secret", top + "env:\n  A: b\njobs:\n  scan:\n" + identity + noCache + steps, nil},
 		{"everything", "env:\n  T: ${{ secrets.TOKEN }}\njobs:\n  scan:\n" + steps, []string{"can write more than id-token", "does not set cache-mode: none", "reads a secret"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {

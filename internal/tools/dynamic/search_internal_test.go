@@ -26,6 +26,18 @@ func TestStem_Bounds(t *testing.T) {
 	}
 }
 
+// A parameter's name splits between its words only: nothing is put before
+// the first one.
+func TestSplitCamel(t *testing.T) {
+	for in, want := range map[string]string{
+		"containerId": "container Id", "Name": "Name", "NetworkMode": "Network Mode", "force": "force", "": "",
+	} {
+		if got := splitCamel(in); got != want {
+			t.Errorf("splitCamel(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 // The scores of a one-word query that names a domain, rule by rule: the
 // bare resource earns its list +20 (not the +15 of domain and verb, which
 // needs a matched action word), and with no action word matched the action

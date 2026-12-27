@@ -15,11 +15,12 @@
 package main
 
 import (
+	"cmp"
 	"flag"
 	"fmt"
 	"io"
 	"os"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/jmrplens/arcane-mcp/v3/api"
@@ -116,8 +117,8 @@ func auditOf(inv *inventory.Inventory, cat *actioncatalog.Catalog) *Report {
 			r.Gaps = append(r.Gaps, err.Error())
 		}
 	}
-	sort.Slice(r.rows, func(i, j int) bool {
-		return r.rows[i].id < r.rows[j].id || (r.rows[i].id == r.rows[j].id && r.rows[i].route < r.rows[j].route)
+	slices.SortFunc(r.rows, func(a, b row) int {
+		return cmp.Or(cmp.Compare(a.id, b.id), cmp.Compare(a.route, b.route))
 	})
 	return r
 }

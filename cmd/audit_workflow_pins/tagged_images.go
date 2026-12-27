@@ -61,8 +61,8 @@ func writesBeyondIdentity(perms *yaml.Node) bool {
 	if perms == nil || perms.Kind != yaml.MappingNode {
 		return true
 	}
-	for i := 0; i+1 < len(perms.Content); i += 2 {
-		if perms.Content[i+1].Value == "write" && perms.Content[i].Value != "id-token" {
+	for scope, access := range pairs(perms) {
+		if access.Value == "write" && scope.Value != "id-token" {
 			return true
 		}
 	}

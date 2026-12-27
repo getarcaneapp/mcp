@@ -329,6 +329,35 @@ func TestServerPool_IdleSweep_RunsOnItsOwn(t *testing.T) {
 	}
 }
 
+// The sweep runs every quarter of the idle timeout, and never more often
+// than every 10 milliseconds, however short the timeout is.
+func TestServerPool_IdleSweep_Interval(t *testing.T) {
+	for _, tt := range []struct{ idle, swept time.Duration }{
+		{80 * time.Millisecond, 80 * time.Millisecond},
+		{time.Millisecond, 10 * time.Millisecond},
+		{time.Nanosecond, 10 * time.Millisecond},
+	} {
+		t.Run(tt.idle.String(), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				p := newServerPool(10, 0, tt.idle, plainServer)
+				p.start()
+				defer p.close()
+				p.release(mustHold(t, p, "a"))
+				time.Sleep(tt.swept - time.Nanosecond)
+				synctest.Wait()
+				if !p.holds("a") {
+					t.Fatalf("reclaimed before %v", tt.swept)
+				}
+				time.Sleep(time.Nanosecond)
+				synctest.Wait()
+				if p.holds("a") {
+					t.Fatalf("not reclaimed after %v", tt.swept)
+				}
+			})
+		})
+	}
+}
+
 func TestServerPool_Close_EndsEverySession(t *testing.T) {
 	p := newServerPool(0, 0, 0, plainServer)
 	p.start()

@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jmrplens/arcane-mcp/v3/internal/arcane"
@@ -122,6 +123,35 @@ func TestUnit_AuditLog_Await(t *testing.T) {
 	if _, ok = log.Await(cancelled, log.Mark(), "meta", "t", "a.b", 30*time.Second); ok {
 		t.Fatal("a cancelled wait found a record")
 	}
+}
+
+// onWait is a context that calls f each time something asks for its Done
+// channel to wait on it.
+type onWait struct {
+	context.Context
+
+	f func()
+}
+
+func (c onWait) Done() <-chan struct{} {
+	c.f()
+	return c.Context.Done()
+}
+
+// Await looks at the log again every 10 ms: a record written just after a
+// look is found at the next one, and the log is not read without a pause.
+func TestUnit_AuditLog_Await_Interval(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		buf := &SyncBuffer{}
+		// Await waits only after a look that found nothing.
+		ctx := onWait{t.Context(), func() {
+			_, _ = buf.Write([]byte(`level=INFO msg="tool call" surface=meta tool=t action=a.b outcome=ok` + "\n"))
+		}}
+		start := time.Now()
+		if _, ok := NewAuditLog(buf).Await(ctx, 0, "meta", "t", "a.b", time.Second); !ok || time.Since(start) != 10*time.Millisecond {
+			t.Errorf("Await = %v after %v, want the record after 10ms", ok, time.Since(start))
+		}
+	})
 }
 
 // TestContract_AuditRecordShape pins the audit format the live suite credits

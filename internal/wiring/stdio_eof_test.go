@@ -151,7 +151,18 @@ func TestStdioTransport_EOF_AtOnceWhenNothingIsOwed(t *testing.T) {
 
 // TestStdioTransport_EOF_WaitBounded: the wait for answers ends after the
 // drain, with a warning, or at once when the transport is closed (a signal).
+// Without a drain there is no wait to warn about.
 func TestStdioTransport_EOF_WaitBounded(t *testing.T) {
+	t.Run("no drain", func(t *testing.T) {
+		log := captureLog(t)
+		tr, _ := eofTransport(t, ping+"\n", 0)
+		if passed := <-readToEOF(tr.Reader); passed != ping+"\n" {
+			t.Fatalf("passed %q", passed)
+		}
+		if log.String() != "" {
+			t.Fatalf("a transport without a drain logged %q", log.String())
+		}
+	})
 	t.Run("drain", func(t *testing.T) {
 		log := captureLog(t)
 		tr, _ := eofTransport(t, ping+"\n", 20*time.Millisecond)

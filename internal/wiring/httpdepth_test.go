@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -67,6 +68,7 @@ func TestLeadingID(t *testing.T) {
 		{`{"id":null}`, nil},
 		{`{"id":{"x":1}}`, nil},
 		{`[{"id":1}]`, nil},
+		{`["id",7,[[[`, nil},
 		{`not json`, nil},
 		{`{"id"`, nil},
 		{`{"a":`, nil},
@@ -75,6 +77,22 @@ func TestLeadingID(t *testing.T) {
 	for _, tt := range tests {
 		if got := leadingID([]byte(tt.head)); got != tt.want {
 			t.Errorf("leadingID(%s) = %#v, want %#v", tt.head, got, tt.want)
+		}
+	}
+}
+
+// However the body is read, only its first maxIDProbeBytes are kept.
+func TestDepthBody_KeepsTheProbeOnly(t *testing.T) {
+	body := `{"id":1,"pad":"` + strings.Repeat("x", 3*maxIDProbeBytes) + `"}`
+	for _, size := range []int{1000, maxIDProbeBytes, len(body)} {
+		b := &depthBody{ReadCloser: httptestBody(body), depth: newJSONDepth(MaxJSONDepth)}
+		// Without its ReadFrom, io.Discard leaves the size of a read to the buffer.
+		read, err := io.CopyBuffer(struct{ io.Writer }{io.Discard}, struct{ io.Reader }{b}, make([]byte, size))
+		if err != nil || read != int64(len(body)) {
+			t.Fatalf("reads of %d: %d bytes, %v", size, read, err)
+		}
+		if string(b.head) != body[:maxIDProbeBytes] {
+			t.Errorf("reads of %d: %d bytes kept, want the first %d", size, len(b.head), maxIDProbeBytes)
 		}
 	}
 }

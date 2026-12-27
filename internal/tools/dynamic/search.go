@@ -181,6 +181,8 @@ func newDocIndex(spec *toolutil.ActionSpec) *docIndex {
 	}
 }
 
+// splitCamel puts a space before each upper-case letter of a parameter's
+// name, except at its start.
 func splitCamel(s string) string {
 	var b strings.Builder
 	for i, r := range s {
@@ -298,8 +300,9 @@ func (d *docIndex) shapeBonus(terms []string, domainHit, actionHit map[string]bo
 		// A bare resource name ("settings") means its list or get.
 		score += 20
 	}
-	// The words left after the resource are exactly this action.
-	if len(rest) > 0 && (strings.Join(rest, "_") == d.spec.Action || equivalentAction(rest, d.spec.Action)) {
+	// The words left after the resource are exactly this action. When none
+	// are left they are no action: every action has a name.
+	if strings.Join(rest, "_") == d.spec.Action || equivalentAction(rest, d.spec.Action) {
 		score += 20
 	}
 	// Prefer domains and actions without words the query did not ask for.

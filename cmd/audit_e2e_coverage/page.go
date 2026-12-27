@@ -571,10 +571,7 @@ func yamlString(s string) string {
 
 // shortCommit is the first 12 characters of a commit.
 func shortCommit(c string) string {
-	if len(c) > 12 {
-		return c[:12]
-	}
-	return c
+	return c[:min(len(c), 12)]
 }
 
 // formatDuration spells seconds as minutes and seconds.

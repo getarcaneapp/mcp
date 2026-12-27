@@ -254,11 +254,16 @@ func TestServerCard_RateLimitPerAddress(t *testing.T) {
 	if got := getCard(t, h, http.MethodGet, "10.0.0.1:1", map[string]string{"X-Real-IP": "198.51.100.8"}); got.Code != http.StatusOK {
 		t.Errorf("the proxy's other client was charged for the first: %d", got.Code)
 	}
-	// Off: no bucket at all.
-	off := newCard(t, ServerCardOptions{RateLimitRPS: 1, RateLimitBurst: 0})
-	for i := range 5 {
-		if got := getCard(t, off, http.MethodGet, "192.0.2.1:1", nil); got.Code != http.StatusOK {
-			t.Fatalf("unlimited request %d: %d", i, got.Code)
+}
+
+// Either limit at 0 turns the limit off: no bucket at all.
+func TestServerCard_RateLimitOff(t *testing.T) {
+	for _, opts := range []ServerCardOptions{{RateLimitRPS: 1}, {RateLimitBurst: 1}} {
+		off := newCard(t, opts)
+		for i := range 5 {
+			if got := getCard(t, off, http.MethodGet, "192.0.2.1:1", nil); got.Code != http.StatusOK {
+				t.Fatalf("%v per second, burst %d: request %d answered %d", opts.RateLimitRPS, opts.RateLimitBurst, i, got.Code)
+			}
 		}
 	}
 }

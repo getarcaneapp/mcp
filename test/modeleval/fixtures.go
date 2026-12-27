@@ -687,7 +687,7 @@ func removeBackup(ctx context.Context, exec executor, id string) string {
 }
 
 // How long the backup sweep waits for a backup that is still running.
-var (
+const (
 	backupDeleteTries = 15
 	backupDeleteWait  = 2 * time.Second
 )

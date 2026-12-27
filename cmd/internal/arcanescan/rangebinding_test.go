@@ -89,6 +89,50 @@ func TestRangeBinding_GoScopes(t *testing.T) {
 	}
 }
 
+// A declaration hides the range's variable from the end of its statement
+// on, where Go starts the new variable's scope: not one character before.
+func TestRangeBinding_FromTheEndOfTheDeclaration(t *testing.T) {
+	rs, _ := rangeIn(t, `p := "x"; use(p)`)
+	end := rs.Body.List[0].End()
+	for at, want := range map[token.Pos]bool{end - 1: false, end: true} {
+		if shadow, _ := rangeBinding(rs.Body, "p", at); shadow != want {
+			t.Errorf("%d from the end: shadow = %v, want %v", at-end, shadow, want)
+		}
+	}
+}
+
+// A node holds its first character and its last, and nothing around them.
+func TestHolds_FirstToLastCharacter(t *testing.T) {
+	rs, _ := rangeIn(t, `use(p)`)
+	for pos, want := range map[token.Pos]bool{
+		rs.Pos() - 1: false,
+		rs.Pos():     true,
+		rs.End() - 1: true,
+		rs.End():     false,
+	} {
+		if got := holds(rs, pos); got != want {
+			t.Errorf("a range from %d to %d holds %d: %v, want %v", rs.Pos(), rs.End(), pos, got, want)
+		}
+	}
+}
+
+// A name is declared from its declaration on, itself included, to the end
+// of the block that holds it.
+func TestDeclaredIn_FromTheDeclarationToTheEndOfItsBlock(t *testing.T) {
+	rs, _ := rangeIn(t, `use(p); q := 1; _ = q`)
+	q := rs.Body.List[1]
+	for pos, want := range map[token.Pos]bool{
+		q.Pos() - 1:       false,
+		q.Pos():           true,
+		rs.Body.End() - 1: true,
+		rs.Body.End():     false,
+	} {
+		if got := declaredIn(rs, "q", pos); got != want {
+			t.Errorf("q, declared at %d in a block that ends at %d, read at %d: %v, want %v", q.Pos(), rs.Body.End(), pos, got, want)
+		}
+	}
+}
+
 // inRange holds inside the range's body only, and not under a
 // declaration that hides the variable.
 func TestScope_InRange(t *testing.T) {

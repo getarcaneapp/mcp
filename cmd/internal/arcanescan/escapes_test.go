@@ -196,6 +196,9 @@ func set(s *Service) {
 	}
 	hook = s.CheckThingAccess
 }`, "it is assigned to the package-level variable hook"},
+		"more values than targets": {`var hook helperFn
+
+func set(s *Service) { hook = nil, s.CheckThingAccess }`, "it is assigned to the package-level variable hook"},
 		"local copied to a package variable": {`var hook helperFn
 
 func set(s *Service) {

@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jmrplens/arcane-mcp/v3/internal/arcane"
@@ -801,29 +802,36 @@ func TestFixtures_SwarmIsSweptBeforeItIsLeft(t *testing.T) {
 	if !slices.Contains(r.calls, "volume_backup.delete") {
 		t.Errorf("the volume's backup was not swept: %v", r.calls)
 	}
-
-	// A backup that will not go is retried, then reported.
-	defer func(tries int, wait time.Duration) { backupDeleteTries, backupDeleteWait = tries, wait }(backupDeleteTries, backupDeleteWait)
-	backupDeleteTries, backupDeleteWait = 3, time.Millisecond
-	stuck := &recorder{lists: map[string][]any{"volume_backup.list": {map[string]any{"id": "b1"}, map[string]any{"size": 1}}}, failing: map[string]bool{"volume_backup.delete": true}}
-	w2 := &world{token: token, facts: map[string]string{modelcorpus.FactVolumeName: "v"}}
-	if problems := w2.sweepVolumeBackups(context.Background(), stuck.exec); len(problems) != 1 {
-		t.Errorf("a stuck backup: %v", problems)
-	}
-	tries := 0
-	for _, c := range stuck.calls {
-		if c == "volume_backup.delete" {
-			tries++
-		}
-	}
-	if tries != 3 {
-		t.Errorf("a stuck backup was tried %d times", tries)
-	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if sleep(ctx, time.Hour) {
 		t.Error("sleep outlived its context")
 	}
+}
+
+// A backup that will not go is tried every two seconds for half a minute,
+// then reported. An entry of the list without an ID is passed over.
+func TestSweepVolumeBackups_StuckBackup_TriedForHalfAMinute(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		stuck := &recorder{lists: map[string][]any{"volume_backup.list": {map[string]any{"id": "b1"}, map[string]any{"size": 1}}}, failing: map[string]bool{"volume_backup.delete": true}}
+		w := &world{token: "ab12cd", facts: map[string]string{modelcorpus.FactVolumeName: "v"}}
+		start := time.Now()
+		if problems := w.sweepVolumeBackups(t.Context(), stuck.exec); len(problems) != 1 {
+			t.Errorf("problems %v, want one", problems)
+		}
+		if took := time.Since(start); took != 30*time.Second {
+			t.Errorf("gave up after %v, want 30s", took)
+		}
+		tries := 0
+		for _, c := range stuck.calls {
+			if c == "volume_backup.delete" {
+				tries++
+			}
+		}
+		if tries != 15 {
+			t.Errorf("tried %d times, want 15", tries)
+		}
+	})
 }
 
 // A backup that will not go is not waited for once the attempt's time is over.

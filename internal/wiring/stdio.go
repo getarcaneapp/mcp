@@ -381,11 +381,10 @@ func (s *stdinFilter) noteInitializeMessage(raw []byte) {
 func (s *stdinFilter) Read(p []byte) (int, error) {
 	for len(s.pending) == 0 {
 		line, oversize, err := s.readLine()
-		switch {
-		case oversize:
+		if oversize {
 			s.writer.writeOwn(errorBody(nil, codeInvalidRequest,
 				fmt.Sprintf("Invalid Request: message exceeds the %d byte limit", s.maxLine)))
-		case len(line) > 0:
+		} else {
 			s.accept(line)
 		}
 		if err != nil {
@@ -447,7 +446,8 @@ func (s *stdinFilter) readLine() (line []byte, oversize bool, err error) {
 	}
 }
 
-// accept hands a line to the SDK, or answers it here.
+// accept hands a line to the SDK, or answers it here. A blank line, or the
+// empty one stdin ends with, is dropped.
 func (s *stdinFilter) accept(line []byte) {
 	frame := bytes.TrimSpace(line)
 	if len(frame) == 0 {

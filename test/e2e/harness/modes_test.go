@@ -6,12 +6,14 @@ package harness
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -111,6 +113,26 @@ func TestAwaitHealthy(t *testing.T) {
 	if err := awaitHealthy(ctx, p, srv.Client()); err != nil || calls.Load() != 2 {
 		t.Fatalf("awaitHealthy = %v after %d calls", err, calls.Load())
 	}
+}
+
+// TestAwaitHealthy_Interval: a server that is not up yet is asked again
+// every 50 ms, not without a pause.
+func TestAwaitHealthy_Interval(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		calls := 0
+		client := &http.Client{Transport: roundTrip(func(*http.Request) (*http.Response, error) {
+			calls++
+			if calls < 4 {
+				return nil, errors.New("connection refused")
+			}
+			return &http.Response{StatusCode: http.StatusOK, Body: http.NoBody}, nil
+		})}
+		start := time.Now()
+		p := &Process{Base: "http://127.0.0.1:1", stderr: &SyncBuffer{}, done: make(chan struct{})}
+		if err := awaitHealthy(t.Context(), p, client); err != nil || time.Since(start) != 150*time.Millisecond {
+			t.Errorf("awaitHealthy = %v after %d calls in %v, want three waits of 50ms", err, calls, time.Since(start))
+		}
+	})
 }
 
 // TestConnectHTTPSession sends the session's headers over its base

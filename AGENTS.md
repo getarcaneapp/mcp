@@ -44,12 +44,12 @@ jmrplens/gitlab-mcp-server (catalog-first).
   `make fix-file-headers` writes them into a new file and
   `make check-file-headers` (in `make check`) is the gate; generators write
   them themselves; `docs/file-headers.md` says which files and where.
-- **Touched packages (D48).** Keep `make coverage-conditions PKG=...` as it
-  was or better, run `make coverage-mutants PKG=... CHANGED=auto` (block mode)
-  and triage every survivor with `make coverage-mutants-hand`: a new test, or
-  an equivalent recorded with its reason in the pull request, and in the list
-  of what is left on the testing page (`site/src/content/docs/testing.md`)
-  when its kind is new there.
+- **Touched packages (D48).** Keep `make coverage-conditions PKG=...` with
+  nothing left, run `make coverage-mutants PKG=... CHANGED=auto` (block mode)
+  and settle every survivor with `make coverage-mutants-hand`: a new test, or
+  simpler code that no longer has it. None is left today. One that neither
+  can remove is recorded with its reason in the pull request and on the
+  testing page (`site/src/content/docs/testing.md`, "What is left, and why").
 
 ## Commands
 

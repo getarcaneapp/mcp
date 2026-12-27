@@ -4,6 +4,7 @@
 package toolutil
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -124,19 +125,24 @@ func majorHint(ctx context.Context, deps *Deps, err error) string {
 		return ""
 	}
 	have := deps.Version.ArcaneVersion(ctx, 0)
-	if !have.Known() || have.Major == CatalogVersion.Major {
+	if !have.Known() {
 		return ""
-	}
-	who := "this Arcane"
-	if deps.Instance != "" {
-		who = fmt.Sprintf("instance %q", deps.Instance)
 	}
 	// arcane-mcp follows Arcane's major: no release drives an older major
 	// (none was or will be published for Arcane 2), so an older instance
 	// must be upgraded, while a newer one needs a later arcane-mcp.
-	next := fmt.Sprintf("Use an arcane-mcp release built for Arcane %d.x.", have.Major)
-	if have.Major < CatalogVersion.Major {
+	var next string
+	switch cmp.Compare(have.Major, CatalogVersion.Major) {
+	case 0:
+		return ""
+	case -1:
 		next = fmt.Sprintf("Upgrade that Arcane to %d.x to use this server.", CatalogVersion.Major)
+	default:
+		next = fmt.Sprintf("Use an arcane-mcp release built for Arcane %d.x.", have.Major)
+	}
+	who := "this Arcane"
+	if deps.Instance != "" {
+		who = fmt.Sprintf("instance %q", deps.Instance)
 	}
 	return fmt.Sprintf("\nHint: this arcane-mcp drives Arcane %d.x (its catalog is %s), and %s runs %s. Most routes moved between the two major releases, so the route itself is likely missing there, not the resource. %s",
 		CatalogVersion.Major, CatalogVersion.String(), who, have.String(), next)

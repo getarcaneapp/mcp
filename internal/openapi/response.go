@@ -5,7 +5,7 @@ package openapi
 
 import (
 	"maps"
-	"sort"
+	"slices"
 	"strings"
 )
 
@@ -49,7 +49,7 @@ func (s *Spec) buildOutput(o *Operation) map[string]any {
 	if len(o.responses) == 0 || o.EventStream {
 		return nil
 	}
-	sort.Slice(o.responses, func(i, j int) bool { return o.responses[i].code < o.responses[j].code })
+	slices.SortFunc(o.responses, func(a, b responseMedia) int { return strings.Compare(a.code, b.code) })
 	b := newOutputBuilder(s.outputComponents())
 	var shapes []any
 	for _, r := range o.responses {

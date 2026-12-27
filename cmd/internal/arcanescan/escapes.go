@@ -781,7 +781,7 @@ func calledAt(stack []ast.Node) bool {
 
 // declaredIn reports name declared in fn's scope that holds pos: a
 // parameter or result of fn or of one of its literals around pos, or a
-// declaration (:=, var, range) of a block around pos, before it.
+// declaration (:=, var, range) of a block around pos, before it or at it.
 func declaredIn(fn ast.Node, name string, pos token.Pos) bool {
 	d := &declSearch{name: name, pos: pos}
 	ast.Inspect(fn, d.visit)
@@ -835,7 +835,7 @@ func (d *declSearch) visit(n ast.Node) bool {
 // at at, whose scope is the node scope.
 func (d *declSearch) declares(scope ast.Node, at token.Pos, ids ...ast.Expr) {
 	for _, x := range ids {
-		if id, isIdent := x.(*ast.Ident); isIdent && id.Name == d.name && at <= d.pos && d.pos < scope.End() {
+		if id, isIdent := x.(*ast.Ident); isIdent && id.Name == d.name && at <= d.pos && holds(scope, d.pos) {
 			d.found = true
 		}
 	}

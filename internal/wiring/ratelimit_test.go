@@ -150,6 +150,7 @@ func TestPeekRequests_KeepsTheBodyAndCountsRequests(t *testing.T) {
 		{"a notification with trailing data", `{"jsonrpc":"2.0","method":"notifications/initialized"} x`, 0, false},
 		{"a batch", ` [{"jsonrpc":"2.0","id":1,"method":"ping"},{"jsonrpc":"2.0","id":"b","method":"tools/list"},{"jsonrpc":"2.0","method":"notifications/initialized"},{"jsonrpc":"2.0","id":3,"result":{}},5]`, 3, false},
 		{"a batch past the probe", big, 200, false},
+		{"a batch with blanks past the probe", `[` + ping + `,` + ping + strings.Repeat(" ", 2*maxIDProbeBytes) + `]`, 2, false},
 		{"a batch with keys spelled in another case", disguised, 5, false},
 		{"a batch with trailing data", `[` + ping + `,` + ping + `] x`, 2, false},
 		{"a batch after a probe's worth of blanks", strings.Repeat(" ", 5000) + `[` + ping + `,` + ping + `,` + ping + `]`, 3, false},
@@ -284,6 +285,19 @@ func TestKeyRates_Bounded(t *testing.T) {
 	}
 	if newKeyRates(0, 5) != nil {
 		t.Fatal("a limiter without a rate")
+	}
+}
+
+// Every bucket is empty: one of them makes room all the same.
+func TestKeyRates_Bounded_AllSpent(t *testing.T) {
+	clock := &fakeClock{t: time.Unix(1_700_000_000, 0)}
+	k := newKeyRates(1, 1)
+	k.now = clock.now
+	for i := range maxRateBuckets + 1 {
+		k.reserve(strconv.Itoa(i), 1)
+	}
+	if k.size() != maxRateBuckets {
+		t.Fatalf("size = %d, want %d", k.size(), maxRateBuckets)
 	}
 }
 

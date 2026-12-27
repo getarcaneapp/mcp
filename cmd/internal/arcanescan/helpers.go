@@ -191,7 +191,7 @@ func (ix *index) rootParam(e ast.Expr, sc *scope, idx map[string]int, depth int)
 		if j, isParam := idx[x.Name]; isParam {
 			return j, true
 		}
-		if rs, isRange := sc.ranges[x.Name]; isRange && rs.Pos() < sc.at && sc.at < rs.End() {
+		if rs, isRange := sc.ranges[x.Name]; isRange && holds(rs, sc.at) {
 			return ix.rootParam(rs.X, sc, idx, depth+1)
 		}
 		if a, isLocal := sc.local(x.Name); isLocal {

@@ -10,7 +10,8 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"sort"
+	"slices"
+	"strings"
 
 	"github.com/jmrplens/arcane-mcp/v3/api"
 	"github.com/jmrplens/arcane-mcp/v3/internal/openapi"
@@ -47,7 +48,7 @@ func specsOver(spec *openapi.Spec, err error) ([]toolutil.ActionSpec, error) {
 	}
 	out, errs := collectSpecs(domainSpecs(), spec)
 	errs = append(errs, applyParamHelp(out, toolutil.CommonParamDescriptions))
-	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	slices.SortFunc(out, func(a, b toolutil.ActionSpec) int { return strings.Compare(a.ID, b.ID) })
 	errs = append(errs, toolutil.ValidateRendering(out), attachAccess(out, &generatedAccess), attachOutputSchemas(out, builtOutputs, operationAdds))
 	return out, errors.Join(errs...)
 }

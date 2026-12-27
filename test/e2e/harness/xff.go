@@ -55,6 +55,14 @@ func StartXFFProxy(target string) (*XFFProxy, error) {
 	if err != nil {
 		return nil, fmt.Errorf("xff proxy: %w", err)
 	}
+	p := newXFFProxy(u)
+	p.URL = "http://" + ln.Addr().String()
+	go p.serve(ln)
+	return p, nil
+}
+
+// newXFFProxy is a proxy in front of target that serves nothing yet.
+func newXFFProxy(target *url.URL) *XFFProxy {
 	// The proxy's own transport, which opens a connection to Arcane per
 	// request: no upstream connection is shared with another client of the
 	// test process (http.DefaultTransport) or kept idle between requests,
@@ -68,7 +76,7 @@ func StartXFFProxy(target string) (*XFFProxy, error) {
 	}
 	rp := &httputil.ReverseProxy{
 		Rewrite: func(pr *httputil.ProxyRequest) {
-			pr.SetURL(u)
+			pr.SetURL(target)
 			pr.Out.Header.Set("X-Forwarded-For", RandomForwardedFor())
 		},
 		Transport: tr,
@@ -76,19 +84,19 @@ func StartXFFProxy(target string) (*XFFProxy, error) {
 		FlushInterval: -1,
 		// A failure names the proxy and its target, so a run's log tells
 		// it from the binary's own errors.
-		ErrorLog: log.New(os.Stderr, "xff proxy to "+u.Host+": ", log.LstdFlags|log.Lmicroseconds),
+		ErrorLog: log.New(os.Stderr, "xff proxy to "+target.Host+": ", log.LstdFlags|log.Lmicroseconds),
 	}
-	p := &XFFProxy{
-		URL:  "http://" + ln.Addr().String(),
+	return &XFFProxy{
 		srv:  &http.Server{Handler: rp, ReadHeaderTimeout: 30 * time.Second},
 		tr:   tr,
 		done: make(chan struct{}),
 	}
-	go func() {
-		defer close(p.done)
-		_ = p.srv.Serve(ln)
-	}()
-	return p, nil
+}
+
+// serve answers the connections of ln until Close.
+func (p *XFFProxy) serve(ln net.Listener) {
+	defer close(p.done)
+	_ = p.srv.Serve(ln)
 }
 
 // Close stops the proxy and its open connections.

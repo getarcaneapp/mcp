@@ -70,8 +70,8 @@ func onEvents(on *yaml.Node) []string {
 			names = append(names, scalarValue(n))
 		}
 	case on.Kind == yaml.MappingNode:
-		for i := 0; i+1 < len(on.Content); i += 2 {
-			names = append(names, on.Content[i].Value)
+		for event := range pairs(on) {
+			names = append(names, event.Value)
 		}
 	}
 	for i, n := range names {

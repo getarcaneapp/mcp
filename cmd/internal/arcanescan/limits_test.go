@@ -188,6 +188,9 @@ func TestScan_OperationsRead(t *testing.T) {
 	op = huma.Operation{OperationID: "x", Method: "GET", Path: "/x"}
 	huma.Register(api, op, nil)
 	op.Middlewares = middleware.RequireSudo(api)`), inherited},
+		"a field set as the operation is replaced": {inFunc(`var op huma.Operation
+	op.Path, op = "/old", ` + operationX + `
+	huma.Register(api, op, nil)`), inherited},
 		"a Register in parentheses": {inFunc(`(huma.Register)[I, O](api, huma.Operation{OperationID: "x", Method: "GET", Path: "/x", Middlewares: middleware.RequireSudo(api)}, nil)`), "sudo"},
 		"a return in a returned function": {`func build() huma.Operation {
 	return huma.Operation{OperationID: "x", Method: "GET", Path: "/x", Middlewares: huma.Middlewares{func() int { return 1 }}}
@@ -248,6 +251,13 @@ func TestScan_EchoRoutesRead(t *testing.T) {
 	sub.Use(` + admin + `)
 	sub = g.Group("/new")
 	sub.GET("/x", nil)`), "GET /new/x", "public"},
+		"a Use that opens the assignment of the group": {inFunc(`sub := g.Group("/old")
+	sub.Use(` + admin + `).n, sub = 1, g.Group("/new")
+	sub.GET("/x", nil)`), "GET /new/x", "public"},
+		"a Use that opens the assignment of a group of it": {inFunc(`sub := g.Group("/v")
+	var inner *echo.Group
+	sub.Use(` + admin + `).n, inner = 1, sub.Group("/w")
+	inner.GET("/x", nil)`), "GET /v/w/x", "admin"},
 		"a Use on a field": {inFunc(`sub := g.Group("/v")
 	h.sub.Use(` + admin + `)
 	sub.GET("/x", nil)`), "GET /v/x", "public"},

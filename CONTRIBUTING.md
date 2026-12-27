@@ -43,7 +43,7 @@ mutants (decision D48 in [docs/decisions.md](docs/decisions.md)). Install gobco 
 (see `mk/coverage.mk`), then:
 
 ```bash
-make coverage-conditions PKG=./internal/toolutil   # as it was or better
+make coverage-conditions PKG=./internal/toolutil   # every condition both ways
 make coverage-mutants PKG=./internal/toolutil CHANGED=auto MUTANT_REPORT=mutants.txt
 make coverage-mutants-hand PKG=./internal/toolutil REPORT=mutants.txt
 ```
@@ -51,12 +51,11 @@ make coverage-mutants-hand PKG=./internal/toolutil REPORT=mutants.txt
 `CHANGED=auto` mutates only the package's files changed against `origin/main`
 (else `main`), in blocks (`MUTANT_BLOCK_FILES=3` sets the size; `FILES="a.go
 b.go"` names them), each block with a build cache of its own that is deleted
-when it ends. Every mutant the last command still reports as LIVED is either
-killed by a new test or recorded as equivalent, with its reason, in the pull
-request, and in the list of what is left on the
-[testing page](site/src/content/docs/testing.md) when its kind is new there.
-The aim is not a literal zero: gremlins never runs mutants in `case`
-expressions or constant/variable initializers, and equivalent mutants exist.
+when it ends. Every mutant the last command still reports as LIVED is killed
+by a new test or removed by simpler code. None is left in the repository
+today. One that neither can remove is recorded, with its reason, in the pull
+request and on the [testing page](site/src/content/docs/testing.md), under
+"What is left, and why".
 
 ## Adding or changing an action
 

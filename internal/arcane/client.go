@@ -226,7 +226,7 @@ func (c *Client) Do(ctx context.Context, req Request) (*http.Response, error) {
 		return nil, err
 	}
 	if resp.StatusCode == http.StatusUnauthorized && c.usesSession(req) {
-		if len(req.FinalUnauthorized) > 0 {
+		if len(req.FinalUnauthorized) != 0 {
 			// A refusal the request declares final is answered as it is.
 			if ae := newAPIError(req.Method, req.Path, resp); ae.saysOneOf(req.FinalUnauthorized) {
 				_ = drainClose(resp.Body)

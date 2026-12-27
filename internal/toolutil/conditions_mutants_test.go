@@ -10,6 +10,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -52,6 +53,18 @@ func TestOverlayApply_NoDestructiveWhen_KeepsTheSpecs(t *testing.T) {
 	}
 }
 
+// A refinement without parameter notes leaves an action that has none as it
+// was: no notes, not an empty map of them.
+func TestOverlayApply_NoParams_AddsNoNotes(t *testing.T) {
+	out, err := toolutil.Overlay{"a.x": {Title: "X2"}}.Apply([]toolutil.ActionSpec{{ID: "a.x", Title: "X"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out[0].ParamNotes != nil || out[0].Title != "X2" {
+		t.Fatalf("spec = %+v", out[0])
+	}
+}
+
 // Every action a sentence names counts: none is repeated as a related
 // action, any of them marks it for safe mode, and each must be declared.
 func TestNextSteps_SentencesNamingTwoActions(t *testing.T) {
@@ -86,6 +99,14 @@ func TestRender_ListBoundaries(t *testing.T) {
 		}
 		return item
 	}
+	// The columns come from the first 20 items: a field that only a later
+	// one has is named under the table.
+	sampled := make([]any, 21)
+	for i := range sampled {
+		sampled[i] = map[string]any{"id": strconv.Itoa(i + 1)}
+	}
+	sampled[19] = map[string]any{"id": "20", "inTwenty": "v"}
+	sampled[20] = map[string]any{"id": "21", "inTwentyOne": "v"}
 	tests := []struct {
 		name    string
 		items   []any
@@ -95,6 +116,7 @@ func TestRender_ListBoundaries(t *testing.T) {
 		{"exactly twelve hidden fields, all named", []any{fields(15)}, []string{"Fields not shown in the table: f03, f04, f05, f06, f07, f08, f09, f10, f11, f12, f13, f14. "}, []string{"more)"}},
 		{"thirteen hidden fields, one counted", []any{fields(16)}, []string{"f14 (+1 more)."}, nil},
 		{"filled up to four columns, no more", []any{fields(5)}, []string{"| id | f00 | f01 | f02 |\n"}, []string{"| f03 |"}},
+		{"columns chosen from the first twenty items", sampled, []string{"| id | inTwenty |\n", "| 20 | v |\n", "Fields not shown in the table: inTwentyOne. "}, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

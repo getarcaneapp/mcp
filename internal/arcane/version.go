@@ -4,6 +4,7 @@
 package arcane
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -46,24 +47,21 @@ func ParseVersion(s string) Version {
 	raw := strings.TrimSpace(s)
 	v := Version{raw: raw}
 	core := strings.TrimPrefix(strings.TrimPrefix(raw, "v"), "V")
-	if i := strings.IndexByte(core, '+'); i >= 0 {
-		core = core[:i]
+	core, _, _ = strings.Cut(core, "+")
+	core, pre, isPre := strings.Cut(core, "-")
+	if isPre && pre == "" {
+		return Version{raw: raw}
 	}
-	if i := strings.IndexByte(core, '-'); i >= 0 {
-		v.Pre = core[i+1:]
-		core = core[:i]
-		if v.Pre == "" {
-			return Version{raw: raw}
-		}
-	}
+	v.Pre = pre
 	parts := strings.Split(core, ".")
 	if len(parts) < 2 || len(parts) > 3 {
 		return Version{raw: raw}
 	}
 	nums := [3]int{}
 	for i, p := range parts {
-		n, ok := versionNumber(p)
-		if !ok {
+		// Atoi takes a sign too, but '+' and '-' have been cut off above.
+		n, err := strconv.Atoi(p)
+		if err != nil {
 			return Version{raw: raw}
 		}
 		nums[i] = n
@@ -73,15 +71,6 @@ func ParseVersion(s string) Version {
 	}
 	v.Major, v.Minor, v.Patch, v.known = nums[0], nums[1], nums[2], true
 	return v
-}
-
-// versionNumber parses one numeric part: ASCII digits only, no sign.
-func versionNumber(p string) (int, bool) {
-	if p == "" || strings.TrimLeft(p, "0123456789") != "" {
-		return 0, false
-	}
-	n, err := strconv.Atoi(p)
-	return n, err == nil
 }
 
 // Known reports whether v names a release (or a prerelease of one).
@@ -99,14 +88,8 @@ func (v Version) AtLeast(major, minor, patch int) bool {
 	if !v.known {
 		return false
 	}
-	have := [3]int{v.Major, v.Minor, v.Patch}
-	want := [3]int{major, minor, patch}
-	for i := range have {
-		if have[i] != want[i] {
-			return have[i] > want[i]
-		}
-	}
-	return v.Pre == ""
+	order := cmp.Or(cmp.Compare(v.Major, major), cmp.Compare(v.Minor, minor), cmp.Compare(v.Patch, patch))
+	return order > 0 || (order == 0 && v.Pre == "")
 }
 
 // SameMinor reports whether v and o are both known and share major.minor:

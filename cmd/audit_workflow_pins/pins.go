@@ -34,11 +34,9 @@ func auditPins(name string, doc *yaml.Node) (findings []finding, count int) {
 
 // walkUses calls fn for every `uses` key of a mapping, at any depth.
 func walkUses(n *yaml.Node, fn func(key, value *yaml.Node)) {
-	if n.Kind == yaml.MappingNode {
-		for i := 0; i+1 < len(n.Content); i += 2 {
-			if k := n.Content[i]; k.Value == "uses" && k.Kind == yaml.ScalarNode {
-				fn(k, n.Content[i+1])
-			}
+	for k, v := range pairs(n) {
+		if k.Value == "uses" && k.Kind == yaml.ScalarNode {
+			fn(k, v)
 		}
 	}
 	for _, c := range n.Content {

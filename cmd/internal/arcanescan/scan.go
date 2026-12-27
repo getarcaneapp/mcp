@@ -6,6 +6,7 @@ package arcanescan
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"go/ast"
@@ -17,6 +18,7 @@ import (
 	"os"
 	"path"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -180,30 +182,20 @@ func Scan(root string) (*Result, error) {
 			}
 		}
 	}
-	sort.Slice(res.Routes, func(i, j int) bool {
-		a, b := res.Routes[i], res.Routes[j]
-		if a.Path != b.Path {
-			return a.Path < b.Path
-		}
-		if a.Method != b.Method {
-			return a.Method < b.Method
-		}
-		return lessSource(a.Source, b.Source)
+	slices.SortFunc(res.Routes, func(a, b Route) int {
+		return cmp.Or(cmp.Compare(a.Path, b.Path), cmp.Compare(a.Method, b.Method), compareSource(a.Source, b.Source))
 	})
-	sort.Slice(res.Sites, func(i, j int) bool { return lessSource(res.Sites[i].Source, res.Sites[j].Source) })
+	slices.SortFunc(res.Sites, func(a, b Site) int { return compareSource(a.Source, b.Source) })
 	return res, errors.Join(errs...)
 }
 
-// lessSource orders file:line by file, then by line as a number.
-func lessSource(a, b string) bool {
+// compareSource orders file:line by file, then by line as a number.
+func compareSource(a, b string) int {
 	fa, la, _ := strings.CutLast(a, ":")
 	fb, lb, _ := strings.CutLast(b, ":")
-	if fa != fb {
-		return fa < fb
-	}
 	na, _ := strconv.Atoi(la)
 	nb, _ := strconv.Atoi(lb)
-	return na < nb
+	return cmp.Or(cmp.Compare(fa, fb), cmp.Compare(na, nb))
 }
 
 // --- the index ---

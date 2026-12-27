@@ -54,6 +54,7 @@ func TestNormalizeText_ControlInsideEscape_LeavesNoLeftover(t *testing.T) {
 	runStringCases(t, toolutil.NormalizeText, []struct{ name, in, want string }{
 		{"NUL between ESC and CSI", "a\x1b\x00[31mb", "ab"},
 		{"controls and DEL between ESC and CSI", "a\x1b\x01\x7f\x00[0mb", "ab"},
+		{"the last C0 control between ESC and CSI", "a\x1b\x1f[31mb", "ab"},
 		{"NUL inside CSI parameters", "a\x1b[3\x001mb", "ab"},
 		{"NUL inside 8-bit CSI parameters", "a\u009b3\x001mb", "ab"},
 		{"NUL between ESC and OSC", "a\x1b\x00]8;;http://x\x07b", "ab"},

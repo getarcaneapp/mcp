@@ -225,10 +225,7 @@ func looksLikeText(mediaType string, data []byte) bool {
 	if mediaType != "application/octet-stream" {
 		return false
 	}
-	head := data
-	if len(head) > 8192 {
-		head = head[:8192]
-	}
+	head := data[:min(len(data), 8192)]
 	return !bytes.ContainsRune(head, 0)
 }
 

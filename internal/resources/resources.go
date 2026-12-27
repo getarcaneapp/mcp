@@ -201,7 +201,7 @@ func (r *reader) run(ctx context.Context, uri string) ([]byte, error) {
 	if r.deps == nil || r.deps.Client == nil {
 		return nil, &jsonrpc.Error{Code: jsonrpc.CodeInternalError, Message: "this server has no Arcane client"}
 	}
-	args := make(map[string]any, len(vars)+len(r.res.Fixed))
+	args := map[string]any{}
 	for k, v := range vars {
 		args[k] = v
 	}

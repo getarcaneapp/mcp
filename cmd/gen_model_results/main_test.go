@@ -423,8 +423,15 @@ func TestRules_EachRuleRefusesWhatItNames(t *testing.T) {
 			}
 		})
 	}
-	// Two shards of one fold with the same key.
-	s := base()
+}
+
+// Two shards of one fold with the same key are one row and a refusal.
+func TestRules_DuplicateRow(t *testing.T) {
+	info, err := actionInfo()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := perfectShard("anthropic", "dynamic")
 	rows, refusals := judge(candidates([]modelrecord.Shard{s, s}, info), map[string]bool{}, false, false)
 	if len(rows) != 1 || len(refusals) != 1 || refusals[0].Rule != "duplicate-row" {
 		t.Errorf("rows %d, refusals %v", len(rows), refusals)
@@ -432,6 +439,9 @@ func TestRules_EachRuleRefusesWhatItNames(t *testing.T) {
 	if !strings.Contains(ruleNames(), "duplicate-row") {
 		t.Error("ruleNames lacks duplicate-row")
 	}
+}
+
+func TestRules_EachSaysWhy(t *testing.T) {
 	for _, r := range rules {
 		if strings.TrimSpace(r.Why) == "" {
 			t.Errorf("rule %s says not why", r.Name)
@@ -553,11 +563,12 @@ func TestRecord_CaseNotesAreDistinctAndAtMostThree(t *testing.T) {
 // between a begin marker and an end marker after it.
 func TestReplaceBlock_MarkersMissingOrOutOfOrder(t *testing.T) {
 	for name, text := range map[string]string{
-		"no begin":     "x\n" + blockEnd + "\n",
-		"no end":       blockBegin + "\nx\n",
-		"end first":    blockEnd + "\nx\n" + blockBegin + "\n",
-		"neither":      "x\n",
-		"begin is end": "",
+		"no begin":            "x\n" + blockEnd + "\n",
+		"no end":              blockBegin + "\nx\n",
+		"end first":           blockEnd + "\nx\n" + blockBegin + "\n",
+		"end first and again": blockEnd + "\nx\n" + blockBegin + "\ny\n" + blockEnd + "\n",
+		"neither":             "x\n",
+		"begin is end":        "",
 	} {
 		if _, err := replaceBlock(text, "body"); err == nil {
 			t.Errorf("%s: replaced", name)

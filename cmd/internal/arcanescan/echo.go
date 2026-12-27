@@ -286,8 +286,10 @@ func callsName(call *ast.CallExpr, name string) bool {
 }
 
 // groupIdent is the group a parameter is bound to (the root when it is
-// unbound), or a local holds, with the Use calls made on the local before
-// sc.at.
+// unbound), or a local holds, with the Use calls made on the local since
+// that assignment and up to sc.at. One that opens the statement read at
+// sc.at runs before the rest of it, so it counts; one that opens the
+// assignment itself was made on the group the local held before.
 func (ix *index) groupIdent(x *ast.Ident, sc *scope) (group, bool) {
 	if b, isParam := sc.params[x.Name]; isParam {
 		if b == nil {
@@ -313,7 +315,7 @@ func (ix *index) groupIdent(x *ast.Ident, sc *scope) (group, bool) {
 		return g, false
 	}
 	for _, u := range sc.uses[x.Name] {
-		if u.pos > a.pos && u.pos < sc.at {
+		if u.pos > a.pos && u.pos <= sc.at {
 			g.mws = append(g.mws, ix.echoMW(u.rhs, sc.with(u.pos))...)
 		}
 	}
@@ -476,7 +478,7 @@ func rangeRead(call *ast.CallExpr, sc *scope) (name string, rs *ast.RangeStmt) {
 // nil when there is none.
 func (sc *scope) rangeOver(name string, call *ast.CallExpr) *ast.RangeStmt {
 	r, isRange := sc.ranges[name]
-	if !isRange || r.Pos() >= call.Pos() || call.End() > r.End() {
+	if !isRange || !holds(r, call.Pos()) {
 		return nil
 	}
 	if v, isValue := r.Value.(*ast.Ident); !isValue || v.Name != name {
@@ -536,7 +538,8 @@ func rangeBinding(body *ast.BlockStmt, name string, at token.Pos) (shadow, write
 	return shadow, write
 }
 
-// holds reports whether n's source holds pos.
+// holds reports whether n's source holds pos: from its first character to
+// its last, not the position after it (n.End()).
 func holds(n ast.Node, pos token.Pos) bool {
 	return n.Pos() <= pos && pos < n.End()
 }

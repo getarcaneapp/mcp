@@ -237,8 +237,8 @@ func (h *Handler) lookup(ctx context.Context, src *source, given map[string]stri
 
 // fetchTimeout is FetchTimeout, or the action deadline when shorter.
 func (h *Handler) fetchTimeout() time.Duration {
-	if t := h.policy.ActionTimeout; t > 0 && t < FetchTimeout {
-		return t
+	if t := h.policy.ActionTimeout; t > 0 {
+		return min(t, FetchTimeout)
 	}
 	return FetchTimeout
 }

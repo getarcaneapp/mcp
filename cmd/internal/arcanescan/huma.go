@@ -549,7 +549,10 @@ func (ix *index) opLiteral(x *ast.CompositeLit, sc *scope) (opVal, error) {
 // opIdent reads an operation a parameter is bound to, or a local holds,
 // with the field assignments made to it in this function before sc.at: a
 // helper that takes an operation and returns it with a middleware added
-// adds that middleware.
+// adds that middleware. A field set in the statement that assigns the
+// local itself is left out: right for op.Path, op = "/old", base, whose
+// field is replaced, but not for op, op.Path = base, "/x", which Arcane
+// does not write.
 func (ix *index) opIdent(x *ast.Ident, sc *scope) (opVal, error) {
 	if b, isParam := sc.params[x.Name]; isParam {
 		if b == nil {

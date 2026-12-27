@@ -150,7 +150,7 @@ func (c *bodyCapture) Read(p []byte) (int, error) {
 		// A stalled or broken body: what was read is not all of it.
 		c.truncated, c.buf = true, nil
 	}
-	if n > 0 && !c.truncated {
+	if !c.truncated {
 		if len(c.buf)+n > maxIDProbeBytes {
 			c.truncated, c.buf = true, nil
 		} else {
@@ -229,9 +229,8 @@ func (w *rpcErrorWriter) Write(p []byte) (int, error) {
 		w.WriteHeader(http.StatusOK)
 	}
 	if w.intercepted {
-		if room := maxErrorTextBytes - len(w.text); room > 0 {
-			w.text = append(w.text, p[:min(len(p), room)]...)
-		}
+		room := maxErrorTextBytes - len(w.text)
+		w.text = append(w.text, p[:min(len(p), room)]...)
 		return len(p), nil
 	}
 	return w.ResponseWriter.Write(p) //nolint:wrapcheck // a ResponseWriter returns its connection's errors as they are

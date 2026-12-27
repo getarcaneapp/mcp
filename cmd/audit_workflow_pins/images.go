@@ -186,10 +186,8 @@ func jobImages(wf *workflowFile, j *job, ctx string) []finding {
 		)})
 	}
 	check("container", mapGet(j.node, "container"))
-	if services := mapGet(j.node, "services"); services != nil && services.Kind == yaml.MappingNode {
-		for i := 0; i+1 < len(services.Content); i += 2 {
-			check("service "+services.Content[i].Value, services.Content[i+1])
-		}
+	for name, service := range pairs(mapGet(j.node, "services")) {
+		check("service "+name.Value, service)
 	}
 	return findings
 }

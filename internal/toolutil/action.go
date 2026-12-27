@@ -494,14 +494,15 @@ func (c DestructiveCondition) text(schema map[string]any) string {
 		}
 		return part
 	}
-	vals := make([]string, 0, len(c.Values)+1)
-	for _, v := range c.Values {
-		vals = append(vals, scalarString(v))
+	vals := make([]string, len(c.Values))
+	for i, v := range c.Values {
+		vals[i] = scalarString(v)
 	}
+	part := name + " is " + strings.Join(vals, " or ")
 	if c.absentMatches(schema) {
-		vals = append(vals, "absent")
+		part += " or absent"
 	}
-	return name + " is " + strings.Join(vals, " or ")
+	return part
 }
 
 // name is how the texts name the argument a condition judges: Param, or

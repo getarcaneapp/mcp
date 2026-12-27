@@ -552,15 +552,15 @@ func TestAuthClass_Order(t *testing.T) {
 	}
 }
 
-func TestLessSource_ByFileThenLineNumber(t *testing.T) {
-	if !lessSource("a.go:9", "a.go:10") || lessSource("a.go:10", "a.go:9") {
+func TestCompareSource_ByFileThenLineNumber(t *testing.T) {
+	if compareSource("a.go:9", "a.go:10") >= 0 || compareSource("a.go:10", "a.go:9") <= 0 {
 		t.Error("lines are compared as numbers")
 	}
-	if !lessSource("a.go:10", "b.go:1") || lessSource("b.go:1", "a.go:10") {
+	if compareSource("a.go:10", "b.go:1") >= 0 || compareSource("b.go:1", "a.go:10") <= 0 {
 		t.Error("files first")
 	}
-	if lessSource("a.go:3", "a.go:3") {
-		t.Error("equal is not less")
+	if compareSource("a.go:3", "a.go:3") != 0 {
+		t.Error("one place is equal to itself")
 	}
 }
 

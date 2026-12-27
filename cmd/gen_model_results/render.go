@@ -51,10 +51,7 @@ type lang struct {
 
 // commitShort is the commit as a page prints it.
 func commitShort(c string) string {
-	if len(c) > 9 {
-		return c[:9]
-	}
-	return c
+	return c[:min(len(c), 9)]
 }
 
 var english = lang{
@@ -253,14 +250,15 @@ func (l lang) said(notes []modelscore.Note) string {
 
 func escapePipes(s string) string { return strings.ReplaceAll(s, "|", `\|`) }
 
-// replaceBlock replaces what lies between the two markers.
+// replaceBlock replaces what lies between the two markers. An end marker
+// before the begin marker is refused, even with another one after it.
 func replaceBlock(text, body string) (string, error) {
-	i := strings.Index(text, blockBegin)
-	j := strings.Index(text, blockEnd)
-	if i < 0 || j < 0 || j < i {
+	before, rest, began := strings.Cut(text, blockBegin)
+	_, after, ended := strings.Cut(rest, blockEnd)
+	if !began || !ended || strings.Contains(before, blockEnd) {
 		return "", fmt.Errorf("the markers %s and %s are missing or out of order", blockBegin, blockEnd)
 	}
-	return text[:i+len(blockBegin)] + "\n" + strings.TrimRight(body, "\n") + "\n" + text[j:], nil
+	return before + blockBegin + "\n" + strings.TrimRight(body, "\n") + "\n" + blockEnd + after, nil
 }
 
 // withBanner puts the dry-run banner after the page's frontmatter, so the

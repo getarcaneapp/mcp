@@ -103,7 +103,7 @@ func newAuthBudget(maxFailures int, window time.Duration, networkFactor int) *au
 // any other key (an IPv4 address, "unix"), which is not aggregated.
 func networkOf(key string) string {
 	p, err := netip.ParsePrefix(key)
-	if err != nil || !p.Addr().Is6() || p.Bits() != 64 {
+	if err != nil || p.Bits() != 64 { // an IPv4 prefix has 32 at most
 		return ""
 	}
 	return netip.PrefixFrom(p.Addr(), 48).Masked().String()
@@ -180,9 +180,6 @@ func (b *authBudget) failNetwork(addr string) bool {
 	default:
 		rec = &networkRecord{firstAt: now}
 		b.networks[network] = rec
-	}
-	if rec.count >= b.networkMax() {
-		return false
 	}
 	rec.count++
 	return rec.count == b.networkMax()

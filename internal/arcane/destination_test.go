@@ -15,6 +15,7 @@ import (
 	"net/netip"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/coder/websocket"
@@ -400,6 +401,38 @@ func TestDestinationPolicy_ResolveFailures(t *testing.T) {
 	}
 	if _, ok := ConnectedAddr(&net.UnixConn{}); ok {
 		t.Error("a unix connection has a TCP address")
+	}
+}
+
+// TestDestinationPolicy_Transport_BoundsADial: a dial its caller gives no
+// deadline fails once 30 seconds have passed. The time passes in the hook
+// that runs just before the connection is made, on the bubble's clock.
+func TestDestinationPolicy_Transport_BoundsADial(t *testing.T) {
+	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	tr := policy(t, "loopback").Transport()
+	for _, tt := range []struct {
+		takes    time.Duration
+		timesOut bool
+	}{{29 * time.Second, false}, {31 * time.Second, true}} {
+		t.Run(tt.takes.String(), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx := httptrace.WithClientTrace(t.Context(), &httptrace.ClientTrace{
+					ConnectStart: func(string, string) { time.Sleep(tt.takes) },
+				})
+				conn, dialErr := tr.DialContext(ctx, "tcp", ln.Addr().String())
+				if conn != nil {
+					_ = conn.Close()
+				}
+				var netErr net.Error
+				if timedOut := errors.As(dialErr, &netErr) && netErr.Timeout(); timedOut != tt.timesOut || (dialErr != nil) != tt.timesOut {
+					t.Fatalf("a dial of %v: %v, want a timeout: %v", tt.takes, dialErr, tt.timesOut)
+				}
+			})
+		})
 	}
 }
 

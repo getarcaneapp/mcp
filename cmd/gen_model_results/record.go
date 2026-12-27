@@ -264,7 +264,7 @@ func unattempted(stimuli []modelcorpus.Stimulus, surface modelcorpus.Surface, co
 
 // ruleNames lists the rules for a fold's summary line.
 func ruleNames() string {
-	names := make([]string, 0, len(rules)+1)
+	var names []string
 	for _, r := range rules {
 		names = append(names, r.Name)
 	}

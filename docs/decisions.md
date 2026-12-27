@@ -314,12 +314,12 @@ Arcane returns.
 
 ## D48: A change keeps its tests as strong as they were
 
-A change to a package keeps the share of its conditions that tests evaluate
-both ways, and runs mutation testing on the files it touched. Every mutant that
-survives gets a new test, or is recorded as equivalent with its reason in the
-pull request, and in the testing page's list of what is left when its kind is
-new there. Line coverage alone does not show whether a test would notice a
-mistake.
+A change to a package keeps every condition evaluated both ways by its tests,
+and runs mutation testing on the files it touched. Every mutant that survives
+gets a new test, or goes with simpler code. One that neither can remove is
+recorded with its reason in the pull request and on the testing page. None was
+left in the repository on 2026-12-27. Line coverage alone does not show whether
+a test would notice a mistake.
 
 ## D49: The first Arcane release of each action
 

@@ -35,9 +35,8 @@ func (b *depthBody) Read(p []byte) (int, error) {
 		return 0, errBodyTooDeep
 	}
 	n, err := b.ReadCloser.Read(p)
-	if room := maxIDProbeBytes - len(b.head); room > 0 {
-		b.head = append(b.head, p[:min(n, room)]...)
-	}
+	room := maxIDProbeBytes - len(b.head)
+	b.head = append(b.head, p[:min(n, room)]...)
 	if b.depth.scan(p[:n]) {
 		// What was read is dropped with the error: handing back a prefix
 		// would leave the decoder a truncated document to complain about.

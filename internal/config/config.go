@@ -26,7 +26,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/jmrplens/arcane-mcp/v3/internal/arcane"
 )
@@ -1037,14 +1036,9 @@ func (c *Config) validateTrustedProxies() []error {
 }
 
 // validHeaderName reports whether s, which is not empty, is an HTTP field
-// name (an RFC 9110 token).
+// name: an RFC 9110 token, which holds these characters and no other.
 func validHeaderName(s string) bool {
-	for _, r := range s {
-		if r > unicode.MaxASCII || (!unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune("!#$%&'*+-.^_`|~", r)) {
-			return false
-		}
-	}
-	return true
+	return strings.Trim(s, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!#$%&'*+-.^_`|~") == ""
 }
 
 // ---------------------------------------------------------------------------

@@ -79,9 +79,9 @@ func writePermission(perms *yaml.Node, where string) string {
 		// the job is judged as one that can write.
 		return "has a permissions block that is not a mapping (" + where + " permissions), judged as able to write"
 	}
-	for i := 0; i+1 < len(perms.Content); i += 2 {
-		if perms.Content[i+1].Value == "write" {
-			return "holds " + perms.Content[i].Value + ": write (" + where + " permissions)"
+	for scope, access := range pairs(perms) {
+		if access.Value == "write" {
+			return "holds " + scope.Value + ": write (" + where + " permissions)"
 		}
 	}
 	return ""

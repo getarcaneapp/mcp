@@ -286,9 +286,7 @@ func (r *Registry) Find(in FindInput) (FindOutput, error) {
 	if limit <= 0 {
 		limit = defaultLimit
 	}
-	if limit > maxLimit {
-		limit = maxLimit
-	}
+	limit = min(limit, maxLimit)
 	hits := search(r.docs, q)
 	out := FindOutput{Query: q, Matched: len(hits), Results: []Match{}}
 	if len(hits) == 0 {
