@@ -460,6 +460,11 @@ v3.2.1. A later version is named where the behaviour changed.
   way that clears by itself`), which go test shows only with -v or for a package that fails; with `E2E_PULL_RETRIES`
   set to a file the line is also appended there, and CI lists that file in the job summary and warns when it is not
   empty. pv3Pull's second pass on CI comes only after a failure pullImage did not retry.
+- **What the community registry's host serves goes through projWhenServed (projects_templates_test.go).** GitHub's
+  runners share their addresses, and raw.githubusercontent.com turns them away for moments at a time (seen in CI on
+  2026-12-27, twice). Arcane then answers `502 Bad Gateway: Failed to fetch registry`, keeps a `lastFetchError`, or
+  saves a name it could not fill. The helpers try those again with a pull's waits and note each retry like a pull's.
+  A scenario that enables the registry calls projRegistryLoaded before it reads its templates.
 - **A build context without the build workspace.** contextDir must be a directory on the Arcane host of the environment.
   /tmp does not work: Arcane stages the build under /tmp, the context then contains its own staging directory, and the
   build fails with "file name too long". /etc/ssl/certs exists in the manager and agent images and holds one small file

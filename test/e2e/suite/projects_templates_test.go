@@ -6,9 +6,13 @@
 package suite
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/jmrplens/arcane-mcp/v3/internal/surfacecall"
 )
 
 // templateHostDown matches Arcane's error for a template download whose
@@ -26,6 +30,82 @@ var templateHostDown = regexp.MustCompile(`failed to fetch compose content from 
 // (httpx.ValidateSafeRemoteURL), so a registry served from inside the estate
 // cannot be used.
 const projTemplateRegistryURL = "https://raw.githubusercontent.com/getarcaneapp/templates/main/registry.json"
+
+// projHostUnserved matches the errors Arcane gives when the host of a
+// registry or template did not serve a file for a moment: a 429 or 5xx, a
+// failed or interrupted request or a failed name lookup (internal/template:
+// FetchRaw, fetchRegistryTemplates and pkg/httpx/safe_remote.go), and
+// template.registry_fetch's 502, which names no cause. A refused address or
+// a 404 names itself everywhere but in that 502.
+var projHostUnserved = regexp.MustCompile(`502 Bad Gateway: Failed to fetch registry|(HTTP|unexpected) status (429|5\d\d)\b|` +
+	`failed to fetch https://|request failed: |read body: |failed to read response body from |Remote URL is not allowed: lookup `)
+
+// projWhenServed runs try until its host serves it. GitHub's runners share
+// their addresses, and raw.githubusercontent.com turns them away for moments
+// at a time (seen in CI on 2026-12-27), which is no failure of the system
+// under test. try returns the error Arcane gave, "" for none: one that
+// projHostUnserved matches is tried again with a pull's waits (pullBackoff)
+// and noted like a pull's retry. Any other, and an outage that outlasts the
+// waits, is returned for the scenario to judge.
+func projWhenServed(t *T, what string, try func() string) string {
+	t.Helper()
+	for n := 0; ; n++ {
+		text := try()
+		if !projHostUnserved.MatchString(text) || n == len(pullBackoff) {
+			return text
+		}
+		wait := pullBackoff[n]
+		pullNoteRetry(fmt.Sprintf("e2e: %s: the host did not serve %s (try %d), trying again in %s: %s", t.T.Name(), what, n+1, wait, text))
+		select {
+		case <-time.After(wait):
+		case <-t.ctx.Done():
+			return text
+		}
+	}
+}
+
+// projAttempt is t.Attempt through projWhenServed.
+func projAttempt(t *T, id string, params map[string]any, confirm bool) (res *surfacecall.Result) {
+	t.Helper()
+	projWhenServed(t, id, func() string {
+		if res = t.Attempt(id, params, confirm); res.IsError {
+			return res.Text
+		}
+		return ""
+	})
+	return res
+}
+
+// projMust is t.Must through projWhenServed.
+func projMust(t *T, id string, params map[string]any) map[string]any {
+	t.Helper()
+	res := projAttempt(t, id, params, false)
+	if res.IsError {
+		t.Fatalf("%s(%v) failed: %s", id, params, res.Text)
+	}
+	return res.Data
+}
+
+// projMustFail is t.MustFail through projWhenServed, for a call that asks the
+// registry's host before it refuses.
+func projMustFail(t *T, id string, params map[string]any, confirm bool) string {
+	t.Helper()
+	return projWhenServed(t, id, func() string { return t.MustFail(id, params, confirm) })
+}
+
+// projRegistryLoaded lists the templates, which makes Arcane load the
+// enabled registries and keep them until one changes, and checks that
+// registry regID was served (its lastFetchError is empty).
+func projRegistryLoaded(t *T, regID string) {
+	t.Helper()
+	text := projWhenServed(t, "the templates of registry "+regID, func() string {
+		t.Must("template.list_all", nil)
+		return Str(FindItem(Items(t.Must("template.registry_list", nil)), "id", regID), "lastFetchError")
+	})
+	if text != "" {
+		t.Fatalf("Arcane did not load registry %s: %s", regID, text)
+	}
+}
 
 // TestProjects_Templates covers custom templates, the default templates and
 // template registries, including downloading a remote template.
@@ -103,7 +183,7 @@ func projTemplateCRUD(t *T) {
 // projTemplateRegistry fetches the community registry, adds it, updates it,
 // and returns its ID.
 func projTemplateRegistry(t *T) string {
-	fetched := t.Must("template.registry_fetch", map[string]any{"url": projTemplateRegistryURL})
+	fetched := projMust(t, "template.registry_fetch", map[string]any{"url": projTemplateRegistryURL})
 	remote := projItems(fetched, "templates")
 	if Str(fetched, "name") == "" || len(remote) == 0 {
 		t.Fatalf("template.registry_fetch = %v", fetched)
@@ -127,6 +207,7 @@ func projTemplateRegistry(t *T) string {
 	if r == nil || Str(r, "description") != "e2e registry updated" {
 		t.Fatalf("registry after update = %v", r)
 	}
+	projRegistryLoaded(t, regID)
 	return regID
 }
 
@@ -150,7 +231,7 @@ func projTemplateDownload(t *T, regID string) {
 	// 404 for a wrong reference, a refused address) fails the scenario.
 	// A download overwrites an earlier local copy, so every call needs
 	// confirm.
-	if res := t.Attempt("template.download", map[string]any{"id": remoteID}, true); res.IsError && templateHostDown.MatchString(res.Text) {
+	if res := projAttempt(t, "template.download", map[string]any{"id": remoteID}, true); res.IsError && templateHostDown.MatchString(res.Text) {
 		t.Logf("template.download skipped: the template host failed to answer: %s", res.Text)
 	} else {
 		if res.IsError {

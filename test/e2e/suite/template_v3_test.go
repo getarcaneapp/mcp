@@ -342,7 +342,7 @@ func TestTemplateV3_Registry(t *testing.T) {
 // tplFetchChecks fetches the community manifest and three that fail.
 func tplFetchChecks(t *T) {
 	t.Helper()
-	fetched := t.Must("template.registry_fetch", map[string]any{"url": projTemplateRegistryURL})
+	fetched := projMust(t, "template.registry_fetch", map[string]any{"url": projTemplateRegistryURL})
 	remote := projItems(fetched, "templates")
 	if Str(fetched, "name") != tplCommunityName || len(remote) < 10 || FindItem(remote, "id", "uptime-kuma") == nil {
 		t.Fatalf("template.registry_fetch = %s", coreJSON(fetched))
@@ -355,8 +355,8 @@ func tplFetchChecks(t *T) {
 		t.MustFail("template.registry_fetch", map[string]any{"url": tplRefusedURL}, false), "Failed to fetch registry")
 	tplWant(t, "template.registry_fetch of a missing file",
 		t.MustFail("template.registry_fetch", map[string]any{"url": base + "nonexistent-" + runID + ".json"}, false), "Failed to fetch registry")
-	tplWant(t, "template.registry_fetch of a page that is not JSON",
-		t.MustFail("template.registry_fetch", map[string]any{"url": base + "README.md"}, false), "Invalid JSON")
+	tplWant(t, "template.registry_fetch of a page that is not JSON", projMustFail(t, "template.registry_fetch",
+		map[string]any{"url": base + "README.md"}, false), "Invalid JSON")
 }
 
 // tplRegistryCreateChecks checks registry_create's refusals, a registry
@@ -406,12 +406,13 @@ func tplRegistryCreateChecks(t *T, pre string) {
 // description (Arcane takes the manifest's), and returns its id.
 func tplRegistryEnabled(t *T, pre string) string {
 	t.Helper()
-	reg := t.Must("template.registry_create", map[string]any{"name": pre + "reg", "url": projTemplateRegistryURL, "enabled": true})
+	reg := projMust(t, "template.registry_create", map[string]any{"name": pre + "reg", "url": projTemplateRegistryURL, "enabled": true})
 	regID := Str(reg, "id")
 	if !tplUUID.MatchString(regID) || Str(reg, "name") != pre+"reg" || Str(reg, "description") == "" || Str(reg, "enabled") != "true" {
 		t.Fatalf("template.registry_create without a description = %s", coreJSON(reg))
 	}
 	t.Cleanup("template.registry_delete", map[string]any{"id": regID})
+	projRegistryLoaded(t, regID)
 	r := FindItem(Items(t.Must("template.registry_list", nil)), "id", regID)
 	if r == nil || Str(r, "description") != Str(reg, "description") || Str(r, "enabled") != "true" || Str(r, "lastFetchError") != "" {
 		t.Fatalf("template.registry_list item = %v", r)
@@ -450,9 +451,10 @@ func tplRemoteChecks(t *T, pre, regID, remoteID string) {
 		Str(got, "registryId") != regID || !strings.HasPrefix(Str(got, "metadata.remoteUrl"), "https://") {
 		t.Fatalf("template.get %s = %s", remoteID, coreJSON(got))
 	}
+	// Arcane loads the registries again before it says an id is unknown.
 	tplWant(t, "template.get of a slug no registry has",
-		t.MustFail("template.get", map[string]any{"id": "remote:" + regID + ":no-such-" + runID}, false), "not found in any registered registry")
-	tplWant(t, "template.get of an unknown id", t.MustFail("template.get", map[string]any{"id": tplUnknownID}, false), "template not found")
+		projMustFail(t, "template.get", map[string]any{"id": "remote:" + regID + ":no-such-" + runID}, false), "not found in any registered registry")
+	tplWant(t, "template.get of an unknown id", projMustFail(t, "template.get", map[string]any{"id": tplUnknownID}, false), "template not found")
 	tplWant(t, "template.update of a remote template",
 		t.MustFail("template.update", map[string]any{"id": remoteID, "description": "x"}, false), "template not found")
 	tplWant(t, "template.delete of a remote template",
@@ -481,7 +483,7 @@ func tplIsRemoteOrder(t *T) {
 // when the template host failed to answer (templateHostDown).
 func tplRemoteContent(t *T, remoteID string) (map[string]any, bool) {
 	t.Helper()
-	res := t.Attempt("template.content", map[string]any{"id": remoteID}, false)
+	res := projAttempt(t, "template.content", map[string]any{"id": remoteID}, false)
 	if res.IsError {
 		if templateHostDown.MatchString(res.Text) {
 			t.Logf("template.content of %s excused: the template host failed to answer: %s", remoteID, res.Text)
@@ -500,7 +502,7 @@ func tplDownloadChecks(t *T, regID, remoteID string) string {
 	t.Helper()
 	tplWant(t, "template.download without confirm", t.MustFail("template.download", map[string]any{"id": remoteID}, false), "downloaded before")
 	tplWant(t, "template.download of a slug no registry has",
-		t.MustFail("template.download", map[string]any{"id": "remote:" + regID + ":no-such-" + runID}, true), "not found")
+		projMustFail(t, "template.download", map[string]any{"id": "remote:" + regID + ":no-such-" + runID}, true), "not found")
 	rc, ok := tplRemoteContent(t, remoteID)
 	if !ok {
 		return ""
@@ -509,7 +511,7 @@ func tplDownloadChecks(t *T, regID, remoteID string) string {
 		!strings.Contains(Str(rc, "envVariables"), `"key":"APP_PORT"`) || Str(rc, "template.id") != remoteID {
 		t.Fatalf("template.content %s = %s", remoteID, coreJSON(rc))
 	}
-	res := t.Attempt("template.download", map[string]any{"id": remoteID}, true)
+	res := projAttempt(t, "template.download", map[string]any{"id": remoteID}, true)
 	if res.IsError {
 		if templateHostDown.MatchString(res.Text) {
 			t.Logf("template.download excused: the template host failed to answer: %s", res.Text)
@@ -551,7 +553,7 @@ func tplDownloadedCopy(t *T, remoteID, localID string, rc map[string]any) {
 		t.Fatalf("template.content after the env update = %s", coreJSON(tc))
 	}
 	// A second download keeps the id and brings the registry's env back.
-	res := t.Attempt("template.download", map[string]any{"id": remoteID}, true)
+	res := projAttempt(t, "template.download", map[string]any{"id": remoteID}, true)
 	switch {
 	case res.IsError && templateHostDown.MatchString(res.Text):
 		t.Logf("second template.download excused: the template host failed to answer: %s", res.Text)
@@ -566,6 +568,24 @@ func tplDownloadedCopy(t *T, remoteID, localID string, rc map[string]any) {
 		}
 	}
 	tplWant(t, "template.download of a local template", t.MustFail("template.download", map[string]any{"id": localID}, true), "already local")
+}
+
+// tplRefilledName empties the name of registry regID, which reg reads, and
+// checks that Arcane fills it from the manifest and keeps the description.
+// Arcane saves the name empty, without an error, when the host does not
+// serve the manifest.
+func tplRefilledName(t *T, regID string, reg func() map[string]any) {
+	t.Helper()
+	projWhenServed(t, "the manifest for a registry's name", func() string {
+		t.Must("template.registry_update", map[string]any{"id": regID, "name": ""})
+		if Str(reg(), "name") == "" {
+			return "request failed: the name was left empty"
+		}
+		return ""
+	})
+	if r := reg(); Str(r, "name") != tplCommunityName || Str(r, "description") != "e2e registry updated" {
+		t.Fatalf("registry after an empty name = %s", coreJSON(r))
+	}
 }
 
 // tplRegistryUpdateChecks checks the partial registry update, its refills
@@ -585,11 +605,7 @@ func tplRegistryUpdateChecks(t *T, pre, regID, remoteID string) {
 		Str(r, "url") != projTemplateRegistryURL || Str(r, "enabled") != "true" {
 		t.Fatalf("registry after a description update = %s", coreJSON(r))
 	}
-	// An empty name is refilled from the manifest.
-	t.Must("template.registry_update", map[string]any{"id": regID, "name": ""})
-	if r := reg(); Str(r, "name") != tplCommunityName || Str(r, "description") != "e2e registry updated" {
-		t.Fatalf("registry after an empty name = %s", coreJSON(r))
-	}
+	tplRefilledName(t, regID, reg)
 	t.Must("template.registry_update", map[string]any{"id": regID, "name": pre + "reg"})
 	tplWant(t, "template.registry_update with an empty url",
 		t.MustFail("template.registry_update", map[string]any{"id": regID, "url": ""}, false), "registry URL is required")
