@@ -65,6 +65,10 @@ import sys
 import tempfile
 import threading
 
+sys.dont_write_bytecode = True  # no __pycache__ beside the scripts
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import script_args  # what the command line may name
+
 TEXT = re.compile(r"(LIVED|NOT COVERED|KILLED|TIMED OUT|NOT VIABLE|ERRORED|SKIPPED) (\w+) at (\S+?):(\d+):(\d+)")
 LIST = re.compile(r"^\s*(\S+?):(\d+):(\d+):(\w+)\s*$")
 HELPER = os.path.join("scripts", "coverage-mutants-hand-apply.go")
@@ -356,6 +360,7 @@ def main():
                     help="run a mutant the package's tests leave alive against the transport modules too "
                          "(test/e2e/stdio and test/e2e/http, with the binary built from the mutated copy)")
     args = ap.parse_args()
+    args.report = script_args.allowed_path(args.report)
     problem = hold_memory()
     if problem:
         print(problem, file=sys.stderr)

@@ -39,9 +39,15 @@ type launcherJSON struct {
 	} `json:"repository"`
 }
 
-func TestNPMLauncher_PackageJSON_PublishableAsCommitted(t *testing.T) {
+// The launcher's package.json is committed as a template, which build-npm.mjs
+// packs under its real name: a package.json there would ask for a lock file
+// of packages that only the build makes.
+func TestNPMLauncher_Template_PublishableAsCommitted(t *testing.T) {
+	if _, err := os.Stat(filepath.Join(root, "npm", "arcane-mcp", "package.json")); !os.IsNotExist(err) {
+		t.Errorf("npm/arcane-mcp/package.json: %v; the committed file is package.template.json", err)
+	}
 	var pkg launcherJSON
-	readJSON(t, "npm/arcane-mcp/package.json", &pkg)
+	readJSON(t, "npm/arcane-mcp/package.template.json", &pkg)
 	version := versionFile(t)
 	if pkg.Name != launcherName || pkg.Version != version {
 		t.Errorf("name %q version %q, want %s at %s (VERSION)", pkg.Name, pkg.Version, launcherName, version)

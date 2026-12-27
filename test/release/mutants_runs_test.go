@@ -207,6 +207,15 @@ sys.platform = platform
 hand.RUNNING.add(2 ** 30)  # a group that has ended since
 hand.kill_running()
 equal("after an interrupt", hand.run_group(["false"], ".", 1), (1, ""))
+
+# A worker that an interrupt stops before its first mutant takes none.
+import types
+last = hand.Run(types.SimpleNamespace(jobs=1), copy, "pkg", [], [("a.go", 1, 1, "NEGATION")])
+last.stop.set()
+last.worker(0)
+equal("mutants left", (last.todo.qsize(), last.counts), (1, {}))
+last.checker.shutdown()
+shutil.rmtree(last.work)
 `, t.TempDir())
 }
 

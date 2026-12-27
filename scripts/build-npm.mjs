@@ -20,7 +20,10 @@
 // Output (default dist/npm): <out>/<key>/ for each platform and
 // <out>/arcane-mcp/ for the launcher, a copy of npm/arcane-mcp with the
 // version and the six pins stamped. The committed launcher is never
-// rewritten. Every package carries LICENSE and THIRD_PARTY_NOTICES.
+// rewritten: its package.template.json becomes the package's package.json.
+// It is not named package.json because nothing installs it where it is, and
+// the packages it pins are only made here, so it can have no lock file.
+// Every package carries LICENSE and THIRD_PARTY_NOTICES.
 // <out>/manifest.json records the packages in publish order (platforms
 // first) and each binary's SHA-256, for validate-npm.mjs and publish-npm.sh.
 //
@@ -152,7 +155,7 @@ function platformPackage(p, version, dir, binary, notices) {
 function launcherPackage(version, dir, notices, bootstrap) {
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir);
-  const committed = JSON.parse(String(readFileSync(join(root, "npm", NAME, "package.json"))));
+  const committed = JSON.parse(String(readFileSync(join(root, "npm", NAME, "package.template.json"))));
   copy(join(root, "LICENSE"), join(dir, "LICENSE"), 0o644);
   if (bootstrap) {
     writeJSON(join(dir, "package.json"), {

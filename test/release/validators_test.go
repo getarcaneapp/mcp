@@ -78,6 +78,10 @@ case("five wheels", manifest(lambda d: d["wheels"].pop()), "manifest lists")
 case("wrong asset", manifest(lambda d: d["wheels"][0].update(asset="other")), "manifest lists")
 case("wrong digest", manifest(lambda d: d["wheels"][0].update(sha256="0")), "build_pypi.py recorded 0")
 case("missing wheel", lambda d: os.remove(os.path.join(d, archive)), "wheels/ holds")
+# The version goes into the command of the second build: nothing else is checked with a wrong one.
+for wrong in ("--help", "1.2", None):
+    equal(f"version {wrong!r}", run(validate, fresh(manifest(lambda d: d.update(version=wrong)))),
+          (1, f"validate_pypi: the version of manifest.json is {wrong!r}, not X.Y.Z"))
 
 case("mode", packed(info=lambda i: touched(i, external_attr=0o100600 << 16)), "has mode 100600", "expected 100644")
 case("no execute bit", packed(info=not_executable), "/arcane-mcp has mode 100644", "expected 100755")
@@ -126,13 +130,16 @@ entry = {"tag": build.PLATFORMS[0][1], "asset": os.path.join(tmp, "another"), "s
 expect("release asset", run(validate, call=lambda: [validate.check_wheel(path, version, entry, assets), sys.exit("; ".join(validate.problems))]),
        1, "the binary is not the release asset")
 
-# twine: absent here or not, a stand-in passes or refuses.
+# twine: absent here or not, a stand-in passes or refuses, once it has the six
+# wheels by their whole path, after the end of the options.
 for status, want in ((0, "twine check --strict: passed"), (3, "validate_pypi: twine check --strict: bad wheel")):
     package = os.path.join(tmp, f"twine{status}")
     os.makedirs(os.path.join(package, "twine"))
     open(os.path.join(package, "twine", "__init__.py"), "w").close()
     with open(os.path.join(package, "twine", "__main__.py"), "w") as fh:
-        fh.write(f"print('bad wheel'); raise SystemExit({status})")
+        fh.write("import os, sys\n"
+                 "good = sys.argv[1:4] == ['check', '--strict', '--'] and [os.path.isabs(p) for p in sys.argv[4:]] == [True] * 6\n"
+                 f"print('bad wheel' if good else sys.argv); raise SystemExit({status} if good else 9)\n")
     os.environ["PYTHONPATH"] = package
     sys.path.insert(0, package)
     importlib.invalidate_caches()
@@ -213,6 +220,11 @@ case("pointer first", manifest(lambda d: d["packages"].reverse()), "in this orde
 case("file name", manifest(lambda d: d["packages"][0].update(file="x.nupkg")), "manifest lists ['x.nupkg'")
 case("wrong digest", manifest(lambda d: d["packages"][0].update(sha256="0")), "build_nuget.py recorded 0")
 case("missing package", lambda d: os.remove(os.path.join(d, archive)), "packages/ holds")
+# Both go into the command of the second build: nothing else is checked with a wrong one.
+for field, wrong, kind in (("version", "--help", "X.Y.Z"), ("version", None, "X.Y.Z"),
+                           ("commit", "--help", "a full commit SHA"), ("commit", "", "a full commit SHA")):
+    equal(f"{field} {wrong!r}", run(validate, fresh(manifest(lambda d: d.update({field: wrong})))),
+          (1, f"validate_nuget: the {field} of manifest.json is {wrong!r}, not {kind}"))
 
 case("mode", packed(info=lambda i: touched(i, external_attr=0o100600 << 16)), "has mode 100600", "expected 100644")
 case("no execute bit", packed(info=not_executable), "/arcane-mcp has mode 100644", "expected 100755")
@@ -423,10 +435,14 @@ expect("no uv", smoked(validate, tmp, entries, ""), 0, "uv is not on PATH: uvx c
 
 # The wheel's file mode is held where the owner may run any file (root).
 os.environ["INSTALLED"] = "no-bit"
-validate.subprocess.run = lambda argv, **kw: real_run(argv, **kw) if argv[1:3] == ["-m", "pip"] else validate.subprocess.CompletedProcess(argv, 0, "arcane-mcp 1.2.3 (", "")
+ran = []
+validate.subprocess.run = lambda argv, **kw: ran.append(argv) or (
+    real_run(argv, **kw) if argv[1:3] == ["-m", "pip"] else validate.subprocess.CompletedProcess(argv, 0, "arcane-mcp 1.2.3 (", ""))
 validate.exchange = lambda argv, env: {}
 code, said = smoked(validate, tmp, entries, "")
 expect("no execute bit", (1 if code else 0, said), 1, "without the execute bit", "initialize answered serverInfo {}")
+equal("pip's arguments", ran[0][1:], ["-m", "pip", "install", "--quiet", "--no-index", "--no-deps", "--disable-pip-version-check",
+                                      "--", os.path.join(tmp, "wheels", name)])
 
 for machine, system, want in (("riscv64", "Linux", None), ("x86_64", "Plan9", None), ("aarch64", "Linux", build.PLATFORMS[1][1]),
                               ("AMD64", "Windows", "win_amd64"), ("arm64", "Darwin", "macosx_13_0_arm64")):
@@ -503,6 +519,13 @@ for stand_in, want in FAILURES.items():
 # check_smoke finds the executable it is given; the bit is held for root too.
 os.environ["STAND_IN"] = ""
 expect("found", run(validate, call=lambda: validate.check_smoke(tmp, "1.2.3", entries, dotnet)), 0, "dnx: initialize and tools/list")
+real_smoke = validate.smoke
+validate.smoke = lambda out, version, entries, tool: print(tool)
+# It is run by its whole path, under the name it was found by.
+os.symlink(dotnet, os.path.join(tmp, "link"))
+for given in (dotnet, os.path.relpath(dotnet), os.path.join(tmp, "link")):
+    equal("found as " + given, run(validate, call=lambda: validate.check_smoke(tmp, "1.2.3", entries, given)), (0, os.path.abspath(given) + "\n"))
+validate.smoke = real_smoke
 validate.subprocess.run = lambda argv, **kw: executable(argv[7] + "/arcane-mcp", SERVER, 0o644) and validate.subprocess.CompletedProcess(argv, 0, "", "")
 validate.problems.clear()
 validate.install_tool(dotnet, "1.2.3", os.path.join(tmp, "plain"), tmp, {}, entries[0]["sha256"])

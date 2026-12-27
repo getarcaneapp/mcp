@@ -222,6 +222,18 @@ equal("two", refused(packed("a.txt", signature, signature)), "more than one .sig
 `)
 }
 
+// TestVerifyPublished_ReadSums_TakesOnlyItsLines reads the two forms of a
+// line of sha256sum, and passes over what is neither.
+func TestVerifyPublished_ReadSums_TakesOnlyItsLines(t *testing.T) {
+	runPython(t, `
+import verify_published as v
+path = os.path.join(sys.argv[1], "sums")
+with open(path, "w") as fh:
+    fh.write("\n" + "a" * 64 + "  text\n# a note\n" + "B" * 64 + " *binary\n" + "c" * 63 + "  short\n")
+equal("sums", v.read_sums(path), {"text": "a" * 64, "binary": "b" * 64})
+`, t.TempDir())
+}
+
 // TestFakeRegistries_Paths_ServeOnlyWhatTheyHold asks the stand-in registries
 // for what they have and for what they do not, a path out of a directory
 // included.
@@ -254,5 +266,13 @@ for path in ("release/checksums.txt", f"npm/{name}/1.2.3", "npm-tarballs/x.tgz",
     equal("empty " + path, empty.route(base, path), (404, b"not found"))
 plain = fake_registries.Registries(nuget=packages)
 equal("unsigned", plain.route(base, f"nuget/{name}/1.2.3/{name}.1.2.3.nupkg"), (200, content(f"{name}.1.2.3.nupkg", packages)))
+
+# What is not a package beside the packages is none.
+for directory in (npm, packages):
+    with open(os.path.join(directory, "notes.txt"), "w") as fh:
+        fh.write("x")
+beside = fake_registries.Registries(npm=npm, nuget=packages)
+equal("npm packages", sorted(beside.npm), sorted(registries.npm))
+equal("NuGet versions", beside.route(base, f"nuget/{name}/index.json"), (200, b'{"versions": ["1.2.3"]}'))
 `, writeAssets(t, standIns(t)), t.TempDir())
 }

@@ -64,6 +64,7 @@ sys.dont_write_bytecode = True  # no __pycache__ beside the scripts
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import build_nuget  # names, platforms, the nuspec namespace
 import build_pypi  # the wheel tag each binary is held to
+import script_args  # what the command line may name
 import validate_pypi  # binary format checks, the MCP exchange
 
 ID = build_nuget.ID
@@ -305,7 +306,7 @@ def smoke(out, version, entries, dotnet):
     if entry is None:
         print("  smoke test skipped: no package for {} {}".format(platform.system(), platform.machine()))
         return
-    source = os.path.abspath(os.path.join(out, "packages"))
+    source = script_args.allowed_path(os.path.join(out, "packages"))
     tmp = tempfile.mkdtemp(prefix="arcane-mcp-nuget-smoke-")
     try:
         # A throwaway package cache, CLI home and home, and --source replacing
@@ -402,7 +403,9 @@ def check_smoke(out, version, entries, dotnet):
     if found is None:
         problem("--smoke needs the .NET 10 SDK or later: {} is not on PATH (--dotnet)".format(dotnet))
     else:
-        smoke(out, version, entries, found)
+        # Not allowed_path: an SDK is installed anywhere, and its links are
+        # left alone, since a snap's program goes by the name of its link.
+        smoke(out, version, entries, script_args.absolute_path(found))
 
 
 def main():
@@ -413,9 +416,16 @@ def main():
     parser.add_argument("--smoke", action="store_true", help="install the tool and run it through dnx (.NET 10 SDK or later)")
     parser.add_argument("--dotnet", default="dotnet", help="the dotnet executable for --smoke")
     args = parser.parse_args()
+    args.out = script_args.allowed_path(args.out)
+    args.binaries = script_args.optional_path(args.binaries)
 
     manifest = json.loads(read(os.path.join(args.out, "manifest.json"), "r"))
-    version, commit = manifest.get("version"), manifest.get("commit")
+    version = script_args.matched(script_args.VERSION, manifest.get("version"))
+    if version is None:
+        sys.exit("validate_nuget: the version of manifest.json is {!r}, not X.Y.Z".format(manifest.get("version")))
+    commit = script_args.matched(script_args.COMMIT, manifest.get("commit"))
+    if commit != manifest.get("commit"):  # both None when it records none
+        sys.exit("validate_nuget: the commit of manifest.json is {!r}, not a full commit SHA".format(manifest.get("commit")))
     entries, expected = check_manifest(args.out, manifest, args.version)
     notices = os.path.join(args.binaries, NOTICES) if args.binaries else os.path.join(ROOT, NOTICES)
 

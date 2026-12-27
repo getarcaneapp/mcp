@@ -76,6 +76,7 @@ import zipfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.dont_write_bytecode = True  # leave no __pycache__ beside the scripts
 import release_provenance  # the sibling script, standard library only
+import script_args  # what the command line may name
 
 REPO = "jmrplens/arcane-mcp"
 NPM_SCOPE = "@jmrp.io"
@@ -502,6 +503,11 @@ def main(argv=None, clock=time.monotonic, sleep=time.sleep):
     p.add_argument("--hard-deadline", type=float, default=HARD_DEADLINE,
                    help="seconds from the start after which no request is made at all")
     args = p.parse_args(argv)
+    args.checksums = script_args.allowed_path(args.checksums)
+    args.npm_sha256 = script_args.optional_path(args.npm_sha256)
+    args.wheels_sha256 = script_args.optional_path(args.wheels_sha256)
+    args.packages_sha256 = script_args.optional_path(args.packages_sha256)
+    args.mcpb_dir = script_args.optional_path(args.mcpb_dir)
     if not re.fullmatch(r"\d+\.\d+\.\d+", args.version):
         sys.exit(f"verify_published: version must be X.Y.Z, got {args.version!r}")
     if args.release_url is None:

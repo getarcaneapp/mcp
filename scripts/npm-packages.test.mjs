@@ -138,7 +138,7 @@ test("build-npm.mjs refuses what it cannot build from", posix, () => {
 });
 
 test("the packages of a release are these, and so are the placeholders", posix, () => {
-  const committed = read(fileURLToPath(new URL("../npm/arcane-mcp/package.json", import.meta.url)));
+  const committed = read(fileURLToPath(new URL("../npm/arcane-mcp/package.template.json", import.meta.url)));
   const digest = (name) => createHash("sha256").update(readFileSync(join(assets, name))).digest("hex");
   const mode = (...path) => statSync(join(...path)).mode & 0o777;
   const shared = {
@@ -196,6 +196,12 @@ test("the packages of a release are these, and so are the placeholders", posix, 
     version: VERSION,
     optionalDependencies: Object.fromEntries(names.map((name) => [name, VERSION])),
   });
+  // The template travels under its real name only, its fields in their order.
+  assert.deepEqual(Object.keys(read(packages, "arcane-mcp", "package.json")), Object.keys(committed));
+  assert.deepEqual(
+    new Set(readdirSync(join(packages, "arcane-mcp"))),
+    new Set(["LICENSE", "README.md", "THIRD_PARTY_NOTICES", "cli.js", "package.json"]),
+  );
   assert.deepEqual(
     ["cli.js", "README.md", "LICENSE", "THIRD_PARTY_NOTICES"].map((name) => mode(packages, "arcane-mcp", name)),
     [0o755, 0o644, 0o644, 0o644],
@@ -242,7 +248,7 @@ test("build-npm.mjs names what it made, in a directory that keeps nothing of bef
 
 test("without --out the packages go to dist/npm of the repository", posix, () => {
   const root = fresh();
-  for (const name of ["LICENSE", "npm/arcane-mcp/package.json", "scripts/build-npm.mjs"]) {
+  for (const name of ["LICENSE", "npm/arcane-mcp/package.template.json", "scripts/build-npm.mjs"]) {
     cpSync(fileURLToPath(new URL(`../${name}`, import.meta.url)), join(root, name));
   }
   const { status, stderr } = spawnSync(process.execPath, [join(realpathSync(root), "scripts/build-npm.mjs"), "--bootstrap"], { encoding: "utf8" });

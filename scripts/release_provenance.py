@@ -39,6 +39,10 @@ import os
 import re
 import sys
 
+sys.dont_write_bytecode = True  # no __pycache__ beside the scripts
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import script_args  # what the command line may name
+
 NAME = "arcane-mcp.intoto.jsonl"
 STATEMENT = "https://in-toto.io/Statement/v1"
 SLSA = "https://slsa.dev/provenance/v1"
@@ -187,9 +191,11 @@ def main(argv=None):
     c = sub.add_parser("check")
     c.add_argument("dir")
     args = p.parse_args(argv)
+    args.dir = script_args.allowed_path(args.dir)
     if args.cmd == "write":
+        bundle_files = [script_args.allowed_path(path) for path in args.bundle]
         try:
-            write(args.dir, args.bundle)
+            write(args.dir, bundle_files)
         except (OSError, ValueError) as exc:
             sys.exit(f"release_provenance: {exc}")
         return

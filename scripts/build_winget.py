@@ -29,6 +29,10 @@ import re
 import shutil
 import sys
 
+sys.dont_write_bytecode = True  # no __pycache__ beside the scripts
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import script_args  # what the command line may name
+
 ID = "jmrplens.arcane-mcp"
 SCHEMA = "1.28.0"
 REPO = "https://github.com/jmrplens/arcane-mcp"
@@ -64,7 +68,10 @@ def main():
     parser.add_argument("--version", required=True, help="release version, X.Y.Z")
     parser.add_argument("--out", default=os.path.join(ROOT, "dist", "winget"), help="output directory (emptied first)")
     args = parser.parse_args()
-    if not re.fullmatch(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)", args.version):
+    args.checksums = script_args.allowed_path(args.checksums)
+    args.out = script_args.allowed_path(args.out)
+    v = script_args.matched(script_args.VERSION, args.version)
+    if v is None:
         fail("--version must be X.Y.Z, got {!r}".format(args.version))
 
     sums = {}
@@ -78,7 +85,6 @@ def main():
     if not copyright_line:
         fail("LICENSE has no Copyright line")
 
-    v = args.version
     base = "{}/releases/download/v{}/".format(REPO, v)
     common = "PackageIdentifier: {}\nPackageVersion: {}\n".format(ID, v)
     installers = ""

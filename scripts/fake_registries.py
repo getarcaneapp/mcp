@@ -40,6 +40,10 @@ import threading
 import urllib.parse
 import zipfile
 
+sys.dont_write_bytecode = True  # no __pycache__ beside the scripts
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import script_args  # what the command line may name
+
 NOT_FOUND = (404, b"not found")
 
 
@@ -154,7 +158,9 @@ def main():
     p.add_argument("--sign-nuget", action="store_true")
     p.add_argument("--port", type=int, default=0)
     args = p.parse_args()
-    server, base = serve(Registries(args.release, args.npm, args.pypi, args.nuget, args.sign_nuget), args.port)
+    release, npm = script_args.optional_path(args.release), script_args.optional_path(args.npm)
+    pypi, nuget = script_args.optional_path(args.pypi), script_args.optional_path(args.nuget)
+    server, base = serve(Registries(release, npm, pypi, nuget, args.sign_nuget), args.port)
     print(base, flush=True)
     try:
         threading.Event().wait()

@@ -17,6 +17,9 @@ import (
 const pythonPrelude = `
 import contextlib, importlib.util, io, json, os, shutil, struct, sys, zipfile
 sys.path.insert(0, "scripts")
+# The directories of a test as the scripts name them: macOS has links in the
+# path of its temporary directory, Windows a short name.
+sys.argv[1:] = map(os.path.realpath, sys.argv[1:])
 failures = []
 
 def run(module, *argv, call=None):
@@ -171,7 +174,11 @@ equal("nuget entry with few fields", json.loads(build_nuget.mcp_server_json(serv
 def winget(checksums, version="1.2.3"):
     return run(build_winget, "--checksums", checksums, "--version", version, "--out", out)
 expect("winget version", winget(os.path.join(assets, SUMS), "v1.2.3"), 1, "--version must be X.Y.Z, got 'v1.2.3'")
+shutil.rmtree(out)
+expect("winget in a new output", winget(os.path.join(unlisted, SUMS)), 0, "jmrplens.arcane-mcp.installer.yaml")
+open(os.path.join(out, "old"), "w").close()
 expect("winget over an old output", winget(os.path.join(unlisted, SUMS)), 0, "jmrplens.arcane-mcp.installer.yaml")
+equal("the old output is gone", os.listdir(out), ["manifests"])
 root, build_winget.ROOT = build_winget.ROOT, wrong
 expect("winget LICENSE", winget(os.path.join(assets, SUMS)), 1, "LICENSE has no Copyright line")
 build_winget.ROOT = root

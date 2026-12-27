@@ -55,6 +55,10 @@ import shutil
 import sys
 import zipfile
 
+sys.dont_write_bytecode = True  # no __pycache__ beside the scripts
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import script_args  # what the command line may name
+
 NAME = "jmrplens-arcane-mcp"  # the distribution (arcane-mcp on PyPI is another project)
 DIST = "jmrplens_arcane_mcp"  # the normalised distribution name in file names
 COMMAND = "arcane-mcp"  # the binary's command name, the same in every channel
@@ -278,8 +282,11 @@ def main():
     parser.add_argument("--out", default=os.path.join(ROOT, "dist", "pypi"), help="output directory (emptied first)")
     parser.add_argument("--allow-unverified", action="store_true", help="build without checksums.txt (never in CI)")
     args = parser.parse_args()
+    args.binaries = script_args.allowed_path(args.binaries)
+    args.out = script_args.allowed_path(args.out)
 
-    if not re.fullmatch(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)", args.version):
+    version = script_args.matched(script_args.VERSION, args.version)
+    if version is None:
         fail("--version must be X.Y.Z, got {!r}".format(args.version))
     with open(os.path.join(ROOT, "pypi", "README.md"), encoding="utf-8") as fh:
         readme = fh.read()
@@ -306,12 +313,12 @@ def main():
     os.makedirs(wheels_dir)
     wheels = []
     for asset, tag, binary in binaries:
-        name = build_wheel(wheels_dir, args.version, asset, tag, binary, readme, licenses)
+        name = build_wheel(wheels_dir, version, asset, tag, binary, readme, licenses)
         wheels.append({"file": name, "tag": tag, "asset": asset, "sha256": hashlib.sha256(binary).hexdigest()})
     with open(os.path.join(args.out, "manifest.json"), "w", encoding="utf-8") as fh:
-        json.dump({"version": args.version, "verified": checksums is not None, "wheels": wheels}, fh, indent=2)
+        json.dump({"version": version, "verified": checksums is not None, "wheels": wheels}, fh, indent=2)
         fh.write("\n")
-    print("PyPI wheels {} in {}:".format(args.version, wheels_dir))
+    print("PyPI wheels {} in {}:".format(version, wheels_dir))
     for w in wheels:
         print("  " + w["file"])
 

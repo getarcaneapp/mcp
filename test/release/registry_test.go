@@ -220,7 +220,7 @@ func checkPackage(t *testing.T, version, kind, id, pkgVersion, sha string, stamp
 		return kind, m[1]
 	case "npm", "pypi", "nuget":
 		// The registry fetches this version and checks it names the server:
-		// npm's mcpName (npm/arcane-mcp/package.json), the mcp-name line of
+		// npm's mcpName (npm/arcane-mcp/package.template.json), the mcp-name line of
 		// the PyPI description (pypi/README.md) and of the NuGet README
 		// (nuget/README.md).
 		want := registryPackages[kind].id

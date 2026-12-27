@@ -63,6 +63,7 @@ import zipfile
 sys.dont_write_bytecode = True  # no __pycache__ beside the scripts
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import build_pypi  # the platform list and names live there
+import script_args  # what the command line may name
 
 NAME = build_pypi.NAME
 DIST = build_pypi.DIST
@@ -343,7 +344,7 @@ def twine_check(paths):
     if importlib.util.find_spec("twine") is None:
         print("  twine is not installed here: twine check skipped (the upload action runs its own)")
         return
-    result = subprocess.run([sys.executable, "-m", "twine", "check", "--strict"] + paths,
+    result = subprocess.run([sys.executable, "-m", "twine", "check", "--strict", "--"] + paths,
                             capture_output=True, text=True, check=False)
     if result.returncode != 0:
         problem("twine check --strict: " + (result.stdout + result.stderr).strip())
@@ -409,7 +410,7 @@ def smoke(out, version, entries):
         print("  smoke test skipped: no wheel for {} {}".format(platform.system(), platform.machine()))
         return
     entry = next(e for e in entries if e["tag"] == tag)
-    wheel = os.path.join(out, "wheels", entry["file"])
+    wheel = script_args.allowed_path(os.path.join(out, "wheels", entry["file"]))
     tmp = tempfile.mkdtemp(prefix="arcane-mcp-pypi-smoke-")
     try:
         env_dir = os.path.join(tmp, "venv")
@@ -417,7 +418,7 @@ def smoke(out, version, entries):
         bindir = os.path.join(env_dir, "Scripts" if os.name == "nt" else "bin")
         python = os.path.join(bindir, "python")
         subprocess.run([python, "-m", "pip", "install", "--quiet", "--no-index", "--no-deps",
-                        "--disable-pip-version-check", wheel], check=True)
+                        "--disable-pip-version-check", "--", wheel], check=True)
         suffix = ".exe" if os.name == "nt" else ""
         command = os.path.join(bindir, COMMAND + suffix)
         if not os.path.isfile(command):
@@ -503,9 +504,13 @@ def main():
     parser.add_argument("--binaries", help="the release assets the wheels were built from")
     parser.add_argument("--smoke", action="store_true", help="install the host's wheel into a venv and run it")
     args = parser.parse_args()
+    args.out = script_args.allowed_path(args.out)
+    args.binaries = script_args.optional_path(args.binaries)
 
     manifest = json.loads(read(os.path.join(args.out, "manifest.json"), "r"))
-    version = manifest.get("version")
+    version = script_args.matched(script_args.VERSION, manifest.get("version"))
+    if version is None:
+        sys.exit("validate_pypi: the version of manifest.json is {!r}, not X.Y.Z".format(manifest.get("version")))
     entries = manifest.get("wheels", [])
     check_manifest(args.out, manifest, args.version)
 
@@ -520,7 +525,7 @@ def main():
         if not problems:
             print("  a second build from the same binaries is byte-identical")
     if not problems:
-        twine_check([os.path.join(args.out, "wheels", e["file"]) for e in entries])
+        twine_check([script_args.allowed_path(os.path.join(args.out, "wheels", e["file"])) for e in entries])
     if args.smoke and not problems:
         smoke(args.out, version, entries)
     if problems:

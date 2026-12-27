@@ -172,7 +172,7 @@ func firstNumber(groups []string) (int, bool) {
 // files outside docs/ and the site that describe the server to people.
 var listings = []string{
 	"server.json", "plugin.json", ".plugin/plugin.json", "lhm.plugin.json", "glama.json", "mcp.json",
-	"mcpb/manifest.json", "npm/arcane-mcp/package.json", "npm/arcane-mcp/README.md", "pypi/README.md",
+	"mcpb/manifest.json", "npm/arcane-mcp/package.template.json", "npm/arcane-mcp/README.md", "pypi/README.md",
 	"nuget/README.md", "llms-install.md",
 }
 

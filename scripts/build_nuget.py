@@ -55,6 +55,10 @@ import sys
 import zipfile
 from xml.sax.saxutils import escape
 
+sys.dont_write_bytecode = True  # no __pycache__ beside the scripts
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import script_args  # what the command line may name
+
 ID = "jmrplens-arcane-mcp"  # the pointer; the runtime packages are ID.<rid>
 COMMAND = "arcane-mcp"  # the tool's command, the binary's name in every channel
 MCP_NAME = "io.github.jmrplens/arcane-mcp"
@@ -314,17 +318,21 @@ def main():
     parser.add_argument("--out", default=os.path.join(ROOT, "dist", "nuget"), help="output directory (emptied first)")
     parser.add_argument("--allow-unverified", action="store_true", help="build without checksums.txt (never in CI)")
     args = parser.parse_args()
+    args.binaries = script_args.allowed_path(args.binaries)
+    args.out = script_args.allowed_path(args.out)
 
-    if not re.fullmatch(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)", args.version):
+    version = script_args.matched(script_args.VERSION, args.version)
+    if version is None:
         fail("--version must be X.Y.Z, got {!r}".format(args.version))
-    if args.commit is not None and not re.fullmatch(r"[0-9a-f]{40}", args.commit):
+    commit = script_args.matched(script_args.COMMIT, args.commit)
+    if commit != args.commit:  # both None without --commit
         fail("--commit must be a full commit SHA, got {!r}".format(args.commit))
     with open(os.path.join(ROOT, "nuget", README), encoding="utf-8") as fh:
         readme = fh.read()
     if not re.search(r"(?m)^mcp-name: " + re.escape(MCP_NAME) + r"$", readme):
         fail("nuget/README.md lacks the line 'mcp-name: {}' the MCP Registry looks for".format(MCP_NAME))
     with open(os.path.join(ROOT, "server.json"), encoding="utf-8") as fh:
-        server_doc = mcp_server_json(json.load(fh), args.version)
+        server_doc = mcp_server_json(json.load(fh), version)
     with open(os.path.join(ROOT, "site", "public", "logo-512.png"), "rb") as fh:
         icon = fh.read()
 
@@ -347,16 +355,16 @@ def main():
     os.makedirs(packages_dir)
     packages = []
     for asset, rid, binary in binaries:
-        name = build_rid(packages_dir, args.version, args.commit, asset, rid, binary, licenses, icon)
+        name = build_rid(packages_dir, version, commit, asset, rid, binary, licenses, icon)
         packages.append({"file": name, "id": "{}.{}".format(ID, rid), "rid": rid, "asset": asset,
                          "sha256": hashlib.sha256(binary).hexdigest()})
-    name = build_pointer(packages_dir, args.version, args.commit, readme, server_doc, licenses, icon)
+    name = build_pointer(packages_dir, version, commit, readme, server_doc, licenses, icon)
     packages.append({"file": name, "id": ID, "rid": None, "asset": None, "sha256": None})
     with open(os.path.join(args.out, "manifest.json"), "w", encoding="utf-8") as fh:
-        json.dump({"version": args.version, "commit": args.commit, "verified": checksums is not None,
+        json.dump({"version": version, "commit": commit, "verified": checksums is not None,
                    "packages": packages}, fh, indent=2)
         fh.write("\n")
-    print("NuGet packages {} in {} (push order):".format(args.version, packages_dir))
+    print("NuGet packages {} in {} (push order):".format(version, packages_dir))
     for p in packages:
         print("  " + p["file"])
 
