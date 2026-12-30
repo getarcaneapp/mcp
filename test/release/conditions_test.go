@@ -19,8 +19,7 @@ import (
 // failure.
 type conditionsStep struct {
 	step            `yaml:",inline"`
-	ContinueOnError any    `yaml:"continue-on-error"`
-	Shell           string `yaml:"shell"`
+	ContinueOnError any `yaml:"continue-on-error"`
 }
 
 // conditionsCommands are the steps of conditions.yml that do its work, by

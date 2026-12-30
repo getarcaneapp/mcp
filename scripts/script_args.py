@@ -24,7 +24,6 @@ import tempfile
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 
 VERSION = re.compile(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)", re.ASCII)
-COMMIT = re.compile(r"[0-9a-f]{40}")
 # A path no program reads as an option: it opens with a separator, or with a
 # drive on Windows. No control character: it could not be shown on one line.
 ABSOLUTE = re.compile(r"([A-Za-z]:)?[/\\][^\x00-\x1f\x7f]*")

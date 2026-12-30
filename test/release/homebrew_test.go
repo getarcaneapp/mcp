@@ -15,6 +15,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jmrplens/arcane-mcp/v3/internal/releasetargets"
 	"github.com/jmrplens/arcane-mcp/v3/internal/testutil/gitfixture"
 )
 
@@ -170,22 +171,18 @@ func TestHomebrewFormula_Rendered_HoldsWhatHomebrewRefuses(t *testing.T) {
 }
 
 // macOSName is Homebrew's name for the minimum macOS the darwin binaries
-// declare, read from the PyPI tag build_pypi.py gives them (which
-// validate_pypi.py holds to the binaries' LC_BUILD_VERSION).
+// declare, read from their wheel tag in releasetargets (which validate-pypi
+// and validate-nuget hold to the binaries' LC_BUILD_VERSION).
 func macOSName(t *testing.T) string {
 	t.Helper()
 	names := map[string]string{"11": "big_sur", "12": "monterey", "13": "ventura", "14": "sonoma", "15": "sequoia", "26": "tahoe"}
-	for _, p := range pypiPlatforms(t) {
-		if strings.HasPrefix(p[1], "macosx_") {
-			major := strings.Split(p[1], "_")[1]
-			if name, ok := names[major]; ok {
-				return name
-			}
-			t.Fatalf("no Homebrew name for macOS %s", major)
-		}
+	target, _ := releasetargets.For("darwin", "arm64")
+	major, _, _ := strings.Cut(target.MinimumMacOS(), ".")
+	name, ok := names[major]
+	if !ok {
+		t.Fatalf("no Homebrew name for macOS %q", major)
 	}
-	t.Fatal("build_pypi.py has no macOS tag")
-	return ""
+	return name
 }
 
 // TestHomebrewTap_DryRun_CommitsLocallyAndNeverMovesBack runs the script as

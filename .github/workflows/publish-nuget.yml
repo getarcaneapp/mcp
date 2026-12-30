@@ -7,8 +7,8 @@
 # six runtime packages jmrplens-arcane-mcp.<rid>, the .NET 10 layout for platform-specific
 # tools) are built from the release's raw binaries (the release-dist artifact
 # this run produced, checked against checksums.txt and, outside a rehearsal,
-# against that file's cosign signature) by scripts/build_nuget.py, validated
-# offline by scripts/validate_nuget.py (layout, nuspecs, tool settings,
+# against that file's cosign signature) by cmd/release_packages build-nuget,
+# validated offline by its validate-nuget (layout, nuspecs, tool settings,
 # .mcp/server.json, each binary against its runtime identifier, a second
 # byte-identical build, and the tool installed from the packages with
 # `dotnet tool install` and run through `dotnet dnx`), and handed on as the
@@ -71,7 +71,7 @@ env:
   DOTNET_SDK_VERSION: "11.0.101"
   DOTNET_SDK_SHA512: "295c0ef8402bc44557afca3ec502aae5cff0fd3b0311e3aa617b15b04d5346bec039012c109fc27f116ab4db2b96f3af0846d72b38dfc5fd7d1aa2c0fc2d6c06"
   # The oldest SDK the install pages promise, of the .NET version the tool
-  # targets (scripts/build_nuget.py's TOOL_FRAMEWORK; test/release holds the
+  # targets (ToolFramework in internal/releasetargets; test/release holds the
   # three equal): the smoke runs again with it, so a framework the pages'
   # users cannot install fails here (SHA-512 from 10.0/releases.json).
   DOTNET_MIN_SDK_VERSION: "10.0.405"
@@ -99,6 +99,20 @@ jobs:
         with:
           persist-credentials: false
 
+      # The tool is compiled here, from this checkout and before anything is
+      # downloaded, so it comes from no other job. It decides what is
+      # pushed: no cache, which any run of the repository could have written
+      # (test/release holds the three jobs that compile it to this). The
+      # release's binary runs too, in the smoke test, once its digest has been
+      # checked.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Compile the release tool
+        run: go build -trimpath -o "$RUNNER_TEMP/release_packages" ./cmd/release_packages
+
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ${{ inputs.artifact }}
@@ -109,8 +123,8 @@ jobs:
         with:
           cosign-release: ${{ env.COSIGN_VERSION }}
 
-      # checksums.txt is what release.yml's build job signed; build_nuget.py
-      # then holds every binary and the notices to it.
+      # checksums.txt is what release.yml's build job signed; build-nuget then
+      # holds every binary and the notices to it.
       - name: Verify the signed checksums
         if: ${{ !inputs.rehearsal }}
         working-directory: dist/assets
@@ -145,16 +159,17 @@ jobs:
 
       - name: Build the packages
         run: |
-          python3 --version
-          python3 scripts/build_nuget.py --binaries dist/assets --version "$VERSION" --commit "$(git rev-parse HEAD)" --out dist/nuget
+          "$RUNNER_TEMP/release_packages" build-nuget --binaries dist/assets --version "$VERSION" --commit "$(git rev-parse HEAD)" --out dist/nuget
 
       - name: Validate the packages
-        run: python3 scripts/validate_nuget.py dist/nuget --version "$VERSION" --binaries dist/assets --smoke --dotnet "$DOTNET_ROOT/dotnet"
+        run: |
+          "$RUNNER_TEMP/release_packages" validate-nuget dist/nuget --version "$VERSION" --binaries dist/assets --smoke --dotnet "$DOTNET_ROOT/dotnet"
 
       # Again with the oldest SDK the install pages name: the newest SDK also
       # installs a tool its older siblings cannot.
       - name: Validate the packages with the minimum .NET SDK
-        run: python3 scripts/validate_nuget.py dist/nuget --version "$VERSION" --binaries dist/assets --smoke --dotnet "$DOTNET_MIN_ROOT/dotnet"
+        run: |
+          "$RUNNER_TEMP/release_packages" validate-nuget dist/nuget --version "$VERSION" --binaries dist/assets --smoke --dotnet "$DOTNET_MIN_ROOT/dotnet"
 
       # The digests of the packages just validated, handed to upload-nuget as
       # a job output: any job of this run that holds the runtime token could

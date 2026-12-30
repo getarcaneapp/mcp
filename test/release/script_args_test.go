@@ -17,14 +17,8 @@ import (
 // refuse. There is one entry for each path a script takes.
 const pathArguments = `
 REFUSED = {
-    "build_pypi": ["--binaries X --version 1.2.3 --out V", "--binaries V --version 1.2.3 --out X"],
-    "build_nuget": ["--binaries X --version 1.2.3 --out V", "--binaries V --version 1.2.3 --out X"],
     "build_winget": ["--checksums X --version 1.2.3 --out V", "--checksums V --version 1.2.3 --out X"],
     "release_provenance": ["write X", "check X", "write V --bundle X", "write V --bundle V --bundle X"],
-    "validate_pypi": ["X", "V --binaries X"],
-    "validate_nuget": ["X", "V --binaries X"],
-    "verify_published": ["1.2.3 X", "1.2.3 V --npm-sha256 X", "1.2.3 V --wheels-sha256 X",
-                         "1.2.3 V --packages-sha256 X", "1.2.3 V --mcpb-dir X"],
     "fake_registries": ["--release X", "--npm X", "--pypi X", "--nuget X"],
     "coverage-mutants-hand": ["--pkg ./pkg --report X"],
 }
@@ -112,8 +106,6 @@ import script_args as s
 for pattern, good, bad in (
         (s.VERSION, ("0.0.0", "1.2.3", "10.20.30"),
          ("", "1.2", "1.2.3.4", "v1.2.3", "1.2.3-rc.1", "01.2.3", "1.02.3", "1.2.03", "1.2.3\n", " 1.2.3", "1x2.3", "1.2x3", "1\u0661.2.3", "--out=1.2.3")),
-        (s.COMMIT, ("0123456789" * 4, "abcdef" * 6 + "0000"),
-         ("", "main", "0" * 39, "0" * 41, "0" * 40 + "\n", "A" * 40, "g" * 40, "--" + "0" * 40)),
         (s.ABSOLUTE, ("/", "/a b/\u00e9", "C:\\a", "d:/a", "\\\\server\\share"),
          ("", "a", "-a", "--a=/b", "C:a", "C/a", "CC:\\a", "1:\\a", "/a\n", "/\x00", "/\x1fa", "/a\x7f", " /a"))):
     for value in good:
@@ -124,10 +116,10 @@ for value in (None, 3, ["1.2.3"], b"1.2.3"):
     equal(f"{value!r}", s.matched(s.VERSION, value), None)
 
 # A refusal goes to stderr, under the name of the script that was started.
-sys.argv[0] = os.path.join("scripts", "build_pypi.py")
+sys.argv[0] = os.path.join("scripts", "build_winget.py")
 with contextlib.redirect_stderr(io.StringIO()) as err:
     equal("status", s.refusal("no"), 2)
-equal("message", err.getvalue(), "build_pypi: no\n")
+equal("message", err.getvalue(), "build_winget: no\n")
 `)
 }
 

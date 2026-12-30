@@ -3,8 +3,8 @@
 # SPDX-License-Identifier: MIT
 
 """Serve local directories the way GitHub releases, npm, PyPI and nuget.org
-serve a release, for scripts/verify_published.py: its tests, and the release
-rehearsal, which has built every package but published none.
+serve a release, for cmd/release_packages verify-published: its tests, and the
+release rehearsal, which has built every package but published none.
 
     python3 scripts/fake_registries.py [--release DIR] [--npm DIR] [--pypi DIR] [--nuget DIR] [--sign-nuget]
 

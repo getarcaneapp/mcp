@@ -327,6 +327,23 @@ linters:
         linters: [gosec]
         text: 'G204: '
         source: '^\s*cmd := exec\.CommandContext\(ctx, goBin, "list", '
+      # release_packages installs the packages it built and runs what they
+      # installed: pip, uv, dotnet and the release's own binary, by a path the
+      # validator found or made. validation.start is the only place.
+      - path: ^cmd/release_packages/validate\.go$
+        linters: [gosec]
+        text: 'G(204|702): '
+        source: '^\s*cmd := exec\.CommandContext\(ctx, argv\[0\], argv\[1:\]\.\.\.\)$'
+      # Its paths come from the command line, and places.path has held each to
+      # the checkout, the working directory or a temporary one.
+      - path: ^cmd/release_packages/packages\.go$
+        linters: [gosec]
+        text: 'G703: '
+        source: '^\s*(data, err := os\.ReadFile\(filepath\.Clean\(path\)\)|if err := os\.WriteFile\(filepath\.Clean\(path\), archive\.Bytes\(\), 0o600\); err != nil \{)$'
+      - path: ^cmd/release_packages/validate\.go$
+        linters: [gosec]
+        text: 'G703: '
+        source: '^\s*info, err := os\.Stat\(path\)$'
       # The administrator's password of the disposable end-to-end estate, which
       # test/e2e/docker-compose.yml sets.
       - path: ^test/e2e/estate/provision\.go$

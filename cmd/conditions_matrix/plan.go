@@ -60,6 +60,7 @@ var slowSuites = map[string]int{
 	"cmd/audit_e2e_gaps":     400,
 	"cmd/audit_doc_names":    400,
 	"cmd/gen_llms":           400,
+	"cmd/release_packages":   400,
 	"internal/resources":     400,
 	"internal/tools":         400,
 	"internal/tools/backup":  400,

@@ -39,6 +39,7 @@ site/public/llms*.txt
 /audit_*
 /gen_*
 /fetch_spec
+/release_packages
 /arcane-mcp
 
 # Python bytecode (scripts/*.py run locally)

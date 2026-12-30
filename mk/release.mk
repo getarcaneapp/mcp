@@ -134,16 +134,23 @@ npm:
 
 # PyPI: the jmrplens-arcane-mcp platform wheels (command arcane-mcp).
 #
-#   make check-pypi   # the README line, both scripts on stand-in binaries (reproducible
+#   make check-pypi   # the README line, the tool on stand-in binaries (reproducible
 #                     # wheels, every check, the refusals), the workflow wiring (offline;
 #                     # part of go test ./...)
 #   make pypi         # the six wheels in dist/pypi from `make release-snapshot`
 #                     # (RELEASE_TAG=v$(cat VERSION)), validated and installed into a
-#                     # fresh virtual environment with pip --no-index and run (needs python3)
-.PHONY: check-pypi pypi
+#                     # fresh virtual environment with pip --no-index and run (needs python3
+#                     # for that last part)
+.PHONY: check-release-packages check-pypi pypi
 
-check-pypi:
-	go test ./test/release -count=1 -run 'TestPyPI|TestPublishPyPI|TestValidatePyPI|TestUploadPyPI|TestBuildScripts|TestReleaseWorkflow_PyPI|TestReleaseWorkflow_UploadPyPI'
+# cmd/release_packages builds and validates the PyPI and NuGet packages and reads
+# a release back. Its tests, and the wiring of the three jobs that compile it.
+check-release-packages:
+	go test ./cmd/release_packages ./cmd/internal/releaseassets ./internal/releasetargets -count=1
+	go test ./test/release -count=1 -run 'TestReleaseTargets|TestReleaseTool|TestReleasePackages'
+
+check-pypi: check-release-packages
+	go test ./test/release -count=1 -run 'TestPyPI|TestPublishPyPI|TestUploadPyPI|TestReleaseWorkflow_PyPI|TestReleaseWorkflow_UploadPyPI'
 
 pypi:
 	@test -f dist/artifacts.json || { echo "run make release-snapshot RELEASE_TAG=v$(IMAGE_VERSION) first"; exit 1; }
@@ -151,26 +158,26 @@ pypi:
 	jq -r '.[] | select(.type == "Binary" and (.name | startswith("arcane-mcp-"))) | [.name, .path] | @tsv' dist/artifacts.json \
 	  | while IFS="$$(printf '\t')" read -r name path; do cp "$$path" "dist/assets/$$name"; done
 	cp dist/checksums.txt THIRD_PARTY_NOTICES dist/assets/
-	python3 scripts/build_pypi.py --binaries dist/assets --version $(IMAGE_VERSION) --out dist/pypi
-	python3 scripts/validate_pypi.py dist/pypi --version $(IMAGE_VERSION) --binaries dist/assets --smoke
+	go run ./cmd/release_packages build-pypi --binaries dist/assets --version $(IMAGE_VERSION) --out dist/pypi
+	go run ./cmd/release_packages validate-pypi dist/pypi --version $(IMAGE_VERSION) --binaries dist/assets --smoke
 
 # NuGet: the jmrplens-arcane-mcp .NET tool (command arcane-mcp), a pointer package
 # and six runtime packages.
 #
-#   make check-nuget   # the README line, both scripts on stand-in binaries (reproducible
+#   make check-nuget   # the README line, the tool on stand-in binaries (reproducible
 #                      # packages, every check, the refusals), the workflow wiring (offline;
 #                      # part of go test ./...)
 #   make nuget         # the seven packages in dist/nuget from `make release-snapshot`
 #                      # (RELEASE_TAG=v$(cat VERSION)), validated, installed with
-#                      # `dotnet tool install` and run through `dotnet dnx` (needs python3 and
-#                      # the .NET SDK $(DOTNET_SDK_VERSION), the one the workflows pin: DOTNET=<path>)
+#                      # `dotnet tool install` and run through `dotnet dnx` (needs the .NET SDK
+#                      # $(DOTNET_SDK_VERSION), the one the workflows pin: DOTNET=<path>)
 DOTNET_SDK_VERSION := 11.0.101
 DOTNET             ?= dotnet
 
 .PHONY: check-nuget nuget
 
-check-nuget:
-	go test ./test/release -count=1 -run 'TestNuGet|TestPublishNuGet|TestValidateNuGet|TestBuildScripts|TestReleaseWorkflow_NuGet|TestReleaseWorkflow_UploadNuGet|TestReleaseWorkflow_VerifyPublished'
+check-nuget: check-release-packages
+	go test ./test/release -count=1 -run 'TestNuGet|TestPublishNuGet|TestReleaseWorkflow_NuGet|TestReleaseWorkflow_UploadNuGet|TestReleaseWorkflow_VerifyPublished'
 
 nuget:
 	@test -f dist/artifacts.json || { echo "run make release-snapshot RELEASE_TAG=v$(IMAGE_VERSION) first"; exit 1; }
@@ -180,8 +187,8 @@ nuget:
 	jq -r '.[] | select(.type == "Binary" and (.name | startswith("arcane-mcp-"))) | [.name, .path] | @tsv' dist/artifacts.json \
 	  | while IFS="$$(printf '\t')" read -r name path; do cp "$$path" "dist/assets/$$name"; done
 	cp dist/checksums.txt THIRD_PARTY_NOTICES dist/assets/
-	python3 scripts/build_nuget.py --binaries dist/assets --version $(IMAGE_VERSION) --out dist/nuget
-	python3 scripts/validate_nuget.py dist/nuget --version $(IMAGE_VERSION) --binaries dist/assets --smoke --dotnet "$(DOTNET)"
+	go run ./cmd/release_packages build-nuget --binaries dist/assets --version $(IMAGE_VERSION) --out dist/nuget
+	go run ./cmd/release_packages validate-nuget dist/nuget --version $(IMAGE_VERSION) --binaries dist/assets --smoke --dotnet "$(DOTNET)"
 
 # Homebrew and winget. Nothing here touches the tap or winget-pkgs.
 #
@@ -206,7 +213,7 @@ check-homebrew:
 	go test ./test/release -count=1 -run 'TestHomebrew|TestPublishHomebrew|TestReleaseWorkflow_HomebrewAndWinget'
 
 check-winget:
-	go test ./test/release -count=1 -run 'TestWinget|TestPublishWinget|TestBuildScripts|TestReleaseWorkflow_HomebrewAndWinget'
+	go test ./test/release -count=1 -run 'TestWinget|TestPublishWinget|TestBuildWinget|TestReleaseWorkflow_HomebrewAndWinget'
 
 homebrew:
 	@test -f dist/checksums.txt || { echo "run make release-snapshot RELEASE_TAG=v$(IMAGE_VERSION) first"; exit 1; }
@@ -227,28 +234,29 @@ winget:
 	python3 scripts/build_winget.py --checksums dist/checksums.txt --version $(IMAGE_VERSION) --out dist/winget
 	WINGET_MANIFESTS="$(CURDIR)/dist/winget" WINGET_CHECKSUMS="$(CURDIR)/dist/checksums.txt" go test ./test/release -count=1 -run 'TestWingetManifests'
 
-# Post-publish verification: scripts/verify_published.py reads every channel back.
+# Post-publish verification: cmd/release_packages verify-published reads every channel back.
 #
-#   make check-verify-published   # the script against stand-in packages built by the real build
-#                                 # scripts and served by scripts/fake_registries.py, the workflow
+#   make check-verify-published   # the command against stand-in packages built by the real build
+#                                 # commands and served by scripts/fake_registries.py, the workflow
 #                                 # wiring (offline; part of go test ./...)
 #   make verify-published         # what a rehearsal runs: the snapshot's packages (after make npm,
 #                                 # make pypi and make nuget) served by local stand-ins and checked
-#                                 # against the snapshot's checksums.txt
-#   python3 scripts/verify_published.py X.Y.Z checksums.txt --retry-budget 0   # a published release, any time
+#                                 # against the snapshot's checksums.txt (needs python3)
+#   go run ./cmd/release_packages verify-published X.Y.Z checksums.txt --retry-budget 0   # a published release, any time
 .PHONY: check-verify-published verify-published
 
-check-verify-published:
-	go test ./test/release -count=1 -run 'TestVerifyPublished|TestReleaseWorkflow_VerifyPublished|TestPublishNPM_Workflow_HandsOn'
+check-verify-published: check-release-packages
+	go test ./test/release -count=1 -run 'TestFakeRegistries|TestReleaseWorkflow_VerifyPublished|TestPublishNPM_Workflow_HandsOn'
 
 verify-published:
 	@for d in dist/npm/tarballs dist/pypi/wheels dist/nuget/packages; do test -d $$d || { echo "$$d is missing: run make npm, make pypi and make nuget first"; exit 1; }; done
 	cp dist/*.tar.gz dist/*.zip dist/*.sbom.json dist/checksums.txt dist/assets/
 	python3 scripts/release_provenance.py write dist/assets
 	python3 scripts/release_provenance.py check dist/assets
+	go build -trimpath -o dist/release_packages ./cmd/release_packages
 	@set -e; cd dist; \
 	  (cd npm/tarballs && sha256sum -- *.tgz) > npm.sha256; (cd pypi/wheels && sha256sum -- *.whl) > pypi.sha256; (cd nuget/packages && sha256sum -- *.nupkg) > nuget.sha256; \
 	  python3 ../scripts/fake_registries.py --release assets --npm npm/tarballs --pypi pypi/wheels --nuget nuget/packages --sign-nuget > fake.url & pid=$$!; \
 	  trap 'kill $$pid' EXIT; for _ in $$(seq 1 50); do [ -s fake.url ] && break; sleep 0.2; done; base=$$(head -n 1 fake.url); \
-	  python3 ../scripts/verify_published.py $(IMAGE_VERSION) assets/checksums.txt --release-url $$base/release --npm-url $$base/npm \
+	  ./release_packages verify-published $(IMAGE_VERSION) assets/checksums.txt --release-url $$base/release --npm-url $$base/npm \
 	    --pypi-url $$base/pypi --nuget-url $$base/nuget --npm-sha256 npm.sha256 --wheels-sha256 pypi.sha256 --packages-sha256 nuget.sha256 --mcpb-dir assets --retry-budget 0

@@ -679,8 +679,8 @@ jobs:
         with:
           user: jmrplens
 
-      # The order is build_nuget.py's (test/release holds them equal). The
-      # key is read from NUGET_API_KEY, so it never appears on a command line.
+      # The order is build-nuget's (test/release holds them equal). The key is
+      # read from NUGET_API_KEY, so it never appears on a command line.
       - name: Push (runtime packages first, then the pointer)
         env:
           NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
@@ -693,16 +693,17 @@ jobs:
 
   # Post-publish verification: every channel read back, anonymously, from
   # where users get it, and held to the release's signed checksums.txt and
-  # to the digests the build jobs handed on (scripts/verify_published.py,
-  # site: development/release, "Verifying what was published"). It holds no
-  # write permission and no OIDC identity, and everything that announces the
-  # version to a third party (the MCP Registry, the Homebrew tap, winget)
-  # waits for it. It also absorbs the wait for nuget.org's listing, which
-  # validates every push for minutes: NuGet has a 40-minute deadline from the
-  # step's start, the job a 50-minute timeout. A rehearsal publishes
-  # nothing, so the same script reads the rehearsal's own packages from
-  # local stand-ins for the registries (scripts/fake_registries.py); the
-  # image is not checked there.
+  # to the digests the build jobs handed on (cmd/release_packages
+  # verify-published, site: development/release, "Verifying what was
+  # published"). It holds no write permission and no OIDC identity, and
+  # everything that announces the version to a third party (the MCP Registry,
+  # the Homebrew tap, winget) waits for it. It also absorbs the wait for
+  # nuget.org's listing, which validates every push for minutes: NuGet has a
+  # 40-minute deadline from the step's start, the job a 50-minute timeout. A
+  # rehearsal publishes nothing, so the same command reads the rehearsal's
+  # own packages from local stand-ins for the registries
+  # (scripts/fake_registries.py); the image is not checked there, nor who
+  # uploaded the wheels, which PyPI alone says.
   verify-published:
     name: Verify what was published
     needs: [preflight, build, publish, publish-image, publish-npm, publish-pypi, upload-pypi, publish-nuget, upload-nuget]
@@ -723,6 +724,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+
+      # The tool is compiled here, from this checkout and before anything is
+      # downloaded, so it comes from no other job. The announcements
+      # wait for its answer: no cache, which any run of the repository could
+      # have written (test/release holds the three jobs that compile it to
+      # this).
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Compile the release tool
+        run: go build -trimpath -o "$RUNNER_TEMP/release_packages" ./cmd/release_packages
 
       # The build's .mcpb bundles (not in checksums.txt) are compared with
       # the published ones; in a rehearsal this is the whole release.
@@ -789,8 +803,8 @@ jobs:
 
       # The provenance asset the release serves, verified offline against
       # every file it names (gh attestation verify --bundle, this workflow's
-      # identity at the tag); verify_published.py below also holds its
-      # subjects to the signed checksums.txt and the .mcpb bundles.
+      # identity at the tag); verify-published below also holds its subjects
+      # to the signed checksums.txt and the .mcpb bundles.
       - name: The provenance asset against the published files
         if: github.event_name == 'push'
         env:
@@ -811,13 +825,13 @@ jobs:
 
       # Deadlines from the step's start: GitHub, npm and PyPI may be retried
       # until 15 minutes, NuGet (which validates every push first) until 40,
-      # and nothing is requested after 45 (each request times out after 60 s
-      # at most), inside the job's 50. A digest that does not match fails at
-      # once, never retried.
+      # and at 45 the run ends, a download under way included, inside the
+      # job's 50. A server that sends nothing for a minute is given up. A
+      # digest that does not match fails at once, never retried.
       - name: Every channel against the signed checksums
         if: github.event_name == 'push'
         run: |
-          python3 scripts/verify_published.py "$VERSION" published/checksums.txt \
+          "$RUNNER_TEMP/release_packages" verify-published "$VERSION" published/checksums.txt \
             --npm-sha256 "$RUNNER_TEMP/npm.sha256" --wheels-sha256 "$RUNNER_TEMP/wheels.sha256" \
             --packages-sha256 "$RUNNER_TEMP/packages.sha256" --mcpb-dir dist/assets \
             --retry-budget 900 --retry-delay 30 --nuget-deadline 2400 --hard-deadline 2700
@@ -853,7 +867,7 @@ jobs:
           trap 'kill "$fake"' EXIT
           for _ in $(seq 1 50); do [ -s "$RUNNER_TEMP/fake.url" ] && break; sleep 0.2; done
           base="$(head -n 1 "$RUNNER_TEMP/fake.url")"
-          python3 scripts/verify_published.py "$VERSION" dist/assets/checksums.txt \
+          "$RUNNER_TEMP/release_packages" verify-published "$VERSION" dist/assets/checksums.txt \
             --release-url "$base/release" --npm-url "$base/npm" --pypi-url "$base/pypi" --nuget-url "$base/nuget" \
             --npm-sha256 "$RUNNER_TEMP/npm.sha256" --wheels-sha256 "$RUNNER_TEMP/wheels.sha256" \
             --packages-sha256 "$RUNNER_TEMP/packages.sha256" --mcpb-dir dist/assets --retry-budget 0

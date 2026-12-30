@@ -103,18 +103,19 @@ fails its output otherwise. The other generators write documentation and data
 (the tool reference, `llms.txt`, JSON and YAML records, SVG and PNG assets),
 which carry no header.
 
-Two release scripts write source the gate never reads, since it exists only in
-what they publish. `scripts/build_pypi.py` writes the two modules of the wheel's Python
-package, `__init__.py` and `__main__.py`, into every wheel, and `scripts/update-homebrew-tap.sh`
-writes the formula it commits to the Homebrew tap. Each opens what it writes
-with the header and a blank line, from a `FILE_HEADER` of its own spelled on
-one line (the gate reads each line of the script alone and would take a line
-of a multi-line string opening with the notice for a second copy of the
-script's own header). Tests in `test/release` hold each to the header the
-script itself opens with: `TestPyPIScripts_StandInBinaries_BuildValidateAndRefuse`
-reads both modules of the six wheels, and
-`TestHomebrewFormula_Rendered_PinsEveryBinaryAndTheLicenceTexts` reads the
-formula and runs its leading comments under Ruby, which shows the
+Two release programs write source the gate never reads, since it exists only
+in what they publish. `cmd/release_packages build-pypi` writes the two modules
+of the wheel's Python package, `__init__.py` and `__main__.py`, into every
+wheel, with the header of `cmd/internal/fileheader`, and
+`TestWheelEntries_Modules_OpenWithTheFileHeader` holds them there.
+`scripts/update-homebrew-tap.sh` writes the formula it commits to the Homebrew
+tap. It opens it with the header and a blank line, from a `FILE_HEADER` of its
+own spelled on one line (the gate reads each line of the script alone and would
+take a line of a multi-line string opening with the notice for a second copy of
+the script's own header).
+`TestHomebrewFormula_Rendered_PinsEveryBinaryAndTheLicenceTexts` in
+`test/release` holds the formula to the header the script itself opens with,
+and runs its leading comments under Ruby, which shows the
 `frozen_string_literal` magic comment still read below the header.
 
 ## A file this repository did not write
@@ -151,8 +152,8 @@ two lines in every file. A change to the constants makes every existing header
 a notice other than the new one, which the fix mode does not rewrite, so the
 change is a bulk rewrite of those two lines across the tree, verified with
 `make check-file-headers` and the build, in the same change as the constants
-and LICENSE. The `FILE_HEADER` of `scripts/build_pypi.py` and of
-`scripts/update-homebrew-tap.sh` are copies the gate does not read, and their
-tests fail until each follows its script's own header; the Markdown that shows
-the header (this page, `AGENTS.md`, `CONTRIBUTING.md`) is checked by nothing.
-`git grep` for the copyright statement finds every copy.
+and LICENSE. The `FILE_HEADER` of `scripts/update-homebrew-tap.sh` is a copy
+the gate does not read, and its test fails until it follows the script's own
+header; the Markdown that shows the header (this page, `AGENTS.md`,
+`CONTRIBUTING.md`) is checked by nothing. `git grep` for the copyright
+statement finds every copy.

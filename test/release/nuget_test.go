@@ -4,19 +4,15 @@
 package release
 
 import (
-	"archive/zip"
-	"encoding/binary"
-	"encoding/json"
-	"io"
-	"maps"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/jmrplens/arcane-mcp/v3/internal/releasetargets"
 )
 
 // nugetRIDs are the six runtime identifiers, in push order.
@@ -27,46 +23,12 @@ var nugetRIDs = []string{"linux-x64", "linux-arm64", "osx-x64", "osx-arm64", "wi
 // them first); the runtime packages are nugetID.<rid>, the command arcane-mcp.
 const nugetID = "jmrplens-arcane-mcp"
 
-// checkNuGetIDs holds the built packages to the owner-prefixed ids: each
-// file name, its nuspec's id, the pointer's runtime map and the tool's
-// command, which keeps the name arcane-mcp.
-func checkNuGetIDs(t *testing.T, dir, version string) {
-	t.Helper()
-	pointer := filepath.Join(dir, nugetID+"."+version+".nupkg")
-	nuspecID := regexp.MustCompile(`<id>([^<]+)</id>`)
-	if m := nuspecID.FindSubmatch(readZipEntry(t, pointer, nugetID+".nuspec")); len(m) < 2 || string(m[1]) != nugetID {
-		t.Errorf("the pointer's nuspec names the id %q, want %s", m, nugetID)
-	}
-	settings := string(readZipEntry(t, pointer, "tools/net10.0/any/DotnetToolSettings.xml"))
-	if !strings.Contains(settings, `<Command Name="arcane-mcp" />`) {
-		t.Errorf("the pointer's tool settings do not name the command arcane-mcp:\n%s", settings)
-	}
-	for _, rid := range nugetRIDs {
-		id := nugetID + "." + rid
-		if !strings.Contains(settings, `RuntimeIdentifier="`+rid+`" Id="`+id+`"`) {
-			t.Errorf("the pointer does not map %s to %s:\n%s", rid, id, settings)
-		}
-		pkg := filepath.Join(dir, id+"."+version+".nupkg")
-		if m := nuspecID.FindSubmatch(readZipEntry(t, pkg, id+".nuspec")); len(m) < 2 || string(m[1]) != id {
-			t.Errorf("%s: the nuspec names the id %q", filepath.Base(pkg), m)
-		}
-		readme := string(readZipEntry(t, pkg, "README.md"))
-		if !strings.Contains(readme, "dnx "+nugetID+"\n") || strings.Contains(readme, "dnx arcane-mcp") {
-			t.Errorf("%s: the README does not send readers to %s:\n%s", filepath.Base(pkg), nugetID, readme)
-		}
-	}
-}
-
-// nugetPlatforms reads build_nuget.py's PLATFORMS: (release asset, runtime identifier).
-func nugetPlatforms(t *testing.T) [][2]string {
-	t.Helper()
-	b, err := os.ReadFile(filepath.Join(root, "scripts", "build_nuget.py"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var out [][2]string
-	for _, m := range regexp.MustCompile(`\("(arcane-mcp-[a-z0-9.-]+)", "([a-z0-9-]+)"\)`).FindAllStringSubmatch(string(b), -1) {
-		out = append(out, [2]string{m[1], m[2]})
+// nugetPlatforms is what build-nuget builds: (release asset, runtime identifier).
+func nugetPlatforms() [][2]string {
+	targets := releasetargets.All()
+	out := make([][2]string, 0, len(targets))
+	for _, target := range targets {
+		out = append(out, [2]string{target.Asset, target.RID})
 	}
 	return out
 }
@@ -92,7 +54,7 @@ func TestNuGetReadme_Text_CarriesTheMCPNameLine(t *testing.T) {
 
 func TestNuGetPlatforms_Targets_SameAsNPMWithTheirRIDs(t *testing.T) {
 	var assets, rids []string
-	for _, p := range nugetPlatforms(t) {
+	for _, p := range nugetPlatforms() {
 		assets = append(assets, p[0])
 		rids = append(rids, p[1])
 		goos := map[string]string{"linux": "linux", "osx": "darwin", "win": "windows"}[strings.Split(p[1], "-")[0]]
@@ -106,168 +68,12 @@ func TestNuGetPlatforms_Targets_SameAsNPMWithTheirRIDs(t *testing.T) {
 		}
 	}
 	var pypiAssets []string
-	for _, p := range pypiPlatforms(t) {
+	for _, p := range pypiPlatforms() {
 		pypiAssets = append(pypiAssets, p[0])
 	}
 	if !slices.Equal(rids, nugetRIDs) || !slices.Equal(assets, pypiAssets) {
-		t.Errorf("build_nuget.py builds %v for %v; want %v, the npm and PyPI targets", rids, assets, nugetRIDs)
+		t.Errorf("build-nuget builds %v for %v; want %v, the npm and PyPI targets", rids, assets, nugetRIDs)
 	}
-}
-
-// TestNuGetScripts_StandInBinaries_BuildValidateAndRefuse runs build_nuget.py
-// and validate_nuget.py (without --smoke, which needs the .NET SDK and real
-// binaries) on stand-in assets: every check, including a second
-// byte-identical build, must pass, the pointer's .mcp/server.json must
-// validate against the registry schema, and each kind of wrong input must be
-// refused.
-func TestNuGetScripts_StandInBinaries_BuildValidateAndRefuse(t *testing.T) {
-	python, err := exec.LookPath("python3")
-	if err != nil {
-		t.Skip("python3 is not on PATH")
-	}
-	version := versionFile(t)
-	run := func(args ...string) (string, error) {
-		cmd := exec.CommandContext(t.Context(), python, args...)
-		cmd.Env = append(os.Environ(), "PYTHONDONTWRITEBYTECODE=1")
-		b, runErr := cmd.CombinedOutput()
-		return string(b), runErr
-	}
-	commit := strings.Repeat("0123456789", 4)
-	buildAt := func(sha, assets, out string) (string, error) {
-		return run(filepath.Join(root, "scripts", "build_nuget.py"), "--binaries", assets, "--version", version, "--commit", sha, "--out", out)
-	}
-	build := func(assets, out string) (string, error) { return buildAt(commit, assets, out) }
-	validate := func(assets, out string) (string, error) {
-		return run(filepath.Join(root, "scripts", "validate_nuget.py"), out, "--version", version, "--binaries", assets)
-	}
-
-	good := standIns(t)
-	assets, out := writeAssets(t, good), t.TempDir()
-	if report, buildErr := build(assets, out); buildErr != nil {
-		t.Fatalf("build_nuget: %v\n%s", buildErr, report)
-	}
-	report, validateErr := validate(assets, out)
-	if validateErr != nil {
-		t.Fatalf("validate_nuget: %v\n%s", validateErr, report)
-	}
-	if !strings.Contains(report, "byte-identical") {
-		t.Errorf("validate_nuget did not compare a second build:\n%s", report)
-	}
-	pointer := filepath.Join(out, "packages", nugetID+"."+version+".nupkg")
-	checkNuGetIDs(t, filepath.Join(out, "packages"), version)
-	for _, want := range []string{
-		`<repository type="git" url="https://github.com/jmrplens/arcane-mcp" commit="` + commit + `" />`,
-		"<releaseNotes>https://github.com/jmrplens/arcane-mcp/releases/tag/v" + version + "</releaseNotes>",
-		"<copyright>Copyright (c) 2026 José M. Requena Plens</copyright>",
-	} {
-		if nuspec := string(readZipEntry(t, pointer, nugetID+".nuspec")); !strings.Contains(nuspec, want) {
-			t.Errorf("the pointer's nuspec lacks %s:\n%s", want, nuspec)
-		}
-	}
-	if b, buildErr := buildAt("main", assets, t.TempDir()); buildErr == nil || !strings.Contains(b, "full commit SHA") {
-		t.Errorf("build_nuget accepted a commit that is not a SHA: %v\n%s", buildErr, b)
-	}
-	t.Run("another commit", func(t *testing.T) { checkOtherCommitRefused(t, assets, build, validate) })
-	var doc any
-	if decodeErr := json.Unmarshal(readZipEntry(t, pointer, ".mcp/server.json"), &doc); decodeErr != nil {
-		t.Fatal(decodeErr)
-	}
-	if schemaErr := validateAgainst(t, serverSchemaFile, doc); schemaErr != nil {
-		t.Errorf("the pointer's .mcp/server.json does not validate against %s: %v", serverSchemaURL, schemaErr)
-	}
-
-	swapped := writeAssets(t, good)
-	if writeErr := os.WriteFile(filepath.Join(swapped, "arcane-mcp-darwin-arm64"), []byte("swapped"), 0o600); writeErr != nil {
-		t.Fatal(writeErr)
-	}
-	if b, buildErr := build(swapped, t.TempDir()); buildErr == nil || !strings.Contains(b, "checksums.txt says") {
-		t.Errorf("build_nuget accepted a binary checksums.txt does not list: %v\n%s", buildErr, b)
-	}
-
-	t.Run("dynamic Linux binary", func(t *testing.T) {
-		bins := maps.Clone(good)
-		bins["arcane-mcp-linux-arm64"] = fakeELF(0xb7, true)
-		dir, dst := writeAssets(t, bins), t.TempDir()
-		if b, buildErr := build(dir, dst); buildErr != nil {
-			t.Fatalf("build_nuget: %v\n%s", buildErr, b)
-		}
-		if b, checkErr := validate(dir, dst); checkErr == nil || !strings.Contains(b, "dynamically linked") {
-			t.Errorf("validate_nuget accepted a dynamic Linux binary: %v\n%s", checkErr, b)
-		}
-	})
-	t.Run("archive comment", func(t *testing.T) { checkArchiveCommentRefused(t, assets, version, build, validate) })
-
-	if writeErr := os.WriteFile(filepath.Join(out, "packages", "stray.nupkg"), nil, 0o600); writeErr != nil {
-		t.Fatal(writeErr)
-	}
-	if b, checkErr := validate(assets, out); checkErr == nil || !strings.Contains(b, "expected exactly") {
-		t.Errorf("validate_nuget accepted a stray file in packages/: %v\n%s", checkErr, b)
-	}
-}
-
-// checkOtherCommitRefused builds the packages, changes the commit the
-// manifest records and wants validate_nuget.py to refuse the nuspecs.
-func checkOtherCommitRefused(t *testing.T, assets string, build, validate func(string, string) (string, error)) {
-	t.Helper()
-	dst := t.TempDir()
-	if b, buildErr := build(assets, dst); buildErr != nil {
-		t.Fatalf("build_nuget: %v\n%s", buildErr, b)
-	}
-	path := filepath.Join(dst, "manifest.json")
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	other := strings.Replace(string(data), `"commit": "0123`, `"commit": "ffff`, 1)
-	if writeErr := os.WriteFile(path, []byte(other), 0o600); writeErr != nil {
-		t.Fatal(writeErr)
-	}
-	if b, checkErr := validate(assets, dst); checkErr == nil || !strings.Contains(b, "repository commit is") {
-		t.Errorf("validate_nuget accepted nuspecs naming another commit: %v\n%s", checkErr, b)
-	}
-}
-
-// checkArchiveCommentRefused builds the packages, appends a comment to one
-// of them and wants validate_nuget.py to refuse it: nuget.org signs a
-// package by appending to it, a comment would sit in the way, and a
-// verifier could not recover the attested bytes.
-func checkArchiveCommentRefused(t *testing.T, assets, version string, build, validate func(string, string) (string, error)) {
-	t.Helper()
-	dst := t.TempDir()
-	if b, buildErr := build(assets, dst); buildErr != nil {
-		t.Fatalf("build_nuget: %v\n%s", buildErr, b)
-	}
-	path := filepath.Join(dst, "packages", nugetID+".win-x64."+version+".nupkg")
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	binary.LittleEndian.PutUint16(data[len(data)-2:], 3)
-	if writeErr := os.WriteFile(path, append(data, "abc"...), 0o600); writeErr != nil {
-		t.Fatal(writeErr)
-	}
-	if b, checkErr := validate(assets, dst); checkErr == nil || !strings.Contains(b, "archive comment") {
-		t.Errorf("validate_nuget accepted an archive comment: %v\n%s", checkErr, b)
-	}
-}
-
-func readZipEntry(t *testing.T, path, name string) []byte {
-	t.Helper()
-	zr, err := zip.OpenReader(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = zr.Close() }()
-	f, err := zr.Open(name)
-	if err != nil {
-		t.Fatalf("%s: %v", path, err)
-	}
-	defer func() { _ = f.Close() }()
-	b, err := io.ReadAll(f)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return b
 }
 
 // checkNuGetDigestsOutput holds publish-nuget.yml to handing its caller the
@@ -337,18 +143,14 @@ func TestPublishNuGet_Workflow_BuildsValidatesAndNeverPushes(t *testing.T) {
 	}
 }
 
-// nugetToolFramework reads build_nuget.py's TOOL_FRAMEWORK, net<N>.0, as N.
+// nugetToolFramework is the N of releasetargets.ToolFramework, net<N>.0.
 func nugetToolFramework(t *testing.T) int {
 	t.Helper()
-	py, err := os.ReadFile(filepath.Join(root, "scripts", "build_nuget.py"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	tfm := regexp.MustCompile(`(?m)^TOOL_FRAMEWORK = "net(\d+)\.0"$`).FindSubmatch(py)
+	tfm := regexp.MustCompile(`^net(\d+)\.0$`).FindStringSubmatch(releasetargets.ToolFramework)
 	if tfm == nil {
-		t.Fatal(`build_nuget.py: no TOOL_FRAMEWORK = "net<N>.0"`)
+		t.Fatalf("releasetargets.ToolFramework is %q, want net<N>.0", releasetargets.ToolFramework)
 	}
-	f, err := strconv.Atoi(string(tfm[1]))
+	f, err := strconv.Atoi(tfm[1])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -357,7 +159,7 @@ func nugetToolFramework(t *testing.T) int {
 
 // checkNuGetSDK checks that publish-nuget pins two exact .NET SDKs with
 // their SHA-512s: the newest, which must install the tool's framework
-// (build_nuget.py's TOOL_FRAMEWORK; an SDK installs tools of its own .NET
+// (releasetargets.ToolFramework; an SDK installs tools of its own .NET
 // version and older), and the minimum, of exactly that .NET version, so
 // that the smoke test proves the oldest SDK the install pages promise
 // (TestNuGetDocs_MinimumSDK_IsTheToolFramework) and a framework bump fails
@@ -383,14 +185,14 @@ func checkNuGetSDK(t *testing.T, version, sha512, minVersion, minSHA512 string) 
 }
 
 // TestNuGetDocs_MinimumSDK_IsTheToolFramework holds every page that tells a
-// user which .NET SDK the tool needs to build_nuget.py's TOOL_FRAMEWORK: an
-// SDK older than the framework cannot install the tool, and a newer minimum
+// user which .NET SDK the tool needs to releasetargets.ToolFramework: an SDK
+// older than the framework cannot install the tool, and a newer minimum
 // would be a promise publish-nuget's minimum-SDK smoke test does not check.
 func TestNuGetDocs_MinimumSDK_IsTheToolFramework(t *testing.T) {
 	f := nugetToolFramework(t)
 	promise := regexp.MustCompile(`\.NET (\d+)\+ SDK|\.NET (\d+) SDK or later|SDK de \.NET (\d+) o posterior`)
 	for _, name := range []string{
-		"README.md", "nuget/README.md", "llms.txt", "llms-install.md", "scripts/validate_nuget.py",
+		"README.md", "nuget/README.md", "llms.txt", "llms-install.md", "cmd/release_packages/validate_nuget.go",
 		"site/src/content/docs/install/nuget.md", "site/src/content/docs/install/overview.md",
 		"site/src/content/docs/development/release.md",
 		"site/src/content/docs/es/install/nuget.md", "site/src/content/docs/es/install/overview.md",
@@ -421,7 +223,7 @@ func checkNuGetBuildStep(t *testing.T, s step, found map[string]bool) {
 	switch {
 	case strings.Contains(s.Run, "cosign verify-blob"):
 		found["verified"] = s.If == "${{ !inputs.rehearsal }}" && strings.Contains(s.Run, "release.yml@refs/tags/${RELEASE_TAG}")
-	case strings.Contains(s.Run, "scripts/build_nuget.py"):
+	case runsTool(s, "build-nuget"):
 		found["built"] = strings.Contains(s.Run, "--out dist/nuget") && strings.Contains(s.Run, `--commit "$(git rev-parse HEAD)"`)
 	case strings.Contains(s.Run, "sha256sum -- *.nupkg"):
 		found["digests"] = s.ID == "digests" && s.WorkingDirectory == "dist/nuget/packages" && strings.Contains(s.Run, `"$GITHUB_OUTPUT"`) &&
@@ -447,7 +249,7 @@ func checkNuGetSDKStep(s step, found map[string]bool) {
 		case strings.Contains(s.Run, "dotnet-sdk-${"+sdk.env+"_VERSION}-linux-x64.tar.gz"):
 			found[sdk.installed] = strings.Contains(s.Run, `echo "${`+sdk.env+`_SHA512}  `+sdk.archive+`" | sha512sum -c -`) &&
 				strings.Contains(s.Run, `echo "`+sdk.root+`" >> "$GITHUB_ENV"`)
-		case strings.Contains(s.Run, "scripts/validate_nuget.py") && strings.Contains(s.Run, `--dotnet "$`+root+`/dotnet"`):
+		case runsTool(s, "validate-nuget") && strings.Contains(s.Run, `--dotnet "$`+root+`/dotnet"`):
 			found[sdk.validated] = strings.Contains(s.Run, "--smoke") && strings.Contains(s.Run, "--binaries dist/assets") && found["built"]
 		}
 	}
@@ -504,24 +306,24 @@ func TestReleaseWorkflow_UploadNuGet_TrustedPublishingOnly(t *testing.T) {
 	if up.Environment != "release" || len(up.Permissions) != 2 || up.Permissions["id-token"] != "write" || up.Permissions["attestations"] != "write" {
 		t.Errorf("upload-nuget environment %q permissions %v: release; id-token and attestations write only", up.Environment, up.Permissions)
 	}
-	// The push order is build_nuget.py's: its six runtime packages, then the
+	// The push order is build-nuget's: its six runtime packages, then the
 	// pointer that names them.
 	var order []string
-	for _, p := range nugetPlatforms(t) {
+	for _, p := range nugetPlatforms() {
 		order = append(order, nugetID+"."+p[1])
 	}
 	order = append(order, nugetID)
 	found := checkUploadNuGetSteps(t, up.Steps, order)
 	for _, want := range []string{"downloaded", "checked", "attested", "logged in", "pushed"} {
 		if !found[want] {
-			t.Errorf("upload-nuget: %q missing or wrong (download nuget-packages, hold them to publish-nuget's digests, attest, NuGet/login as jmrplens, push in build_nuget.py's order with --skip-duplicate and the key from the environment, in that order)", want)
+			t.Errorf("upload-nuget: %q missing or wrong (download nuget-packages, hold them to publish-nuget's digests, attest, NuGet/login as jmrplens, push in build-nuget's order with --skip-duplicate and the key from the environment, in that order)", want)
 		}
 	}
 }
 
-// The wait for nuget.org's listing is verify-published's (scripts/
-// verify_published.py: a 40-minute deadline), which holds no identity and has
-// the time it needs; the registry waits for it.
+// The wait for nuget.org's listing is verify-published's (a 40-minute
+// deadline), which holds no identity and has the time it needs; the registry
+// waits for it.
 func TestReleaseWorkflow_VerifyPublished_WaitsForNuGetWithoutIdentity(t *testing.T) {
 	var release workflow
 	load(t, ".github/workflows/release.yml", &release)
@@ -534,7 +336,7 @@ func TestReleaseWorkflow_VerifyPublished_WaitsForNuGetWithoutIdentity(t *testing
 	}
 	var deadline bool
 	for _, s := range v.Steps {
-		deadline = deadline || (strings.Contains(s.Run, "scripts/verify_published.py") && strings.Contains(s.Run, "--nuget-deadline 2400"))
+		deadline = deadline || (runsTool(s, "verify-published") && strings.Contains(s.Run, "--nuget-deadline 2400"))
 	}
 	if !deadline {
 		t.Error("verify-published must give NuGet its 40-minute deadline")

@@ -216,6 +216,12 @@ else's project. The wheels are built and checked in one job and uploaded by
 another, which receives their SHA-256: only the job that builds nothing holds
 the publishing identity. Only trusted publishing is used.
 
+A Go command, `cmd/release_packages`, builds and checks the wheels, as it does
+the NuGet packages and the check after a release. Python scripts did until
+v3.1.0. In Go they are held to the same types, linters and tests as the rest,
+and one table, to which npm's is held, names the platforms. A wheel is about 2 %
+larger, because Go's compressor is not zlib.
+
 ## D38: NuGet
 
 `jmrplens-arcane-mcp` is a .NET tool that points to one package per platform,
@@ -226,7 +232,8 @@ and building is separated from publishing in the same way.
 
 A job that can only read downloads what every channel serves and compares it
 with the signed checksums. A failure in one channel, or a file changed on the
-way, is then found by the project and not by a user.
+way, is then found by the project and not by a user. For PyPI it also reads who
+uploaded each wheel, which has to be this repository's release workflow.
 
 ## D42: Which Arcane release an instance runs
 
@@ -253,6 +260,11 @@ so these rules are a gate and not a convention. An exception is declared in
 `policy.go` with its reason. There are two: the OpenSSF Scorecard action, whose
 image only a tag names, in a job that can write nothing but its own OIDC
 identity, and the job below that checks out a fork's code.
+
+Three jobs without a credential still decide what is uploaded and announced:
+those that build the PyPI and NuGet packages and the one that reads a release
+back. Each compiles the release tool from its own checkout, before it downloads
+anything and without a cache, and `test/release` holds them to it.
 
 A fork's code runs only where GitHub gives a fork's pull request a token that
 reads and nothing more. One workflow with this repository's identity takes such

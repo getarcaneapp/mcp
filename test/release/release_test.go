@@ -323,6 +323,7 @@ type step struct {
 	Uses             string            `yaml:"uses"`
 	If               string            `yaml:"if"`
 	Run              string            `yaml:"run"`
+	Shell            string            `yaml:"shell"`
 	WorkingDirectory string            `yaml:"working-directory"`
 	With             map[string]string `yaml:"with"`
 	Env              map[string]string `yaml:"env"`

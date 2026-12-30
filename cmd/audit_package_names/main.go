@@ -96,7 +96,7 @@ const (
 )
 
 // nugetRIDs and npmPlatforms are the six targets' suffixes of the runtime
-// packages (scripts/build_nuget.py, scripts/build-npm.mjs).
+// packages (internal/releasetargets, scripts/build-npm.mjs).
 var (
 	nugetRIDs    = []string{"linux-x64", "linux-arm64", "osx-x64", "osx-arm64", "win-x64", "win-arm64"}
 	npmPlatforms = []string{"linux-x64", "linux-arm64", "darwin-x64", "darwin-arm64", "win32-x64", "win32-arm64"}

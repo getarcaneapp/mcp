@@ -43,7 +43,7 @@ func TestKindOf_SourceFiles_SpellTheHeaderInTheirCommentSyntax(t *testing.T) {
 		{name: "cmd/server/main.go", want: []string{slashC, slashL}},
 		{name: "scripts/install.sh", want: []string{hashC, hashL}},
 		{name: "scripts/run.bash", want: []string{hashC, hashL}},
-		{name: "scripts/build_pypi.py", want: []string{hashC, hashL}},
+		{name: "scripts/build_winget.py", want: []string{hashC, hashL}},
 		{name: "cmd/gen_api_live/introspect.rb", want: []string{hashC, hashL}},
 		{name: "scripts/install.ps1", want: []string{hashC, hashL}},
 		{name: "scripts/Module.psm1", want: []string{hashC, hashL}},

@@ -15,7 +15,7 @@
 # THIRD_PARTY_NOTICES (a release asset in checksums.txt) beside it in the
 # keg; its test block runs `arcane-mcp --version`. `depends_on macos:
 # :ventura` is the minimum Go writes into the darwin binaries (macOS 13,
-# LC_BUILD_VERSION; validate_pypi.py reads it back for the PyPI tag, and
+# LC_BUILD_VERSION; validate-pypi reads it back for the PyPI tag, and
 # test/release holds the two equal). It stays inside on_macos: at the top
 # level Homebrew reads it as macOS only and refuses to install on Linux.
 #

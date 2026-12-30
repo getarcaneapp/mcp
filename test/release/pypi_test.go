@@ -4,14 +4,11 @@
 package release
 
 import (
-	"archive/zip"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
-	"io/fs"
 	"maps"
 	"os"
 	"os/exec"
@@ -22,20 +19,18 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/jmrplens/arcane-mcp/v3/internal/releasetargets"
 )
 
 const mcpNameLine = "mcp-name: io.github.jmrplens/arcane-mcp"
 
-// pypiPlatforms reads build_pypi.py's PLATFORMS: (release asset, wheel tag).
-func pypiPlatforms(t *testing.T) [][2]string {
-	t.Helper()
-	b, err := os.ReadFile(filepath.Join(root, "scripts", "build_pypi.py"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var out [][2]string
-	for _, m := range regexp.MustCompile(`\("(arcane-mcp-[a-z0-9.-]+)", "([a-z0-9_.]+)"\)`).FindAllStringSubmatch(string(b), -1) {
-		out = append(out, [2]string{m[1], m[2]})
+// pypiPlatforms is what build-pypi builds: (release asset, wheel tag).
+func pypiPlatforms() [][2]string {
+	targets := releasetargets.All()
+	out := make([][2]string, 0, len(targets))
+	for _, target := range targets {
+		out = append(out, [2]string{target.Asset, target.WheelTag})
 	}
 	return out
 }
@@ -63,7 +58,7 @@ func TestPyPIReadme_Text_CarriesTheMCPNameLine(t *testing.T) {
 // binary allows: Linux for glibc and musl (static), macOS from the minimum
 // Go declares, Windows by CPU.
 func TestPyPIPlatforms_Targets_SameAsNPMWithMatchingTags(t *testing.T) {
-	platforms := pypiPlatforms(t)
+	platforms := pypiPlatforms()
 	build, err := os.ReadFile(filepath.Join(root, "scripts", "build-npm.mjs"))
 	if err != nil {
 		t.Fatal(err)
@@ -76,7 +71,7 @@ func TestPyPIPlatforms_Targets_SameAsNPMWithMatchingTags(t *testing.T) {
 		assets = append(assets, p[0])
 	}
 	if len(assets) != 6 || !slices.Equal(assets, npmAssets) {
-		t.Errorf("build_pypi.py builds %v, build-npm.mjs %v: the same six targets", assets, npmAssets)
+		t.Errorf("build-pypi builds %v, build-npm.mjs %v; want the same six targets", assets, npmAssets)
 	}
 	linux := regexp.MustCompile(`^manylinux_2_17_(x86_64|aarch64)\.manylinux2014_(x86_64|aarch64)\.musllinux_1_1_(x86_64|aarch64)$`)
 	for _, p := range platforms {
@@ -98,24 +93,22 @@ func TestPyPIPlatforms_Targets_SameAsNPMWithMatchingTags(t *testing.T) {
 	}
 }
 
-// Stand-in binaries with just enough structure for validate_pypi.py's
-// format checks: an ELF header and program header table, a Mach-O header
-// with LC_BUILD_VERSION, a PE header.
+// Stand-in binaries with just enough structure for the checks of a binary's
+// format: an ELF header and program header table, a Mach-O header with
+// LC_BUILD_VERSION, a PE header.
 
-func fakeELF(machine uint16, dynamic bool) []byte {
+func fakeELF(machine uint16) []byte {
 	b := make([]byte, 64+2*56+64)
 	copy(b, "\x7fELF\x02\x01\x01")
 	le := binary.LittleEndian
 	le.PutUint16(b[16:], 2) // ET_EXEC
 	le.PutUint16(b[18:], machine)
+	le.PutUint32(b[20:], 1)  // e_version
 	le.PutUint64(b[32:], 64) // e_phoff
 	le.PutUint16(b[54:], 56) // e_phentsize
 	le.PutUint16(b[56:], 2)  // e_phnum
 	le.PutUint32(b[64:], 1)  // PT_LOAD
 	le.PutUint32(b[64+56:], 4)
-	if dynamic {
-		le.PutUint32(b[64+56:], 3) // PT_INTERP
-	}
 	return b
 }
 
@@ -148,12 +141,12 @@ func fakePE(machine uint16) []byte {
 func standIns(t *testing.T) map[string][]byte {
 	t.Helper()
 	out := map[string][]byte{}
-	for _, p := range pypiPlatforms(t) {
+	for _, p := range pypiPlatforms() {
 		asset, tag := p[0], p[1]
 		arm := strings.Contains(asset, "arm64")
 		switch {
 		case strings.Contains(asset, "-linux-"):
-			out[asset] = fakeELF(map[bool]uint16{false: 0x3e, true: 0xb7}[arm], false)
+			out[asset] = fakeELF(map[bool]uint16{false: 0x3e, true: 0xb7}[arm])
 		case strings.Contains(asset, "-darwin-"):
 			major, err := strconv.Atoi(strings.Split(tag, "_")[1])
 			if err != nil {
@@ -191,103 +184,6 @@ func writeAssets(t *testing.T, binaries map[string][]byte) string {
 		t.Fatal(err)
 	}
 	return dir
-}
-
-// TestPyPIScripts_StandInBinaries_BuildValidateAndRefuse runs build_pypi.py
-// and validate_pypi.py (without --smoke, which needs real binaries) on
-// stand-in assets: every check, including a second byte-identical build,
-// must pass; then each kind of wrong input must be refused.
-func TestPyPIScripts_StandInBinaries_BuildValidateAndRefuse(t *testing.T) {
-	python, err := exec.LookPath("python3")
-	if err != nil {
-		t.Skip("python3 is not on PATH")
-	}
-	version := versionFile(t)
-	run := func(args ...string) (string, error) {
-		cmd := exec.CommandContext(t.Context(), python, args...)
-		cmd.Env = append(os.Environ(), "PYTHONDONTWRITEBYTECODE=1")
-		b, runErr := cmd.CombinedOutput()
-		return string(b), runErr
-	}
-	build := func(assets, out string) (string, error) {
-		return run(filepath.Join(root, "scripts", "build_pypi.py"), "--binaries", assets, "--version", version, "--out", out)
-	}
-	validate := func(assets, out string) (string, error) {
-		return run(filepath.Join(root, "scripts", "validate_pypi.py"), out, "--version", version, "--binaries", assets)
-	}
-
-	good := standIns(t)
-	assets, out := writeAssets(t, good), t.TempDir()
-	if b, buildErr := build(assets, out); buildErr != nil {
-		t.Fatalf("build_pypi: %v\n%s", buildErr, b)
-	}
-	report, validateErr := validate(assets, out)
-	if validateErr != nil {
-		t.Fatalf("validate_pypi: %v\n%s", validateErr, report)
-	}
-	if !strings.Contains(report, "byte-identical") {
-		t.Errorf("validate_pypi did not compare a second build:\n%s", report)
-	}
-	wheels, err := os.ReadDir(filepath.Join(out, "wheels"))
-	if err != nil || len(wheels) != 6 {
-		t.Fatalf("wheels/ holds %v (%v), want six wheels", wheels, err)
-	}
-	// Each module the wheels carry opens with the header the script itself
-	// opens with below its shebang: no gate reads a wheel.
-	header := scriptHeader(t, "build_pypi.py")
-	for _, w := range wheels {
-		checkWheelModulesOpenWith(t, filepath.Join(out, "wheels", w.Name()), header)
-		checkWheelNames(t, filepath.Join(out, "wheels", w.Name()), version)
-	}
-
-	// A binary that is not the one checksums.txt lists is never packed.
-	swapped := writeAssets(t, good)
-	if writeErr := os.WriteFile(filepath.Join(swapped, "arcane-mcp-linux-arm64"), []byte("swapped"), 0o600); writeErr != nil {
-		t.Fatal(writeErr)
-	}
-	if b, buildErr := build(swapped, t.TempDir()); buildErr == nil || !strings.Contains(b, "checksums.txt says") {
-		t.Errorf("build_pypi accepted a binary checksums.txt does not list: %v\n%s", buildErr, b)
-	}
-	if b, buildErr := run(filepath.Join(root, "scripts", "build_pypi.py"), "--binaries", assets, "--version", "0.1.0-rc.1", "--out", t.TempDir()); buildErr == nil || !strings.Contains(b, "X.Y.Z") {
-		t.Errorf("build_pypi accepted a prerelease version: %v\n%s", buildErr, b)
-	}
-
-	// Binaries listed in checksums.txt, but wrong for their tag.
-	refusals := []struct{ name, asset, want string }{
-		{"dynamic Linux binary", "arcane-mcp-linux-amd64", "dynamically linked"},
-		{"wrong CPU", "arcane-mcp-linux-arm64", "ELF machine"},
-		{"wrong macOS minimum", "arcane-mcp-darwin-arm64", "minimum"},
-		{"wrong Windows CPU", "arcane-mcp-windows-arm64.exe", "PE machine"},
-		{"not a binary", "arcane-mcp-darwin-amd64", "not a 64-bit Mach-O"},
-	}
-	replacements := map[string][]byte{
-		"dynamic Linux binary": fakeELF(0x3e, true),
-		"wrong CPU":            fakeELF(0x3e, false),
-		"wrong macOS minimum":  fakeMachO(0x0100000c, 99),
-		"wrong Windows CPU":    fakePE(0x8664),
-		"not a binary":         []byte("#!/bin/sh\n"),
-	}
-	for _, c := range refusals {
-		t.Run(c.name, func(t *testing.T) {
-			bins := maps.Clone(good)
-			bins[c.asset] = replacements[c.name]
-			dir, dst := writeAssets(t, bins), t.TempDir()
-			if b, buildErr := build(dir, dst); buildErr != nil {
-				t.Fatalf("build_pypi: %v\n%s", buildErr, b)
-			}
-			if b, checkErr := validate(dir, dst); checkErr == nil || !strings.Contains(b, c.want) {
-				t.Errorf("validate_pypi did not refuse it with %q: %v\n%s", c.want, checkErr, b)
-			}
-		})
-	}
-
-	// Anything but the six wheels in wheels/ would be uploaded too.
-	if writeErr := os.WriteFile(filepath.Join(out, "wheels", "stray.txt"), nil, 0o600); writeErr != nil {
-		t.Fatal(writeErr)
-	}
-	if b, checkErr := validate(assets, out); checkErr == nil || !strings.Contains(b, "expected exactly") {
-		t.Errorf("validate_pypi accepted a stray file in wheels/: %v\n%s", checkErr, b)
-	}
 }
 
 func TestPublishPyPI_Workflow_BuildsValidatesAndNeverUploads(t *testing.T) {
@@ -350,9 +246,9 @@ func checkPyPIBuildStep(t *testing.T, s step, found map[string]bool) {
 	switch {
 	case strings.Contains(s.Run, "cosign verify-blob"):
 		found["verified"] = s.If == "${{ !inputs.rehearsal }}" && strings.Contains(s.Run, "release.yml@refs/tags/${RELEASE_TAG}")
-	case strings.Contains(s.Run, "scripts/build_pypi.py"):
+	case runsTool(s, "build-pypi"):
 		found["built"] = strings.Contains(s.Run, "--out dist/pypi")
-	case strings.Contains(s.Run, "scripts/validate_pypi.py"):
+	case runsTool(s, "validate-pypi"):
 		found["validated"] = strings.Contains(s.Run, "--smoke") && strings.Contains(s.Run, "--binaries dist/assets")
 	case strings.Contains(s.Run, "sha256sum -- *.whl"):
 		found["digests"] = s.ID == "digests" && s.WorkingDirectory == "dist/pypi/wheels" && strings.Contains(s.Run, `"$GITHUB_OUTPUT"`) && found["validated"]
@@ -539,75 +435,5 @@ func checkSymlinkedWheelRefused(t *testing.T, bash, version string, six []string
 	}
 	if out, code := runUploadPyPI(t, bash, nil, dir, version, "--dry-run"); code != 1 || !strings.Contains(out, "not a regular file") {
 		t.Errorf("a symlinked wheel: exit %d, output %q", code, out)
-	}
-}
-
-// checkWheelNames holds a wheel to the owner-prefixed distribution name
-// (arcane-mcp on PyPI belongs to an unrelated project) while the command,
-// the binary in .data/scripts, keeps the name arcane-mcp, and the one
-// console script is named after the distribution, for `uvx
-// jmrplens-arcane-mcp` and server.json's runtimeHint.
-func checkWheelNames(t *testing.T, path, version string) {
-	t.Helper()
-	name := filepath.Base(path)
-	if !strings.HasPrefix(name, "jmrplens_arcane_mcp-"+version+"-py3-none-") {
-		t.Errorf("%s: not a wheel of jmrplens-arcane-mcp %s", name, version)
-	}
-	zr, err := zip.OpenReader(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = zr.Close() }()
-	read := func(entry string) string {
-		f, openErr := zr.Open(entry)
-		if openErr != nil {
-			t.Errorf("%s: %v", name, openErr)
-			return ""
-		}
-		defer func() { _ = f.Close() }()
-		b, readErr := io.ReadAll(f)
-		if readErr != nil {
-			t.Fatal(readErr)
-		}
-		return string(b)
-	}
-	distInfo := "jmrplens_arcane_mcp-" + version + ".dist-info/"
-	if !strings.Contains(read(distInfo+"METADATA"), "\nName: jmrplens-arcane-mcp\n") {
-		t.Errorf("%s: METADATA does not name the distribution jmrplens-arcane-mcp", name)
-	}
-	if got := read(distInfo + "entry_points.txt"); got != "[console_scripts]\njmrplens-arcane-mcp = arcane_mcp:main\n" {
-		t.Errorf("%s: entry_points.txt is %q", name, got)
-	}
-	exe := "jmrplens_arcane_mcp-" + version + ".data/scripts/arcane-mcp"
-	if strings.Contains(name, "-win_") {
-		exe += ".exe"
-	}
-	if _, statErr := fs.Stat(zr, exe); statErr != nil {
-		t.Errorf("%s: no binary %s: %v", name, exe, statErr)
-	}
-}
-
-// checkWheelModulesOpenWith reports each Python module of the wheel at path
-// that does not open with header.
-func checkWheelModulesOpenWith(t *testing.T, path, header string) {
-	t.Helper()
-	zr, err := zip.OpenReader(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = zr.Close() }()
-	for _, module := range []string{"arcane_mcp/__init__.py", "arcane_mcp/__main__.py"} {
-		f, openErr := zr.Open(module)
-		if openErr != nil {
-			t.Fatalf("%s: %v", filepath.Base(path), openErr)
-		}
-		source, readErr := io.ReadAll(f)
-		_ = f.Close()
-		if readErr != nil {
-			t.Fatal(readErr)
-		}
-		if !strings.HasPrefix(string(source), header) {
-			t.Errorf("%s: %s does not open with the file header:\n%s", filepath.Base(path), module, source[:min(len(source), 200)])
-		}
 	}
 }

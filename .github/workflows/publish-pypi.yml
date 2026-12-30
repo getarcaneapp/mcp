@@ -6,12 +6,12 @@
 # it does NOT upload. The six wheels are built from the release's raw
 # binaries (the release-dist artifact this run produced, checked against
 # checksums.txt and, outside a rehearsal, against that file's cosign
-# signature) by scripts/build_pypi.py, validated offline by
-# scripts/validate_pypi.py (metadata, RECORD, each binary's format against
-# its tag, a second byte-identical build, and the host's wheel installed
-# into a fresh virtual environment with pip --no-index and run), checked
-# with the upload's own hash-pinned twine (scripts/upload-pypi.sh --dry-run),
-# and handed on as the `pypi-wheels` artifact, with their SHA-256s as the
+# signature) by cmd/release_packages build-pypi, validated offline by its
+# validate-pypi (metadata, RECORD, each binary's format against its tag, a
+# second byte-identical build, and the host's wheel installed into a fresh
+# virtual environment with pip --no-index and run), checked with the
+# upload's own hash-pinned twine (scripts/upload-pypi.sh --dry-run), and
+# handed on as the `pypi-wheels` artifact, with their SHA-256s as the
 # workflow's `wheels_sha256` output.
 #
 # The upload is release.yml's upload-pypi job: PyPI's trusted publishing
@@ -79,6 +79,20 @@ jobs:
         with:
           persist-credentials: false
 
+      # The tool is compiled here, from this checkout and before anything is
+      # downloaded, so it comes from no other job. It decides what is
+      # uploaded: no cache, which any run of the repository could have
+      # written (test/release holds the three jobs that compile it to this).
+      # The release's binary runs too, in the smoke test, once its digest has
+      # been checked.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Compile the release tool
+        run: go build -trimpath -o "$RUNNER_TEMP/release_packages" ./cmd/release_packages
+
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ${{ inputs.artifact }}
@@ -89,8 +103,8 @@ jobs:
         with:
           cosign-release: ${{ env.COSIGN_VERSION }}
 
-      # checksums.txt is what release.yml's build job signed; build_pypi.py
-      # then holds every binary and the notices to it.
+      # checksums.txt is what release.yml's build job signed; build-pypi then
+      # holds every binary and the notices to it.
       - name: Verify the signed checksums
         if: ${{ !inputs.rehearsal }}
         working-directory: dist/assets
@@ -101,14 +115,15 @@ jobs:
             --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
             checksums.txt
 
-      # The runner's own Python: both scripts use the standard library only.
       - name: Build the wheels
         run: |
-          python3 --version
-          python3 scripts/build_pypi.py --binaries dist/assets --version "$VERSION" --out dist/pypi
+          "$RUNNER_TEMP/release_packages" build-pypi --binaries dist/assets --version "$VERSION" --out dist/pypi
 
+      # --smoke installs the host's wheel with the runner's own Python.
       - name: Validate the wheels
-        run: python3 scripts/validate_pypi.py dist/pypi --version "$VERSION" --binaries dist/assets --smoke
+        run: |
+          python3 --version
+          "$RUNNER_TEMP/release_packages" validate-pypi dist/pypi --version "$VERSION" --binaries dist/assets --smoke
 
       # The digests of the wheels just validated, handed to upload-pypi as a
       # job output: any job of this run that holds the runtime token could
