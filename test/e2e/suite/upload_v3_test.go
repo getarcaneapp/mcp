@@ -240,7 +240,7 @@ func upGetAndDelete(t *T, id, name string, size int) {
 // does not blame the credential. For a kind nobody reads back it says so.
 func upNotReadable(t *T, id string, args map[string]any, why string) {
 	t.Helper()
-	hint := "Arcane refuses " + id + " with kind " + Str(args, "kind") + " to every caller, whatever its permissions. It takes kind project-archive or volume-backup."
+	hint := " refuses " + id + " with kind " + Str(args, "kind") + " to every caller, whatever its permissions. It takes kind project-archive or volume-backup."
 	if Str(args, "kind") == upVolume {
 		hint = "Arcane gives its reason above"
 	}

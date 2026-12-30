@@ -3,7 +3,7 @@
   "manifest_version": "0.3",
   "name": "arcane-mcp",
   "display_name": "Arcane MCP Server",
-  "version": "3.1.0",
+  "version": "3.2.0",
   "description": "Manage Docker through Arcane from Claude: containers, Compose projects, images, volumes, networks and Swarm.",
   "long_description": "Exposes every capability of Arcane, the Docker management UI, as MCP tools: each Arcane API operation is one catalog action, from containers, images and Compose projects to volumes, networks, Swarm, environments, registries, templates and settings.\n\nBy default it serves a low-token dynamic surface (two find/execute tools); a meta surface (one tool per domain) and an individual surface (one tool per action) can be chosen in the extension settings. Destructive actions need confirm: true, or your answer in a client with MCP elicitation, and read-only and safe (preview) modes are available.\n\nThe extension talks only to the Arcane server you configure. It sends no telemetry and stores nothing.\n\nAn independent community project, not affiliated with or endorsed by the Arcane project.",
   "author": {

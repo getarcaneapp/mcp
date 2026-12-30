@@ -68,7 +68,7 @@ func TestUsage_V321Notes(t *testing.T) {
 		volume.ActionRename:          {"rolled back", "409", "507"},
 		volume.ActionGet:             {"since Arcane v3.4.1, containerNames"},
 		volume.ActionList:            {"label", "volumes:list only on some volumes", "not narrowed by search, inUse or label"},
-		volume.ActionExport:          {"<volumeName>.tar.gz", "read the archive chunk by chunk with upload.chunk_get", "restore it with volume_backup.upload", "returns the whole archive instead and ends the session", "An Arcane older than v3.5.1 answers them with 403 for a volume export", "read its .tar.gz with volume_backup.download"},
+		volume.ActionExport:          {"<volumeName>.tar.gz", "read the archive chunk by chunk with upload.chunk_get", "(one older than v3.4.0, only upload.session_download)", "restore it with volume_backup.upload", "returns the whole archive instead and ends the session", "An Arcane older than v3.5.1 answers them with 403 for a volume export", "read its .tar.gz with volume_backup.download"},
 	} {
 		u := spec(t, id).Usage
 		for _, want := range wants {

@@ -1,6 +1,6 @@
 {
   "name": "@jmrp.io/arcane-mcp",
-  "version": "3.1.0",
+  "version": "3.2.0",
   "mcpName": "io.github.jmrplens/arcane-mcp",
   "description": "MCP server that exposes every Arcane (Docker management) capability as Model Context Protocol tools. Runs a prebuilt binary over stdio or Streamable HTTP.",
   "keywords": [
@@ -43,12 +43,12 @@
     "THIRD_PARTY_NOTICES"
   ],
   "optionalDependencies": {
-    "@jmrp.io/arcane-mcp-linux-x64": "3.1.0",
-    "@jmrp.io/arcane-mcp-linux-arm64": "3.1.0",
-    "@jmrp.io/arcane-mcp-darwin-x64": "3.1.0",
-    "@jmrp.io/arcane-mcp-darwin-arm64": "3.1.0",
-    "@jmrp.io/arcane-mcp-win32-x64": "3.1.0",
-    "@jmrp.io/arcane-mcp-win32-arm64": "3.1.0"
+    "@jmrp.io/arcane-mcp-linux-x64": "3.2.0",
+    "@jmrp.io/arcane-mcp-linux-arm64": "3.2.0",
+    "@jmrp.io/arcane-mcp-darwin-x64": "3.2.0",
+    "@jmrp.io/arcane-mcp-darwin-arm64": "3.2.0",
+    "@jmrp.io/arcane-mcp-win32-x64": "3.2.0",
+    "@jmrp.io/arcane-mcp-win32-arm64": "3.2.0"
   },
   "engines": {
     "node": ">=18"

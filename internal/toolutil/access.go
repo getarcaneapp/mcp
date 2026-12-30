@@ -113,7 +113,9 @@ func (a Access) ForValue(value string) Access {
 }
 
 // refusedHint says that the action id takes no such value of its argument
-// from anyone, and which it takes, or is "" for a value not in Refused.
+// from anyone, and which it takes, or is "" for a value not in Refused. It
+// names the release Refused was read in: an older one may refuse the value
+// for want of a permission.
 func (a Access) refusedHint(id, value string) string {
 	if !slices.Contains(a.Refused, value) {
 		return ""
@@ -122,8 +124,8 @@ func (a Access) refusedHint(id, value string) string {
 	for _, v := range a.ByValue {
 		taken = append(taken, v.Value)
 	}
-	return fmt.Sprintf("Arcane refuses %s with %s %s to every caller, whatever its permissions. It takes %s %s.",
-		id, a.Argument, value, a.Argument, joinWords(taken, "or"))
+	return fmt.Sprintf("Arcane %s refuses %s with %s %s to every caller, whatever its permissions. It takes %s %s.",
+		CatalogVersion, id, a.Argument, value, a.Argument, joinWords(taken, "or"))
 }
 
 // valueGroups are the values of the argument grouped by the permissions

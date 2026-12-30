@@ -94,7 +94,7 @@ func TestUsage_ArcaneV321(t *testing.T) {
 		without []string
 	}{
 		{upload.ActionSessionCreate, []string{"creates an empty session on the node that serves the environment", "500 MiB by default", "less a reserve of 5% of that disk and at least 1 GiB", "since Arcane v3.2.0", "chunkSize defaults to 10 MiB and must be 1 to 50 MiB", "with no chunk received yet", "purged 24 hours after its last write"}, []string{"500 MB"}},
-		{upload.ActionChunkGet, []string{"since Arcane v3.5.1, volume.export (kind volume-backup) made, without changing the session", "Another kind answers 403, and so does a volume archive sent with upload.chunk_put", "from the local or an agent environment", "where project.import or volume_backup.upload consumes it", "projects:export in the environment or on the session's project, or volumes:backup in the environment or on the exported volume", "409 while any chunk of the session is missing", "422 for an index out of range", "content text when it is valid UTF-8 without a NUL byte in its first 8 KiB", "A binary chunk over ARCANE_MCP_MAX_DOWNLOAD_BYTES (4 MiB by default) comes back with no bytes, only a note", "a text chunk over it comes back cut at the limit with truncated true (or with no bytes when the cut splits a character)", "to at least the session's chunkSize", "10485760 for the sessions project.export and volume.export make"}, []string{"cannot be copied", "not received yet fails with 404", "refuses this call for an agent environment", "Copy from the local environment"}},
+		{upload.ActionChunkGet, []string{"since Arcane v3.5.1, volume.export (kind volume-backup) made, without changing the session", "Another kind answers 403, and so does a volume archive sent with upload.chunk_put. Only an Arcane older than v3.4.0 reads any kind, with the permission sending it needs (volumes:upload for a volume export, projects:create for a project-archive)", "from the local or an agent environment", "where project.import or volume_backup.upload consumes it", "projects:export in the environment or on the session's project, or volumes:backup in the environment or on the exported volume", "409 while any chunk of the session is missing", "422 for an index out of range", "content text when it is valid UTF-8 without a NUL byte in its first 8 KiB", "A binary chunk over ARCANE_MCP_MAX_DOWNLOAD_BYTES (4 MiB by default) comes back with no bytes, only a note", "a text chunk over it comes back cut at the limit with truncated true (or with no bytes when the cut splits a character)", "to at least the session's chunkSize", "10485760 for the sessions project.export and volume.export make"}, []string{"cannot be copied", "not received yet fails with 404", "refuses this call for an agent environment", "Copy from the local environment"}},
 		{upload.ActionChunkPut, []string{"exactly chunkSize bytes except the last", "overwrites it with the new bytes", "answer 409 while chunks are missing", "keep the session when they refuse the call before reading the file", "or a project bundle project.import refuses after reading its manifest", "once they read it the session is used up"}, nil},
 		{upload.ActionSessionDownload, []string{"deletes the session once it has read the whole file", "chunks missing answers 409", "refused before the download, so the session stays", "since Arcane v3.5.1, the volume-backup session of volume.export", "project.import or volume_backup.upload can no longer use it", "needs projects:create, or volumes:upload for a volume export", "Another kind answers 403, and so does a volume archive sent with upload.chunk_put", "projects:export in the environment or on the session's project, or volumes:backup in the environment or on the exported volume"}, nil},
 		{upload.ActionSessionGet, []string{"project.export or volume.export", "filename, size, chunkSize, target, createdAt and, since Arcane v3.5.1, source, the volume a volume.export session was taken from", "consumed, downloaded, deleted or purged", "400 if kind differs"}, nil},
@@ -136,6 +136,16 @@ func TestParamNotes_ArcaneV321(t *testing.T) {
 	for _, id := range []string{upload.ActionChunkGet, upload.ActionSessionDownload} {
 		if note := spec(t, id).ParamNotes["kind"].Description; !strings.Contains(note, "volume-backup (since Arcane v3.5.1) for a session `volume.export` made") || !strings.Contains(note, "Another kind answers 403, and so does a volume-backup session made with `upload.session_create`") {
 			t.Errorf("%s kind note: %s", id, note)
+		}
+	}
+	// Arcane reads a chunk of any kind before v3.4.0, and has never
+	// downloaded a session of another kind.
+	for id, w := range map[string]string{
+		upload.ActionChunkGet:        "or any on Arcane v3.4.0 to v3.5.0. An Arcane older than v3.4.0 reads any kind, with the permission sending that kind needs.",
+		upload.ActionSessionDownload: "or any on an Arcane older than v3.5.1.",
+	} {
+		if note := spec(t, id).ParamNotes["kind"].Description; !strings.HasSuffix(note, w) {
+			t.Errorf("%s kind note does not end with %q: %s", id, w, note)
 		}
 	}
 	id := spec(t, upload.ActionChunkGet).ParamNotes["uploadId"].Description

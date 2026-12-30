@@ -429,7 +429,9 @@ notes:
       projects:export in the environment or on the session's project, and a
       volume-backup session that volume.export made needs volumes:backup in
       the environment or on the volume. Any other session answers 403, and
-      an Arcane older than v3.5.1 reads back only project-archive.
+      an Arcane older than v3.5.1 reads back only project-archive (one
+      older than v3.4.0 still reads any kind chunk by chunk, with the
+      permission sending that kind needs).
     refused: [build-workspace, image]
     sources:
       - backend/internal/upload/handler.go:113

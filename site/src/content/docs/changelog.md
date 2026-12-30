@@ -7,6 +7,8 @@ This page is for the people who install and run arcane-mcp. It describes each re
 
 ## Unreleased
 
+## v3.2.0 (2026-12-30)
+
 ### Behaviour changes
 
 - **Excluding `container.exec` also removes the new `container.exec_command`**, because both run a command in a container. If you set `ARCANE_MCP_EXCLUDE_TOOLS=container.exec`, you have nothing to change. Excluding only `container.exec_command` leaves `container.exec`. See [Safety](/arcane-mcp/safety/#exclusions).
