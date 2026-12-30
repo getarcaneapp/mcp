@@ -25,8 +25,10 @@
 // is more than -tolerance away from the measurement of the surface named last
 // before it. A line that names its token figures ("%%tokens.meta%%", which the
 // site's build writes from the file cmd/gen_site_stats keeps) has its sizes
-// checked too. The output lists the measured figures, rounded the way the
-// documentation writes them, so a stale page can be corrected.
+// checked too, and so has a table row of a surface with its wire bytes
+// without the output schemas and with them. The output lists the measured
+// figures, rounded the way the documentation writes them, so a stale page can
+// be corrected.
 //
 // Usage:
 //
@@ -36,6 +38,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -73,6 +76,7 @@ type measurement struct {
 	Surface    string `json:"surface"`
 	Tools      int    `json:"tools"`
 	WireBytes  int    `json:"wireBytes"`
+	BareBytes  int    `json:"bareBytes"` // WireBytes without the output schemas
 	ModelBytes int    `json:"modelBytes"`
 	Tokens     int    `json:"tokens"`
 }
@@ -141,15 +145,41 @@ func weigh(pages []*mcp.ListToolsResult) (measurement, error) {
 	if err != nil {
 		return m, err
 	}
+	parts := make([]any, 0, len(pages)+len(tools))
 	for _, page := range pages {
-		wire, encErr := json.Marshal(page)
-		if encErr != nil {
-			return m, fmt.Errorf("encode the tools/list result: %w", encErr)
+		parts = append(parts, page)
+	}
+	for _, tool := range tools {
+		if tool.OutputSchema != nil {
+			parts = append(parts, tool.OutputSchema)
 		}
-		m.WireBytes += len(wire)
+	}
+	for i, part := range parts {
+		size, encErr := wireSize(part)
+		if encErr != nil {
+			return m, encErr
+		}
+		if i < len(pages) {
+			m.WireBytes += size
+			m.BareBytes += size
+		} else {
+			m.BareBytes -= len(`,"outputSchema":`) + size
+		}
 	}
 	m.Tools, m.ModelBytes, m.Tokens = len(tools), len(data), served.EstimateTokens(string(data))
 	return m, nil
+}
+
+// wireSize is the size of v, a part of a tools/list answer, as JSON on the
+// wire, where the SDK escapes no HTML.
+func wireSize(v any) (int, error) {
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
+		return 0, fmt.Errorf("encode the tools/list result: %w", err)
+	}
+	return b.Len() - len("\n"), nil
 }
 
 // claim is one figure a document quotes for a surface.
@@ -157,10 +187,16 @@ type claim struct {
 	Source  string
 	Line    int
 	Surface string
-	Unit    string // "tokens" or "bytes"
+	Unit    string // "tokens", "bytes", unitBare or unitWire
 	Value   float64
 	Text    string
 }
+
+// The units of a listRow's two sizes.
+const (
+	unitBare = "bytes on the wire without output schemas"
+	unitWire = "bytes on the wire"
+)
 
 var (
 	surfaceWord = regexp.MustCompile(`\b(dynamic|meta|individual)\b`)
@@ -171,19 +207,37 @@ var (
 	tokenName = regexp.MustCompile(`%%tokens\.[a-z]+%%`)
 	// sizeFigure is "3 KB", "73 KB", "1.2 MB".
 	sizeFigure = regexp.MustCompile(`(\d+(?:[.,]\d+)?)\s*(KB|kB|MB)\b`)
+	// listRow is a table row of a surface with two sizes, "| meta | 134 KB |
+	// 205 KB |": its tools/list without the output schemas and with them.
+	listRow = regexp.MustCompile(`^\| (dynamic|meta|individual) \| ([\d.,]+) (KB|MB) \| ([\d.,]+) (KB|MB) \|$`)
 )
 
 // claimsIn finds the figures quoted in one document. Only lines that quote a
-// token figure, typed or by its name, count: a size on any other line is of
-// something else. A figure belongs to the surface named last before it.
+// token figure, typed or by its name, and the rows of listRow count: a size
+// on any other line is of something else. A figure belongs to the surface
+// named last before it.
 func claimsIn(source, body string) []claim {
 	var out []claim
 	for i, line := range strings.Split(body, "\n") {
 		if tokenFigure.MatchString(line) || tokenName.MatchString(line) {
 			out = append(out, lineClaims(source, i+1, line)...)
 		}
+		if m := listRow.FindStringSubmatch(line); m != nil {
+			out = append(out,
+				claim{Source: source, Line: i + 1, Surface: m[1], Unit: unitBare, Value: parseSize(m[2], m[3]), Text: m[2] + " " + m[3]},
+				claim{Source: source, Line: i + 1, Surface: m[1], Unit: unitWire, Value: parseSize(m[4], m[5]), Text: m[4] + " " + m[5]})
+		}
 	}
 	return out
+}
+
+// parseSize is a size in bytes: number as parseNumber reads it, in KB or MB.
+func parseSize(number, unit string) float64 {
+	v := parseNumber(number) * 1000
+	if unit == "MB" {
+		v *= 1000
+	}
+	return v
 }
 
 // lineClaims are the token and size figures of one line, each given to the
@@ -201,10 +255,7 @@ func lineClaims(source string, n int, line string) []claim {
 	}
 	for _, m := range sizeFigure.FindAllStringSubmatchIndex(line, -1) {
 		if s := surfaceBefore(line, m[0]); s != "" {
-			v := parseNumber(line[m[2]:m[3]]) * 1000
-			if line[m[4]:m[5]] == "MB" {
-				v *= 1000
-			}
+			v := parseSize(line[m[2]:m[3]], line[m[4]:m[5]])
 			out = append(out, claim{Source: source, Line: n, Surface: s, Unit: "bytes", Value: v, Text: line[m[0]:m[1]]})
 		}
 	}
@@ -271,10 +322,9 @@ func documents(root string) ([]string, error) {
 
 // verdict compares a claim with the measurement of its surface.
 func verdict(c claim, m measurement, tolerance float64) (measured float64, ok bool) {
-	measured = float64(m.Tokens)
-	if c.Unit == "bytes" {
-		measured = float64(m.ModelBytes)
-	}
+	measured = float64(map[string]int{
+		"tokens": m.Tokens, "bytes": m.ModelBytes, unitBare: m.BareBytes, unitWire: m.WireBytes,
+	}[c.Unit])
 	// Nothing measured makes this infinite, or not a number: no claim holds.
 	return measured, math.Abs(c.Value-measured)/measured <= tolerance
 }
@@ -318,15 +368,15 @@ func measureAll(ctx context.Context, out io.Writer) (map[string]measurement, err
 		return nil, fmt.Errorf("build catalog: %w", err)
 	}
 	measured := map[string]measurement{}
-	_, _ = fmt.Fprintln(out, "| Surface | Tools | tools/list bytes | Model bytes | Tokens (estimate) | As the pages write it |")
-	_, _ = fmt.Fprintln(out, "| --- | --- | --- | --- | --- | --- |")
+	_, _ = fmt.Fprintln(out, "| Surface | Tools | tools/list bytes | Without output schemas | Model bytes | Tokens (estimate) | As the pages write it |")
+	_, _ = fmt.Fprintln(out, "| --- | --- | --- | --- | --- | --- | --- |")
 	for _, s := range surfaces {
 		m, mErr := measure(ctx, cat, s)
 		if mErr != nil {
 			return nil, mErr
 		}
 		measured[s] = m
-		_, _ = fmt.Fprintf(out, "| %s | %d | %d | %d | %d | %s (%s) |\n", s, m.Tools, m.WireBytes, m.ModelBytes, m.Tokens, roundBytes(m.ModelBytes), roundTokens(m.Tokens))
+		_, _ = fmt.Fprintf(out, "| %s | %d | %d | %d | %d | %d | %s (%s) |\n", s, m.Tools, m.WireBytes, m.BareBytes, m.ModelBytes, m.Tokens, roundBytes(m.ModelBytes), roundTokens(m.Tokens))
 	}
 	return measured, nil
 }

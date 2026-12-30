@@ -387,3 +387,91 @@ func TestPodman_V3AutoUpdate(t *testing.T) {
 		}
 	})
 }
+
+// pmHostRoot is where pmPodmanHost mounts the root of the Podman host.
+const pmHostRoot = "/host"
+
+// pmPodmanHost starts a busybox container with the root of the Podman host
+// mounted, in which pmPodmanCLI runs the host's own podman, and returns its
+// ID. Arcane has no route that builds an image from a file on that host or
+// leaves one untagged.
+func pmPodmanHost(t *T, name string) string {
+	t.Helper()
+	mustPull(t, map[string]any{"imageName": "docker.io/library/busybox", "tag": "1.37"})
+	id := Str(t.Must("container.create", map[string]any{
+		"name": name, "image": podmanBusybox,
+		"cmd":        []any{"sh", "-c", "trap 'exit 0' TERM; while true; do sleep 1; done"},
+		"labels":     map[string]any{"arcane-mcp-e2e": runID},
+		"hostConfig": map[string]any{"binds": []any{"/:" + pmHostRoot}},
+	}), "id")
+	if id == "" {
+		t.Fatal("container.create returned no id for the Podman host's helper")
+	}
+	t.Cleanup("container.delete", map[string]any{"containerId": id, "force": true})
+	coreWaitState(t, id, "running")
+	return id
+}
+
+// pmPodmanCLI runs podman with args on the Podman host, through its API.
+func pmPodmanCLI(t *T, helper, args string) string {
+	t.Helper()
+	return strings.TrimSpace(pqHost(t, helper, "chroot "+pmHostRoot+" podman --remote "+args))
+}
+
+// pmBuild builds an image of one label over busybox under tag on the Podman
+// host and returns its ID. A second build under the same tag leaves the
+// first one untagged.
+func pmBuild(t *T, helper, tag, rev string) string {
+	t.Helper()
+	out := pqHost(t, helper, fmt.Sprintf(
+		`mkdir -p %[1]s%[2]s && printf 'FROM %[3]s\nLABEL arcane-mcp-e2e=%[4]s rev=%[5]s\n' > %[1]s%[2]s/Containerfile && chroot %[1]s podman --remote build -q -t %[6]s %[2]s; rc=$?; rm -rf %[1]s%[2]s; exit $rc`,
+		pmHostRoot, "/var/tmp/"+pmPrefix(t)+"build", podmanBusybox, runID, rev, tag,
+	))
+	id := strings.TrimPrefix(strings.TrimSpace(out), "sha256:")
+	if len(id) != 64 {
+		t.Fatalf("podman build of %s printed %q, want an image ID", tag, out)
+	}
+	return id
+}
+
+// TestPodman_V3BuildCachePrune prunes the build cache of the Podman
+// environment, which has no build cache route: since v3.5.1 (#5870) Arcane
+// calls Podman's image prune in its place, so the untagged images go with
+// every mode although images is left out, and the tagged ones stay.
+func TestPodman_V3BuildCachePrune(t *testing.T) {
+	EachSurfaceWith(t, Options{Env: Podman}, func(t *T) {
+		env := estate.Managers["a"].Environments["podman"]
+		helper := pmPodmanHost(t, pmPrefix(t)+"host")
+		tag := "localhost/" + pmPrefix(t) + "cache:1"
+		pqHostLater(t, helper, "chroot "+pmHostRoot+" podman --remote rmi -f "+tag)
+		exists := func(id string) bool {
+			t.Helper()
+			return pmPodmanCLI(t, helper, "image exists "+id+" && echo yes || echo no") == "yes"
+		}
+		prune := func(mode, until string) {
+			t.Helper()
+			cache := map[string]any{"mode": mode}
+			if until != "" {
+				cache["until"] = until
+			}
+			sysPrune(t, env, map[string]any{"buildCache": cache})
+		}
+
+		// The second build takes the first one's tag.
+		untagged := pmBuild(t, helper, tag, "1")
+		tagged := pmBuild(t, helper, tag, "2")
+		prune("olderThan", "1h")
+		if !exists(untagged) || !exists(tagged) {
+			t.Fatalf("buildCache olderThan 1h removed an image built a moment ago: untagged %v, tagged %v", exists(untagged), exists(tagged))
+		}
+		prune("unused", "")
+		if exists(untagged) || !exists(tagged) {
+			t.Fatalf("buildCache unused: untagged %v, tagged %v, want only the untagged image gone", exists(untagged), exists(tagged))
+		}
+		last := pmBuild(t, helper, tag, "3")
+		prune("all", "")
+		if exists(tagged) || !exists(last) {
+			t.Fatalf("buildCache all: untagged %v, tagged %v, want only the untagged image gone", exists(tagged), exists(last))
+		}
+	})
+}

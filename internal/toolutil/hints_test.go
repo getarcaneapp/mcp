@@ -96,6 +96,9 @@ func TestDescribeError_UnknownEnvironment_PointsAtEnvironmentList(t *testing.T) 
 		{"proxy envelope (v3.2.1 middleware)", "event.wait_changes", &arcane.APIError{Status: 404, Message: "Environment not found"}, listFor, envHint},
 		{"huma 404 of the environment handlers", "event.wait_changes", &arcane.APIError{Status: 404, Title: "Not Found", Detail: "Environment not found"}, listFor, envHint},
 		{"wrapped proxy lookup in errors", "container.list", &arcane.APIError{Status: 404, Title: "Not Found", Detail: "unexpected error occurred", Errors: []arcane.ProblemDetail{{Message: "failed to get environment: environment not found"}}}, listFor, envHint},
+		{"proxy envelope (v3.5.1 middleware)", "event.wait_changes", &arcane.APIError{Status: 404, Message: "Agent not found"}, listFor, envHint},
+		{"huma 404 of the environment handlers (v3.5.1)", "event.wait_changes", &arcane.APIError{Status: 404, Title: "Not Found", Detail: "Agent not found"}, listFor, envHint},
+		{"wrapped proxy lookup in errors (v3.5.1)", "container.list", &arcane.APIError{Status: 404, Title: "Not Found", Detail: "unexpected error occurred", Errors: []arcane.ProblemDetail{{Message: "failed to get agent: agent not found"}}}, listFor, envHint},
 		{"case and spaces folded", "image.get", &arcane.APIError{Status: 404, Message: "  ENVIRONMENT NOT FOUND "}, listFor, envHint},
 		{"an environment action", "environment.get", &arcane.APIError{Status: 404, Title: "Not Found", Detail: "Environment not found"}, listFor, envHint},
 		{"the list action itself", "environment.list", &arcane.APIError{Status: 404, Message: "Environment not found"}, listFor, "\nHint: the environment does not exist."},
@@ -107,7 +110,9 @@ func TestDescribeError_UnknownEnvironment_PointsAtEnvironmentList(t *testing.T) 
 			return d + ".list"
 		}, "\nHint: the environment does not exist."},
 		{"echoed in a container name", "container.get", &arcane.APIError{Status: 404, Title: "Not Found", Detail: "Failed to retrieve container: No such container: environment not found"}, listFor, "\nHint: the referenced resource does not exist. Use container.list to find valid IDs."},
+		{"echoed in a container name (v3.5.1)", "container.get", &arcane.APIError{Status: 404, Title: "Not Found", Detail: "Failed to retrieve container: No such container: agent not found"}, listFor, "\nHint: the referenced resource does not exist. Use container.list to find valid IDs."},
 		{"a longer sentence", "event.wait_changes", &arcane.APIError{Status: 404, Message: "environment not found in sync"}, listFor, "\nHint: the referenced resource does not exist. Use event.list to find valid IDs."},
+		{"a longer sentence (v3.5.1)", "event.wait_changes", &arcane.APIError{Status: 404, Message: "agent not found in sync"}, listFor, "\nHint: the referenced resource does not exist. Use event.list to find valid IDs."},
 		// The answer of a remote environment's own Arcane, which the manager
 		// passes on with its detail as it is (Arcane v3.5.0) or, for an answer
 		// that is no problem document, nested in a sentence of its own.
@@ -265,6 +270,8 @@ func TestDescribeError_Unreachable_OnlyOnArcanesWords(t *testing.T) {
 		{Status: 404, Detail: "Failed to retrieve container: No such container: abc"},
 		{Status: 502, Message: "Remote environment rejected the manager's credentials"},
 		{Status: 404, Message: "Environment not found"},
+		{Status: 502, Message: "The agent rejected the manager's credentials"},
+		{Status: 404, Message: "Agent not found"},
 		// Arcane's words echoed back from the caller's own values, under a
 		// status that is about the request.
 		{Status: 422, Body: `{"name":"proxy request failed"} is invalid`},

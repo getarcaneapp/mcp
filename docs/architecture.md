@@ -216,7 +216,7 @@ sent under the declared type) using the bindings the schema was built from. `too
 
 ### Middleware and progress
 
-Every request first passes through three server middlewares in `internal/wiring`: `recoverPanics`, which turns a panicking handler into a tool error (or JSON-RPC -32603) and logs the stack once so the process keeps serving, `toolutil.RecordInitialize`, which records the protocol version each session's `initialize` settled on (the SDK keeps it unexported) until the session ends, for the confirmation above, and `withProgress`, which gives a `tools/call` that carries a progress token a `toolutil.Progress` in its context. The long operations (x-json-stream pulls, builds and deploys, the log, stats and live-feed windows, `container.exec`) report through that reporter, rate-limited to one notification per 500 ms plus a final one per stage, and do nothing when the call has no token.
+Every request first passes through three server middlewares in `internal/wiring`: `recoverPanics`, which turns a panicking handler into a tool error (or JSON-RPC -32603) and logs the stack once so the process keeps serving, `toolutil.RecordInitialize`, which records the protocol version each session's `initialize` settled on (the SDK keeps it unexported) until the session ends, for the confirmation above, and `withProgress`, which gives a `tools/call` that carries a progress token a `toolutil.Progress` in its context. The long operations (x-json-stream pulls, builds and deploys, the log, stats and live-feed windows, `container.exec`, `container.exec_command`) report through that reporter, rate-limited to one notification per 500 ms plus a final one per stage, and do nothing when the call has no token.
 
 ### Result text
 
@@ -230,7 +230,7 @@ with `includeSecretValues`. One tail builds the result on every surface,
 `toolutil.Finish(spec, res, RenderOptions)` (`finish.go`):
 
 1. **Render** (`render.go`). A handler's own `Result.Text` wins (logs,
-   `container.exec`); then a bespoke renderer registered for the action ID
+   `container.exec`, `container.exec_command`); then a bespoke renderer registered for the action ID
    with `toolutil.RegisterRenderer` (from the domain's `markdown.go`, may
    return `""` to decline a shape); then the generic renderer, driven by the
    shape of the data:
@@ -313,10 +313,15 @@ cover the routes outside OpenAPI:
 - WebSocket logs (container, project, Swarm service): connect with
   `follow=false` (or follow for a window), collect up to `maxLines`.
 - WebSocket stats (container, all containers, host) and diagnostics
-  snapshots: collect `samples` messages.
+  (snapshots, actors, Arcane's database): collect `samples` messages.
 - Container terminal → `container.exec`: the TTY is silenced first (empty
   prompts, no line editing, `stty -echo`), then the command runs framed by
   markers the echo cannot contain; output and exit code are returned.
+- Container exec route → `container.exec_command` (Arcane v3.5.1): the
+  request, the standard input and its end are sent, each output message is
+  acknowledged (Arcane stops after 64 that are not), and the exit message
+  ends the run. Output over the download limit is read and dropped, so the
+  exit code still comes.
 - `/stream` (SSE): listen for a window, return the events.
 - pprof, the public webhook trigger (anonymous, token in the path) and the
   RFC 8693 federated token exchange (form-encoded).

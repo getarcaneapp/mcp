@@ -72,7 +72,7 @@ func TestFind_RealisticQueries_RankExpectedActionFirst(t *testing.T) {
 		{"download container logs", "container.logs_download"},
 		{"container stats", "container.stats"},
 		{"cpu usage of containers", "container.stats"},
-		{"exec command in container", "container.exec"},
+		{"exec command in container", "container.exec_command"},
 		{"open shell in container", "container.exec"},
 		{"pull image", "image.pull"},
 		{"build image", "image.build"},

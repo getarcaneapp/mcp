@@ -220,7 +220,7 @@ func akCreateRefusals(t *T, prefix string) {
 	akWantFail(t, "api_key.create", map[string]any{"name": akName(t, "unknown"), "permissions": []any{akGrant("nothing:here")}}, false, "403", "cannot grant a permission you do not have")
 	for _, env := range []string{akUnknownID, ""} {
 		akWantFail(t, "api_key.create", map[string]any{"name": akName(t, "badenv"), "permissions": []any{akGrant("containers:list", env)}}, false,
-			"400", "a permission grant references an environment that does not exist")
+			"400", "a permission grant references an agent that does not exist")
 	}
 	if left := akSearch(t, prefix, nil); len(left) != 0 {
 		t.Fatalf("refused creates left keys: %v", akNames(left))
@@ -278,7 +278,7 @@ func akPairingKeysListed(t *T, all []map[string]any) {
 	for _, it := range all {
 		if Str(it, "isBootstrap") == "true" {
 			pairing++
-			if Str(it, "userId") != "" || !strings.HasPrefix(Str(it, "name"), "Environment Bootstrap Key - ") {
+			if Str(it, "userId") != "" || !strings.HasPrefix(Str(it, "name"), "Agent Bootstrap Key - ") {
 				t.Fatalf("pairing key %s has userId %q", Str(it, "name"), Str(it, "userId"))
 			}
 		}
@@ -464,7 +464,7 @@ func TestAPIKeyV3_PairingKey(t *testing.T) {
 	if gotID != envID {
 		t.Fatalf("enrolling with the bound token of %s gave environment %s", envID, gotID)
 	}
-	keyName := "Environment Bootstrap Key - " + envID[:8]
+	keyName := "Agent Bootstrap Key - " + envID[:8]
 	var keyID string
 	for _, it := range Items(h.Must("api_key.list", map[string]any{"search": keyName, "limit": -1})) {
 		if Str(it, "name") == keyName {

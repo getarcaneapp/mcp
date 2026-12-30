@@ -158,7 +158,9 @@ func TestUsage_V321Notes(t *testing.T) {
 			"Needs podman:read.",
 		},
 		podman.ActionInfo: {
-			"400 'Podman was not detected on this environment' on a Docker engine",
+			// "... on this agent" since v3.5.1, "... on this environment"
+			// before (#6032).
+			"400 'Podman was not detected' on a Docker engine",
 			"503 when Podman's libpod API cannot be reached",
 			"Needs podman:read.",
 		},

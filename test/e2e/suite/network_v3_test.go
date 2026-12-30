@@ -236,8 +236,8 @@ func netAttach(t *T, fx *netFixture) {
 	}
 
 	// Refusals: a static address on a network without a user subnet, a
-	// malformed address, and a container already connected (Docker's 403,
-	// with a hint that does not blame the credential).
+	// malformed address, and a container already connected (409 since Arcane
+	// v3.5.1, Docker's 403 before).
 	netWantFail(t, "network.container_attachment", map[string]any{
 		"action": "connect", "networkId": fx.idI, "containerId": fx.run1, "ipv4Address": "172.30.99.9",
 	}, false, "user configured subnets")
@@ -246,7 +246,7 @@ func netAttach(t *T, fx *netFixture) {
 	}, false, "invalid")
 	netWantFail(t, "network.container_attachment", map[string]any{
 		"action": "connect", "networkId": fx.idA, "containerId": fx.run1,
-	}, false, "403", "already exists", netDockerRefused)
+	}, false, "409", "the container is already connected to this network")
 }
 
 // netDockerRefused is the hint of a 403 that is Docker's own.
@@ -390,7 +390,7 @@ func netDetach(t *T, fx *netFixture) {
 		t.Fatalf("container.get run1 still has its alias after the disconnect: %s", coreJSON(got))
 	}
 	// The second disconnect is refused.
-	netWantFail(t, "network.container_attachment", params, true, "500", "not connected")
+	netWantFail(t, "network.container_attachment", params, true, "409", "the container is not connected to this network")
 	// A stale endpoint of a container that never existed: 404.
 	netWantFail(t, "network.container_attachment", map[string]any{
 		"action": "disconnect", "networkId": fx.idA, "containerId": netName(t, "ghost"), "force": true,

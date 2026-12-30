@@ -246,13 +246,50 @@ func TestParamNotes_ArcaneV321(t *testing.T) {
 		{registry.ActionCreate, "repositoryNames", "Left out, null or an empty array stores none."},
 		{registry.ActionUpdate, "repositoryNames", "an empty array or null clears it"},
 		{registry.ActionUpdate, "awsAccessKeyId", "An empty string switches to the default AWS credential chain and drops the stored secret."},
-		{registry.ActionRepositories, "limit", "A value above 100, 0 or -1 gives 100, and one below -1 gives 20."},
+		{registry.ActionTags, "limit", "A value above 100, 0 or -1 gives 100, and one below -1 gives 20."},
+		{registry.ActionRepositories, "limit", "Since Arcane v3.5.1 there is no maximum, and 0 or -1 returns every name. An Arcane older than v3.5.1 returns at most 100."},
 		{registry.ActionTags, "repository", "Arcane refuses it with 400"},
 		{registry.ActionSync, "registries", "an empty array or null deletes them all"},
 	}
 	for _, c := range cases {
 		if got := spec(t, c.id).ParamNotes[c.param].Description; !strings.Contains(got, c.want) {
 			t.Errorf("%s %s note %q lacks %q", c.id, c.param, got, c.want)
+		}
+	}
+}
+
+// TestTexts_ArcaneV351 holds the help to what Arcane v3.5.1 changed for
+// registries (#6021, #6025): a login goes over plain HTTP only with insecure
+// true, and Arcane itself tests such a registry.
+func TestTexts_ArcaneV351(t *testing.T) {
+	// plainhttp.go exempts localhost and the loopback addresses.
+	const allow = "since Arcane v3.5.1, send its login over plain HTTP in `registry.test`, attestation reads, image patches and the update checks it makes itself, as on Podman (a registry on localhost or a loopback address needs no true). Pulls, and update checks on Docker, go through the daemon"
+	if u := spec(t, registry.ActionCreate).Usage; !strings.Contains(u, "insecure: true lets Arcane browse a plain-HTTP registry and, since Arcane v3.5.1, send its login there") {
+		t.Errorf("registry.create usage does not say where the login goes: %s", u)
+	}
+	for id, param := range map[string]string{
+		registry.ActionCreate: "insecure", registry.ActionUpdate: "insecure", registry.ActionSync: "registries[].insecure",
+	} {
+		note := spec(t, id).ParamNotes[param].Description
+		if !strings.Contains(note, allow) {
+			t.Errorf("%s %s note lacks %q: %s", id, param, allow, note)
+		}
+		if strings.Contains(note, "Pulls and `registry.test` go through the Docker daemon") {
+			t.Errorf("%s %s note still says that registry.test only asks the daemon", id, param)
+		}
+	}
+	for _, id := range []string{registry.ActionRepositories, registry.ActionTags, registry.ActionTagDelete} {
+		if u := spec(t, id).Usage; !strings.Contains(u, "one whose login would go over plain HTTP while its insecure is false") || !strings.Contains(u, "a registry on localhost or a loopback address is exempt") {
+			t.Errorf("%s usage lacks the refusal over plain HTTP: %s", id, u)
+		}
+	}
+	usage := spec(t, registry.ActionTest).Usage
+	for _, w := range []string{
+		"Since Arcane v3.5.1 Arcane itself logs in to a registry with insecure true that the daemon finds on plain HTTP",
+		"An Arcane older than v3.5.1 needs such a registry in the daemon's insecure registries.",
+	} {
+		if !strings.Contains(usage, w) {
+			t.Errorf("registry.test usage lacks %q: %s", w, usage)
 		}
 	}
 }

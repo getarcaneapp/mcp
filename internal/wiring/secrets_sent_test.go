@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
 	"github.com/jmrplens/arcane-mcp/v3/internal/config"
 	"github.com/jmrplens/arcane-mcp/v3/internal/toolutil"
 )
@@ -86,6 +88,38 @@ func TestSecrets_NamesThatDoNotSayIt(t *testing.T) {
 			checkNoneReached(t, "a preview or a declined call", (*calls)[before:])
 		})
 	}
+}
+
+// TestSecrets_ProgramInput: what a program reads, which can be a password or
+// a whole file, is shown in a preview as its size, and refused over the
+// schema's bound without being repeated.
+func TestSecrets_ProgramInput(t *testing.T) {
+	srv, calls := fakeArcane(t)
+	for id, tc := range map[string]struct {
+		argument string
+		bound    int
+		args     map[string]any
+	}{
+		"container.exec_command": {"stdin", 1 << 20, map[string]any{"containerId": "web-1", "command": []any{"cat"}}},
+		"container.attach":       {"input", 64 << 10, map[string]any{"containerId": "web-1"}},
+	} {
+		t.Run(id, func(t *testing.T) {
+			spec := specOf(t, catalog(t), id)
+			tc.args[tc.argument] = "password=" + leakKey
+			preview := previewText(t, deps(t, srv.URL), spec, tc.args)
+			if size := fmt.Sprintf(`\"%s\": \"(%d bytes)\"`, tc.argument, len("password="+leakKey)); !strings.Contains(preview, size) || strings.Contains(preview, leakKey) {
+				t.Errorf("the preview shows the input, or lacks %s: %s", size, preview)
+			}
+			tc.args[tc.argument] = strings.Repeat("y", tc.bound+1)
+			res := toolutil.Dispatch(t.Context(), deps(t, srv.URL), toolutil.Policy{}, toolutil.Call{Spec: spec, Args: tc.args})
+			text, _ := res.Content[0].(*mcp.TextContent)
+			want := fmt.Sprintf("/properties/%s: the value does not fit maxLength %d (not shown", tc.argument, tc.bound)
+			if !res.IsError || !strings.Contains(text.Text, want) || strings.Contains(text.Text, "yyy") {
+				t.Errorf("answered %d bytes: %.300s\nwant %q", len(text.Text), text.Text, want)
+			}
+		})
+	}
+	checkNoneReached(t, "a previewed or refused input", *calls)
 }
 
 // checkSafeQuestion fails if the confirmation question shows a secret or

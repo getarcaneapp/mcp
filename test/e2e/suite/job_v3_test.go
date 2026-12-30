@@ -29,6 +29,10 @@ const jobProviders = "provider-refresh"
 // v3.4.0), which can only be restarted.
 const jobSampler = "metrics-sampler"
 
+// jobWatcher is the worker that watches the project and template folders,
+// which can be restarted since Arcane v3.5.1 and never run.
+const jobWatcher = "filesystem-watcher"
+
 // jobIntervals are the ten fields of job.schedules_get on Arcane v3.2.1
 // (job/service.go:117-130).
 var jobIntervals = []string{
@@ -189,13 +193,15 @@ func jobRunRefusals(t *T) {
 		params map[string]any
 		want   string
 	}{
-		{map[string]any{"jobId": "filesystem-watcher", "action": "run"}, "job cannot be run manually"},
+		{map[string]any{"jobId": jobWatcher, "action": "run"}, "job cannot be run manually"},
 		{map[string]any{"jobId": "ldap-sync", "action": "run"}, "job cannot be run manually"},
 		{map[string]any{"jobId": t.Name("nope"), "action": "run"}, "job is not registered"},
 		{map[string]any{"jobId": jobSampler, "action": "run"}, "job is not registered"},
 		{map[string]any{"jobId": jobSafe, "action": "run", "runId": t.Name("not-a-uuid")}, "invalid run ID"},
 		{map[string]any{"jobId": jobSafe, "action": "run", "runId": platformUUID(t.Name("conflict-a")), "idempotencyKey": platformUUID(t.Name("conflict-b"))}, "Conflicting run IDs"},
-		{map[string]any{"jobId": jobSafe, "action": "restart"}, "watcher not found"},
+		// Arcane v3.5.1 tells a job without a worker from one it does not know.
+		{map[string]any{"jobId": jobSafe, "action": "restart"}, "400 Bad Request: " + jobSafe + " has no running worker to restart"},
+		{map[string]any{"jobId": t.Name("nope"), "action": "restart"}, "404 Not Found: Job not found"},
 	} {
 		if msg := t.MustFail("job.run", c.params, false); !strings.Contains(msg, c.want) {
 			t.Fatalf("job.run %v: %q, want %q", c.params, msg, c.want)
@@ -208,6 +214,22 @@ func jobRunRefusals(t *T) {
 	}
 	if msg := t.MustFail("job.get_run", map[string]any{"jobId": jobSafe, "runId": platformUUID(t.Name("missing"))}, false); !strings.Contains(msg, "Job run not found") {
 		t.Fatalf("job.get_run of an unknown run: %q", msg)
+	}
+	jobUnknownRuns(t, "0")
+}
+
+// jobUnknownRuns checks the history of a job envID does not know (404 since
+// Arcane v3.5.1, an empty list before) and of one it knows that keeps no
+// runs, whose list is empty.
+func jobUnknownRuns(t *T, envID string) {
+	t.Helper()
+	unknown := map[string]any{"environmentId": envID, "jobId": t.Name("nope")}
+	if msg := t.MustFail("job.list_runs", unknown, false); !strings.Contains(msg, "404 Not Found: Job not found") {
+		t.Fatalf("job.list_runs of an unknown job of %s: %q", envID, msg)
+	}
+	none := t.Must("job.list_runs", map[string]any{"environmentId": envID, "jobId": jobWatcher})
+	if len(platformList(none, "runs")) != 0 || none["total"] != float64(0) {
+		t.Fatalf("job.list_runs of %s on %s = %.400v, want no runs", jobWatcher, envID, none)
 	}
 }
 
@@ -248,7 +270,7 @@ func jobManualRun(t *T) {
 const jobProviderError = `failed to refresh provider "`
 
 // jobProviderRefresh runs the provider refresh on the manager. Its outcome
-// counts the environments that got the values. The run reads every provider
+// counts the agents that got the values. The run reads every provider
 // of the manager, so it is partial when an environment is out of reach at
 // that moment, and failed, with the provider's error, when an enabled
 // provider of another scenario is.
@@ -260,8 +282,8 @@ func jobProviderRefresh(t *T) {
 	msg := Str(run, "outcome.message")
 	switch Str(run, "status") {
 	case "succeeded", "partial":
-		if !strings.Contains(msg, "environments synced") {
-			t.Fatalf("manual run of %s does not count its environments: %s", jobProviders, coreJSON(run))
+		if !strings.Contains(msg, "agents synced") {
+			t.Fatalf("manual run of %s does not count its agents: %s", jobProviders, coreJSON(run))
 		}
 	case "failed":
 		if !strings.HasPrefix(msg, jobProviderError) {
@@ -363,12 +385,13 @@ func jobCancel(t *T) {
 	t.Fatalf("job.run_lifecycle cancel never caught a queued run in 5 attempts")
 }
 
-// jobWorkerRestart restarts the two workers of envID, the metrics sampler
-// (Arcane v3.4.0) and image-polling: no run is queued, and image-polling,
-// the one job.list shows, reports its health again.
+// jobWorkerRestart restarts the three workers of envID, the metrics sampler
+// (Arcane v3.4.0), the folder watcher (Arcane v3.5.1) and image-polling: no
+// run is queued, and image-polling, which job.list shows with its health,
+// reports it again.
 func jobWorkerRestart(t *T, envID string) {
 	t.Helper()
-	for _, id := range []string{jobSampler, "image-polling"} {
+	for _, id := range []string{jobSampler, jobWatcher, "image-polling"} {
 		w := t.Must("job.run", map[string]any{"environmentId": envID, "action": "restart", "jobId": id})
 		if Str(w, "message") != "Worker restart requested" || Str(w, "runId") != "" {
 			t.Fatalf("restart of %s on %s = %v", id, envID, w)
@@ -414,6 +437,7 @@ func jobAgent(t *T) {
 
 	jobAgentScheduledRun(t, agentID, runs)
 	jobAgentManagerOnly(t, agentID, ajobs)
+	jobUnknownRuns(t, agentID)
 	jobWorkerRestart(t, agentID)
 }
 

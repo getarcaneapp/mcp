@@ -218,7 +218,7 @@ func whCreateRefusals(t *T, ctrName string) {
 		{map[string]any{"name": t.Name("lc-x"), "targetType": "container", "targetId": ctrName, "actionType": "sync"}, 400, "invalid action type for target type"},
 		{map[string]any{"name": t.Name("lc-x"), "targetType": "project", "actionType": "up"}, 400, "target ID is required"},
 		{map[string]any{"name": t.Name("lc-x"), "targetType": "container", "targetId": ctrName + "-missing", "actionType": "restart"}, 400, "target container not found"},
-		{map[string]any{"name": t.Name("lc-x"), "targetType": "gitops", "targetId": whUnknownID}, 404, "webhook target not found in this environment"},
+		{map[string]any{"name": t.Name("lc-x"), "targetType": "gitops", "targetId": whUnknownID}, 404, "webhook target not found on this agent"},
 	}
 	for _, r := range refused {
 		msg := t.MustFail("webhook.create", r.params, false)
@@ -285,7 +285,7 @@ func whListEntries(t *T, h whLifecycleHooks) {
 	if b := whListed(t, "", h.idB); Str(b, "actionType") != "update" || Str(b, "targetId") != h.ctrID {
 		t.Fatalf("webhook.list entry of %s (no actionType) = %s", h.nameB, coreJSON(b))
 	}
-	if u := whListed(t, "", h.idU); Str(u, "targetId") != "" || Str(u, "targetName") != "Environment updater" || Str(u, "actionType") != "run" {
+	if u := whListed(t, "", h.idU); Str(u, "targetId") != "" || Str(u, "targetName") != "Agent updater" || Str(u, "actionType") != "run" {
 		t.Fatalf("webhook.list entry of the updater webhook = %s", coreJSON(u))
 	}
 	if p := whListed(t, "", h.idP); Str(p, "targetName") != "" || Str(p, "actionType") != "down" {

@@ -575,16 +575,134 @@ jobs:
 		}
 
 		// Arcane v3.2.0 skips the compose-spec schema when it validates a
-		// new compose file (#5019) but not when it loads one to bring it
-		// down: a job without triggers is accepted, and the project then
-		// cannot be destroyed until project.update fixes the file.
+		// new compose file (#5019) but not when it loads one: a job without
+		// triggers is accepted, and the project then fails to deploy until
+		// project.update fixes the file. Since Arcane v3.5.1 (#5977) it can
+		// be destroyed as it is (TestProjectV3_DestroyBroken destroys a
+		// deployed one).
 		badName := pv3Name(t, "badjob")
-		bad := Str(projCreate(t, badName, "services:\n  app:\n    image: busybox:1.37\njobs:\n  backup:\n    image: busybox:1.37\n", "", nil, nil), "id")
-		if msg := t.MustFail("project.destroy", map[string]any{"projectId": bad, "removeFiles": true}, true); !strings.Contains(msg, "missing property 'triggers'") {
-			t.Fatalf("project.destroy of a schema-invalid project = %q", msg)
+		bad := Str(projCreate(t, badName, "services:\n  app:\n    image: busybox:1.37\n"+pv3BadJob, "", nil, nil), "id")
+		if msg := t.MustFail("project.deploy", map[string]any{"projectId": bad, "action": "up"}, false); !strings.Contains(msg, "missing property 'triggers'") {
+			t.Fatalf("project.deploy of a schema-invalid project = %q", msg)
 		}
-		t.MustConfirm("project.update", map[string]any{"projectId": bad, "composeContent": "services:\n  app:\n    image: busybox:1.37\n"})
 		t.MustConfirm("project.destroy", map[string]any{"projectId": bad, "removeFiles": true})
+		t.MustFail("project.get", map[string]any{"projectId": bad}, false)
+	})
+}
+
+// pv3BadJob is a compose fragment that project.create and project.update
+// accept and that Arcane cannot load: a job without triggers.
+const pv3BadJob = "jobs:\n  backup:\n    image: busybox:1.37\n"
+
+// pv3TwoVolumes is a compose file that declares and mounts the volume data
+// and, with old, the volume old.
+func pv3TwoVolumes(old bool) string {
+	mounts, volumes := "      - data:/data\n", "volumes:\n  data:\n"
+	if old {
+		mounts += "      - old:/old\n"
+		volumes += "  old:\n"
+	}
+	return "services:\n  app:\n    image: busybox:1.37\n    command: [\"sleep\", \"3600\"]\n    stop_signal: SIGKILL\n    volumes:\n" + mounts + volumes
+}
+
+// pv3DroppedVolume creates and deploys a project with the volumes data and
+// old, then takes old out of its compose file and deploys again: old is left
+// on the host, labeled with the project's name and used by no container.
+func pv3DroppedVolume(t *T, label string) (id, data, old string) {
+	t.Helper()
+	pullTestImage(t)
+	name := pv3Name(t, label)
+	data, old = name+"_data", name+"_old"
+	t.Cleanup("volume.delete", map[string]any{"volumeName": old, "force": true})
+	t.Cleanup("volume.delete", map[string]any{"volumeName": data, "force": true})
+	id = Str(projCreate(t, name, pv3TwoVolumes(true), "", nil, nil), "id")
+	t.Must("project.deploy", map[string]any{"projectId": id, "action": "up"})
+	t.MustConfirm("project.update", map[string]any{"projectId": id, "composeContent": pv3TwoVolumes(false)})
+	t.Must("project.deploy", map[string]any{"projectId": id, "action": "up"})
+	pv3WantVolumes(t, "after the second deploy", map[string]bool{data: true, old: true})
+	return id, data, old
+}
+
+// pv3WantVolumes checks which of the named volumes are on the host.
+func pv3WantVolumes(t *T, when string, want map[string]bool) {
+	t.Helper()
+	for name, there := range want {
+		if got := FindItem(Items(t.Must("volume.list", map[string]any{"search": name, "limit": 100})), "name", name) != nil; got != there {
+			t.Fatalf("volume %s %s: on the host %v, want %v", name, when, got, there)
+		}
+	}
+}
+
+// pv3Containers is the number of containers, running or stopped, whose name
+// starts with the project's.
+func pv3Containers(t *T, project string) int {
+	t.Helper()
+	return len(Items(t.Must("container.list", map[string]any{"search": project + "-", "limit": 100})))
+}
+
+// TestProjectV3_DestroyVolumes: since Arcane v3.5.1 project.destroy with
+// removeVolumes removes the volumes the compose file declares, and one it no
+// longer declares stays (an older Arcane removed every volume labeled with
+// the project).
+func TestProjectV3_DestroyVolumes(t *testing.T) {
+	EachSurface(t, func(t *T) {
+		id, data, old := pv3DroppedVolume(t, "dropvol")
+		t.MustConfirm("project.destroy", map[string]any{"projectId": id, "removeFiles": true, "removeVolumes": true})
+		pv3WantVolumes(t, "after project.destroy", map[string]bool{data: false, old: true})
+		t.MustConfirm("volume.delete", map[string]any{"volumeName": old})
+	})
+}
+
+// TestProjectV3_DestroyBroken destroys a deployed project whose compose file
+// no longer loads (Arcane v3.5.1, #5977): Arcane finds its containers by
+// their Compose labels, refuses with 409 while a volume of that name is used
+// by none of them, and otherwise takes down the containers and, with
+// removeVolumes, every volume of the project they mount.
+func TestProjectV3_DestroyBroken(t *testing.T) {
+	EachSurface(t, func(t *T) {
+		id, data, old := pv3DroppedVolume(t, "broken")
+		name := pv3Name(t, "broken")
+		t.MustConfirm("project.update", map[string]any{"projectId": id, "composeContent": pv3TwoVolumes(false) + pv3BadJob})
+		if msg := t.MustFail("project.lifecycle", map[string]any{"projectId": id, "action": "down"}, true); !strings.Contains(msg, "failed to load compose project") {
+			t.Fatalf("project.lifecycle down of a project whose file does not load = %q", msg)
+		}
+		destroy := map[string]any{"projectId": id, "removeFiles": true, "removeVolumes": true}
+		msg := t.MustFail("project.destroy", destroy, true)
+		if statusOf(msg) != 409 || !strings.Contains(msg, "no container of this project uses volume "+old) {
+			t.Fatalf("project.destroy with an unused volume of the project's name = %q, want 409", msg)
+		}
+		if n := pv3Containers(t, name); n != 1 {
+			t.Fatalf("a refused project.destroy left %d containers, want 1", n)
+		}
+		t.MustConfirm("volume.delete", map[string]any{"volumeName": old})
+		t.MustConfirm("project.destroy", destroy)
+		if n := pv3Containers(t, name); n != 0 {
+			t.Fatalf("project.destroy left %d containers", n)
+		}
+		pv3WantVolumes(t, "after project.destroy", map[string]bool{data: false, old: false})
+		t.MustFail("project.get", map[string]any{"projectId": id}, false)
+	})
+}
+
+// TestProjectV3_DestroyBrokenMountedVolume: with a compose file that does not
+// load there is no list of declared volumes to keep to, so removeVolumes also
+// deletes one that the file no longer declares while a container mounts it.
+func TestProjectV3_DestroyBrokenMountedVolume(t *testing.T) {
+	EachSurface(t, func(t *T) {
+		pullTestImage(t)
+		name := pv3Name(t, "brokenvol")
+		data, old := name+"_data", name+"_old"
+		t.Cleanup("volume.delete", map[string]any{"volumeName": old, "force": true})
+		t.Cleanup("volume.delete", map[string]any{"volumeName": data, "force": true})
+		id := Str(projCreate(t, name, pv3TwoVolumes(true), "", nil, nil), "id")
+		t.Must("project.deploy", map[string]any{"projectId": id, "action": "up"})
+		t.MustConfirm("project.update", map[string]any{"projectId": id, "composeContent": pv3TwoVolumes(false) + pv3BadJob})
+		pv3WantVolumes(t, "before project.destroy", map[string]bool{data: true, old: true})
+		t.MustConfirm("project.destroy", map[string]any{"projectId": id, "removeFiles": true, "removeVolumes": true})
+		if n := pv3Containers(t, name); n != 0 {
+			t.Fatalf("project.destroy left %d containers", n)
+		}
+		pv3WantVolumes(t, "after project.destroy", map[string]bool{data: false, old: false})
 	})
 }
 

@@ -20,6 +20,7 @@ const (
 	ActionEdit               = "container.edit"
 	ActionEditConfig         = "container.edit_config"
 	ActionExec               = "container.exec"
+	ActionExecCommand        = "container.exec_command"
 	ActionGenerateCompose    = "container.generate_compose"
 	ActionGet                = "container.get"
 	ActionLifecycle          = "container.lifecycle"
@@ -43,11 +44,12 @@ const (
 // handWritten lists the actions this package must give a Handler and
 // InputSchema in its overlay: their routes are outside the OpenAPI document.
 var handWritten = []string{
-	ActionAttach,   // GET /agents/{id}/ws/containers/{containerId}/attach (websocket)
-	ActionExec,     // GET /agents/{id}/ws/containers/{containerId}/terminal (websocket)
-	ActionLogs,     // GET /agents/{id}/ws/containers/{containerId}/logs (websocket)
-	ActionStats,    // GET /agents/{id}/ws/containers/{containerId}/stats (websocket)
-	ActionStatsAll, // GET /agents/{id}/ws/containers/stats (websocket)
+	ActionAttach,      // GET /agents/{id}/ws/containers/{containerId}/attach (websocket)
+	ActionExec,        // GET /agents/{id}/ws/containers/{containerId}/terminal (websocket)
+	ActionExecCommand, // GET /agents/{id}/ws/containers/{containerId}/exec (websocket)
+	ActionLogs,        // GET /agents/{id}/ws/containers/{containerId}/logs (websocket)
+	ActionStats,       // GET /agents/{id}/ws/containers/{containerId}/stats (websocket)
+	ActionStatsAll,    // GET /agents/{id}/ws/containers/stats (websocket)
 }
 
 // generatedSpecs returns the declarations derived from the Arcane spec
@@ -105,6 +107,11 @@ func generatedSpecs() []toolutil.ActionSpec {
 		{
 			ID: ActionExec, Domain: Domain, Action: "exec",
 			OperationID: "ws-container-terminal", Method: "GET", Path: "/agents/{id}/ws/containers/{containerId}/terminal",
+		},
+		{
+			ID: ActionExecCommand, Domain: Domain, Action: "exec_command",
+			OperationID: "ws-container-exec", Method: "GET", Path: "/agents/{id}/ws/containers/{containerId}/exec",
+			Since: "v3.5.1",
 		},
 		{
 			ID: ActionGenerateCompose, Domain: Domain, Action: "generate_compose",

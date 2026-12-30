@@ -231,6 +231,32 @@ func TestTexts_V350(t *testing.T) {
 	}
 }
 
+// TestTexts_ArcaneV351 holds the texts to Arcane v3.5.1: a bidirectional run
+// pulls the repository's .env, which the preview does not show (#5994), and a
+// listed path the project lost leaves the repository (#5996).
+func TestTexts_ArcaneV351(t *testing.T) {
+	const (
+		pulled = "pulls the repository's changes into the project, the .env of backupDirectory too since Arcane v3.5.1 (a key the project sets itself keeps its value), then commits the project's"
+		lost   = "When the project loses a listed path later, the next run removes it from the repository (a backup sync of an Arcane older than v3.5.1 fails instead)"
+	)
+	for _, c := range []struct{ id, param, want string }{
+		{gitops.ActionCreate, "", pulled},
+		{gitops.ActionSync, "", pulled},
+		{gitops.ActionBackupPreview, "", "A new or changed .env in the repository, which the next bidirectional run pulls since Arcane v3.5.1, is not shown"},
+		{gitops.ActionCreate, "backupPaths", lost},
+		{gitops.ActionUpdate, "backupPaths", lost},
+	} {
+		s := spec(t, c.id)
+		text := s.Usage
+		if c.param != "" {
+			text = s.ParamNotes[c.param].Description
+		}
+		if !strings.Contains(text, c.want) {
+			t.Errorf("%s %s lacks %q: %s", c.id, c.param, c.want, text)
+		}
+	}
+}
+
 // TestTexts_AlwaysUnchanged: which runs redeploy an unchanged always sync
 // (Arcane v3.4.1, gitops/children/sync/service.go). An agent records job.run
 // as a remote run, which redeploys nothing unchanged: only the local

@@ -11,7 +11,7 @@ Los flujos en directo son acciones que se conectan, **escuchan durante una venta
 
 Un flujo que Arcane cierra con un código de error es un error, y también lo es un error que envía en lugar de datos, como los logs de un contenedor que no existe. Cuando no se puede contactar con un agente, o este rechaza el flujo, Arcane acepta primero la conexión y después la cierra sin dar un motivo: la acción lo dice e indica la causa habitual. En el entorno propio del manager, cuando la sesión termina o Arcane se apaga a mitad, el error da el motivo de Arcane y repite las últimas líneas de log o la última salida recibidas.
 
-Algunos cortes no se distinguen de un final normal. Arcane termina un flujo de logs o de estadísticas acabado cortando la conexión, y un proxy, un reinicio o, en un entorno remoto, un túnel perdido o una sesión terminada pueden dejar el mismo rastro. La acción devuelve entonces las líneas o muestras que han llegado. El texto de un log vacío lo advierte, y también el de un log leído con `follow` que termina antes que su ventana. Un flujo de estadísticas que termina sin ninguna muestra es un error. `container.exec` y `container.attach` dan como error una conexión cortada.
+Algunos cortes no se distinguen de un final normal. Arcane termina un flujo de logs o de estadísticas acabado cortando la conexión, y un proxy, un reinicio o, en un entorno remoto, un túnel perdido o una sesión terminada pueden dejar el mismo rastro. La acción devuelve entonces las líneas o muestras que han llegado. El texto de un log vacío lo advierte, y también el de un log leído con `follow` que termina antes que su ventana. Un flujo de estadísticas que termina sin ninguna muestra es un error. `container.exec`, `container.exec_command` y `container.attach` dan como error una conexión cortada.
 
 ### Logs
 
@@ -33,7 +33,7 @@ Por defecto la acción devuelve el final actual del log y se detiene. Con `follo
 
 ### Muestras de estadísticas y diagnóstico
 
-`container.stats`, `container.stats_all`, `system.stats`, `diagnostics.snapshot` y `diagnostics.actors_stream` recogen `samples` mensajes (1 por defecto, 60 como máximo) y esperan como mucho `seconds` (10 por defecto). Una muestra responde a _«¿cuánta memoria está usando?»_; varias muestran una tendencia.
+`container.stats`, `container.stats_all`, `system.stats`, `diagnostics.snapshot`, `diagnostics.actors_stream` y `diagnostics.database_stream` recogen `samples` mensajes (1 por defecto, 60 como máximo) y esperan como mucho `seconds` (10 por defecto). Una muestra responde a _«¿cuánta memoria está usando?»_; varias muestran una tendencia.
 
 En `system.stats`, `diskUsage` y `diskTotal` son sumas de todos los discos que ve Arcane. `disks` los enumera uno a uno: ahí se ve si un disco concreto está lleno. `networkRxBytes` y `networkTxBytes`, como las tasas de red de `system.metrics`, son el tráfico del propio contenedor de Arcane, no el del host, salvo que ese contenedor use la red del host o su `HOST_PROC` apunte al `/proc` montado del host.
 
@@ -72,6 +72,25 @@ Para el historial, en lugar de lo que está pasando ahora, usa `event.list` o `a
 
 El terminal es un TTY interactivo, así que el servidor primero lo silencia (prompts vacíos, sin edición de línea, `stty -echo`) y después ejecuta el comando en una subshell delimitada por marcadores que el eco de la línea escrita no puede contener. El resultado es `{output, exitCode, completed}`; si se agota el tiempo, `completed` es false y una nota avisa de que la salida puede estar incompleta. Los comandos que esperan entrada se detienen al agotarse el tiempo. `cols` y `rows` fijan el tamaño del terminal, para los comandos que ajustan su salida a él (`ps`, `ls`, `top -b`); si se omiten, se usa el tamaño por defecto de Docker. `container.exec` es una acción de escritura: el modo de solo lectura la retira y el modo seguro muestra su vista previa. Si el terminal se rompe, el error dice si el comando ha podido ejecutarse.
 
+### Ejecutar un programa sin shell
+
+`container.exec_command` ejecuta un programa con sus argumentos, cada uno en su propio elemento, y devuelve `{stdout, stderr, exitCode, completed, truncated}`:
+
+```json
+{
+  "action": "container.exec_command",
+  "params": { "containerId": "db", "command": ["sort", "-r"], "stdin": "a\nb\n" }
+}
+```
+
+Funciona en una imagen que no tiene shell, separa las dos salidas y envía `stdin` (hasta 1 MiB) al programa, y después la cierra. No se expanden tuberías, redirecciones ni variables: para eso, y para un comando que necesita un terminal, usa `container.exec`. Necesita Arcane v3.5.1 o posterior, también en el agente del entorno.
+
+- Cualquier código de salida es una respuesta. Un programa que no se puede iniciar es un error, salvo en un host Podman, donde Podman da el código de salida 126 o 127 con el motivo en `stderr`.
+- La salida que pasa de `ARCANE_MCP_MAX_DOWNLOAD_BYTES`, sumando las dos, se omite con `truncated: true`, y el código de salida llega igualmente.
+- Cuando se agota `seconds` (30 por defecto, como mucho 120), `completed` es false y **el programa no se detiene**: sigue en el contenedor, donde `container.processes` lo muestra.
+
+Es una acción de escritura como `container.exec`, y excluir `container.exec` la retira también (consulta [Seguridad](/arcane-mcp/es/safety/#exclusiones)).
+
 ### Escribir al proceso principal de un contenedor
 
 `container.attach` se une al proceso con el que se inició el contenedor, como hace `docker attach`, mientras que `container.exec` abre una shell nueva a su lado. Sirve para las consolas: la de un servidor de juegos o la de un intérprete interactivo. Necesita Arcane v3.4.0 o posterior.
@@ -103,7 +122,7 @@ Estas peticiones no las corta `ARCANE_MCP_TIMEOUT`, porque una descarga grande p
 
 ## Notificaciones de progreso
 
-Cuando un cliente envía una llamada a una herramienta con un token de progreso (`_meta.progressToken` de MCP), las operaciones largas anteriores también informan de su avance mientras se ejecutan, mediante `notifications/progress`: los flujos de progreso por línea (_«abc123 Downloading: 45%»_ cuando Docker da el tamaño de la capa), las ventanas de logs, estadísticas y canal en directo por mensaje recibido, y `container.exec` y `container.attach` por fragmento de salida. Las notificaciones se limitan a dos por segundo como máximo, y una final cierra cada llamada (_«completed (121 event(s))»_, _«collected 12 log line(s): stream closed by Arcane»_). Funciona igual en las tres superficies de herramientas. Una llamada sin token no recibe notificaciones, y el resultado es el mismo en ambos casos.
+Cuando un cliente envía una llamada a una herramienta con un token de progreso (`_meta.progressToken` de MCP), las operaciones largas anteriores también informan de su avance mientras se ejecutan, mediante `notifications/progress`: los flujos de progreso por línea (_«abc123 Downloading: 45%»_ cuando Docker da el tamaño de la capa), las ventanas de logs, estadísticas y canal en directo por mensaje recibido, y `container.exec`, `container.exec_command` y `container.attach` por fragmento de salida. Las notificaciones se limitan a dos por segundo como máximo, y una final cierra cada llamada (_«completed (121 event(s))»_, _«collected 12 log line(s): stream closed by Arcane»_). Funciona igual en las tres superficies de herramientas. Una llamada sin token no recibe notificaciones, y el resultado es el mismo en ambos casos.
 
 ## Descargas
 
@@ -146,4 +165,4 @@ Arcane mueve los ficheros grandes (archivos de imagen, copias de seguridad de vo
 
 `upload.session_get` informa del progreso y `upload.session_delete` abandona una sesión.
 
-Las acciones de archivo que añadió Arcane v3.1.0 van en sentido contrario: `project.export` y `volume.export` empaquetan los ficheros de un proyecto o el contenido de un volumen en una sesión de subida completa de su propio entorno y la devuelven, lista para `project.import` o `volume_backup.upload` allí mismo. Desde Arcane v3.4.0 el archivo de un volumen se queda en su entorno, porque solo se puede volver a leer el de un proyecto. Para llevar este a otro entorno, `upload.chunk_get` lee cada fragmento (un blob incrustado, limitado por `ARCANE_MCP_MAX_DOWNLOAD_BYTES`) y `upload.chunk_put` lo escribe en una sesión creada en el destino. A través de un asistente esto conviene para ficheros de tamaño moderado: cada fragmento pasa por el contexto del modelo en base64.
+Las acciones de archivo que añadió Arcane v3.1.0 van en sentido contrario: `project.export` y `volume.export` empaquetan los ficheros de un proyecto o el contenido de un volumen en una sesión de subida completa de su propio entorno y la devuelven, lista para `project.import` o `volume_backup.upload` allí mismo. `upload.session_download` da cualquiera de los dos archivos entero, hasta `ARCANE_MCP_MAX_DOWNLOAD_BYTES`, y termina su sesión: uno mayor se rechaza antes de descargarlo, y su sesión se conserva. Para llevar un archivo a otro entorno, `upload.chunk_get` lee cada fragmento (un blob incrustado, con el mismo límite) y `upload.chunk_put` lo escribe en una sesión creada en el destino. Arcane, de v3.4.0 a v3.5.0, solo deja volver a leer el archivo de un proyecto. A través de un asistente esto conviene para ficheros de tamaño moderado: cada fragmento pasa por el contexto del modelo en base64.

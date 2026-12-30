@@ -493,12 +493,13 @@ func secretName(name string) bool {
 // env and environment, a sync's preDeployEnv, a global variable's value), a
 // build's buildArgs, request headers (a notification's customHeaders) and the
 // Dockerfile instructions of container.commit (changes), whose ENV sets a
-// variable.
+// variable, or what a program reads: the stdin of container.exec_command and
+// the input of container.attach, which can be a whole file or a password.
 func contentName(name string) bool {
 	n := strings.ToLower(name)
 	return strings.Contains(n, "content") || slices.Contains([]string{
 		"yaml", "manifest", "definition", "env", "environment", "predeployenv", "value",
-		"dockerfileinline", "buildargs", "headers", "customheaders", "changes",
+		"dockerfileinline", "buildargs", "headers", "customheaders", "changes", "stdin", "input",
 	}, n)
 }
 

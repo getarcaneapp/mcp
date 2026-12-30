@@ -7,6 +7,46 @@ This page is for the people who install and run arcane-mcp. It describes each re
 
 ## Unreleased
 
+### Behaviour changes
+
+- **Excluding `container.exec` also removes the new `container.exec_command`**, because both run a command in a container. If you set `ARCANE_MCP_EXCLUDE_TOOLS=container.exec`, you have nothing to change. Excluding only `container.exec_command` leaves `container.exec`. See [Safety](/arcane-mcp/safety/#exclusions).
+- **A registry with a login over plain HTTP** needs `insecure` true on Arcane v3.5.1. Set it with `registry.update` if you browse one. Without it Arcane does not send the saved login and answers 400. A registry on `localhost` or a loopback address is exempt.
+- **`project.destroy` with `removeVolumes`** on Arcane v3.5.1 removes only the volumes the compose file declares now. A volume taken out of the file since the last deploy stays. Remove it with `volume.delete`. When the compose file does not load, or is gone, it removes every volume of the project that its containers mount, declared or not.
+
+### Arcane version
+
+- Made for **Arcane v3.5.1** (v3.5.0 before). An older Arcane 3.x still works: the new actions are refused there with the release that added them, and the help names the main differences of an older release.
+- **551 actions in 55 domains**: 2 new ones, and none removed or renamed.
+
+### New actions
+
+- **`container.exec_command`** runs one program in a container without a shell. It works in an image that has no shell, takes standard input (up to 1 MiB), and returns the standard output, the standard error and the exit code apart. The agent needs Arcane v3.5.1 too. `container.exec` still runs a shell command line, on any Arcane 3.x. At the time limit the program is not stopped, and the answer says so. Like `container.exec`, it runs without asking first. See [Running a program without a shell](/arcane-mcp/streams-and-files/#running-a-program-without-a-shell).
+- **`diagnostics.database_stream`** shows Arcane's own database: its size, its tables with their rows, and its connection pools.
+
+### What Arcane v3.5.1 changes
+
+- **Volume exports can be read back.** `upload.chunk_get` and `upload.session_download` now read the session `volume.export` makes, so a volume can be downloaded, or copied to another environment chunk by chunk. Arcane v3.4.0 to v3.5.0 answers 403. An export over `ARCANE_MCP_MAX_DOWNLOAD_BYTES` is refused before the download and its session stays.
+- **Projects**: `project.destroy` also takes down a project whose compose file does not load, finding its containers by their Compose labels. It answers 409, with nothing removed, when they may belong to another project or when `removeVolumes` would delete a volume none of them uses. A service that ends with exit code 0 no longer fails `project.deploy` or `updateservices` of `project.lifecycle`.
+- **GitOps**: a bidirectional sync pulls the `.env` of `backupDirectory` too, except the keys the project sets itself, and never commits the project's. `gitops.backup_preview` does not show that change. A backup sync removes from the repository a listed file the project no longer has, where an older Arcane fails.
+- **Containers**: `container.redeploy` and `container.edit` keep the static addresses of a container. An edit that sends `networkingConfig` sets only the addresses it names. `container.generate_compose` keeps the options of the container (limits, capabilities, security options, static addresses and more), and its file uses the existing networks and volumes.
+- **Registries and images**: `registry.test` passes for a plain HTTP registry with `insecure` true without the Docker daemon's `insecure-registries`. `registry.repositories` has no maximum `limit`, and 0 or -1 returns every name (100 at most before). `image_update.check_ref` answers a registry failure with its own status (404, 400, 503 or 504), not 500. `image.patch_targets` has `patchRemoved`, true when the patched image is no longer on the host. On Podman, `project.build` and `image.build` refuse a Dockerfile that needs BuildKit and say why.
+- **Swarm**: `swarm.status` says `locked` for a manager that needs its unlock key after a restart, and `swarm.leave` with `force` takes such a manager out of the swarm. The question of `swarm.leave` now says so. `swarm.init` with `autoLockManagers` turns autolock on. `swarm_service.logs` names the task that wrote each line in its `service` field. `swarm_stack.render_config` renders a stack whose config or secret files are not saved yet and names them in `warnings`.
+- **Podman**: `podman_pod.lifecycle` `stop` also stops a pod that is Degraded, and is refused with 409 while a container of the pod is paused. Before, both were reported as completed and nothing stopped. The build cache prune of `system.prune_all` is Podman's image prune, so it also removes the untagged images no container uses, even when `images` is left out. The question says so.
+- **Backups**: `backup.upload_to_s3` and `volume_backup.upload_to_s3` answer 502 when the S3 destination cannot be reached, and 504 when it does not answer within 30 seconds. `project_backup.get` gives the name of the S3 destination and whether the copy is there. A path that is not in a backup, or is a file, answers 404 in `backup.browse_files` and `volume_backup.browse_files`.
+- **Notifications**: `notification.settings_delete` answers 404 for a provider that was never saved, and `notification.test` answers 502, not 500, when the message cannot be delivered.
+- **Short answers**: `server.app_version` and `environment.version` take `releaseNotes: false`, which leaves the text of the release notes out.
+- **Users**: a null `displayName`, `email` or `locale` in `user.update` clears it.
+- **Settings**: `settings.categories` and `settings.search` show connectivity and branding to a caller with `settings:update`, and list `autoUpdate`, `pollingInterval` and `scheduledPruneEnabled` under the job schedules.
+- **Jobs and variables**: `job.run` with `restart` also restarts `filesystem-watcher`, and an unknown job answers 404 there and in `job.list_runs`. `variable.sync_status` names each environment in `environmentName`, and `vulnerability.ignored` also finds a record by its own ID.
+- **Clearer refusals**: 409 for a container already connected to a network or not connected to it, and for a Podman secret name already in use. The 400 of `system.convert_docker_run` gives the reason. With an `APP_URL` that passkeys cannot use, the passkey actions answer 409 and name `ARCANE_APP_URL`. Many messages now say "agent" where they said "environment".
+
+### Fixes
+
+- `project.compose`, `project.runtime`, `project.update` and other actions that return services no longer put null in the structured result for some fields of a service: durations (a healthcheck's, `stop_grace_period`, deployment delays), the `mode` of a config or secret, a ulimit with one value, `extra_hosts`, a build's `ssh` keys and the device rates of `blkio_config`. Arcane sends them in another type than its document says, such as `"30s"` or `"0440"` for a number, and the server now accepts it. See [Output schemas](/arcane-mcp/reference/output-schemas/#relaxed-on-purpose).
+- The `input` of `container.attach` no longer comes back in a safe-mode preview or in the error of a refused call. Only its size does. `stdin` of `container.exec_command` is treated the same way.
+- What a program prints can no longer close the code block it is shown in, in `container.exec`, `container.attach` and the log actions. Text after a line of three backticks looked like the server's own.
+- `upload.session_download` answers with an error, not an empty success, when the file is over `ARCANE_MCP_MAX_DOWNLOAD_BYTES` and the credential may not read the session's size first.
+
 ## v3.1.0 (2026-12-27)
 
 ### Behaviour changes

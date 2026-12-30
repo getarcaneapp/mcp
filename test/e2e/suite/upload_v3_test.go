@@ -18,19 +18,22 @@ import (
 	"time"
 
 	"github.com/jmrplens/arcane-mcp/v3/internal/surfacecall"
+	"github.com/jmrplens/arcane-mcp/v3/test/e2e/harness"
 )
 
-// Scenarios of the upload domain on Arcane v3.4.1 (backend/internal/upload):
+// Scenarios of the upload domain on Arcane v3.5.1 (backend/internal/upload):
 // the session actions themselves, not their consumers (image.upload,
 // volume_backup.upload, build.workspace_upload and project.import have
 // their own scenarios). TestUploadV3_Sessions runs on manager a's local
 // environment with build-workspace and image sessions, which carry no disk
 // budget, so they work whatever the host disk. TestUploadV3_Download and
-// TestUploadV3_Copy run the project-archive sessions, the only ones whose
-// file can be read back (#5341), on agents of their own whose temporary
-// directory is a tmpfs, since Arcane stages them only while 5% of the disk
-// stays free: the reads of one environment, and a project bundle copied
-// chunk by chunk from one agent to another.
+// TestUploadV3_Copy run the sessions whose file can be read back,
+// project-archive (#5341) and, since v3.5.1, the volume-backup ones
+// volume.export makes, on agents of their own whose temporary directory is a
+// tmpfs, since Arcane stages them only while 5% of the disk stays free: the
+// reads of one environment, and a project bundle and a volume copied chunk
+// by chunk from one agent to another. The reads of a volume export on its
+// own environment are in TestVolumeV3_Export.
 // Resources are named mcpe2e-upload-<run>-<surface>-<label>.
 
 // upChunk is the smallest chunk size Arcane accepts, used for every
@@ -128,12 +131,20 @@ func upBlob(res *surfacecall.Result) []byte {
 // the refusals of a create, chunks out of order and re-sent, the kind
 // checks, and a delete refused without confirm with its note and then gone
 // for good. chunk_get and session_download refuse the kinds used here with
-// Arcane's own 403.
+// Arcane's own 403, which on a remote environment reads as one about the
+// credential.
 func TestUploadV3_Sessions(t *testing.T) {
 	EachSurface(t, func(t *T) {
 		id, name, size := upTextSession(t)
 		upGetAndDelete(t, id, name, size)
 		upImageSession(t)
+		const proxied = "You don't have permission to perform this action on this agent"
+		for _, kind := range []string{"image", upWorkspace} {
+			none := map[string]any{"environmentId": pv3EnvID(t, harness.RoleAgent), "kind": kind, "uploadId": "0000000000000000"}
+			upNotReadable(t, "upload.session_download", none, proxied)
+			none["index"] = 0
+			upNotReadable(t, "upload.chunk_get", none, proxied)
+		}
 	})
 }
 
@@ -209,9 +220,10 @@ func upGetAndDelete(t *T, id, name string, size int) {
 	upWantFail(t, "upload.session_get", map[string]any{"kind": "image", "uploadId": id}, false, "session is for build-workspace uploads")
 	upWantFail(t, "upload.session_get", map[string]any{"kind": kind, "uploadId": "0000000000000000"}, false, "Upload session not found")
 
-	// Only project-archive sessions can be read back.
-	upNotReadable(t, "upload.session_download", map[string]any{"kind": kind, "uploadId": id})
-	upNotReadable(t, "upload.chunk_get", map[string]any{"kind": kind, "uploadId": id, "index": 0})
+	// Only exports can be read back.
+	const why = kind + " uploads cannot be downloaded"
+	upNotReadable(t, "upload.session_download", map[string]any{"kind": kind, "uploadId": id}, why)
+	upNotReadable(t, "upload.chunk_get", map[string]any{"kind": kind, "uploadId": id, "index": 0}, why)
 
 	upWantFail(t, "upload.session_delete", map[string]any{"kind": kind, "uploadId": id}, false,
 		"upload.session_delete is destructive", "deleted for good")
@@ -223,12 +235,16 @@ func upGetAndDelete(t *T, id, name string, size int) {
 	upWantFail(t, "upload.session_delete", map[string]any{"kind": kind, "uploadId": id}, true, "Upload session not found")
 }
 
-// upNotReadable checks that reading a session of a kind other than
-// project-archive back answers Arcane's 403: no size refusal of ours, and
-// a hint that does not blame the credential.
-func upNotReadable(t *T, id string, args map[string]any) {
+// upNotReadable checks that reading back a session that is no export
+// answers Arcane's 403 with why: no size refusal of ours, and a hint that
+// does not blame the credential. For a kind nobody reads back it says so.
+func upNotReadable(t *T, id string, args map[string]any, why string) {
 	t.Helper()
-	msg := upWantFail(t, id, args, false, Str(args, "kind")+" uploads cannot be downloaded", "Arcane gives its reason above")
+	hint := "Arcane refuses " + id + " with kind " + Str(args, "kind") + " to every caller, whatever its permissions. It takes kind project-archive or volume-backup."
+	if Str(args, "kind") == upVolume {
+		hint = "Arcane gives its reason above"
+	}
+	msg := upWantFail(t, id, args, false, why, hint)
 	if statusOf(msg) != 403 || strings.Contains(msg, "ARCANE_MCP_MAX_DOWNLOAD_BYTES") || strings.Contains(msg, "refused this credential's access") {
 		t.Fatalf("%s of a %s session: %q", id, Str(args, "kind"), msg)
 	}
@@ -246,15 +262,15 @@ func upImageSession(t *T) {
 	if got := upPut(t, "", "image", Str(img, "id"), 0, bin); got["complete"] != true {
 		t.Fatalf("upload.chunk_put(image) = %v", got)
 	}
-	upNotReadable(t, "upload.chunk_get", map[string]any{"kind": "image", "uploadId": Str(img, "id"), "index": 0})
+	upNotReadable(t, "upload.chunk_get", map[string]any{"kind": "image", "uploadId": Str(img, "id"), "index": 0}, "image uploads cannot be downloaded")
 }
 
-// upReadChunks reads the chunks of a project-archive session of envID, the
-// only kind Arcane reads back (#5341): refused until every chunk is there,
-// a text chunk re-sent before the read comes back with its last bytes, a
-// binary one as an embedded blob byte for byte, and one over the suite's
-// ARCANE_MCP_MAX_DOWNLOAD_BYTES (8 MiB) as a note without bytes. The reads
-// change nothing.
+// upReadChunks reads the chunks of a project-archive session of envID
+// (#5341): refused until every chunk is there, a text chunk re-sent before
+// the read comes back with its last bytes, a binary one as an embedded blob
+// byte for byte, and one over the suite's ARCANE_MCP_MAX_DOWNLOAD_BYTES
+// (8 MiB) as a note without bytes. The reads change nothing. A volume
+// archive sent the same way cannot be read.
 func upReadChunks(t *T, envID string) {
 	t.Helper()
 	const kind = "project-archive"
@@ -311,40 +327,52 @@ func upReadChunks(t *T, envID string) {
 	}
 	t.MustConfirm("upload.session_delete", upArgs(envID, map[string]any{"kind": kind, "uploadId": gid}))
 
-	// A volume-backup session sent to an agent is refused there too.
-	vol := Str(upCreate(t, envID, "volume-backup", map[string]any{"filename": upName(t, "read-vol.tgz"), "size": 4}), "id")
-	upPut(t, envID, "volume-backup", vol, 0, []byte("data"))
-	upNotReadable(t, "upload.chunk_get", upArgs(envID, map[string]any{"kind": "volume-backup", "uploadId": vol, "index": 0}))
+	// A volume-backup session is read back only when volume.export made it
+	// (since Arcane v3.5.1): one sent with chunk_put names no source volume.
+	sent := upCreate(t, envID, upVolume, map[string]any{"filename": upName(t, "read-vol.tgz"), "size": 4})
+	vol := Str(sent, "id")
+	if Str(sent, "source") != "" {
+		t.Fatalf("upload.session_create(volume-backup) = %v, want no source", sent)
+	}
+	upPut(t, envID, upVolume, vol, 0, []byte("data"))
+	const why = "only volume exports can be downloaded"
+	upNotReadable(t, "upload.chunk_get", upArgs(envID, map[string]any{"kind": upVolume, "uploadId": vol, "index": 0}), why)
+	upNotReadable(t, "upload.session_download", upArgs(envID, map[string]any{"kind": upVolume, "uploadId": vol}), why)
 }
 
-// TestUploadV3_Copy copies a project from one agent of its own to another
-// as the actions' texts say: project.export there, the session's chunks
-// read with upload.chunk_get and sent with upload.chunk_put into a session
-// of the same kind, size and chunkSize here, and project.import of it. The
-// source session stays until session_delete.
+// upVolume and upProject are the kinds of the sessions volume.export and
+// project.export make.
+const (
+	upVolume  = "volume-backup"
+	upProject = "project-archive"
+)
+
+// TestUploadV3_Copy copies a project and a volume from one agent of its own
+// to another as the actions' texts say: project.export or volume.export
+// there, the session's chunks read with upload.chunk_get and sent with
+// upload.chunk_put into a session of the same kind, size and chunkSize
+// here, and project.import or volume_backup.upload of it. The source session
+// stays until session_delete.
 func TestUploadV3_Copy(t *testing.T) {
 	src := upAgent(t, "src")
 	if src == "" {
 		return
 	}
 	dst := upAgent(t, "dst")
-	EachSurface(t, func(t *T) { upCopy(t, src, dst) })
+	EachSurface(t, func(t *T) {
+		upCopyProject(t, src, dst)
+		upCopyVolume(t, src, dst)
+	})
 }
 
-// upCopy copies a project of the environment src to dst, on one surface.
-func upCopy(t *T, src, dst string) {
-	const kind = "project-archive"
-	name := upName(t, "copy")
-	const env = "MARK=copied\n"
-	compose := "services:\n  app:\n    image: " + whImage + "\n    command: [\"echo\", \"${MARK}\"]\n"
-	project := pv3Create(t, src, name, compose, env)
-	exported := t.Must("project.export", upArgs(src, map[string]any{"projectId": project}))
-	from := Str(exported, "id")
-	if from == "" || Str(exported, "kind") != kind || Str(exported, "complete") != "true" {
-		t.Fatalf("project.export = %v", exported)
-	}
+// upCopySession copies the export session exported of the environment src
+// to a new session of the same kind on dst, chunk by chunk, and returns the
+// new session's id. The source session is deleted at the end of the
+// scenario.
+func upCopySession(t *T, src, dst string, exported map[string]any) string {
+	t.Helper()
+	kind, from := Str(exported, "kind"), Str(exported, "id")
 	platformCleanup(t, "upload.session_delete", upArgs(src, map[string]any{"kind": kind, "uploadId": from}))
-
 	to := Str(upCreate(t, dst, kind, map[string]any{
 		"filename": Str(exported, "filename"), "size": exported["size"], "chunkSize": exported["chunkSize"],
 	}), "id")
@@ -360,6 +388,63 @@ func upCopy(t *T, src, dst string) {
 	if got := t.Must("upload.session_get", upArgs(dst, map[string]any{"kind": kind, "uploadId": to})); total == 0 || got["complete"] != true {
 		t.Fatalf("the copied session of %d chunks = %v", total, got)
 	}
+	return to
+}
+
+// upDropSource checks that a copy left its source session as it was, then
+// deletes it.
+func upDropSource(t *T, src string, exported map[string]any) {
+	t.Helper()
+	kind, from := Str(exported, "kind"), Str(exported, "id")
+	if kept := t.Must("upload.session_get", upArgs(src, map[string]any{"kind": kind, "uploadId": from})); kept["complete"] != true {
+		t.Fatalf("the source session after the copy = %v", kept)
+	}
+	t.MustConfirm("upload.session_delete", upArgs(src, map[string]any{"kind": kind, "uploadId": from}))
+	upGone(t, src, kind, from)
+}
+
+// upCopyVolume copies the data of a volume from the environment src to a
+// new volume on dst (since Arcane v3.5.1), on one surface. Both agents
+// manage the same daemon, so the copy has another name. composeVolume
+// creates it, without a safety backup.
+func upCopyVolume(t *T, src, dst string) {
+	t.Helper()
+	platformPull(t, "busybox", "1.37")
+	vol, copied := upName(t, "vol"), upName(t, "vol-copy")
+	t.Must("volume.create", map[string]any{"name": vol, "labels": map[string]any{platformLabel: runID}})
+	vbDropVolume(t, vol, src)
+	vbShell(t, "up-copy-fill", vol, "mkdir -p /data/sub && echo hello > /data/a.txt && echo world > /data/sub/b.txt")
+
+	exported := t.Must("volume.export", upArgs(src, map[string]any{"volumeName": vol}))
+	if Str(exported, "kind") != upVolume || Str(exported, "source") != vol || exported["complete"] != true {
+		t.Fatalf("volume.export = %v, want a complete volume-backup session with source %s", exported, vol)
+	}
+	to := upCopySession(t, src, dst, exported)
+	vbDropVolume(t, copied, dst)
+	t.MustConfirm("volume_backup.upload", upArgs(dst, map[string]any{
+		"volumeName": copied, "uploadId": to, "composeVolume": map[string]any{"project": upName(t, "proj"), "key": "data"},
+	}))
+	if got := vbFiles(t, "up-copy-read", copied); got["a.txt"] != "hello\n" || got["sub/b.txt"] != "world\n" {
+		t.Fatalf("%s holds %v, want the files of %s", copied, got, vol)
+	}
+	// The restore used the copy up, the source is still there.
+	upGone(t, dst, upVolume, to)
+	upDropSource(t, src, exported)
+}
+
+// upCopyProject copies a project of the environment src to dst, on one
+// surface.
+func upCopyProject(t *T, src, dst string) {
+	t.Helper()
+	name := upName(t, "copy")
+	const env = "MARK=copied\n"
+	compose := "services:\n  app:\n    image: " + whImage + "\n    command: [\"echo\", \"${MARK}\"]\n"
+	project := pv3Create(t, src, name, compose, env)
+	exported := t.Must("project.export", upArgs(src, map[string]any{"projectId": project}))
+	if Str(exported, "id") == "" || Str(exported, "kind") != upProject || Str(exported, "complete") != "true" {
+		t.Fatalf("project.export = %v", exported)
+	}
+	to := upCopySession(t, src, dst, exported)
 
 	imported := t.Must("project.import", upArgs(dst, map[string]any{"uploadId": to, "name": name}))
 	copyID := Str(imported, "id")
@@ -371,12 +456,8 @@ func upCopy(t *T, src, dst string) {
 		t.Fatalf("project.compose of the copy = %v", c)
 	}
 	// The import used the copy up, the source is still there.
-	upGone(t, dst, to)
-	if kept := t.Must("upload.session_get", upArgs(src, map[string]any{"kind": kind, "uploadId": from})); kept["complete"] != true {
-		t.Fatalf("the source session after the copy = %v", kept)
-	}
-	t.MustConfirm("upload.session_delete", upArgs(src, map[string]any{"kind": kind, "uploadId": from}))
-	upGone(t, src, from)
+	upGone(t, dst, upProject, to)
+	upDropSource(t, src, exported)
 }
 
 // TestUploadV3_Download runs the project-archive sessions on an agent of
@@ -424,7 +505,7 @@ func TestUploadV3_Download(t *testing.T) {
 			t.Fatalf("upload.session_download: filename %q, %s bytes, content not as sent", Str(dl, "filename"), Str(dl, "bytes"))
 		}
 		// Arcane drops the session once it has sent the whole file.
-		upGone(t, envID, id)
+		upGone(t, envID, kind, id)
 		upWantFail(t, "upload.session_download", on(map[string]any{"kind": kind, "uploadId": id}), false, "Upload session not found")
 
 		// A binary archive comes back as an embedded blob, byte for byte.
@@ -437,7 +518,7 @@ func TestUploadV3_Download(t *testing.T) {
 		if Str(res.Data, "encoding") != "base64" || Str(res.Data, "filename") != bname || !bytes.Equal(blob, bin) {
 			t.Fatalf("upload.session_download(binary) = %v, blob of %d bytes", res.Data, len(blob))
 		}
-		upGone(t, envID, Str(bs, "id"))
+		upGone(t, envID, kind, Str(bs, "id"))
 
 		// Over the cap: refused before the download, the session stays.
 		big := upBinary(t, 9<<20)
@@ -449,16 +530,16 @@ func TestUploadV3_Download(t *testing.T) {
 			t.Fatalf("the session refused for its size changed: %v", kept)
 		}
 		t.MustConfirm("upload.session_delete", on(map[string]any{"kind": kind, "uploadId": Str(gs, "id")}))
-		upGone(t, envID, Str(gs, "id"))
+		upGone(t, envID, kind, Str(gs, "id"))
 	})
 }
 
-// upGone waits until a project-archive session of envID answers 404: a
-// download drops it once the whole file was read, just after the answer.
-func upGone(t *T, envID, id string) {
+// upGone waits until a session of envID answers 404: a download drops it
+// once the whole file was read, just after the answer.
+func upGone(t *T, envID, kind, id string) {
 	t.Helper()
 	t.Eventually(15*time.Second, "upload session "+id+" gone", func() bool {
-		res := t.Call("upload.session_get", upArgs(envID, map[string]any{"kind": "project-archive", "uploadId": id}), false)
+		res := t.Call("upload.session_get", upArgs(envID, map[string]any{"kind": kind, "uploadId": id}), false)
 		return res.IsError && strings.Contains(res.Text, "Upload session not found")
 	})
 }

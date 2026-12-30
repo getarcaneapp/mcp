@@ -65,45 +65,6 @@ const (
 	storeSecretStep = "Store the returned key (arc_ followed by 64 hex digits) now: Arcane keeps only its hash, so no action shows it again. A client sends it in the X-API-Key header"
 )
 
-// updateInputSchema is api_key.update's input, the generated one with null
-// allowed where Arcane v3.4.1 takes it. UpdateApiKey (service.go) keeps a
-// field only when the body leaves it out (types.SubmittedBody), so a null
-// expiresAt removes the expiry and a null description clears it, as the
-// web UI sends them (api-key-form-sheet.svelte), while the schema Arcane
-// publishes types both as plain strings, which refused null here and left
-// no way to make a key stop expiring. name stays a string: Arcane refuses a
-// null one as an empty name (400 since v3.4.0). Everything else is the operation's schema as
-// openapi.Parse derives it (numbers as JSON decodes them), so the
-// catalog's input parity check excuses only the two types. The generic
-// executor still sends the call (bindings of update-api-key, a null body
-// field included).
-var updateInputSchema = map[string]any{
-	"type":                 "object",
-	"additionalProperties": false,
-	"required":             []any{"id"},
-	"properties": map[string]any{
-		"id":          map[string]any{"type": "string"},
-		"name":        map[string]any{"type": "string", "minLength": 1.0, "maxLength": 255.0},
-		"description": map[string]any{"type": []any{"string", "null"}, "maxLength": 1000.0},
-		"expiresAt":   map[string]any{"type": []any{"string", "null"}, "format": "date-time"},
-		"permissions": map[string]any{
-			"type":  []any{"array", "null"},
-			"items": map[string]any{"$ref": "#/$defs/ApiKeyPermissionGrant"},
-		},
-	},
-	"$defs": map[string]any{
-		"ApiKeyPermissionGrant": map[string]any{
-			"type":                 "object",
-			"additionalProperties": false,
-			"required":             []any{"permission"},
-			"properties": map[string]any{
-				"environmentId": map[string]any{"type": "string"},
-				"permission":    map[string]any{"type": "string", "minLength": 1.0},
-			},
-		},
-	},
-}
-
 // overlay refines the generated declarations of the api_key domain: discovery
 // hints, narrative, and handlers for actions with behavior of their own.
 var overlay = toolutil.Overlay{
@@ -196,6 +157,10 @@ var overlay = toolutil.Overlay{
 		NextSteps: []string{"To change the key's grants, call `api_key.update` with this id and the whole list shown here, edited, since a list replaces the stored one. Leave permissions out when changing only the name, description or expiry."},
 	},
 	ActionUpdate: {
+		// UpdateApiKey (service.go) keeps a field only when the body leaves
+		// it out (types.SubmittedBody), so a null expiresAt removes the
+		// expiry and a null description clears it. Arcane publishes both as
+		// nullable since v3.5.1, and took null before.
 		Usage: "Changes only the fields sent: name, description, expiry, or the whole permissions list (omit permissions to keep the grants). " +
 			"A null expiresAt removes the expiry. Grants cannot exceed your own nor the owner's role permissions (403). " +
 			"A personal key refuses a permissions list (400), and the static admin key or an environment pairing key (isStatic/isBootstrap in api_key.get) cannot be updated at all (403), nor can a key with no owner (no userId) take a list (403). " +
@@ -223,7 +188,6 @@ var overlay = toolutil.Overlay{
 		ConfirmNote: &toolutil.ConfirmNote{
 			Text: "permissions replaces every grant of the key with the list sent: a grant left out is removed at once, and an empty list or null leaves the key with no permission.",
 		},
-		InputSchema: updateInputSchema,
 		NoNextSteps: "The answer is the updated key with its stored grants, which already shows the change, and Arcane drops its cached copy of the key so the next request made with it uses the change.",
 	},
 	ActionDelete: {

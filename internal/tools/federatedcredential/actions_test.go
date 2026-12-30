@@ -9,12 +9,10 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"io"
-	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"reflect"
-	"slices"
 	"strings"
 	"testing"
 
@@ -22,6 +20,8 @@ import (
 	"github.com/jmrplens/arcane-mcp/v3/internal/arcane"
 	"github.com/jmrplens/arcane-mcp/v3/internal/openapi"
 	"github.com/jmrplens/arcane-mcp/v3/internal/testutil/outputfit"
+	"github.com/jmrplens/arcane-mcp/v3/internal/tools"
+	"github.com/jmrplens/arcane-mcp/v3/internal/tools/actioncatalog"
 	"github.com/jmrplens/arcane-mcp/v3/internal/tools/federatedcredential"
 	"github.com/jmrplens/arcane-mcp/v3/internal/toolutil"
 )
@@ -198,10 +198,17 @@ func TestParamNotes_ArcaneV321(t *testing.T) {
 }
 
 // TestUpdateInput_TakesNull: federated_credential.update takes null for
-// description, environmentId and expiresAt, as Arcane v3.2.1 does, and
-// still refuses a null or blank name and an unknown field.
+// description, environmentId and expiresAt, as Arcane publishes them since
+// v3.5.1, and still refuses a null or blank name and an unknown field.
 func TestUpdateInput_TakesNull(t *testing.T) {
-	s := spec(t, federatedcredential.ActionUpdate)
+	cat, err := tools.BuildCatalog(actioncatalog.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, found := cat.Lookup(federatedcredential.ActionUpdate)
+	if !found {
+		t.Fatal("federated_credential.update missing")
+	}
 	ok := []map[string]any{
 		{"id": "f", "expiresAt": nil},
 		{"id": "f", "description": nil},
@@ -210,7 +217,7 @@ func TestUpdateInput_TakesNull(t *testing.T) {
 		{"id": "f", "expiresAt": "2027-06-30T23:59:59Z", "environmentId": "0", "tokenTtlSeconds": 600},
 	}
 	for _, args := range ok {
-		if err := s.ValidateArgs(args); err != nil {
+		if err = s.ValidateArgs(args); err != nil {
 			t.Errorf("%v refused: %v", args, err)
 		}
 	}
@@ -225,7 +232,7 @@ func TestUpdateInput_TakesNull(t *testing.T) {
 		{"id": "f", "unknown": 1},
 	}
 	for _, args := range bad {
-		if err := s.ValidateArgs(args); err == nil {
+		if err = s.ValidateArgs(args); err == nil {
 			t.Errorf("%v accepted", args)
 		}
 	}
@@ -244,87 +251,6 @@ func updateOperation(t *testing.T) *openapi.Operation {
 		t.Fatal("update-federated-credential not in the vendored spec")
 	}
 	return op
-}
-
-// withoutProse returns the schema node with descriptions and examples
-// removed at every depth. The keys of a properties object are names (the
-// body has a property called description), never prose.
-func withoutProse(v any) any {
-	switch x := v.(type) {
-	case map[string]any:
-		out := make(map[string]any, len(x))
-		for k, e := range x {
-			switch k {
-			case "description", "examples":
-				continue
-			case "properties":
-				named, _ := e.(map[string]any)
-				kept := make(map[string]any, len(named))
-				for name, sub := range named {
-					kept[name] = withoutProse(sub)
-				}
-				out[k] = kept
-				continue
-			}
-			out[k] = withoutProse(e)
-		}
-		return out
-	case []any:
-		out := make([]any, len(x))
-		for i, e := range x {
-			out[i] = withoutProse(e)
-		}
-		return out
-	default:
-		return v
-	}
-}
-
-// roundTrip passes v through JSON, so numbers and slices compare as the
-// validator sees them.
-func roundTrip(t *testing.T, v any) any {
-	t.Helper()
-	raw, err := json.Marshal(v)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var out any
-	if err = json.Unmarshal(raw, &out); err != nil {
-		t.Fatal(err)
-	}
-	return out
-}
-
-// TestUpdateInputSchema_MatchesOperation: the hand schema is the one
-// openapi.Parse derives from update-federated-credential, prose aside,
-// with only description, environmentId and expiresAt widened to take
-// null. A later Arcane release that changes the body fails here, so the
-// hand schema is brought along.
-func TestUpdateInputSchema_MatchesOperation(t *testing.T) {
-	want, ok := withoutProse(updateOperation(t).InputSchema()).(map[string]any)
-	if !ok {
-		t.Fatal("the operation's input schema is not an object")
-	}
-	got, ok := withoutProse(spec(t, federatedcredential.ActionUpdate).InputSchema).(map[string]any)
-	if !ok {
-		t.Fatal("the hand input schema is not an object")
-	}
-	wantProps, _ := want["properties"].(map[string]any)
-	gotProps, _ := got["properties"].(map[string]any)
-	if w, g := slices.Sorted(maps.Keys(wantProps)), slices.Sorted(maps.Keys(gotProps)); !slices.Equal(w, g) {
-		t.Fatalf("properties = %v, the operation has %v", g, w)
-	}
-	for _, name := range []string{"description", "environmentId", "expiresAt"} {
-		p, _ := gotProps[name].(map[string]any)
-		if !reflect.DeepEqual(p["type"], []any{"string", "null"}) {
-			t.Errorf("%s type = %v, want string or null", name, p["type"])
-		}
-		wp, _ := wantProps[name].(map[string]any)
-		wp["type"] = p["type"]
-	}
-	if !reflect.DeepEqual(roundTrip(t, got), roundTrip(t, want)) {
-		t.Errorf("hand schema departs from the operation's beyond the three nullable types:\n got %v\nwant %v", roundTrip(t, got), roundTrip(t, want))
-	}
 }
 
 // TestUpdate_SendsNull: the generic executor sends a null expiresAt,

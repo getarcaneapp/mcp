@@ -14,7 +14,9 @@
 # (its path names no environment). argument names the argument whose value
 # chooses the permission Arcane checks (a merged ?action= operation), and
 # values the permissions of each value: permissions are then all of them,
-# and a call needs those of the value it passes. credentials are the
+# and a call needs those of the value it passes. refused are the other
+# values of that argument, which the handler refuses for every caller, as the
+# action's note in permission-notes.yaml declares. credentials are the
 # credentials that can succeed on the action: what Arcane's authentication
 # takes on the route, api_key (a user API key in X-API-Key),
 # environment_token (an environment access token in X-API-Key) and session
@@ -24,13 +26,13 @@
 # narrowed when the handler takes fewer. What a handler checks beyond its
 # route is in permission-notes.yaml.
 #
-# 549 actions: 445 need a permission, 34 a global administrator, 39 a
+# 551 actions: 447 need a permission, 34 a global administrator, 39 a
 # signed-in caller, 31 no authentication. 245 permissions, 160 of them
 # environment-scoped.
-# Credentials: 310 api_key+environment_token+session, 191 api_key+session, 1 environment_token, 16 session.
-# 1 with a permission only a global grant satisfies, 15 with permissions chosen
+# Credentials: 311 api_key+environment_token+session, 192 api_key+session, 1 environment_token, 16 session.
+# 1 with a permission only a global grant satisfies, 17 with permissions chosen
 # by an argument.
-arcane: v3.5.0
+arcane: v3.5.1
 permissions:
   activities:cancel: {scope: environment, roles: [role_admin, role_deployer, role_editor, role_no_shell_editor]}
   activities:delete: {scope: environment, roles: [role_admin, role_editor, role_no_shell_editor]}
@@ -344,7 +346,7 @@ actions:
   build.workspace_get: {access: permission, permissions: [build-workspaces:list], credentials: [api_key, environment_token, session], routes: [get-build-workspace], sources: [backend/internal/build/children/workspace/module.go:20]}
   build.workspace_update: {access: permission, permissions: [build-workspaces:read], credentials: [api_key, environment_token, session], routes: [update-build-workspace], sources: [backend/internal/build/children/workspace/module.go:47]}
   build.workspace_upload: {access: permission, permissions: [build-workspaces:create], credentials: [api_key, environment_token, session], routes: [upload-build-workspace-file], sources: [backend/internal/build/children/workspace/module.go:58]}
-  container.attach: {access: permission, permissions: [containers:exec], credentials: [api_key, environment_token, session], routes: [ws-container-attach], sources: [backend/api/ws/proxy_permissions.go:44]}
+  container.attach: {access: permission, permissions: [containers:exec], credentials: [api_key, environment_token, session], routes: [ws-container-attach], sources: [backend/api/ws/proxy_permissions.go:50]}
   container.commit: {access: permission, permissions: [images:commit], credentials: [api_key, environment_token, session], routes: [commit-container], sources: [backend/internal/container/module.go:145]}
   container.counts: {access: permission, permissions: [containers:list], credentials: [api_key, environment_token, session], routes: [container-status-counts], sources: [backend/internal/container/module.go:81]}
   container.create: {access: permission, permissions: [containers:create], credentials: [api_key, environment_token, session], routes: [create-container], sources: [backend/internal/container/module.go:91]}
@@ -352,6 +354,7 @@ actions:
   container.edit: {access: permission, permissions: [containers:update], credentials: [api_key, environment_token, session], routes: [edit-container], sources: [backend/internal/container/module.go:185]}
   container.edit_config: {access: permission, permissions: [containers:read], credentials: [api_key, environment_token, session], routes: [get-container-edit-config], sources: [backend/internal/container/module.go:175]}
   container.exec: {access: permission, permissions: [containers:exec], credentials: [api_key, environment_token, session], routes: [ws-container-terminal], sources: [backend/api/ws/proxy_permissions.go:38]}
+  container.exec_command: {access: permission, permissions: [containers:exec], credentials: [api_key, environment_token, session], routes: [ws-container-exec], sources: [backend/api/ws/proxy_permissions.go:44]}
   container.generate_compose: {access: permission, permissions: [containers:read], credentials: [api_key, environment_token, session], routes: [generate-compose], sources: [backend/internal/container/module.go:165]}
   container.get: {access: permission, permissions: [containers:read], credentials: [api_key, environment_token, session], routes: [get-container], sources: [backend/internal/container/module.go:100]}
   container.lifecycle: {access: permission, permissions: [containers:kill, containers:pause, containers:restart, containers:start, containers:stop], argument: action, values: {kill: [containers:kill], pause: [containers:pause], restart: [containers:restart], start: [containers:start], stop: [containers:stop], unpause: [containers:pause]}, credentials: [api_key, environment_token, session], routes: [container-action], sources: [backend/internal/container/module.go:128]}
@@ -366,7 +369,8 @@ actions:
   container.stats_all: {access: permission, permissions: [containers:read], credentials: [api_key, environment_token, session], routes: [ws-containers-stats], sources: [backend/api/ws/proxy_permissions.go:20]}
   container.swarm_task_hostnames: {access: permission, permissions: [containers:read], credentials: [api_key, environment_token, session], routes: [get-swarm-task-hostnames], sources: [backend/internal/container/module.go:109]}
   diagnostics.actors: {access: permission, permissions: [diagnostics:read], credentials: [api_key, session], routes: [get-environment-actor-diagnostics], sources: [backend/api/handlers/diagnostics.go:40]}
-  diagnostics.actors_stream: {access: permission, permissions: [diagnostics:read], credentials: [api_key, session], routes: [ws-diagnostics-actors-stream], sources: [backend/api/ws/diagnostics.go:58]}
+  diagnostics.actors_stream: {access: permission, permissions: [diagnostics:read], credentials: [api_key, session], routes: [ws-diagnostics-actors-stream], sources: [backend/api/ws/diagnostics.go:59]}
+  diagnostics.database_stream: {access: permission, permissions: [diagnostics:read], credentials: [api_key, session], routes: [ws-diagnostics-database-stream], sources: [backend/api/ws/diagnostics.go:65]}
   diagnostics.goroutines: {access: permission, permissions: [diagnostics:read], credentials: [api_key, session], routes: [get-environment-goroutine-diagnostics], sources: [backend/api/handlers/diagnostics.go:50]}
   diagnostics.pprof_cmdline: {access: permission, permissions: [diagnostics:profile], credentials: [api_key, session], routes: [pprof-cmdline], sources: [backend/api/handlers/diagnostics.go:133]}
   diagnostics.pprof_cpu_profile: {access: permission, permissions: [diagnostics:profile], credentials: [api_key, session], routes: [pprof-profile], sources: [backend/api/handlers/diagnostics.go:142]}
@@ -374,9 +378,9 @@ actions:
   diagnostics.pprof_profile: {access: permission, permissions: [diagnostics:profile], credentials: [api_key, session], routes: [pprof-named-profile], sources: [backend/api/handlers/diagnostics.go:178]}
   diagnostics.pprof_symbol: {access: permission, permissions: [diagnostics:profile], credentials: [api_key, session], routes: [pprof-symbol-lookup], sources: [backend/api/handlers/diagnostics.go:151]}
   diagnostics.pprof_trace: {access: permission, permissions: [diagnostics:profile], credentials: [api_key, session], routes: [pprof-trace], sources: [backend/api/handlers/diagnostics.go:169]}
-  diagnostics.run_command: {access: permission, permissions: [diagnostics:read], credentials: [api_key, session], routes: [ws-diagnostics-command], sources: [backend/api/ws/diagnostics.go:52]}
-  diagnostics.server_logs: {access: permission, permissions: [diagnostics:read], credentials: [api_key, session], routes: [ws-diagnostics-logs-stream], sources: [backend/api/ws/diagnostics.go:64]}
-  diagnostics.snapshot: {access: permission, permissions: [diagnostics:read], credentials: [api_key, session], routes: [ws-diagnostics-stream], sources: [backend/api/ws/diagnostics.go:52]}
+  diagnostics.run_command: {access: permission, permissions: [diagnostics:read], credentials: [api_key, session], routes: [ws-diagnostics-command], sources: [backend/api/ws/diagnostics.go:53]}
+  diagnostics.server_logs: {access: permission, permissions: [diagnostics:read], credentials: [api_key, session], routes: [ws-diagnostics-logs-stream], sources: [backend/api/ws/diagnostics.go:71]}
+  diagnostics.snapshot: {access: permission, permissions: [diagnostics:read], credentials: [api_key, session], routes: [ws-diagnostics-stream], sources: [backend/api/ws/diagnostics.go:53]}
   environment.create: {access: permission, permissions: [environments:create], credentials: [api_key, session], routes: [createEnvironment], sources: [backend/internal/environment/module.go:102]}
   environment.delete: {access: permission, permissions: [environments:delete], credentials: [api_key, session], routes: [deleteEnvironment], sources: [backend/internal/environment/module.go:132]}
   environment.deployment_snippets: {access: permission, permissions: [environments:pair], credentials: [api_key, session], routes: [getDeploymentSnippets], sources: [backend/internal/environment/module.go:183]}
@@ -449,23 +453,23 @@ actions:
   group.role_assignments_set: {access: admin, credentials: [api_key, session], routes: [set-group-role-assignments], sources: [backend/internal/group/module.go:118]}
   group.update: {access: admin, credentials: [api_key, session], routes: [update-group], sources: [backend/internal/group/module.go:70]}
   image.attestations: {access: permission, permissions: [images:read], credentials: [api_key, environment_token, session], routes: [get-image-attestations], sources: [backend/internal/image/children/attestations/module.go:14]}
-  image.build: {access: permission, permissions: [images:build], credentials: [api_key, environment_token, session], routes: [build-image], sources: [backend/internal/image/module.go:195]}
-  image.build_get: {access: permission, permissions: [images:read], credentials: [api_key, environment_token, session], routes: [get-image-build], sources: [backend/internal/image/module.go:217]}
-  image.build_list: {access: permission, permissions: [images:list], credentials: [api_key, environment_token, session], routes: [list-image-builds], sources: [backend/internal/image/module.go:206]}
-  image.counts: {access: permission, permissions: [images:list], credentials: [api_key, environment_token, session], routes: [get-image-usage-counts], sources: [backend/internal/image/module.go:114]}
-  image.delete: {access: permission, permissions: [images:delete], credentials: [api_key, environment_token, session], routes: [remove-image], sources: [backend/internal/image/module.go:175]}
-  image.export: {access: permission, permissions: [images:read], credentials: [api_key, environment_token, session], routes: [export-image], sources: [backend/internal/image/module.go:155]}
-  image.get: {access: permission, permissions: [images:read], credentials: [api_key, environment_token, session], routes: [get-image], sources: [backend/internal/image/module.go:165]}
-  image.history: {access: permission, permissions: [images:read], credentials: [api_key, environment_token, session], routes: [get-image-history], sources: [backend/internal/image/module.go:145]}
-  image.list: {access: permission, permissions: [images:list], credentials: [api_key, environment_token, session], routes: [list-images], sources: [backend/internal/image/module.go:103]}
+  image.build: {access: permission, permissions: [images:build], credentials: [api_key, environment_token, session], routes: [build-image], sources: [backend/internal/image/module.go:198]}
+  image.build_get: {access: permission, permissions: [images:read], credentials: [api_key, environment_token, session], routes: [get-image-build], sources: [backend/internal/image/module.go:220]}
+  image.build_list: {access: permission, permissions: [images:list], credentials: [api_key, environment_token, session], routes: [list-image-builds], sources: [backend/internal/image/module.go:209]}
+  image.counts: {access: permission, permissions: [images:list], credentials: [api_key, environment_token, session], routes: [get-image-usage-counts], sources: [backend/internal/image/module.go:117]}
+  image.delete: {access: permission, permissions: [images:delete], credentials: [api_key, environment_token, session], routes: [remove-image], sources: [backend/internal/image/module.go:178]}
+  image.export: {access: permission, permissions: [images:read], credentials: [api_key, environment_token, session], routes: [export-image], sources: [backend/internal/image/module.go:158]}
+  image.get: {access: permission, permissions: [images:read], credentials: [api_key, environment_token, session], routes: [get-image], sources: [backend/internal/image/module.go:168]}
+  image.history: {access: permission, permissions: [images:read], credentials: [api_key, environment_token, session], routes: [get-image-history], sources: [backend/internal/image/module.go:148]}
+  image.list: {access: permission, permissions: [images:list], credentials: [api_key, environment_token, session], routes: [list-images], sources: [backend/internal/image/module.go:106]}
   image.patch: {access: permission, permissions: [images:patch], credentials: [api_key, environment_token, session], routes: [patch-image], sources: [backend/internal/image/children/patch/module.go:32]}
   image.patch_targets: {access: permission, permissions: [vulnerabilities:list], credentials: [api_key, environment_token, session], routes: [list-image-patch-targets], sources: [backend/internal/image/children/patch/module.go:23]}
   image.patches: {access: permission, permissions: [images:list], credentials: [api_key, environment_token, session], routes: [list-image-patches], sources: [backend/internal/image/children/patch/module.go:20]}
-  image.prune: {access: permission, permissions: [images:prune], credentials: [api_key, environment_token, session], routes: [prune-images], sources: [backend/internal/image/module.go:227]}
-  image.pull: {access: permission, permissions: [images:pull], credentials: [api_key, environment_token, session], routes: [pull-image], sources: [backend/internal/image/module.go:185]}
-  image.search: {access: permission, permissions: [images:read], credentials: [api_key, environment_token, session], routes: [search-images], sources: [backend/internal/image/module.go:125]}
-  image.tag: {access: permission, permissions: [images:tag], credentials: [api_key, environment_token, session], routes: [tag-image], sources: [backend/internal/image/module.go:135]}
-  image.upload: {access: permission, permissions: [images:upload], credentials: [api_key, environment_token, session], routes: [upload-image], sources: [backend/internal/image/module.go:238]}
+  image.prune: {access: permission, permissions: [images:prune], credentials: [api_key, environment_token, session], routes: [prune-images], sources: [backend/internal/image/module.go:230]}
+  image.pull: {access: permission, permissions: [images:pull], credentials: [api_key, environment_token, session], routes: [pull-image], sources: [backend/internal/image/module.go:188]}
+  image.search: {access: permission, permissions: [images:read], credentials: [api_key, environment_token, session], routes: [search-images], sources: [backend/internal/image/module.go:128]}
+  image.tag: {access: permission, permissions: [images:tag], credentials: [api_key, environment_token, session], routes: [tag-image], sources: [backend/internal/image/module.go:138]}
+  image.upload: {access: permission, permissions: [images:upload], credentials: [api_key, environment_token, session], routes: [upload-image], sources: [backend/internal/image/module.go:241]}
   image_update.check_by_id: {access: permission, permissions: [image-updates:check], credentials: [api_key, environment_token, session], routes: [check-image-update-by-id], sources: [backend/internal/imageupdate/module.go:67]}
   image_update.check_by_id_refresh: {access: permission, permissions: [image-updates:check], credentials: [api_key, environment_token, session], routes: [check-image-update-by-id-post], sources: [backend/internal/imageupdate/module.go:76]}
   image_update.check_images: {access: permission, permissions: [image-updates:check], credentials: [api_key, environment_token, session], routes: [check-images], sources: [backend/internal/imageupdate/module.go:85]}
@@ -697,7 +701,7 @@ actions:
   swarm_service.delete: {access: permission, permissions: [swarm-services:delete], credentials: [api_key, environment_token, session], routes: [delete-swarm-service], sources: [backend/internal/swarm/children/services/module.go:75]}
   swarm_service.get: {access: permission, permissions: [swarm-services:read], credentials: [api_key, environment_token, session], routes: [get-swarm-service], sources: [backend/internal/swarm/children/services/module.go:30]}
   swarm_service.list: {access: permission, permissions: [swarm-services:list], credentials: [api_key, environment_token, session], routes: [list-swarm-services], sources: [backend/internal/swarm/children/services/module.go:14]}
-  swarm_service.logs: {access: permission, permissions: [swarm-services:logs], credentials: [api_key, environment_token, session], routes: [ws-swarm-service-logs], sources: [backend/api/ws/proxy_permissions.go:50]}
+  swarm_service.logs: {access: permission, permissions: [swarm-services:logs], credentials: [api_key, environment_token, session], routes: [ws-swarm-service-logs], sources: [backend/api/ws/proxy_permissions.go:56]}
   swarm_service.redeploy: {access: permission, permissions: [swarm-services:update], credentials: [api_key, environment_token, session], routes: [swarm-service-action], sources: [backend/internal/swarm/children/services/module.go:105]}
   swarm_service.scale: {access: permission, permissions: [swarm-services:update], credentials: [api_key, environment_token, session], routes: [scale-swarm-service], sources: [backend/internal/swarm/children/services/module.go:124]}
   swarm_service.tasks: {access: permission, permissions: [swarm-services:read], credentials: [api_key, environment_token, session], routes: [list-swarm-service-tasks], sources: [backend/internal/swarm/children/services/module.go:90]}
@@ -722,7 +726,7 @@ actions:
   system.health: {access: permission, permissions: [system:read], credentials: [api_key, environment_token, session], routes: [system-health], sources: [backend/internal/system/module.go:55]}
   system.metrics: {access: permission, permissions: [system:read], credentials: [api_key, environment_token, session], routes: [get-host-metrics], sources: [backend/internal/metrics/module.go:27]}
   system.prune_all: {access: permission, permissions: [system:prune], credentials: [api_key, environment_token, session], routes: [prune-all], sources: [backend/internal/system/children/prune/module.go:14]}
-  system.stats: {access: permission, permissions: [system:read], credentials: [api_key, environment_token, session], routes: [ws-system-stats], sources: [backend/api/ws/proxy_permissions.go:56]}
+  system.stats: {access: permission, permissions: [system:read], credentials: [api_key, environment_token, session], routes: [ws-system-stats], sources: [backend/api/ws/proxy_permissions.go:62]}
   system.temperatures: {access: permission, permissions: [system:read], credentials: [api_key, environment_token, session], routes: [get-host-temperatures], sources: [backend/internal/system/module.go:76]}
   system.upgrade: {access: permission, permissions: [system:upgrade], credentials: [api_key, environment_token, session], routes: [trigger-upgrade], sources: [backend/internal/system/children/upgrade/module.go:28]}
   system.upgrade_check: {access: permission, permissions: [system:read], credentials: [api_key, environment_token, session], routes: [check-upgrade], sources: [backend/internal/system/children/upgrade/module.go:17]}
@@ -752,12 +756,12 @@ actions:
   updater.project_check: {access: permission, permissions: [image-updates:check], credentials: [api_key, environment_token, session], routes: [check-project-updates], sources: [backend/internal/updater/module.go:42]}
   updater.run: {access: permission, permissions: [image-updates:apply], credentials: [api_key, environment_token, session], routes: [run-updater], sources: [backend/internal/updater/module.go:50]}
   updater.status: {access: permission, permissions: [image-updates:read], credentials: [api_key, environment_token, session], routes: [get-updater-status], sources: [backend/internal/updater/module.go:78]}
-  upload.chunk_get: {access: permission, permissions: [projects:export], credentials: [api_key, environment_token, session], routes: [read-upload-chunk], sources: [backend/internal/upload/module.go:67]}
-  upload.chunk_put: {access: permission, permissions: [build-workspaces:create, images:upload, projects:create, volumes:upload], argument: kind, values: {build-workspace: [build-workspaces:create], image: [images:upload], project-archive: [projects:create], volume-backup: [volumes:upload]}, credentials: [api_key, environment_token, session], routes: [upload-chunk], sources: [backend/internal/upload/module.go:54]}
-  upload.session_create: {access: permission, permissions: [build-workspaces:create, images:upload, projects:create, volumes:upload], argument: kind, values: {build-workspace: [build-workspaces:create], image: [images:upload], project-archive: [projects:create], volume-backup: [volumes:upload]}, credentials: [api_key, environment_token, session], routes: [create-upload-session], sources: [backend/internal/upload/module.go:43]}
-  upload.session_delete: {access: permission, permissions: [build-workspaces:create, images:upload, projects:create, volumes:upload], argument: kind, values: {build-workspace: [build-workspaces:create], image: [images:upload], project-archive: [projects:create], volume-backup: [volumes:upload]}, credentials: [api_key, environment_token, session], routes: [delete-upload-session], sources: [backend/internal/upload/module.go:98]}
-  upload.session_download: {access: permission, permissions: [projects:export], credentials: [api_key, environment_token, session], routes: [download-upload-session], sources: [backend/internal/upload/module.go:77]}
-  upload.session_get: {access: permission, permissions: [build-workspaces:create, images:upload, projects:create, volumes:upload], argument: kind, values: {build-workspace: [build-workspaces:create], image: [images:upload], project-archive: [projects:create], volume-backup: [volumes:upload]}, credentials: [api_key, environment_token, session], routes: [get-upload-session], sources: [backend/internal/upload/module.go:87]}
+  upload.chunk_get: {access: permission, permissions: [projects:export, volumes:backup], argument: kind, values: {project-archive: [projects:export], volume-backup: [volumes:backup]}, refused: [build-workspace, image], credentials: [api_key, environment_token, session], routes: [read-upload-chunk], sources: [backend/internal/upload/module.go:66]}
+  upload.chunk_put: {access: permission, permissions: [build-workspaces:create, images:upload, projects:create, volumes:upload], argument: kind, values: {build-workspace: [build-workspaces:create], image: [images:upload], project-archive: [projects:create], volume-backup: [volumes:upload]}, credentials: [api_key, environment_token, session], routes: [upload-chunk], sources: [backend/internal/upload/module.go:53]}
+  upload.session_create: {access: permission, permissions: [build-workspaces:create, images:upload, projects:create, volumes:upload], argument: kind, values: {build-workspace: [build-workspaces:create], image: [images:upload], project-archive: [projects:create], volume-backup: [volumes:upload]}, credentials: [api_key, environment_token, session], routes: [create-upload-session], sources: [backend/internal/upload/module.go:42]}
+  upload.session_delete: {access: permission, permissions: [build-workspaces:create, images:upload, projects:create, volumes:upload], argument: kind, values: {build-workspace: [build-workspaces:create], image: [images:upload], project-archive: [projects:create], volume-backup: [volumes:upload]}, credentials: [api_key, environment_token, session], routes: [delete-upload-session], sources: [backend/internal/upload/module.go:99]}
+  upload.session_download: {access: permission, permissions: [projects:export, volumes:backup], argument: kind, values: {project-archive: [projects:export], volume-backup: [volumes:backup]}, refused: [build-workspace, image], credentials: [api_key, environment_token, session], routes: [download-upload-session], sources: [backend/internal/upload/module.go:77]}
+  upload.session_get: {access: permission, permissions: [build-workspaces:create, images:upload, projects:create, volumes:upload], argument: kind, values: {build-workspace: [build-workspaces:create], image: [images:upload], project-archive: [projects:create], volume-backup: [volumes:upload]}, credentials: [api_key, environment_token, session], routes: [get-upload-session], sources: [backend/internal/upload/module.go:88]}
   user.avatar: {access: public, routes: [getUserAvatar], sources: [backend/internal/user/module.go:94]}
   user.create: {access: permission, permissions: [users:create], credentials: [api_key, session], routes: [createUser], sources: [backend/internal/user/module.go:52]}
   user.delete: {access: permission, permissions: [users:delete], credentials: [api_key, session], routes: [deleteUser], sources: [backend/internal/user/module.go:82]}

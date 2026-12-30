@@ -181,8 +181,8 @@ func TestStateCookieExample(t *testing.T) {
 }
 
 // TestUpdateInput_TakesNull: role_mapping_update takes a null environmentId
-// (the mapping becomes global), as Arcane v3.2.1 does, and still refuses a
-// null claimValue or roleId and unknown fields.
+// (the mapping becomes global), as Arcane publishes it since v3.5.1, and
+// still refuses a null claimValue or roleId and unknown fields.
 func TestUpdateInput_TakesNull(t *testing.T) {
 	s := lookup(t, oidc.ActionRoleMappingUpdate)
 	for _, args := range []map[string]any{
@@ -220,90 +220,6 @@ func updateOperation(t *testing.T) *openapi.Operation {
 		t.Fatal("update-oidc-role-mapping not in the vendored spec")
 	}
 	return op
-}
-
-// withoutProse returns the schema node with descriptions and examples
-// removed at every depth. The keys of a properties object are names, never
-// prose.
-func withoutProse(v any) any {
-	switch x := v.(type) {
-	case map[string]any:
-		out := make(map[string]any, len(x))
-		for k, e := range x {
-			switch k {
-			case "description", "examples":
-				continue
-			case "properties":
-				named, _ := e.(map[string]any)
-				kept := make(map[string]any, len(named))
-				for name, sub := range named {
-					kept[name] = withoutProse(sub)
-				}
-				out[k] = kept
-				continue
-			}
-			out[k] = withoutProse(e)
-		}
-		return out
-	case []any:
-		out := make([]any, len(x))
-		for i, e := range x {
-			out[i] = withoutProse(e)
-		}
-		return out
-	default:
-		return v
-	}
-}
-
-// roundTrip passes v through JSON, so values compare as the validator
-// sees them.
-func roundTrip(t *testing.T, v any) any {
-	t.Helper()
-	raw, err := json.Marshal(v)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var out any
-	if err = json.Unmarshal(raw, &out); err != nil {
-		t.Fatal(err)
-	}
-	return out
-}
-
-// TestUpdateInputSchema_MatchesOperation: the hand schema is the one
-// openapi.Parse derives from update-oidc-role-mapping, prose aside, with
-// only environmentId widened to take null. A later Arcane release that
-// changes the body fails here, so the hand schema is brought along.
-func TestUpdateInputSchema_MatchesOperation(t *testing.T) {
-	want, ok := withoutProse(updateOperation(t).InputSchema()).(map[string]any)
-	if !ok {
-		t.Fatal("the operation's input schema is not an object")
-	}
-	var hand map[string]any
-	for _, s := range oidc.Specs() {
-		if s.ID == oidc.ActionRoleMappingUpdate {
-			hand = s.InputSchema
-		}
-	}
-	got, ok := withoutProse(hand).(map[string]any)
-	if !ok {
-		t.Fatal("the hand input schema is not an object")
-	}
-	wantProps, _ := want["properties"].(map[string]any)
-	gotProps, _ := got["properties"].(map[string]any)
-	if w, g := slices.Sorted(maps.Keys(wantProps)), slices.Sorted(maps.Keys(gotProps)); !slices.Equal(w, g) {
-		t.Fatalf("properties = %v, the operation has %v", g, w)
-	}
-	p, _ := gotProps["environmentId"].(map[string]any)
-	if !reflect.DeepEqual(p["type"], []any{"string", "null"}) {
-		t.Errorf("environmentId type = %v, want string or null", p["type"])
-	}
-	wp, _ := wantProps["environmentId"].(map[string]any)
-	wp["type"] = p["type"]
-	if !reflect.DeepEqual(roundTrip(t, got), roundTrip(t, want)) {
-		t.Errorf("hand schema departs from the operation's beyond the nullable environmentId:\n got %v\nwant %v", roundTrip(t, got), roundTrip(t, want))
-	}
 }
 
 // TestUpdate_SendsNull: the generic executor sends a null environmentId in

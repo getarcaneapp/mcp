@@ -163,8 +163,24 @@ func platformPull(t *T, image, tag string) {
 }
 
 // platformContainer creates and starts a labeled helper container,
-// removes it at the end of the test, and returns its ID.
+// removes it at the end of the test, and returns its ID. Its volumes stay:
+// the named ones may still be needed by the test.
 func platformContainer(t *T, params map[string]any) string {
+	t.Helper()
+	return platformCreate(t, params, map[string]any{"force": true})
+}
+
+// platformRegistryContainer is platformContainer for a registry:2, whose
+// storage is an anonymous volume: it is removed with the container.
+func platformRegistryContainer(t *T, params map[string]any) string {
+	t.Helper()
+	params["image"] = platformRegistryImage + ":2"
+	return platformCreate(t, params, map[string]any{"force": true, "volumes": true})
+}
+
+// platformCreate creates and starts a container with the run's label and
+// deletes it at the end of the test with the parameters of remove.
+func platformCreate(t *T, params, remove map[string]any) string {
 	t.Helper()
 	labels, _ := params["labels"].(map[string]any)
 	if labels == nil {
@@ -177,7 +193,8 @@ func platformContainer(t *T, params map[string]any) string {
 	if id == "" {
 		t.Fatalf("container.create returned no id: %v", created)
 	}
-	platformCleanup(t, "container.delete", map[string]any{"containerId": id, "force": true})
+	remove["containerId"] = id
+	platformCleanup(t, "container.delete", remove)
 	return id
 }
 

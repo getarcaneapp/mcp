@@ -30,7 +30,7 @@ func generatedSpecs() []toolutil.ActionSpec {
 			OperationID: "read-upload-chunk", Method: "GET", Path: "/agents/{id}/uploads/{kind}/{uploadId}/chunks/{index}",
 			Since:       "v3.1.0",
 			Title:       "Read a chunk",
-			Description: "Download the bytes of one received chunk of a project-archive upload session",
+			Description: "Download the bytes of one received chunk of a project-archive or volume-backup upload session",
 			Mutating:    false, Destructive: false, Idempotent: true,
 		},
 		{
@@ -59,7 +59,7 @@ func generatedSpecs() []toolutil.ActionSpec {
 			OperationID: "download-upload-session", Method: "GET", Path: "/agents/{id}/uploads/{kind}/{uploadId}/download",
 			Since:       "v3.2.0",
 			Title:       "Download an upload session",
-			Description: "Stream the file of a complete project-archive upload session. The session is deleted once the whole file was sent",
+			Description: "Stream the file of a complete project-archive or volume-backup upload session. The session is deleted once the whole file was sent",
 			Mutating:    true, Destructive: false, Idempotent: false,
 		},
 		{

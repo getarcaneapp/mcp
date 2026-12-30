@@ -120,6 +120,9 @@ func (t *tableNames) writeEntry(b *bytes.Buffer, id string, a inventory.ActionAc
 		}
 		b.WriteString("}")
 	}
+	if len(a.Refused) > 0 {
+		fmt.Fprintf(b, ", Refused: %s", sliceOf(a.Refused, func(v string) string { return t.value(a.Argument, v) }))
+	}
 	if len(a.Global) > 0 {
 		fmt.Fprintf(b, ", Global: %s", t.permissions(a.Global))
 	}

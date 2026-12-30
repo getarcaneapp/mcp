@@ -58,6 +58,11 @@ const (
 	runningContainerIDNote = containerIDNote + " The container must be running."
 )
 
+// staticAddressNote is what a redeploy and an edit do with the static
+// addresses of the old container (container/service.go inspectForRecreate
+// and buildCleanNetworkingConfig, Arcane v3.5.1).
+const staticAddressNote = " Its static addresses are kept since Arcane v3.5.1, except those of a running container on a Swarm network. An older Arcane or agent drops them, and Docker then assigns others."
+
 // pruneNote is what the pruneAfterUpdating setting adds to a redeploy and an
 // edit (container/service.go:1200 and PruneAfterUpdate and RemoveImage in
 // image/service.go:396-470, Arcane v3.4.1). Docker removes an image by ID
@@ -147,9 +152,9 @@ var overlay = toolutil.Overlay{
 	ActionExec: {
 		Title:          "Run a command in a container",
 		Description:    "Run one shell command inside a running container through Arcane's container terminal and return its output and exit code",
-		Usage:          "containerId (ID or name) from container.list. The container must be running and contain the shell (default /bin/sh, change with shell, or auto to use bash when the container has it and sh otherwise), so distroless images fail. Non-interactive: returns output, exitCode and completed. At the timeout (seconds, default 30, max 120) the output may be partial and exitCode missing. cols and rows set the terminal size for commands that lay out to it. user runs the command as another user of the container (as docker exec --user). Requires the containers:exec permission, in the environment or on this container or its project. With a session login (ARCANE_USERNAME and ARCANE_PASSWORD) Arcane v3.2.1 closes the terminal when the session ends or is revoked, which ends a long command early.",
+		Usage:          "containerId (ID or name) from container.list. The container must be running and contain the shell (default /bin/sh, change with shell, or auto to use bash when the container has it and sh otherwise), so an image without a shell fails: container.exec_command runs a program of it directly, takes standard input and returns standard error apart, but needs Arcane v3.5.1 or later, on the agent too. Non-interactive: returns output (standard output and error together), exitCode and completed. At the timeout (seconds, default 30, max 120) the output may be partial and exitCode missing. cols and rows set the terminal size for commands that lay out to it. user runs the command as another user of the container (as docker exec --user). Requires the containers:exec permission, in the environment or on this container or its project. With a session login (ARCANE_USERNAME and ARCANE_PASSWORD) Arcane v3.2.1 closes the terminal when the session ends or is revoked, which ends a long command early.",
 		Aliases:        []string{"docker exec", "container shell", "terminal"},
-		RelatedActions: []string{ActionList, ActionProcesses, ActionLogs, ActionAttach},
+		RelatedActions: []string{ActionExecCommand, ActionList, ActionProcesses, ActionLogs, ActionAttach},
 		Params: map[string]toolutil.ParamNote{
 			"containerId": {Description: runningContainerIDNote, Example: exampleName},
 		},
@@ -158,6 +163,35 @@ var overlay = toolutil.Overlay{
 		Mutating:    new(true), Destructive: new(false), Idempotent: new(false),
 		InputSchema: livestream.ExecSchema(),
 		Handler:     livestream.ExecHandler("/agents/{env}/ws/containers/{res}/terminal"),
+	},
+	ActionExecCommand: {
+		// backend/api/ws/exec.go ContainerTerminal's exec branch,
+		// types/container.go ContainerExecRequest and container/service.go
+		// TerminalSession.Wait and Close (Arcane v3.5.1). Seen live: Docker's
+		// refusal to start a program comes as an error, Podman's as output on
+		// the standard error beside the exit code, and a program goes on
+		// after the connection closes.
+		Title:       "Run a program in a container",
+		Description: "Run one program with its arguments inside a running container, without a shell, and return its standard output, its standard error and its exit code",
+		Usage: "containerId (ID or name) from container.list, which must be running. command is the program and its arguments, one per item, started without a shell: it works in an image that has none, and pipes, redirections and variables are not expanded. " +
+			"Use container.exec for a shell command line, for a command that needs a terminal, or with an Arcane or an agent older than v3.5.1. " +
+			"stdin is sent to the program and then closed, so a program that reads its input to the end finishes. " +
+			"Returns stdout and stderr apart, exitCode and completed. Any exit code is an answer, not an error, but a program that cannot be started (not found, not executable) is an error naming exit code 127 or 126. On a Podman host that comes as an answer with the exit code and the reason in stderr. " +
+			"Output beyond ARCANE_MCP_MAX_DOWNLOAD_BYTES (default 4 MiB, both streams together) is left out with truncated=true, and exitCode still comes. " +
+			"At the timeout (seconds, default 30, max 120) the call returns the output so far with completed=false and no exitCode, and the program is not stopped: it goes on in the container, where container.processes lists it, so do not simply repeat the call. " +
+			"Requires the containers:exec permission, in the environment or on this container or its project. Needs Arcane v3.5.1 or later, on the agent too: an older agent is refused with 502 before anything runs.",
+		Aliases:        []string{"run program", "distroless"},
+		RelatedActions: []string{ActionExec, ActionList, ActionProcesses, ActionLogs},
+		// Whoever excluded container.exec wants no commands run.
+		ExcludedWith: ActionExec,
+		Params: map[string]toolutil.ParamNote{
+			"containerId": {Description: runningContainerIDNote, Example: exampleName},
+		},
+		Example:   map[string]any{"containerId": exampleName, "command": []any{"cat", "/etc/os-release"}},
+		NextSteps: []string{"When completed is false the program may still run: look for it with `container.processes` before repeating the call."},
+		Mutating:  new(true), Destructive: new(false), Idempotent: new(false),
+		InputSchema: livestream.ExecCommandSchema(),
+		Handler:     livestream.ExecCommandHandler("/agents/{env}/ws/containers/{res}/exec"),
 	},
 	ActionAttach: {
 		// container/service.go:2731-2760 AttachContainer (Arcane v3.4.1):
@@ -387,7 +421,7 @@ var overlay = toolutil.Overlay{
 		NextSteps: []string{"The container is already started: pass the returned id to `container.logs` to see it come up, or to `container.get` for its state."},
 	},
 	ActionRedeploy: {
-		Usage:          "Pulls the container's image tag again and recreates the container under the same name with its current configuration (new ID, writable layer lost). A container of a Compose project registered in Arcane is redeployed through that project's service instead. containerId from container.list. Refused for Arcane's own container (redeployDisabled in container.get), for a container a Podman quadlet manages, and for Compose hook runners and job runs (redeploy their project instead)." + pruneNote + " Returns the new container's details, including its id and activityId, with the values of the variables secretEnvKeys names hidden, as in container.get.",
+		Usage:          "Pulls the container's image tag again and recreates the container under the same name with its current configuration (new ID, writable layer lost). A container of a Compose project registered in Arcane is redeployed through that project's service instead. containerId from container.list. Refused for Arcane's own container (redeployDisabled in container.get), for a container a Podman quadlet manages, and for Compose hook runners and job runs (redeploy their project instead)." + staticAddressNote + pruneNote + " Returns the new container's details, including its id and activityId, with the values of the variables secretEnvKeys names hidden, as in container.get.",
 		Aliases:        []string{"recreate container", "pull and recreate"},
 		RelatedActions: []string{ActionGet, ActionEdit, "updater.container_update", "project.deploy"},
 		Params: map[string]toolutil.ParamNote{
@@ -407,7 +441,7 @@ var overlay = toolutil.Overlay{
 		NextSteps: []string{"Send only the fields to change to `container.edit`, each as the full new value (the whole environment list, the whole label map), unless isCompose or editDisabled is true."},
 	},
 	ActionEdit: {
-		Usage:          "Recreates the container (new ID, writable layer lost) with changed settings. containerId from container.list, current values from container.edit_config. Every field sent replaces the old value whole (labels is the full map, environment the full list, hostConfig.binds the full list, networkingConfig.endpointsConfig the full set of networks, and clearHealthcheck=true drops the container's own healthcheck so the image's applies again) and omitted fields are kept. A new image is pulled only if missing locally. Refused for Compose-managed containers (edit the project instead), for containers a Podman quadlet manages and for Arcane's own container." + pruneNote + " Returns the new container's details with its id, and with the values of the variables secretEnvKeys names hidden, as in container.get.",
+		Usage:          "Recreates the container (new ID, writable layer lost) with changed settings. containerId from container.list, current values from container.edit_config. Every field sent replaces the old value whole (labels is the full map, environment the full list, hostConfig.binds the full list, networkingConfig.endpointsConfig the full set of networks, and clearHealthcheck=true drops the container's own healthcheck so the image's applies again) and omitted fields are kept. A new image is pulled only if missing locally. Refused for Compose-managed containers (edit the project instead), for containers a Podman quadlet manages and for Arcane's own container." + staticAddressNote + " When the call sends networkingConfig, only the static addresses named in it are set." + pruneNote + " Returns the new container's details with its id, and with the values of the variables secretEnvKeys names hidden, as in container.get.",
 		Aliases:        []string{"change container config", "update container settings"},
 		RelatedActions: []string{ActionEditConfig, ActionGet, ActionRedeploy, "project.update"},
 		ConfirmNote: &toolutil.ConfirmNote{
@@ -465,7 +499,7 @@ var overlay = toolutil.Overlay{
 			"hostConfig.nanoCpus":                        {Description: "CPU limit in billionths of a CPU, such as 1500000000 for 1.5 CPUs, 0 for no limit. Left out, the current limit is kept.", Example: 1500000000},
 			"hostConfig.cpuShares":                       {Description: "Relative CPU weight against other containers when the CPU is contended (Docker's default is 1024). Left out, kept.", Example: 512},
 
-			"networkingConfig":                               {Description: "The full set of networks the recreated container joins: a current network left out is not joined again, and a network that stays keeps its other settings. Left out, the current networks are kept. Ignored for a container in host, none or container: network mode."},
+			"networkingConfig":                               {Description: "The full set of networks the recreated container joins: a current network left out is not joined again, and one listed without its aliases or its static address loses them. Left out, the current networks are kept. Ignored for a container in host, none or container: network mode."},
 			"networkingConfig.endpointsConfig":               {Description: "Map from the name of a network, from `network.list`, to the container's settings on it. Start from the networks that `container.edit_config` returns.", Example: map[string]any{exampleNetwork: map[string]any{"aliases": []any{"web"}}}},
 			"networkingConfig.endpointsConfig{}.aliases":     {Description: "The full list of DNS names other containers on this network reach the container by: an alias left out is dropped.", Example: []any{"web"}},
 			"networkingConfig.endpointsConfig{}.ipv4Address": {Description: endpointIPv4Note, Example: exampleIPv4},
@@ -501,14 +535,16 @@ var overlay = toolutil.Overlay{
 		NextSteps: []string{"The returned id is the new image: inspect it with `image.get`, or give an untagged one a name with `image.tag`."},
 	},
 	ActionGenerateCompose: {
-		Usage:          "Writes a docker-compose.yml describing existing containers. containerIds (at least one, from container.list) is required, and since Arcane v3.5.0 takes names and short IDs too and answers 404 for one that matches no container. Returns the YAML in composeContent, with the environment of each container in the clear, and changes nothing: pass it to project.create to manage those services as a Compose project.",
+		Usage: "Writes a docker-compose.yml describing existing containers. containerIds (at least one, from container.list) is required, and since Arcane v3.5.0 takes names and short IDs too and answers 404 for one that matches no container. Returns the YAML in composeContent, with the environment of each container in the clear, and changes nothing: pass it to project.create to manage those services as a Compose project. " +
+			"Since Arcane v3.5.1 the YAML keeps the container's options (restart policy, limits, capabilities, security options, devices, DNS, static addresses and more), leaves out the variables, command and entrypoint that equal the image's, and declares its networks and volumes external under their real names, so the project uses the existing ones and never creates them. " +
+			"A custom seccomp profile is left out, and a comment at the top says so. An older Arcane leaves many options out, so compare its YAML with container.get.",
 		Aliases:        []string{"containers to compose", "docker-compose from container"},
 		RelatedActions: []string{ActionList, "project.create"},
 		Params: map[string]toolutil.ParamNote{
 			"containerIds": {Description: "IDs of the containers to describe, at least one, the id field of `container.list`. Since Arcane v3.5.0 a name or a short ID works too, so pass the id to an older one.", Example: []any{exampleContainerID}},
 		},
 		Example:   map[string]any{"containerIds": []any{exampleContainerID, exampleContainerID2}},
-		NextSteps: []string{"To manage these services as a Compose project, pass composeContent as the compose content of `project.create` (the containers themselves are not changed)."},
+		NextSteps: []string{"To manage these services as a Compose project, pass composeContent as the compose content of `project.create`. The containers themselves are not changed, and while they run they hold the host ports and static addresses the project asks for."},
 	},
 	ActionCounts: {
 		Usage:          "Just the counts, without listing: runningContainers, stoppedContainers (every non-running state, paused and created included), totalContainers, unhealthyContainers (status reports unhealthy) and updatesAvailable (standalone containers, not Compose ones, whose image has an update). Arcane's internal and hidden containers count only with includeInternal/includeHidden. container.list returns the same counts except updatesAvailable alongside the rows.",

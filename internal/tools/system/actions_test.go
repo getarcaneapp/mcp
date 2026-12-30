@@ -104,17 +104,17 @@ var sentenceJoint = regexp.MustCompile(`[a-z)]\.[A-Z]`)
 
 func TestUsage_ArcaneV321(t *testing.T) {
 	cases := []usageCase{
-		{system.ActionPruneAll, []string{"one environment", "since Arcane v3.3.0 an unknown one is refused with 422", "an older Arcane does not refuse it", "refuses it before calling", "Containers go first", "returns its activityId instead", "Needs system:prune"}, nil},
+		{system.ActionPruneAll, []string{"one environment", "since Arcane v3.3.0 an unknown one is refused with 422", "an older Arcane does not refuse it", "refuses it before calling", "Containers go first", "returns its activityId instead", "on Podman a buildCache prune takes untagged images too", "Needs system:prune"}, nil},
 		{system.ActionContainersLifecycle, []string{"up to five at a time", "exited or created", "already stopped ones included", "containers:start (startall, startstopped) or containers:stop (stopall)", "activityId", "500 when it cannot list", "whose PODMAN_SYSTEMD_UNIT label names a loaded systemd unit that owns it through that unit, a quadlet's or not, as container.lifecycle stop does: the unit of a .container quadlet removes its container and that container's anonymous volumes (named volumes stay)", "the unit of a .kube quadlet or of Podman's podman-kube@ template stops at the first of its containers stopped and runs podman kube down", "or whose ID starts with such a name"}, []string{"otherwise stops with its containers"}},
-		{system.ActionConvertDockerRun, []string{"and serviceName. A command line", "400 Failed to parse docker run command", "cannot convert 500", "Needs containers:create"}, []string{"unterminated quote", "serviceName, A"}},
+		{system.ActionConvertDockerRun, []string{"and serviceName. A command line", "cannot parse or convert answers 400 Failed to convert docker run command with the reason", "Arcane older than v3.5.1 answers 400 Failed to parse docker run command without it, and 500 for one it parses but cannot convert", "Needs containers:create"}, []string{"unterminated quote", "serviceName, A"}},
 		{system.ActionDockerInfo, []string{"gitCommit, goVersion and buildTime", "cgroup limits", "500"}, nil},
 		{system.ActionDiskUsage, []string{"unusedImagesBytes", "buildCacheBytes", "unusedVolumesBytes", "stoppedContainersBytes", "images all, volumes all, containers stopped and buildCache unused", "fails the call with 500"}, []string{"docker system df"}},
 		{system.ActionHealth, []string{"503", "status ok"}, nil},
 		{system.ActionUpgradeCheck, []string{"not that a newer version exists", "error true", "Podman Quadlet", "local Docker disabled", "since Arcane v3.5.0, Arcane run as a Docker Swarm service", "An older Arcane or agent run as a Swarm service answers canUpgrade true"}, nil},
 		{system.ActionUpgrade, []string{"registry credentials", "over TCP", "alias arcane-upgrader", "label=disable", "targetVersion does not change it", "after the pull, before the upgrader starts", "409", "an Arcane run from a Podman Quadlet unit or, since Arcane v3.5.0, as a Docker Swarm service", "An older Arcane or agent does not refuse as a Swarm service and would replace the container of its task", "500"}, []string{"joins Arcane's user-defined network with the alias"}},
-		{system.ActionUpgradeJobStart, []string{"up to 16 at a time", "skipped_offline", "v3.2.0 and later ignore. On those older releases", "400 naming it", "409", "no environments to upgrade"}, []string{"does not answer is skipped"}},
+		{system.ActionUpgradeJobStart, []string{"up to 16 at a time", "skipped_offline", "v3.2.0 and later ignore. On those older releases", "400 naming it", "409", "a list of only the manager then fails with 400", "since Arcane v3.5.1 up_to_date is also the status of an agent whose image was the same after the pull (failed before)"}, []string{"does not answer is skipped", "no environments to upgrade"}},
 		{system.ActionUpgradeJobGet, []string{"pending_restart", "environmentName", "skipped_offline", "404 no upgrade job found", "system:read"}, []string{"an agent answers 400"}},
-		{system.ActionUpgradeProgress, []string{"replay true", "without restarting the instance", "last 15 minutes", "percent 100"}, nil},
+		{system.ActionUpgradeProgress, []string{"replay true", "without restarting the instance", "last 15 minutes", "since Arcane v3.5.1 percent 100, no message and toVersion equal to fromVersion"}, nil},
 		{system.ActionStats, []string{"diskUsage and diskTotal are sums over every entry of disks", "diskUsagePath", "/app/data/projects", "boot partitions and read-only images left out", "at most 60", "429", "shared by every user", "the traffic of Arcane's own container, not the host's, unless it uses host networking or HOST_PROC points at"}, []string{"Disk figures are those of the filesystem holding"}},
 		{system.ActionMetrics, []string{"sums over every disk Arcane can see", "metricsSampleInterval", "metricsEnabled", "bucketSeconds", "the traffic of Arcane's own container, not the host's, unless it uses host networking or HOST_PROC points at"}, []string{"load average, network"}},
 		{system.ActionTemperatures, []string{"above 150", "an empty answer is not a failure"}, nil},
@@ -129,6 +129,18 @@ func TestUsage_ArcaneV321(t *testing.T) {
 		if d := spec(t, id).Description; !strings.Contains(d, "its Arcane instance's own network traffic") {
 			t.Errorf("%s description passes Arcane's network traffic off as the host's: %q", id, d)
 		}
+	}
+}
+
+// The confirmation question of system.prune_all says that on Podman a
+// buildCache prune removes untagged images too (Arcane v3.5.1, #5870),
+// whatever the call says of images.
+func TestPruneAll_ConfirmNote_PodmanBuildCache(t *testing.T) {
+	args := map[string]any{"buildCache": map[string]any{"mode": "all"}}
+	const want = "On a Podman host a buildCache prune of any mode is Podman's image prune: it also removes the untagged images no container uses, even when images is left out."
+	prune := spec(t, system.ActionPruneAll)
+	if note := prune.ConfirmNoteFor(args); !strings.Contains(note, want) {
+		t.Errorf("prune_all asks %q, want %q in it", note, want)
 	}
 }
 
@@ -175,6 +187,9 @@ func TestPruneAllParamNotes(t *testing.T) {
 		{"images", "the base of an image that stays is not removed, but with two or more tags it loses them all"},
 		{"images.until", "compares the date the image was built, so an old image pulled a moment ago goes too"},
 		{"images.until", "when each tag was stored on the host"},
+		// Podman 5.8.2 with Arcane v3.5.1 (#5870), seen live.
+		{"buildCache", "since Arcane v3.5.1 every mode there runs Podman's image prune, which removes the untagged images no container uses, whatever made them, and an older Arcane or agent removes nothing there"},
+		{"buildCache.mode", "On Podman unused removes the untagged images no container uses, olderThan only those created before until, and all also the caches of RUN --mount=type=cache, which needs Podman 5.3 or later"},
 	} {
 		note := notes[c.param].Description
 		if !strings.Contains(strings.ToLower(note), strings.ToLower(c.want)) {

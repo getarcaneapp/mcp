@@ -142,3 +142,23 @@ func TestDescribeErrorWith_Forbidden_ValuePassed(t *testing.T) {
 		t.Errorf("an action without an argument: %s", got)
 	}
 }
+
+// A value Arcane refuses to everyone is not blamed on the credential, even
+// when a remote environment's proxy words the 403 as an access refusal, and
+// the hint names the values that can work. Any other value keeps the hint
+// about the permission.
+func TestDescribeErrorWith_Forbidden_ValueRefusedToAll(t *testing.T) {
+	err := &arcane.APIError{Method: "GET", Path: "/agents/3/uploads", Status: http.StatusForbidden, Message: "You don't have permission to perform this action on this agent"}
+	access := lifecycle()
+	access.Refused = []string{"rename", "commit"}
+	spec := &toolutil.ActionSpec{ID: "container.lifecycle", Domain: "container", Action: "lifecycle", Access: access}
+	const refused = "\nHint: Arcane refuses container.lifecycle with action commit to every caller, whatever its permissions. It takes action kill, pause, start or unpause."
+	got := toolutil.DescribeErrorWith(spec, err, toolutil.ErrorHints{Args: map[string]any{"action": "commit"}})
+	if !strings.HasSuffix(got, refused) || strings.Contains(got, "credential") {
+		t.Errorf("text:\n%s\nwant it to end with %q", got, refused)
+	}
+	got = toolutil.DescribeErrorWith(spec, err, toolutil.ErrorHints{Args: map[string]any{"action": "kill"}})
+	if !strings.Contains(got, "Arcane refused this credential's access: container.lifecycle needs the Arcane permission containers:kill") || strings.Contains(got, "every caller") {
+		t.Errorf("a value that works: %s", got)
+	}
+}

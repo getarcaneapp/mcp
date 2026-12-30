@@ -673,6 +673,16 @@ func TestPodmanQuadletV3KubePodStop(t *testing.T) {
 		ppLifecycle(t, k.pod, "stop", nil)
 		k.ended(t, "the stop of its pod")
 
+		// The same with the pod Degraded, a stop that Arcane sends to Podman
+		// since v3.5.1: before, it did nothing and the unit stayed.
+		k.start(t)
+		ppDegrade(t, k.pod)
+		if st := Str(t.Must("podman_quadlet.get", map[string]any{"name": k.quadlet}), "unitStatus.activeState"); st != "active" {
+			t.Fatalf("the .kube quadlet's unit with its pod Degraded is %q, want active", st)
+		}
+		ppLifecycle(t, k.pod, "stop", nil)
+		k.ended(t, "the stop of its Degraded pod")
+
 		// A container.lifecycle kill of the pod's only container goes to
 		// Podman, not to the unit, but the pod's exit policy stops the pod,
 		// which ends the unit the same way. The kill asks first and its

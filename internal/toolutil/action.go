@@ -88,6 +88,13 @@ type ActionSpec struct {
 	Aliases        []string
 	Tags           []string
 	RelatedActions []string
+	// ExcludedWith is the ID of another action whose exclusion
+	// (ARCANE_MCP_EXCLUDE_TOOLS) removes this one too, or "". It is for an
+	// action that can do what the other does, such as
+	// container.exec_command beside container.exec: without it, whoever
+	// excluded the first would get its ability back with the second. Not
+	// the other way round: excluding this one leaves the other.
+	ExcludedWith string
 
 	// Mutating marks an action that changes state; read-only mode removes
 	// it and safe mode previews it.

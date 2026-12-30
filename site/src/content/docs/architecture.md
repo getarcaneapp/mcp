@@ -70,7 +70,7 @@ Most actions run through the generic executor `toolutil.ExecuteREST`: arguments 
 | a text download (logs, YAML, PEM) | the text, capped by `ARCANE_MCP_MAX_DOWNLOAD_BYTES` |
 | a binary download (tarballs, backups, profiles) | metadata plus an embedded blob resource |
 
-Hand-written handlers (`internal/tools/livestream` and domain overlays) cover the routes outside OpenAPI: WebSocket logs and stats, the container terminal behind `container.exec`, the SSE feed, the diagnostics streams, pprof, the anonymous webhook trigger and the RFC 8693 federated token exchange. [Streams and files](/arcane-mcp/streams-and-files/) describes what each returns.
+Hand-written handlers (`internal/tools/livestream` and domain overlays) cover the routes outside OpenAPI: WebSocket logs and stats, the container terminal behind `container.exec`, the exec route behind `container.exec_command`, the SSE feed, the diagnostics streams (Arcane's database among them), pprof, the anonymous webhook trigger and the RFC 8693 federated token exchange. [Streams and files](/arcane-mcp/streams-and-files/) describes what each returns.
 
 ## Authentication
 

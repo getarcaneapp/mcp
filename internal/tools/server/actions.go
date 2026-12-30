@@ -59,10 +59,15 @@ var overlay = toolutil.Overlay{
 		},
 	},
 	ActionAppVersion: {
-		Usage: "Full version and build details of the manager, no credentials or parameters: currentVersion, displayVersion, revision and shortRevision, goVersion, nodeVersion, svelteKitVersion, buildTime, isSemverVersion, isStableVersion, enabledFeatures (mobile-push-v1 always among them), since Arcane v3.5.0 buildables (the features compiled into the image, absent when there are none) and signInProvider (the ID of the plugin that signs visitors in, absent when none is in effect: none selected, or the selected plugin is disabled or could not be loaded, see plugin.sign_in_provider_set), " +
+		Usage: "Full version and build details of the manager, no credentials needed: currentVersion, displayVersion, revision and shortRevision, goVersion, nodeVersion, svelteKitVersion, buildTime, isSemverVersion, isStableVersion, enabledFeatures (mobile-push-v1 always among them), since Arcane v3.5.0 buildables (the features compiled into the image, absent when there are none) and signInProvider (the ID of the plugin that signs visitors in, absent when none is in effect: none selected, or the selected plugin is disabled or could not be loaded, see plugin.sign_in_provider_set), " +
 			"and the running image's currentTag/currentDigest when Arcane finds its own container on the Docker daemon it manages (both are absent when it runs elsewhere, as when its Docker host is another machine). Its update fields (updateAvailable, newestVersion, newestDigest, releaseUrl, releaseNotes, releasedAt) also cover digest-tracking builds (next channel or a non-release tag such as latest), where updateAvailable comes from the image digest and newestVersion may be absent. For a manager started from a digest-pinned image (name@sha256:...), or when the updateCheckRegistry setting points the check at another registry, they come from a live registry lookup of the image's tag (latest when the reference names none), never from Arcane's stored image-update record. server.version never looks at digests. For a release build newestVersion, releaseNotes and releasedAt come from the same GitHub release lookup as server.version. All update fields stay empty (updateAvailable false) when update checks are disabled. For an agent or remote environment's version use environment.version (environmentId from environment.list), which returns the same fields.",
 		Aliases:        []string{"arcane build info"},
 		RelatedActions: []string{ActionVersion, actionEnvironmentVersion, "system.upgrade_check"},
+		Params: map[string]toolutil.ParamNote{
+			// version/service.go GetAppVersionInfo (Arcane v3.5.1).
+			"releaseNotes": {Description: "false leaves the text of the newest release's notes, which can be long, out of the answer. The other update fields stay. Defaults to true. Arcane older than v3.5.1 ignores it and always sends the notes."},
+		},
+		Example: map[string]any{"releaseNotes": false},
 		NextSteps: []string{
 			"When updateAvailable is true, check with `system.upgrade_check` on environment 0 that this manager can upgrade itself (it must run in a container with the Docker socket), then call `system.upgrade` on environment 0, which with no targetVersion picks its target from this same version check.",
 		},

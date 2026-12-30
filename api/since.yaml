@@ -570,3 +570,6 @@ routes:
   rotate-scim-token: v3.5.0
   select-sign-in-provider: v3.5.0
   uninstall-plugin: v3.5.0
+  # --- v3.5.1 ---
+  ws-container-exec: v3.5.1
+  ws-diagnostics-database-stream: v3.5.1

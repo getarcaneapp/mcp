@@ -59,7 +59,7 @@ Varios *entornos* (hosts de Docker) de un mismo Arcane no necesitan nada de esto
 
 ## ¿Por qué hay acciones sin probar?
 
-La batería de extremo a extremo ejecuta cada acción en las tres superficies contra instancias reales de Arcane v3.5.0, y todas las acciones tienen un escenario: `test/e2e/untested.yaml`, donde figuraría con su motivo una acción que ningún escenario puede ejecutar, está vacío. Una acción depende del equipo que la ejecuta:
+La batería de extremo a extremo ejecuta cada acción en las tres superficies contra instancias reales de Arcane v3.5.1, y todas las acciones tienen un escenario: `test/e2e/untested.yaml`, donde figuraría con su motivo una acción que ningún escenario puede ejecutar, está vacío. Una acción depende del equipo que la ejecuta:
 
 - **Una que depende del equipo**: `backup.restore` funciona en equipos con cgroup v2, como los runners de GitHub, donde la ejecución semanal la comprueba; con cgroup v1, dentro del Docker anidado del entorno de pruebas, falla, y la ejecución la cuenta como dependiente del entorno.
 

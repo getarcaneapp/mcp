@@ -273,7 +273,7 @@ var overlay = toolutil.Overlay{
 			Text: "Saving over a provider replaces its stored settings: other config keys left out are dropped (credentials and the host, blank or left out, and a left-out events map keep the stored ones), and a non-empty credential replaces the stored one, which no action can read back. Since Arcane v3.5.0 a blank ntfy host becomes ntfy.sh instead, and a null ntfy password clears the stored one. A provider never saved is created.",
 		},
 		Params: map[string]toolutil.ParamNote{
-			"provider": {Description: "Provider to configure: " + providerNames + ". Another value fails with 400 invalid provider. Each provider has one settings record, so saving a provider again replaces it.", Example: exampleProvider},
+			"provider": {Description: "Provider to configure: " + providerNames + ". Another value is refused. Each provider has one settings record, so saving a provider again replaces it.", Example: exampleProvider},
 			"enabled":  {Description: "Whether the provider sends real notifications. False keeps the settings but sends no real notification, from Arcane's own checks or from `notification.dispatch` (`notification.test` still sends), and skips the email address and telegram checks on save (the email templates are checked either way)."},
 			"config": {
 				Description: "Provider settings. Keys by provider: discord webhookId, token, username, avatarUrl. " +
@@ -305,11 +305,11 @@ var overlay = toolutil.Overlay{
 	},
 	ActionSettingsDelete: {
 		Usage: "Removes one provider's saved settings and its stored credentials, manager-wide, so it sends nothing more and notification.test fails with 400 until it is saved again. " +
-			"To pause it without losing the configuration, save it with enabled false through notification.settings_upsert instead. Reports success even when the provider was never saved or the name is no provider.",
+			"To pause it without losing the configuration, save it with enabled false through notification.settings_upsert instead. A provider never saved, or a name that is no provider, fails with 404 (an Arcane older than v3.5.1 reports success).",
 		RelatedActions: []string{ActionSettingsList, ActionSettingsUpsert},
 		ConfirmNote:    &toolutil.ConfirmNote{Text: "The provider's settings and its stored credentials are deleted, and no action can read the credentials back. Saving it with enabled false pauses it instead."},
 		Params: map[string]toolutil.ParamNote{
-			"provider": {Description: "Provider whose settings to remove: " + providerNames + ", as listed by `notification.settings_list`. A provider never saved still reports success.", Example: exampleProvider},
+			"provider": {Description: "Provider whose settings to remove: " + providerNames + ", as listed by `notification.settings_list`. A provider never saved fails with 404 (an Arcane older than v3.5.1 reports success).", Example: exampleProvider},
 		},
 		Example:     map[string]any{"provider": exampleProvider},
 		NoNextSteps: "The answer is only a confirmation message: the provider's settings and credentials are gone and nothing carries over.",
@@ -347,7 +347,7 @@ var overlay = toolutil.Overlay{
 			"type picks the sample: " + sampleTypes + ", each for the local environment \"0\" with made-up images, containers and projects. " +
 			"The deployment samples warn unless config.events sets deployment_successful or deployment_failed to true, since both are off by default. " +
 			"For email the sample uses the saved subjectTemplate and bodyTemplate. " +
-			"A delivery failure fails with 500 Failed to send test notification and the provider's error (webhook URLs cut to their host). " +
+			"A delivery failure fails with 502 (500 on an Arcane older than v3.5.1) Failed to send test notification and the provider's error (webhook URLs cut to their host). " +
 			"Unlike notification.dispatch it writes nothing to the event log and sends no mobile push.",
 		Aliases:        []string{"send test notification"},
 		RelatedActions: []string{ActionSettingsUpsert, ActionSettingsGet, ActionEmailTemplatePreview, ActionDispatch},

@@ -44,7 +44,7 @@ Beyond per-package behaviour (argument binding, multipart encoding, response sha
 
 ## The live end-to-end suite
 
-The suite in `test/e2e` (build tag `e2e`) runs against a disposable Docker Compose estate of real Arcane **v3.5.0** instances. Nothing in it touches the host's Docker daemon: every Arcane instance manages a Docker-in-Docker daemon of the estate.
+The suite in `test/e2e` (build tag `e2e`) runs against a disposable Docker Compose estate of real Arcane **v3.5.1** instances. Nothing in it touches the host's Docker daemon: every Arcane instance manages a Docker-in-Docker daemon of the estate.
 
 ### The estate
 
@@ -74,7 +74,7 @@ Scenarios are written once against `internal/surfacecall`, which drives arcane-m
 Every action a scenario calls is recorded, per surface, in `test/e2e/.ledger.json`. After the suite, `make test-e2e` runs `go run ./cmd/audit_e2e_gaps`, which compares the ledger with the catalog:
 
 ```text
-e2e coverage: N/549 actions on all three surfaces, P partial, U untestable (listed), M not exercised
+e2e coverage: N/551 actions on all three surfaces, P partial, U untestable (listed), M not exercised
 ```
 
 An action counts as covered when at least one call succeeded on **each** of the three surfaces. An action the estate cannot exercise would be listed with its reason in `test/e2e/untested.yaml`, which is empty today, and the audit accepts those. Any other action that is partial or not exercised is reported, and the command exits 1. `go run ./cmd/audit_e2e_gaps -list` prints every action's status.
@@ -93,7 +93,7 @@ An asserted call says that the action succeeded, not that the scenario looked at
 
 ### Read-only, safe mode and output schemas
 
-Two sweeps call every mutating action of the catalog on each surface through the run's transport, with the action's written example call: in read-only mode each is withheld as [Safety](/arcane-mcp/safety/#read-only-mode) documents, and in safe mode each answers the preview, an error result that says NOT EXECUTED. Neither may let a mutating request reach Arcane: the sweeps' servers reach the manager through a counting proxy that fails the test on any request other than GET or HEAD and on any request on the route of a mutating action, taken from the catalog (a few mutating actions send a GET: the two image update checks, which store their result, `upload.session_download`, which deletes the session, and the WebSockets of `container.exec` and `container.attach`), and Arcane's event log must show no event of the sweep's user. They need no fixture and take about 4 seconds. Every mutating action has an example call, so each one is previewed; an action without one would stop at argument validation instead, and the test would have to name it with the reason.
+Two sweeps call every mutating action of the catalog on each surface through the run's transport, with the action's written example call: in read-only mode each is withheld as [Safety](/arcane-mcp/safety/#read-only-mode) documents, and in safe mode each answers the preview, an error result that says NOT EXECUTED. Neither may let a mutating request reach Arcane: the sweeps' servers reach the manager through a counting proxy that fails the test on any request other than GET or HEAD and on any request on the route of a mutating action, taken from the catalog (a few mutating actions send a GET: the two image update checks, which store their result, `upload.session_download`, which deletes the session, and the WebSockets of `container.exec`, `container.exec_command` and `container.attach`), and Arcane's event log must show no event of the sweep's user. They need no fixture and take about 4 seconds. Every mutating action has an example call, so each one is previewed; an action without one would stop at argument validation instead, and the test would have to name it with the reason.
 
 Every run also holds each successful result to its action's [output schema](/arcane-mcp/reference/output-schemas/), and a misfit fails the run, printing one line per misfit (action, JSON Pointer, what was expected and what came, the surfaces, a sample). So does an action the run saw succeed with no result checked, so the check cannot pass by checking nothing; a unit test with no estate runs the real server against a fake Arcane that sends wrong types and holds both modes to finding them in the server's own note. By default the server runs as users run it, output schemas on, and the suite looks for the note the server adds when it had to send part of a result as null; with `E2E_VALIDATE_OUTPUT=1` the suite turns output schemas off and checks Arcane's values itself. The weekly run's stdio leg does the first and its http leg the second, so a release, which calls that workflow, is blocked by a misfit on either.
 

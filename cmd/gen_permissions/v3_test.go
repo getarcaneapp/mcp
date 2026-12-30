@@ -136,7 +136,7 @@ func TestGenerate_ArgumentAndConditionRefusals(t *testing.T) {
 		"a condition no note names":               {note: "Something else.", want: "route POST /agents/{id}/things (backend/internal/thing/module.go:40) declares things:push when body push is true, which the note of none of [thing.create] names"},
 		"a condition named only as a prefix":      {note: "Needs things:pushy.", want: "declares things:push when body push is true"},
 		"a condition outside the vocabulary":      {scan: func(r *arcanescan.Result) { r.Routes[2].Auth.Conditions[0].Permission = "things:fly" }, note: "x things:fly.", want: "declares things:fly for body push=true, which Arcane's vocabulary does not define"},
-		"values the operation does not allow":     {scan: func(r *arcanescan.Result) { r.Routes[0].Auth.ActionPermissions["kill"] = "things:stop" }, note: "things:push", want: "thing.lifecycle has values [kill start stop unpause] for action, operation thing-action allows [start stop unpause]"},
+		"values the operation does not allow":     {scan: func(r *arcanescan.Result) { r.Routes[0].Auth.ActionPermissions["kill"] = "things:stop" }, note: "things:push", want: "thing.lifecycle has values [kill start stop unpause] and refused values [] for action, operation thing-action allows [start stop unpause]"},
 		"an argument the operation does not take": {scan: func(r *arcanescan.Result) { r.Routes[0].Auth.ActionParam = "mode" }, note: "things:push", want: "thing.lifecycle chooses its permission by mode, which operation thing-action takes as no argument with listed values"},
 	}
 	for name, c := range cases {
@@ -481,5 +481,53 @@ func TestEntryOf_ConditionArgument(t *testing.T) {
 	if entry.Access != arcanescan.ClassPermission || entry.Argument != "kind" || strings.Join(entry.Permissions, " ") != "images:upload projects:create" ||
 		strings.Join(entry.Values["project-archive"], " ") != "projects:create" {
 		t.Errorf("entry = %+v", entry)
+	}
+}
+
+// A value Arcane declares no permission for stops the generator until the
+// action's note says the handler refuses it for every caller.
+func TestGenerate_RefusedValues(t *testing.T) {
+	const site = "\n    sources: [backend/internal/thing/handler.go:9]\n"
+	run := func(t *testing.T, refused string) (*inventory.Permissions, error) {
+		t.Helper()
+		notes := "notes:\n  - action: thing.create\n    note: Pushing also needs things:push." + site +
+			"  - action: thing.lifecycle\n    note: Unpausing is refused.\n" + refused + "    sources: [backend/internal/thing/handler.go:9]\n" +
+			"reviewed: []\nmiddlewares: []\n"
+		n, err := inventory.ParsePermissionNotes([]byte(notes))
+		if err != nil {
+			t.Fatal(err)
+		}
+		scan := argScan()
+		scan.Sites = argSites()
+		delete(scan.Routes[0].Auth.ActionPermissions, "unpause")
+		return generate(argInventory(t), scan, argVocab(), n, "v3.0.1")
+	}
+	p, err := run(t, "    refused: [unpause]\n")
+	if err != nil {
+		t.Fatalf("a declared refusal: %v", err)
+	}
+	if want := "values: {start: [things:start], stop: [things:stop]}, refused: [unpause], credentials:"; !strings.Contains(string(p.Marshal()), want) {
+		t.Errorf("missing %q in\n%s", want, p.Marshal())
+	}
+	for refused, want := range map[string]string{
+		"":                               "thing.lifecycle has values [start stop] and refused values [] for action, operation thing-action allows [start stop unpause]",
+		"    refused: [stop, unpause]\n": "thing.lifecycle has values [start stop] and refused values [stop unpause] for action",
+	} {
+		if _, err = run(t, refused); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("err = %v\nwant %q", err, want)
+		}
+	}
+}
+
+func TestDiff_RefusedValues(t *testing.T) {
+	entry := func(refused ...string) *inventory.Permissions {
+		return &inventory.Permissions{Actions: map[string]inventory.ActionAccess{"t.l": {
+			Access: "permission", Permissions: []string{"a", "b"}, Argument: "kind",
+			Values: map[string][]string{"x": {"a"}, "y": {"b"}}, Refused: refused,
+		}}}
+	}
+	got := strings.Join(diff(entry(), entry("v", "w")), "\n")
+	if want := "action t.l: permission a+b by kind (x=a y=b) -> permission a+b by kind (x=a y=b v refused w refused)"; !strings.Contains(got, want) {
+		t.Errorf("diff: %s\nwant %s", got, want)
 	}
 }

@@ -321,7 +321,7 @@ func snBindings(t *T, fx *snFixture) {
 	a, b := fx.a.EnvID, fx.b.EnvID
 	del := snOn(a, map[string]any{"nodeId": fx.bNode})
 	snWant(t, "swarm_node.agent_binding_delete without confirm", t.MustFail("swarm_node.agent_binding_delete", del, false), "is destructive")
-	snWant(t, "swarm_node.agent_binding_delete", Str(t.MustConfirm("swarm_node.agent_binding_delete", del), "message"), "Swarm node environment detached")
+	snWant(t, "swarm_node.agent_binding_delete", Str(t.MustConfirm("swarm_node.agent_binding_delete", del), "message"), "Swarm node agent detached")
 	got := fx.node(t, fx.bNode)
 	if Str(got, "agent.environmentId") != "" || Str(got, "agent.bindingKind") != "" || snCandidates(got) != b {
 		t.Fatalf("node b after agent_binding_delete: agent %s, want unbound with candidate %s", coreJSON(got["agent"]), b)
@@ -349,7 +349,7 @@ func snBindings(t *T, fx *snFixture) {
 	snWant(t, "swarm_node.agent_binding_set without confirm", t.MustFail("swarm_node.agent_binding_set", set(b, nil), false),
 		"is destructive", "A call with neither only adds the binding.")
 	snWant(t, "swarm_node.agent_binding_set of node a's environment to node b",
-		t.MustFail("swarm_node.agent_binding_set", set(a, nil), true), "400", "environment reports swarm node "+fx.aNode+" instead of "+fx.bNode)
+		t.MustFail("swarm_node.agent_binding_set", set(a, nil), true), "400", "agent reports swarm node "+fx.aNode+" instead of "+fx.bNode)
 	snWant(t, "swarm_node.agent_binding_set of the local environment",
 		t.MustFail("swarm_node.agent_binding_set", set("0", nil), true), "400", "did not report an active swarm identity")
 	// agent_binding_set compares nodeId as given, agent_binding_delete
@@ -357,7 +357,7 @@ func snBindings(t *T, fx *snFixture) {
 	byHost := set(b, nil)
 	byHost["nodeId"] = fx.b.Hostname
 	snWant(t, "swarm_node.agent_binding_set by hostname",
-		t.MustFail("swarm_node.agent_binding_set", byHost, true), "400", "environment reports swarm node "+fx.bNode+" instead of "+fx.b.Hostname)
+		t.MustFail("swarm_node.agent_binding_set", byHost, true), "400", "agent reports swarm node "+fx.bNode+" instead of "+fx.b.Hostname)
 	for _, short := range []string{fx.b.Hostname, fx.bNode[:12]} {
 		t.MustConfirm("swarm_node.agent_binding_set", set(b, nil))
 		t.MustConfirm("swarm_node.agent_binding_delete", snOn(a, map[string]any{"nodeId": short}))

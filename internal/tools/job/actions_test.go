@@ -122,6 +122,15 @@ func containsAll(text string, sentences ...string) bool {
 	return true
 }
 
+// job.run names the three workers that restart takes, the last one since
+// Arcane v3.5.1.
+func TestRun_ActionNote_Workers(t *testing.T) {
+	const want = "restart restarts the image-polling, metrics-sampler or (since Arcane v3.5.1) filesystem-watcher worker without queuing a run"
+	if note := spec(t, job.ActionRun).ParamNotes["action"].Description; !strings.Contains(note, want) {
+		t.Errorf("action note = %q, want %q in it", note, want)
+	}
+}
+
 // The sentences that hold what Arcane v3.2.1 does (internal/job, the run
 // coordinator in internal/scheduler/runs and schedule.Normalize), and none of
 // the v2 claims they replaced.
@@ -154,9 +163,10 @@ func TestUsage_V321Notes(t *testing.T) {
 			"ends canceled",
 			"it fails when its requester no longer holds jobs:run",
 			"so those runs need confirm=true",
-			// bootstrap/jobs_bootstrap.go:162-165 (Arcane v3.4.1).
-			"since Arcane v3.4.0 metrics-sampler, which records the metrics history, is not in job.list and cannot be run",
-			"Any other jobId fails with watcher not found",
+			// bootstrap/jobs_bootstrap.go:162-174 and scheduler.go
+			// RestartWatcher (Arcane v3.5.1).
+			"since Arcane v3.4.0 metrics-sampler, which records the metrics history, is not in job.list and cannot be run (both only on an instance with local Docker), or since Arcane v3.5.1 filesystem-watcher",
+			"Any other job fails with 400 (it has no running worker to restart) and an unknown jobId with 404 Job not found, where Arcane older than v3.5.1 answers 400 watcher not found for both",
 			// flow.Job.Run applies SkipRunFn to manual runs too (scheduler/flow/job.go:35-43,
 			// gitops/service.go:344-373), unlike gitops.sync, which calls PerformSync directly.
 			"A gitops-sync child runs that sync the way its schedule does: it ends skipped",
@@ -178,6 +188,8 @@ func TestUsage_V321Notes(t *testing.T) {
 		job.ActionListRuns: {
 			"Arcane keeps the 50 newest finished runs of a job for at most 7 days",
 			"past the 10 newest a succeeded, skipped or canceled run loses its attempts and targets",
+			// job/service.go requireJob (Arcane v3.5.1).
+			"A job that has not run yet gives an empty list, and since Arcane v3.5.1 an unknown jobId 404 Job not found (before, an empty list too)",
 		},
 		job.ActionRunLifecycle: {
 			"only failed or partial runs are eligible (run is not eligible for retry)",

@@ -12,6 +12,8 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"net"
+	"net/url"
 	"regexp"
 	"strings"
 	"testing"
@@ -194,6 +196,7 @@ func TestVolumeBackupV3_Lifecycle(t *testing.T) {
 		bkID := Str(bk, "id")
 		vbBrowse(t, bkID)
 		vbFailedBackup(t, s3, destID)
+		vbUnreachable(t, s3, destID, vol, bkID)
 		vbPolicies(t, vol, other)
 		vbRestore(t, vol, other, bkID)
 		vbDownload(t, bkID)
@@ -283,6 +286,9 @@ func vbBrowse(t *T, bkID string) {
 		t.Fatalf("volume_backup.browse_files path=sub search=c.txt = %v", found)
 	}
 	vbFail(t, "volume_backup.browse_files", map[string]any{"backupId": bkID, "path": "../x"}, false, 400, "")
+	// Not found since Arcane v3.5.1, with which of the two it is.
+	vbFail(t, "volume_backup.browse_files", map[string]any{"backupId": bkID, "path": "none"}, false, 404, "none does not exist in this backup")
+	vbFail(t, "volume_backup.browse_files", map[string]any{"backupId": bkID, "path": "a.txt"}, false, 404, "a.txt is a file, not a folder, in this backup")
 	if res := t.Must("volume_backup.has_path", map[string]any{"backupId": bkID, "path": "cfg/c.txt"}); res["exists"] != true {
 		t.Fatalf("volume_backup.has_path cfg/c.txt = %v", res)
 	}
@@ -298,15 +304,7 @@ func vbBrowse(t *T, bkID string) {
 // scenario's S3 server does not know: Rustic's first request gets a 403,
 // which it does not retry, and the backup ends failed without a snapshot.
 // Every action that needs a snapshot or a local copy refuses it with 400
-// (helpers.go:57-66, service.go:577-578, :876-877). An endpoint that does
-// not resolve also fails the backup, but only after Rustic's retries, past
-// the two minutes vbFinished waits.
-//
-// s3_destination.create tests the connection, so the destination comes from
-// s3_destination.sync, which does not (s3/service.go:403-487). sync deletes
-// every destination it is not given, so it resends the surface's own
-// (destID, unchanged, so it is not written again) and refuses to run when
-// manager b holds any other.
+// (helpers.go:57-66, service.go:577-578, :876-877).
 func vbFailedBackup(t *T, s3 platformS3, destID string) {
 	t.Helper()
 	missing := vbName(t, "missing")
@@ -314,34 +312,17 @@ func vbFailedBackup(t *T, s3 platformS3, destID string) {
 	if got := Items(t.Must("volume_backup.list", map[string]any{"volumeName": missing, "limit": -1})); len(got) != 0 {
 		t.Fatalf("volume_backup.create of a missing volume queued %v", got)
 	}
-
-	for _, it := range Items(t.Must("s3_destination.list", map[string]any{"limit": 100})) {
-		if Str(it, "id") != destID {
-			t.Fatalf("manager b holds an S3 destination this scenario did not create (%v): s3_destination.sync would delete it", it)
-		}
-	}
-	own := t.Must("s3_destination.get", map[string]any{"id": destID})
-	mine := s3.destination(vbName(t, "s3"), "mcpe2e-"+t.Surface[:3], "vb")
-	mine["id"], mine["createdAt"], mine["updatedAt"] = destID, own["createdAt"], own["updatedAt"]
-	badID, badName := platformUUID(vbName(t, "bad-s3")), vbName(t, "bad-s3")
-	bad := s3.destination(badName, "mcpe2e-"+t.Surface[:3], "vb-bad")
-	bad["id"], bad["accessKeyId"], bad["secretAccessKey"] = badID, "mcpe2e-unknown", "mcpe2e-unknown"
-	bad["createdAt"], bad["updatedAt"] = "2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z"
-	platformCleanup(t, "s3_destination.delete", map[string]any{"id": badID})
-	t.MustConfirm("s3_destination.sync", map[string]any{"destinations": []any{mine, bad}})
-	if got := t.Must("s3_destination.get", map[string]any{"id": destID}); Str(got, "endpoint") != s3.Endpoint || Str(got, "updatedAt") != Str(own, "updatedAt") {
-		t.Fatalf("the surface's S3 destination after s3_destination.sync = %v, want it unchanged: %v", got, own)
-	}
+	badID := vbUntested(t, s3, destID, "bad-s3", map[string]any{"accessKeyId": "mcpe2e-unknown", "secretAccessKey": "mcpe2e-unknown"})
 
 	src := vbVolume(t, "failsrc")
 	created := t.Must("volume_backup.create", map[string]any{"volumeName": src, "destination": "s3", "s3DestinationId": badID})
 	id := Str(created, "id")
 	if id == "" || Str(created, "status") != "running" {
-		t.Fatalf("volume_backup.create to an unreachable S3 destination = %v, want it accepted", created)
+		t.Fatalf("volume_backup.create to an S3 destination that refuses its key = %v, want it accepted", created)
 	}
 	b := vbFinished(t, "", src, id)
 	if Str(b, "status") != "failed" || Str(b, "error") == "" || Str(b, "remoteSnapshotId") != "" || Str(b, "localSnapshotId") != "" {
-		t.Fatalf("backup to an unreachable S3 destination = %v, want failed with an error and no snapshot", b)
+		t.Fatalf("backup to an S3 destination that refuses its key = %v, want failed with an error and no snapshot", b)
 	}
 	const noSnap = "volume backup has no Rustic snapshot"
 	vbFail(t, "volume_backup.files", map[string]any{"backupId": id}, false, 400, noSnap)
@@ -357,6 +338,63 @@ func vbFailedBackup(t *T, s3 platformS3, destID string) {
 	}
 	t.MustConfirm("s3_destination.delete", map[string]any{"id": badID})
 	mustFailWithStatus(t, "s3_destination.get", map[string]any{"id": badID}, false, 404)
+}
+
+// vbUnreachable copies the local backup bkID of vol to an S3 destination
+// where nothing listens: since Arcane v3.5.1 (CheckReachable, pkg/s3/s3.go)
+// the copy answers 502 naming the destination and the backup keeps its local
+// copy only, and a backup straight to it ends failed with the same reason.
+func vbUnreachable(t *T, s3 platformS3, destID, vol, bkID string) {
+	t.Helper()
+	endpoint, err := url.Parse(s3.Endpoint)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Port 1 of the S3 server's address: the connection is refused.
+	goneID := vbUntested(t, s3, destID, "gone-s3", map[string]any{"endpoint": "http://" + net.JoinHostPort(endpoint.Hostname(), "1")})
+	want := "S3 destination " + vbName(t, "gone-s3") + " cannot be reached: "
+	vbFail(t, "volume_backup.upload_to_s3", map[string]any{"backupId": bkID, "s3DestinationId": goneID}, false, 502, want)
+	kept := FindItem(Items(t.Must("volume_backup.list", map[string]any{"volumeName": vol, "limit": 100})), "id", bkID)
+	if Str(kept, "destination") != "local" || Str(kept, "status") != "succeeded" || Str(kept, "remoteSnapshotId") != "" {
+		t.Fatalf("the backup after the refused copy = %v, want it local and succeeded", kept)
+	}
+
+	created := t.Must("volume_backup.create", map[string]any{"volumeName": vol, "destination": "s3", "s3DestinationId": goneID})
+	failed := vbFinished(t, "", vol, Str(created, "id"))
+	if Str(failed, "status") != "failed" || !strings.Contains(Str(failed, "error"), want) {
+		t.Fatalf("backup to an unreachable S3 destination = %v, want failed with %q", failed, want)
+	}
+	t.MustConfirm("volume_backup.delete", map[string]any{"backupId": Str(failed, "id")})
+	t.MustConfirm("s3_destination.delete", map[string]any{"id": goneID})
+}
+
+// vbUntested saves a destination like the surface's own (destID) with the
+// changes of change, and returns its ID. s3_destination.create tests the
+// connection, so it comes from s3_destination.sync, which does not
+// (s3/service.go:403-487). sync deletes every destination it is not given,
+// so it resends the surface's own (unchanged, so it is not written again)
+// and refuses to run when manager b holds any other.
+func vbUntested(t *T, s3 platformS3, destID, label string, change map[string]any) string {
+	t.Helper()
+	for _, it := range Items(t.Must("s3_destination.list", map[string]any{"limit": 100})) {
+		if Str(it, "id") != destID {
+			t.Fatalf("manager b holds an S3 destination this scenario did not create (%v): s3_destination.sync would delete it", it)
+		}
+	}
+	own := t.Must("s3_destination.get", map[string]any{"id": destID})
+	mine := s3.destination(vbName(t, "s3"), "mcpe2e-"+t.Surface[:3], "vb")
+	mine["id"], mine["createdAt"], mine["updatedAt"] = destID, own["createdAt"], own["updatedAt"]
+	name := vbName(t, label)
+	id := platformUUID(name)
+	extra := s3.destination(name, "mcpe2e-"+t.Surface[:3], "vb-"+label)
+	extra["id"], extra["createdAt"], extra["updatedAt"] = id, "2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z"
+	maps.Copy(extra, change)
+	platformCleanup(t, "s3_destination.delete", map[string]any{"id": id})
+	t.MustConfirm("s3_destination.sync", map[string]any{"destinations": []any{mine, extra}})
+	if got := t.Must("s3_destination.get", map[string]any{"id": destID}); Str(got, "endpoint") != s3.Endpoint || Str(got, "updatedAt") != Str(own, "updatedAt") {
+		t.Fatalf("the surface's S3 destination after s3_destination.sync = %v, want it unchanged: %v", got, own)
+	}
+	return id
 }
 
 // vbPolicy is a valid disabled local policy, plus extra fields.

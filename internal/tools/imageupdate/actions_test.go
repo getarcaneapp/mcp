@@ -108,6 +108,41 @@ func TestCheckById_EveryTag(t *testing.T) {
 	}
 }
 
+// TestTexts_ArcaneV351 holds the help to what Arcane v3.5.1 changed in the
+// checks: check_ref keeps the kind of a registry failure, as check_by_id
+// does (#6021), and no login goes over plain HTTP to a registry that is not
+// insecure (#6025).
+func TestTexts_ArcaneV351(t *testing.T) {
+	// plainhttp.go exempts localhost and the loopback addresses.
+	const (
+		kinds  = "404 when the tag is not in the registry, 400 when the registry refuses the login or, since Arcane v3.5.1, when"
+		exempt = "to one whose insecure is false (a registry on localhost or a loopback address is exempt)"
+	)
+	for id, wants := range map[string][]string{
+		imageupdate.ActionCheckRef:  {"with its own status since Arcane v3.5.1: " + kinds, "An Arcane older than v3.5.1 answers 500 for all of them", exempt},
+		imageupdate.ActionCheckById: {"keeps the kind of failure: " + kinds, exempt, "An Arcane older than v3.2.0 answers 500 for a refused login", "when Arcane asks the registry itself, as on Podman, and the login would go over plain HTTP to one whose insecure is false", "500 for the rest, such as a plain HTTP registry that the insecure-registries of the Docker daemon lacks"},
+	} {
+		usage := spec(t, id).Usage
+		for _, w := range wants {
+			if !strings.Contains(usage, w) {
+				t.Errorf("%s usage lacks %q: %s", id, w, usage)
+			}
+		}
+		if strings.Contains(usage, "unlike image_update.check_ref") {
+			t.Errorf("%s usage still tells the two checks apart", id)
+		}
+	}
+	// Up to v3.5.0 check_ref answered 500 for a refused login, so its text
+	// dates the 400 only once.
+	if usage := spec(t, imageupdate.ActionCheckRef).Usage; strings.Contains(usage, "v3.2.0") {
+		t.Errorf("check_ref dates its 400 to v3.2.0, when it came with v3.5.1: %s", usage)
+	}
+	const saved = "goes over plain HTTP only when a saved enabled registry of the same host and path has insecure true, or to localhost or a loopback address"
+	if n := spec(t, imageupdate.ActionCheckImages).ParamNotes["credentials"].Description; !strings.Contains(n, saved) {
+		t.Errorf("credentials note lacks %q: %s", saved, n)
+	}
+}
+
 // image_update.check_images documents its action selector, and its example
 // selects batch with the imageRefs batch needs, while the per-call
 // credentials carry the four fields Arcane's credential takes.

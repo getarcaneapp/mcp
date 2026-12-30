@@ -6,6 +6,7 @@
 package suite
 
 import (
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -202,6 +203,15 @@ func srvAppVersion(t *T) {
 		t.Fatalf("server.app_version enabledFeatures = %v, want mobile-push-v1 among them", av["enabledFeatures"])
 	}
 	srvNoUpdate(t, "server.app_version", av)
+	// Without release data there are no notes to leave out, and Arcane ignores
+	// a query it does not know: this shows only that the call is accepted and
+	// changes nothing else. The unit test of the action holds the query
+	// (internal/tools/server/actions_test.go).
+	for _, notes := range []bool{false, true} {
+		if same := t.Must("server.app_version", map[string]any{"releaseNotes": notes}); !reflect.DeepEqual(same, av) {
+			t.Fatalf("server.app_version with releaseNotes %v = %v, want %v", notes, same, av)
+		}
+	}
 	// The published image is built without optional features, and no plugin
 	// signs visitors in on the estate.
 	for _, f := range []string{"releaseUrl", "currentTag", "currentDigest", "buildables", "signInProvider"} {

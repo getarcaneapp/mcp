@@ -428,7 +428,7 @@ func evWaitChanges(t *T, agentID string) {
 	}
 	evKinds(t, remote)
 
-	if msg := t.MustFail("event.wait_changes", map[string]any{"environmentId": evName(t, "nope"), "wait": 1}, false); !strings.Contains(msg, "Environment not found") {
+	if msg := t.MustFail("event.wait_changes", map[string]any{"environmentId": evName(t, "nope"), "wait": 1}, false); !strings.Contains(msg, "404 Agent not found") {
 		t.Fatalf("event.wait_changes on an unknown environment = %q", msg)
 	}
 }

@@ -73,6 +73,9 @@ type Access struct {
 	Argument string
 	// ByValue are the permissions each value of Argument needs, by value.
 	ByValue []ValuePermissions
+	// Refused are the values of Argument that Arcane refuses to every
+	// caller, whatever it holds.
+	Refused []string
 	// WholeEnvironment says Note requires the permissions in the whole
 	// environment: the hint then leaves out the resource-scoped grants
 	// the route alone would take (container.counts).
@@ -107,6 +110,20 @@ func (a Access) ForValue(value string) Access {
 		return out
 	}
 	return a
+}
+
+// refusedHint says that the action id takes no such value of its argument
+// from anyone, and which it takes, or is "" for a value not in Refused.
+func (a Access) refusedHint(id, value string) string {
+	if !slices.Contains(a.Refused, value) {
+		return ""
+	}
+	taken := make([]string, 0, len(a.ByValue))
+	for _, v := range a.ByValue {
+		taken = append(taken, v.Value)
+	}
+	return fmt.Sprintf("Arcane refuses %s with %s %s to every caller, whatever its permissions. It takes %s %s.",
+		id, a.Argument, value, a.Argument, joinWords(taken, "or"))
 }
 
 // valueGroups are the values of the argument grouped by the permissions

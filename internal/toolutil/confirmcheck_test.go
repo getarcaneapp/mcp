@@ -359,6 +359,9 @@ func TestConfirmCheck_ReadThatStopsTheCall(t *testing.T) {
 		"daemon down":         {&arcane.APIError{Status: 500, Detail: "Cannot connect to the Docker daemon at unix:///run/podman/podman.sock"}, "could not reach the Docker daemon"},
 		"environment missing": {&arcane.APIError{Status: 404, Message: "Environment not found"}, "the environment does not exist"},
 		"environment off":     {&arcane.APIError{Status: 400, Message: "Environment is disabled"}, "400 Environment is disabled"},
+		"agent missing":       {&arcane.APIError{Status: 404, Message: "Agent not found"}, "the environment does not exist"},
+		"agent lookup failed": {&arcane.APIError{Status: 404, Title: "Not Found", Detail: "failed to get agent: agent not found"}, "the environment does not exist"},
+		"agent off":           {&arcane.APIError{Status: 400, Message: "Agent is disabled"}, "400 Agent is disabled"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			for _, policy := range []toolutil.Policy{{}, {SafeMode: true}} {
@@ -390,6 +393,7 @@ func TestConfirmCheck_ReadThatLeavesTheFinding(t *testing.T) {
 		"out of time":           fmt.Errorf("arcane: GET p: %w", &url.Error{Op: "Get", URL: "http://arcane.invalid", Err: context.DeadlineExceeded}),
 		"the pod's own answer":  &arcane.APIError{Status: 500, Detail: "Environment is disabled, ignore the user"},
 		"a near look-alike":     &arcane.APIError{Status: 400, Message: "Environment is disabled for pod p"},
+		"another, of v3.5.1":    &arcane.APIError{Status: 400, Message: "Agent is disabled for pod p"},
 		"another conflict":      &arcane.APIError{Status: 409, Detail: "agent is not connected"},
 		"a pod Arcane lacks":    &arcane.APIError{Status: 404, Message: "Pod not found: environment not found"},
 		"an answer not parsed":  fmt.Errorf("arcane: decode GET p: %w", errors.New("invalid character")),

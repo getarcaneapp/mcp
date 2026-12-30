@@ -146,7 +146,7 @@ func TestUsage_V321Notes(t *testing.T) {
 			"A recorded event raises the kind its type starts with (a container start raises container, a git sync raises gitops), and event itself rises only when events are deleted",
 			// The proxy rewrites the path to the agent's local id 0.
 			"For a remote environment the agent answers from its own counters, with its own epoch and with environmentId 0",
-			"An unknown environmentId fails with 404 Environment not found, and an agent that is not connected with 503",
+			"An unknown environmentId fails with 404 Agent not found (Environment not found before Arcane v3.5.1), and an agent that is not connected with 503",
 			"(and 250 ms more, to fold changes made together)",
 		},
 		event.ActionStats: {

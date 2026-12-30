@@ -259,6 +259,7 @@ func generate(inv *inventory.Inventory, scan *arcanescan.Result, vocab *arcanesc
 		if err == nil {
 			entry.Global = inv.GlobalOnly(entry.Permissions, routeIDs, p.Vocabulary)
 			entry.Credentials = inventory.UsableCredentials(entry.Credentials, entry, p.Vocabulary)
+			entry.Refused = notes.RefusedOf(id)
 			err = narrow(&entry, notes.CredentialsOf(id))
 		}
 		if err != nil {
@@ -707,6 +708,9 @@ func accessText(a inventory.ActionAccess) string {
 		parts := make([]string, 0, len(a.Values))
 		for _, v := range keysOfSorted(a.Values) {
 			parts = append(parts, v+"="+strings.Join(a.Values[v], "+"))
+		}
+		for _, v := range a.Refused {
+			parts = append(parts, v+" refused")
 		}
 		s += " by " + a.Argument + " (" + strings.Join(parts, " ") + ")"
 	}

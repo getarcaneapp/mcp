@@ -163,12 +163,47 @@
       "$ref": "#/components/schemas/ActivityStartedBy"
      },
      "status": {
+      "enum": [
+       "queued",
+       "running",
+       "success",
+       "failed",
+       "cancelled"
+      ],
       "type": "string"
      },
      "step": {
       "type": "string"
      },
      "type": {
+      "enum": [
+       "job_run",
+       "image_pull",
+       "image_build",
+       "image_update_check",
+       "project_pull",
+       "project_build",
+       "project_deploy",
+       "project_redeploy",
+       "project_down",
+       "project_restart",
+       "project_destroy",
+       "project_job_run",
+       "container_start",
+       "container_stop",
+       "container_restart",
+       "container_redeploy",
+       "container_edit",
+       "container_delete",
+       "container_kill",
+       "container_pause",
+       "container_unpause",
+       "vulnerability_scan",
+       "image_patch",
+       "auto_update",
+       "system_prune",
+       "resource_action"
+      ],
       "type": "string"
      },
      "updatedAt": {
@@ -234,6 +269,12 @@
       "type": "string"
      },
      "level": {
+      "enum": [
+       "info",
+       "warning",
+       "error",
+       "success"
+      ],
       "type": "string"
      },
      "message": {
@@ -303,6 +344,13 @@
       "type": "string"
      },
      "type": {
+      "enum": [
+       "error",
+       "snapshot",
+       "activity",
+       "message",
+       "heartbeat"
+      ],
       "type": "string"
      }
     },
@@ -734,12 +782,18 @@
      "description": {
       "description": "Description of the API key",
       "maxLength": 1000,
-      "type": "string"
+      "type": [
+       "string",
+       "null"
+      ]
      },
      "expiresAt": {
       "description": "Expiration date of the API key",
       "format": "date-time",
-      "type": "string"
+      "type": [
+       "string",
+       "null"
+      ]
      },
      "id": {
       "description": "Unique identifier of the API key",
@@ -762,7 +816,12 @@
       "type": "string"
      },
      "kind": {
-      "description": "Key kind: 'scoped' keys use their own permission grants, 'personal' keys inherit the owner's role permissions",
+      "description": "Key kind: 'scoped' keys use their own grants, 'personal' keys inherit the owner's role permissions",
+      "enum": [
+       "",
+       "scoped",
+       "personal"
+      ],
       "readOnly": true,
       "type": "string"
      },
@@ -825,12 +884,18 @@
      "description": {
       "description": "Description of the API key",
       "maxLength": 1000,
-      "type": "string"
+      "type": [
+       "string",
+       "null"
+      ]
      },
      "expiresAt": {
       "description": "Expiration date of the API key",
       "format": "date-time",
-      "type": "string"
+      "type": [
+       "string",
+       "null"
+      ]
      },
      "id": {
       "description": "Unique identifier of the API key",
@@ -858,7 +923,12 @@
       "type": "string"
      },
      "kind": {
-      "description": "Key kind: 'scoped' keys use their own permission grants, 'personal' keys inherit the owner's role permissions",
+      "description": "Key kind: 'scoped' keys use their own grants, 'personal' keys inherit the owner's role permissions",
+      "enum": [
+       "",
+       "scoped",
+       "personal"
+      ],
       "readOnly": true,
       "type": "string"
      },
@@ -4131,13 +4201,13 @@
     ],
     "type": "object"
    },
-   "ApiResponseInterface {}": {
+   "ApiResponseInterface": {
     "additionalProperties": false,
     "properties": {
      "$schema": {
       "description": "A URL to the JSON Schema for this object.",
       "examples": [
-       "http://localhost:13552/api/schemas/ApiResponseInterface {}.json"
+       "http://localhost:13552/api/schemas/ApiResponseInterface.json"
       ],
       "format": "uri",
       "readOnly": true,
@@ -4149,7 +4219,7 @@
      "environments": {
       "description": "Per-environment data behind a multi-environment response",
       "items": {
-       "$ref": "#/components/schemas/EnvironmentDataInterface {}"
+       "$ref": "#/components/schemas/EnvironmentDataInterface"
       },
       "type": [
        "array",
@@ -6152,13 +6222,13 @@
     ],
     "type": "object"
    },
-   "ApiResponseMapStringInterface {}": {
+   "ApiResponseMapStringInterface": {
     "additionalProperties": false,
     "properties": {
      "$schema": {
       "description": "A URL to the JSON Schema for this object.",
       "examples": [
-       "http://localhost:13552/api/schemas/ApiResponseMapStringInterface {}.json"
+       "http://localhost:13552/api/schemas/ApiResponseMapStringInterface.json"
       ],
       "format": "uri",
       "readOnly": true,
@@ -6172,7 +6242,7 @@
      "environments": {
       "description": "Per-environment data behind a multi-environment response",
       "items": {
-       "$ref": "#/components/schemas/EnvironmentDataMapStringInterface {}"
+       "$ref": "#/components/schemas/EnvironmentDataMapStringInterface"
       },
       "type": [
        "array",
@@ -8882,26 +8952,26 @@
     ],
     "type": "object"
    },
-   "ApiResponseStruct {}": {
+   "ApiResponseStruct": {
     "additionalProperties": false,
     "properties": {
      "$schema": {
       "description": "A URL to the JSON Schema for this object.",
       "examples": [
-       "http://localhost:13552/api/schemas/ApiResponseStruct {}.json"
+       "http://localhost:13552/api/schemas/ApiResponseStruct.json"
       ],
       "format": "uri",
       "readOnly": true,
       "type": "string"
      },
      "data": {
-      "$ref": "#/components/schemas/ApiResponseStruct {}DataStruct",
+      "$ref": "#/components/schemas/ApiResponseStructDataStruct",
       "description": "Response data"
      },
      "environments": {
       "description": "Per-environment data behind a multi-environment response",
       "items": {
-       "$ref": "#/components/schemas/EnvironmentDataStruct {}"
+       "$ref": "#/components/schemas/EnvironmentDataStruct"
       },
       "type": [
        "array",
@@ -8929,7 +8999,7 @@
     ],
     "type": "object"
    },
-   "ApiResponseStruct {}DataStruct": {
+   "ApiResponseStructDataStruct": {
     "additionalProperties": false,
     "type": "object"
    },
@@ -11495,6 +11565,10 @@
      },
      "status": {
       "description": "Authentication state",
+      "enum": [
+       "authenticated",
+       "mfa_required"
+      ],
       "type": "string"
      },
      "success": {
@@ -14118,6 +14192,11 @@
     "additionalProperties": false,
     "properties": {
      "authMethod": {
+      "enum": [
+       "anonymous",
+       "credential",
+       "unknown"
+      ],
       "type": "string"
      },
      "authUsername": {
@@ -14451,6 +14530,13 @@
       "type": "integer"
      },
      "name": {
+      "enum": [
+       "",
+       "no",
+       "always",
+       "on-failure",
+       "unless-stopped"
+      ],
       "type": "string"
      }
     },
@@ -16796,6 +16882,10 @@
       "type": "number"
      },
      "agentSecurityMode": {
+      "enum": [
+       "token",
+       "mtls"
+      ],
       "readOnly": true,
       "type": "string"
      },
@@ -16804,6 +16894,10 @@
       "type": "string"
      },
      "agentTransport": {
+      "enum": [
+       "grpc",
+       "websocket"
+      ],
       "readOnly": true,
       "type": "string"
      },
@@ -16832,6 +16926,10 @@
       "type": "string"
      },
      "lastAgentTransport": {
+      "enum": [
+       "grpc",
+       "websocket"
+      ],
       "readOnly": true,
       "type": "string"
      },
@@ -16853,6 +16951,13 @@
       "type": "string"
      },
      "status": {
+      "enum": [
+       "",
+       "online",
+       "offline",
+       "error",
+       "pending"
+      ],
       "readOnly": true,
       "type": "string"
      }
@@ -18117,7 +18222,7 @@
     ],
     "type": "object"
    },
-   "EnvironmentDataInterface {}": {
+   "EnvironmentDataInterface": {
     "additionalProperties": false,
     "properties": {
      "data": {
@@ -19025,7 +19130,7 @@
     ],
     "type": "object"
    },
-   "EnvironmentDataMapStringInterface {}": {
+   "EnvironmentDataMapStringInterface": {
     "additionalProperties": false,
     "properties": {
      "data": {
@@ -20091,11 +20196,11 @@
     ],
     "type": "object"
    },
-   "EnvironmentDataStruct {}": {
+   "EnvironmentDataStruct": {
     "additionalProperties": false,
     "properties": {
      "data": {
-      "$ref": "#/components/schemas/EnvironmentDataStruct {}DataStruct",
+      "$ref": "#/components/schemas/EnvironmentDataStructDataStruct",
       "description": "Data reported by the environment"
      },
      "environment": {
@@ -20109,7 +20214,7 @@
     ],
     "type": "object"
    },
-   "EnvironmentDataStruct {}DataStruct": {
+   "EnvironmentDataStructDataStruct": {
     "additionalProperties": false,
     "type": "object"
    },
@@ -21092,6 +21197,11 @@
       "type": "string"
      },
      "status": {
+      "enum": [
+       "error",
+       "synced",
+       "pending"
+      ],
       "type": "string"
      }
     },
@@ -21269,6 +21379,12 @@
       "type": "string"
      },
      "severity": {
+      "enum": [
+       "success",
+       "info",
+       "warning",
+       "error"
+      ],
       "type": "string"
      },
      "timestamp": {
@@ -21490,7 +21606,10 @@
      "description": {
       "description": "Optional description",
       "maxLength": 1000,
-      "type": "string"
+      "type": [
+       "string",
+       "null"
+      ]
      },
      "enabled": {
       "description": "Whether exchanges are allowed",
@@ -21498,7 +21617,10 @@
      },
      "environmentId": {
       "description": "Optional environment scope for the role assignment",
-      "type": "string"
+      "type": [
+       "string",
+       "null"
+      ]
      },
      "environmentName": {
       "description": "Mapped environment name when scoped",
@@ -21508,7 +21630,10 @@
      "expiresAt": {
       "description": "Optional credential expiration",
       "format": "date-time",
-      "type": "string"
+      "type": [
+       "string",
+       "null"
+      ]
      },
      "id": {
       "description": "Unique identifier of the federated credential",
@@ -21601,6 +21726,10 @@
       "type": "number"
      },
      "type": {
+      "enum": [
+       "number",
+       "text"
+      ],
       "type": "string"
      }
     },
@@ -21634,6 +21763,10 @@
       "type": "integer"
      },
      "type": {
+      "enum": [
+       "file",
+       "directory"
+      ],
       "type": "string"
      }
     },
@@ -21780,6 +21913,10 @@
     "additionalProperties": false,
     "properties": {
      "authType": {
+      "enum": [
+       "http",
+       "ssh"
+      ],
       "type": "string"
      },
      "host": {
@@ -21860,6 +21997,11 @@
     "additionalProperties": false,
     "properties": {
      "change": {
+      "enum": [
+       "added",
+       "modified",
+       "removed"
+      ],
       "type": "string"
      },
      "path": {
@@ -21975,6 +22117,12 @@
       "type": "string"
      },
      "state": {
+      "enum": [
+       "conflict",
+       "destination_occupied",
+       "clean",
+       "changes"
+      ],
       "type": "string"
      }
     },
@@ -22121,6 +22269,17 @@
       "type": "string"
      },
      "backupFailureReason": {
+      "enum": [
+       "repository",
+       "auth",
+       "project_missing",
+       "snapshot",
+       "unreadable_files",
+       "limits",
+       "conflict",
+       "destination_occupied",
+       "push_rejected"
+      ],
       "readOnly": true,
       "type": "string"
      },
@@ -22143,6 +22302,15 @@
       "type": "boolean"
      },
      "backupState": {
+      "enum": [
+       "never",
+       "pending",
+       "backing_up",
+       "backed_up",
+       "paused",
+       "failed",
+       "needs_attention"
+      ],
       "readOnly": true,
       "type": "string"
      },
@@ -22227,7 +22395,13 @@
       "type": "integer"
      },
      "mode": {
-      "description": "deploy (default) applies the repository to the project, backup commits the project to it, bidirectional does both; ignored on update",
+      "description": "deploy (default) applies the repository, backup commits to it, bidirectional both; ignored on update",
+      "enum": [
+       "",
+       "deploy",
+       "backup",
+       "bidirectional"
+      ],
       "type": "string"
      },
      "name": {
@@ -22782,13 +22956,25 @@
       "type": "string"
      },
      "selectionMode": {
+      "enum": [
+       "",
+       "all",
+       "allowlist",
+       "blocklist"
+      ],
       "type": "string"
      },
      "stopContainers": {
       "type": "boolean"
      },
      "volumeSelectionMode": {
-      "description": "Which volumes of each project the backup includes; all includes every volume, including ones added later",
+      "description": "Volumes of each project the backup includes; all also covers ones added later",
+      "enum": [
+       "",
+       "all",
+       "allowlist",
+       "blocklist"
+      ],
       "type": "string"
      },
      "volumes": {
@@ -23043,7 +23229,10 @@
      "description": {
       "description": "Optional human description",
       "maxLength": 500,
-      "type": "string"
+      "type": [
+       "string",
+       "null"
+      ]
      },
      "id": {
       "description": "Unique identifier of the group",
@@ -23196,7 +23385,8 @@
       "enum": [
        "manual",
        "oidc",
-       "ldap"
+       "ldap",
+       "scim"
       ],
       "type": "string"
      },
@@ -23877,6 +24067,10 @@
       "type": "string"
      },
      "source": {
+      "enum": [
+       "daemon",
+       "registry"
+      ],
       "type": "string"
      },
      "subjectDigest": {
@@ -24037,6 +24231,11 @@
       "type": "integer"
      },
      "status": {
+      "enum": [
+       "running",
+       "success",
+       "failed"
+      ],
       "type": "string"
      },
      "tags": {
@@ -24487,6 +24686,13 @@
       "type": "string"
      },
      "status": {
+      "enum": [
+       "found",
+       "not_found",
+       "unavailable",
+       "link",
+       "no_source"
+      ],
       "type": "string"
      },
      "version": {
@@ -24659,6 +24865,12 @@
     "additionalProperties": false,
     "properties": {
      "authMethod": {
+      "enum": [
+       "anonymous",
+       "credential",
+       "unknown",
+       "none"
+      ],
       "type": "string"
      },
      "authRegistry": {
@@ -24891,6 +25103,10 @@
       "type": "string"
      },
      "type": {
+      "enum": [
+       "project",
+       "container"
+      ],
       "type": "string"
      }
     },
@@ -25385,6 +25601,7 @@
       "items": {
        "$ref": "#/components/schemas/EnvironmentDataJobScheduleConfig"
       },
+      "readOnly": true,
       "type": [
        "array",
        "null"
@@ -25401,6 +25618,7 @@
       "items": {
        "$ref": "#/components/schemas/EnvironmentFailure"
       },
+      "readOnly": true,
       "type": [
        "array",
        "null"
@@ -26743,6 +26961,10 @@
       "type": "string"
      },
      "type": {
+      "enum": [
+       "network",
+       "container"
+      ],
       "type": "string"
      }
     },
@@ -26900,6 +27122,14 @@
       "type": "string"
      },
      "state": {
+      "enum": [
+       "none",
+       "pending",
+       "offline",
+       "connected",
+       "mismatched",
+       "ambiguous"
+      ],
       "type": "string"
      }
     },
@@ -26913,6 +27143,11 @@
     "additionalProperties": false,
     "properties": {
      "bindingKind": {
+      "enum": [
+       "local",
+       "environment",
+       "dedicated"
+      ],
       "type": "string"
      },
      "candidates": {
@@ -26947,6 +27182,15 @@
       "type": "string"
      },
      "state": {
+      "enum": [
+       "",
+       "none",
+       "pending",
+       "offline",
+       "connected",
+       "mismatched",
+       "ambiguous"
+      ],
       "type": "string"
      }
     },
@@ -27280,6 +27524,19 @@
       "type": "integer"
      },
      "provider": {
+      "enum": [
+       "discord",
+       "email",
+       "telegram",
+       "signal",
+       "slack",
+       "ntfy",
+       "pushover",
+       "gotify",
+       "matrix",
+       "googlechat",
+       "generic"
+      ],
       "type": "string"
      }
     },
@@ -27515,7 +27772,10 @@
      },
      "environmentId": {
       "description": "Environment ID to scope the assignment to; omit for a global assignment",
-      "type": "string"
+      "type": [
+       "string",
+       "null"
+      ]
      },
      "id": {
       "description": "Unique identifier of the mapping",
@@ -29849,6 +30109,13 @@
       "type": "string"
      },
      "status": {
+      "enum": [
+       "failed",
+       "pending",
+       "deployed",
+       "rolled_back",
+       "rejected"
+      ],
       "type": "string"
      },
      "workload": {
@@ -29928,6 +30195,10 @@
       "type": "string"
      },
      "mode": {
+      "enum": [
+       "update-all",
+       "report"
+      ],
       "type": "string"
      },
      "originalDigest": {
@@ -29950,6 +30221,11 @@
       "type": "string"
      },
      "status": {
+      "enum": [
+       "patching",
+       "completed",
+       "failed"
+      ],
       "type": "string"
      },
      "updatedAt": {
@@ -29981,6 +30257,12 @@
       "type": "string"
      },
      "status": {
+      "enum": [
+       "failed",
+       "pending",
+       "scanning",
+       "completed"
+      ],
       "type": "string"
      },
      "totalCount": {
@@ -30026,6 +30308,9 @@
       "$ref": "#/components/schemas/PatchScanSummary"
      },
      "localOnly": {
+      "type": "boolean"
+     },
+     "patchRemoved": {
       "type": "boolean"
      },
      "scanTime": {
@@ -31832,6 +32117,11 @@
       ]
      },
      "mode": {
+      "enum": [
+       "rest",
+       "systemd",
+       "unavailable"
+      ],
       "type": "string"
      },
      "reports": {
@@ -32615,6 +32905,11 @@
       "type": "string"
      },
      "autoUpdateMode": {
+      "enum": [
+       "rest",
+       "systemd",
+       "unavailable"
+      ],
       "type": "string"
      },
      "detected": {
@@ -32644,6 +32939,10 @@
       "type": "string"
      },
      "systemdScope": {
+      "enum": [
+       "system",
+       "user"
+      ],
       "type": "string"
      },
      "version": {
@@ -33475,6 +33774,11 @@
       "type": "string"
      },
      "destination": {
+      "enum": [
+       "local",
+       "s3",
+       "local_s3"
+      ],
       "type": "string"
      },
      "error": {
@@ -33531,6 +33835,13 @@
       "type": "boolean"
      },
      "trigger": {
+      "enum": [
+       "manual",
+       "scheduled",
+       "safety",
+       "manager",
+       "discovered"
+      ],
       "type": "string"
      },
      "volumes": {
@@ -33718,6 +34029,9 @@
       "type": "boolean"
      },
      "code": {
+      "enum": [
+       "env_file_unreadable"
+      ],
       "type": "string"
      },
      "gid": {
@@ -33971,6 +34285,11 @@
       "type": "string"
      },
      "source": {
+      "enum": [
+       "manual",
+       "image_update",
+       "restore"
+      ],
       "type": "string"
      }
     },
@@ -34020,6 +34339,11 @@
       "type": "boolean"
      },
      "source": {
+      "enum": [
+       "manual",
+       "image_update",
+       "restore"
+      ],
       "type": "string"
      }
     },
@@ -34139,6 +34463,16 @@
     "additionalProperties": false,
     "properties": {
      "color": {
+      "enum": [
+       "gray",
+       "purple",
+       "blue",
+       "green",
+       "yellow",
+       "orange",
+       "red",
+       "pink"
+      ],
       "type": "string"
      },
      "name": {
@@ -34146,6 +34480,10 @@
      },
      "sources": {
       "items": {
+       "enum": [
+        "ui",
+        "compose"
+       ],
        "type": "string"
       },
       "type": [
@@ -34165,6 +34503,16 @@
     "additionalProperties": false,
     "properties": {
      "color": {
+      "enum": [
+       "gray",
+       "purple",
+       "blue",
+       "green",
+       "yellow",
+       "orange",
+       "red",
+       "pink"
+      ],
       "type": "string"
      },
      "name": {
@@ -34443,6 +34791,13 @@
       "type": "object"
      },
      "status": {
+      "enum": [
+       "error",
+       "unknown",
+       "has_update",
+       "up_to_date",
+       "not_pulled"
+      ],
       "type": "string"
      },
      "updateInfoByRef": {
@@ -34629,6 +34984,10 @@
       "type": "string"
      },
      "kind": {
+      "enum": [
+       "http",
+       "container"
+      ],
       "readOnly": true,
       "type": "string"
      },
@@ -35535,6 +35894,16 @@
       "type": "boolean"
      },
      "type": {
+      "enum": [
+       "container",
+       "pod",
+       "kube",
+       "network",
+       "volume",
+       "image",
+       "build",
+       "artifact"
+      ],
       "type": "string"
      },
      "unitName": {
@@ -36505,6 +36874,13 @@
       "type": "integer"
      },
      "severity": {
+      "enum": [
+       "UNKNOWN",
+       "LOW",
+       "MEDIUM",
+       "HIGH",
+       "CRITICAL"
+      ],
       "type": "string"
      },
      "title": {
@@ -36545,6 +36921,12 @@
       "type": "string"
      },
      "exposure": {
+      "enum": [
+       "running",
+       "stopped",
+       "unused",
+       "unknown"
+      ],
       "type": "string"
      },
      "findings": {
@@ -36570,6 +36952,13 @@
       "type": "integer"
      },
      "riskBand": {
+      "enum": [
+       "none",
+       "low",
+       "medium",
+       "high",
+       "critical"
+      ],
       "type": "string"
      },
      "riskScore": {
@@ -36581,6 +36970,10 @@
       "type": "integer"
      },
      "scoreStatus": {
+      "enum": [
+       "complete",
+       "unavailable"
+      ],
       "type": "string"
      }
     },
@@ -36630,6 +37023,13 @@
       ]
      },
      "riskBand": {
+      "enum": [
+       "none",
+       "low",
+       "medium",
+       "high",
+       "critical"
+      ],
       "type": "string"
      },
      "riskScore": {
@@ -36662,6 +37062,10 @@
       "$ref": "#/components/schemas/RiskScoreDriver"
      },
      "scoreStatus": {
+      "enum": [
+       "complete",
+       "unavailable"
+      ],
       "type": "string"
      },
      "summary": {
@@ -36739,6 +37143,12 @@
     "additionalProperties": false,
     "properties": {
      "exposure": {
+      "enum": [
+       "running",
+       "stopped",
+       "unused",
+       "unknown"
+      ],
       "type": "string"
      },
      "fixedVersion": {
@@ -36825,7 +37235,10 @@
      "description": {
       "description": "Optional human description",
       "maxLength": 500,
-      "type": "string"
+      "type": [
+       "string",
+       "null"
+      ]
      },
      "id": {
       "description": "Unique identifier of the role",
@@ -37337,6 +37750,18 @@
       "type": "string"
      },
      "status": {
+      "enum": [
+       "queued",
+       "waiting",
+       "running",
+       "retrying",
+       "succeeded",
+       "partial",
+       "skipped",
+       "failed",
+       "needs_attention",
+       "canceled"
+      ],
       "type": "string"
      },
      "steps": {
@@ -37458,6 +37883,18 @@
       "type": "string"
      },
      "status": {
+      "enum": [
+       "queued",
+       "waiting",
+       "running",
+       "retrying",
+       "succeeded",
+       "partial",
+       "skipped",
+       "failed",
+       "needs_attention",
+       "canceled"
+      ],
       "type": "string"
      },
      "trigger": {
@@ -39020,6 +39457,18 @@
       "type": "string"
      },
      "status": {
+      "enum": [
+       "queued",
+       "waiting",
+       "running",
+       "retrying",
+       "succeeded",
+       "partial",
+       "skipped",
+       "failed",
+       "needs_attention",
+       "canceled"
+      ],
       "type": "string"
      },
      "total": {
@@ -39340,6 +39789,12 @@
       "type": "string"
      },
      "state": {
+      "enum": [
+       "joined",
+       "already_member",
+       "joined_unverified",
+       "failed"
+      ],
       "type": "string"
      }
     },
@@ -39735,13 +40190,18 @@
      "enabled": {
       "type": "boolean"
      },
+     "locked": {
+      "description": "Whether the node belongs to a swarm that needs its unlock key",
+      "type": "boolean"
+     },
      "managerNodeId": {
       "description": "Local node ID when the environment is a Swarm manager",
       "type": "string"
      }
     },
     "required": [
-     "enabled"
+     "enabled",
+     "locked"
     ],
     "type": "object"
    },
@@ -40231,6 +40691,13 @@
       "type": "object"
      },
      "mode": {
+      "enum": [
+       "unknown",
+       "global",
+       "replicated",
+       "replicated-job",
+       "global-job"
+      ],
       "type": "string"
      },
      "mounts": {
@@ -40901,6 +41368,11 @@
       "type": "string"
      },
      "selectionMode": {
+      "enum": [
+       "all",
+       "allowlist",
+       "blocklist"
+      ],
       "type": "string"
      }
     },
@@ -41040,6 +41512,11 @@
       "type": "string"
      },
      "destination": {
+      "enum": [
+       "local",
+       "s3",
+       "local_s3"
+      ],
       "type": "string"
      },
      "error": {
@@ -41071,9 +41548,21 @@
       "type": "integer"
      },
      "status": {
+      "enum": [
+       "running",
+       "failed",
+       "succeeded"
+      ],
       "type": "string"
      },
      "trigger": {
+      "enum": [
+       "manual",
+       "scheduled",
+       "safety",
+       "manager",
+       "discovered"
+      ],
       "type": "string"
      }
     },
@@ -41164,6 +41653,11 @@
       "type": "string"
      },
      "destination": {
+      "enum": [
+       "local",
+       "s3",
+       "local_s3"
+      ],
       "type": "string"
      },
      "environmentId": {
@@ -41180,6 +41674,10 @@
       "type": "string"
      },
      "format": {
+      "enum": [
+       "archive",
+       "rustic"
+      ],
       "type": "string"
      },
      "id": {
@@ -41225,12 +41723,29 @@
       "type": "integer"
      },
      "status": {
+      "enum": [
+       "running",
+       "failed",
+       "succeeded"
+      ],
       "type": "string"
      },
      "trigger": {
+      "enum": [
+       "manual",
+       "scheduled",
+       "safety",
+       "manager",
+       "discovered"
+      ],
       "type": "string"
      },
      "type": {
+      "enum": [
+       "system",
+       "volume",
+       "project"
+      ],
       "type": "string"
      }
     },
@@ -41302,6 +41817,11 @@
       "type": "string"
      },
      "selectionMode": {
+      "enum": [
+       "all",
+       "allowlist",
+       "blocklist"
+      ],
       "type": "string"
      },
      "stopContainers": {
@@ -41477,6 +41997,18 @@
       "type": "string"
      },
      "status": {
+      "enum": [
+       "queued",
+       "waiting",
+       "running",
+       "retrying",
+       "succeeded",
+       "partial",
+       "skipped",
+       "failed",
+       "needs_attention",
+       "canceled"
+      ],
       "type": "string"
      }
     },
@@ -42552,6 +43084,12 @@
       "type": "string"
      },
      "selectionMode": {
+      "enum": [
+       "",
+       "all",
+       "allowlist",
+       "blocklist"
+      ],
       "type": "string"
      },
      "stopContainers": {
@@ -42623,6 +43161,12 @@
       "type": "string"
      },
      "selectionMode": {
+      "enum": [
+       "",
+       "all",
+       "allowlist",
+       "blocklist"
+      ],
       "type": "string"
      },
      "stopContainers": {
@@ -42880,9 +43424,24 @@
       "type": "string"
      },
      "resourceType": {
+      "enum": [
+       "project",
+       "container",
+       "image"
+      ],
       "type": "string"
      },
      "status": {
+      "enum": [
+       "failed",
+       "up_to_date",
+       "skipped",
+       "updated",
+       "checked",
+       "update_available",
+       "restarted",
+       "blocked"
+      ],
       "type": "string"
      },
      "updateApplied": {
@@ -43108,6 +43667,12 @@
       ]
      },
      "status": {
+      "enum": [
+       "running",
+       "failed",
+       "completed",
+       "pending_restart"
+      ],
       "type": "string"
      },
      "updatedAt": {
@@ -43165,6 +43730,14 @@
       "type": "integer"
      },
      "stage": {
+      "enum": [
+       "checking",
+       "starting",
+       "pulling",
+       "upgrading",
+       "reconnecting",
+       "verifying"
+      ],
       "type": "string"
      },
      "stageStartedAt": {
@@ -43172,6 +43745,15 @@
       "type": "string"
      },
      "status": {
+      "enum": [
+       "failed",
+       "pending",
+       "up_to_date",
+       "updating",
+       "updated",
+       "triggered",
+       "skipped_offline"
+      ],
       "type": "string"
      },
      "toVersion": {
@@ -43269,6 +43851,12 @@
       "type": "string"
      },
      "kind": {
+      "enum": [
+       "image",
+       "volume-backup",
+       "build-workspace",
+       "project-archive"
+      ],
       "type": "string"
      },
      "receivedChunks": {
@@ -43284,6 +43872,10 @@
      "size": {
       "format": "int64",
       "type": "integer"
+     },
+     "source": {
+      "description": "Volume a volume export was taken from; only sessions with a source can be downloaded as a volume-backup",
+      "type": "string"
      },
      "target": {
       "type": "string"
@@ -43414,14 +44006,20 @@
        "John Doe"
       ],
       "maxLength": 255,
-      "type": "string"
+      "type": [
+       "string",
+       "null"
+      ]
      },
      "email": {
       "description": "Email address of the user",
       "examples": [
        "john@example.com"
       ],
-      "type": "string"
+      "type": [
+       "string",
+       "null"
+      ]
      },
      "fontSize": {
       "description": "Preferred root UI font size in px",
@@ -43472,7 +44070,10 @@
       "examples": [
        "en-US"
       ],
-      "type": "string"
+      "type": [
+       "string",
+       "null"
+      ]
      },
      "oidcSubjectId": {
       "description": "OIDC subject identifier for SSO users",
@@ -43586,7 +44187,8 @@
       "enum": [
        "manual",
        "oidc",
-       "ldap"
+       "ldap",
+       "scim"
       ],
       "type": "string"
      }
@@ -44174,12 +44776,21 @@
       "type": "string"
      },
      "destination": {
+      "enum": [
+       "local",
+       "s3",
+       "local_s3"
+      ],
       "type": "string"
      },
      "error": {
       "type": "string"
      },
      "format": {
+      "enum": [
+       "archive",
+       "rustic"
+      ],
       "type": "string"
      },
      "id": {
@@ -44211,12 +44822,29 @@
       "type": "integer"
      },
      "status": {
+      "enum": [
+       "running",
+       "succeeded",
+       "failed"
+      ],
       "type": "string"
      },
      "trigger": {
+      "enum": [
+       "manual",
+       "scheduled",
+       "safety",
+       "manager",
+       "discovered"
+      ],
       "type": "string"
      },
      "type": {
+      "enum": [
+       "system",
+       "volume",
+       "project"
+      ],
       "type": "string"
      },
      "updatedAt": {
@@ -44252,6 +44880,11 @@
      },
      "destination": {
       "description": "Requested backup storage target",
+      "enum": [
+       "local",
+       "s3",
+       "local_s3"
+      ],
       "type": "string"
      },
      "error": {
@@ -44260,6 +44893,10 @@
      },
      "format": {
       "description": "Storage format of the backup: legacy tar.gz archive or Rustic snapshot",
+      "enum": [
+       "archive",
+       "rustic"
+      ],
       "type": "string"
      },
      "id": {
@@ -44296,14 +44933,31 @@
      },
      "status": {
       "description": "Backup result status",
+      "enum": [
+       "running",
+       "failed",
+       "succeeded"
+      ],
       "type": "string"
      },
      "trigger": {
       "description": "How the backup was started",
+      "enum": [
+       "manual",
+       "scheduled",
+       "safety",
+       "manager",
+       "discovered"
+      ],
       "type": "string"
      },
      "type": {
       "description": "Kind of backup, always volume",
+      "enum": [
+       "system",
+       "volume",
+       "project"
+      ],
       "type": "string"
      },
      "volumeName": {
@@ -44616,6 +45270,13 @@
       ]
      },
      "severity": {
+      "enum": [
+       "UNKNOWN",
+       "LOW",
+       "MEDIUM",
+       "HIGH",
+       "CRITICAL"
+      ],
       "type": "string"
      },
      "title": {
@@ -44666,6 +45327,13 @@
       "type": "string"
      },
      "severity": {
+      "enum": [
+       "UNKNOWN",
+       "LOW",
+       "MEDIUM",
+       "HIGH",
+       "CRITICAL"
+      ],
       "type": "string"
      }
     },
@@ -44681,6 +45349,12 @@
     "additionalProperties": false,
     "properties": {
      "exposure": {
+      "enum": [
+       "running",
+       "stopped",
+       "unused",
+       "unknown"
+      ],
       "type": "string"
      },
      "fixableCount": {
@@ -44699,6 +45373,13 @@
       "type": "integer"
      },
      "riskBand": {
+      "enum": [
+       "none",
+       "low",
+       "medium",
+       "high",
+       "critical"
+      ],
       "type": "string"
      },
      "riskScore": {
@@ -44706,6 +45387,10 @@
       "type": "integer"
      },
      "scoreStatus": {
+      "enum": [
+       "complete",
+       "unavailable"
+      ],
       "type": "string"
      },
      "topPackages": {
@@ -44756,6 +45441,11 @@
       "$ref": "#/components/schemas/VulnerabilityScanInsights"
      },
      "scanPhase": {
+      "enum": [
+       "creating_container",
+       "scanning_image",
+       "storing_results"
+      ],
       "type": "string"
      },
      "scanTime": {
@@ -44766,6 +45456,12 @@
       "type": "string"
      },
      "status": {
+      "enum": [
+       "pending",
+       "scanning",
+       "completed",
+       "failed"
+      ],
       "type": "string"
      },
      "summary": {
@@ -44841,6 +45537,11 @@
       "type": "string"
      },
      "scanPhase": {
+      "enum": [
+       "creating_container",
+       "scanning_image",
+       "storing_results"
+      ],
       "type": "string"
      },
      "scanTime": {
@@ -44848,6 +45549,12 @@
       "type": "string"
      },
      "status": {
+      "enum": [
+       "pending",
+       "scanning",
+       "completed",
+       "failed"
+      ],
       "type": "string"
      },
      "summary": {
@@ -44975,6 +45682,13 @@
       ]
      },
      "severity": {
+      "enum": [
+       "UNKNOWN",
+       "LOW",
+       "MEDIUM",
+       "HIGH",
+       "CRITICAL"
+      ],
       "type": "string"
      },
      "title": {
@@ -45414,7 +46128,7 @@
  "info": {
   "description": "Modern Docker Management, Designed for Everyone",
   "title": "Arcane API",
-  "version": "3.5.0"
+  "version": "3.5.1"
  },
  "openapi": "3.1.0",
  "paths": {
@@ -53707,7 +54421,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/ApiResponseMapStringInterface {}"
+         "$ref": "#/components/schemas/ApiResponseMapStringInterface"
         }
        }
       },
@@ -64259,7 +64973,7 @@
   },
   "/agents/{id}/uploads/{kind}/{uploadId}/chunks/{index}": {
    "get": {
-    "description": "Download the bytes of one received chunk of a project-archive upload session",
+    "description": "Download the bytes of one received chunk of a project-archive or volume-backup upload session",
     "operationId": "read-upload-chunk",
     "parameters": [
      {
@@ -64439,7 +65153,7 @@
   },
   "/agents/{id}/uploads/{kind}/{uploadId}/download": {
    "get": {
-    "description": "Stream the file of a complete project-archive upload session; the session is deleted once the whole file was sent",
+    "description": "Stream the file of a complete project-archive or volume-backup upload session; the session is deleted once the whole file was sent",
     "operationId": "download-upload-session",
     "parameters": [
      {
@@ -64515,6 +65229,17 @@
       "schema": {
        "description": "Environment ID",
        "type": "string"
+      }
+     },
+     {
+      "description": "Include release notes",
+      "explode": false,
+      "in": "query",
+      "name": "releaseNotes",
+      "schema": {
+       "default": true,
+       "description": "Include release notes",
+       "type": "boolean"
       }
      }
     ],
@@ -67061,7 +67786,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/ApiResponseStruct {}"
+         "$ref": "#/components/schemas/ApiResponseStruct"
         }
        }
       },
@@ -67509,7 +68234,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/ApiResponseInterface {}"
+         "$ref": "#/components/schemas/ApiResponseInterface"
         }
        }
       },
@@ -67579,7 +68304,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/ApiResponseInterface {}"
+         "$ref": "#/components/schemas/ApiResponseInterface"
         }
        }
       },
@@ -68835,6 +69560,19 @@
    "get": {
     "description": "Get the current application version",
     "operationId": "getAppVersion",
+    "parameters": [
+     {
+      "description": "Include release notes",
+      "explode": false,
+      "in": "query",
+      "name": "releaseNotes",
+      "schema": {
+       "default": true,
+       "description": "Include release notes",
+       "type": "boolean"
+      }
+     }
+    ],
     "responses": {
      "200": {
       "content": {
@@ -76610,13 +77348,13 @@
       }
      },
      {
-      "description": "Items per page",
+      "description": "Items per page, up to 100. The pagination says whether there are more tags.",
       "explode": false,
       "in": "query",
       "name": "limit",
       "schema": {
        "default": 20,
-       "description": "Items per page",
+       "description": "Items per page, up to 100. The pagination says whether there are more tags.",
        "format": "int64",
        "type": "integer"
       }

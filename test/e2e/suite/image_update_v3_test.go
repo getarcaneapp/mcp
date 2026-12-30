@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jmrplens/arcane-mcp/v3/test/e2e/harness"
 )
 
 // imageUpdateGitHubSource is the source label of the image the scenario
@@ -76,8 +78,10 @@ func imageUpdateResult(t *T, batch map[string]any, ref string) map[string]any {
 // v3.4.1 a check by ID of an image with several tags.
 func TestImageUpdate_V3(t *testing.T) {
 	regs := platformStartRegistries(t)
+	locked := regStartLocked(t, regs.Plain)
 	EachSurface(t, func(t *T) {
 		pullTestImage(t)
+		imageUpdatePlainLogin(t, locked+"/mcpe2e/locked:v1")
 		fx := imageUpdatePulled(t, regs)
 		imageUpdateCredentials(t, fx)
 		imageUpdateReleaseNotes(t, fx)
@@ -88,6 +92,55 @@ func TestImageUpdate_V3(t *testing.T) {
 		imageUpdateAliases(t, fx)
 		imageUpdateAliasesOnly(t, fx)
 	})
+}
+
+// imageUpdatePlainLogin checks ref, in a registry that asks for a login and
+// answers only plain HTTP (regStartLocked). A Docker daemon does the check
+// itself, and refuses a plain HTTP registry that its own insecure-registries
+// lacks, whatever the saved registry says. On Podman Arcane asks the
+// registry, and since v3.5.1 (#6025) the login of a saved registry, or one
+// of the call, goes there only when the saved registry has insecure true.
+func imageUpdatePlainLogin(t *T, ref string) {
+	t.Helper()
+	podman := pv3EnvID(t, harness.RolePodman)
+	host, _, _ := strings.Cut(ref, "/")
+	saved := t.Must("registry.create", platformRegistryParams(host, platformRegistryPass, t.Name("image_update-plain"), false))
+	id := Str(saved, "id")
+	platformCleanup(t, "registry.delete", map[string]any{"id": id})
+	batch := map[string]any{"environmentId": podman, "action": "batch", "imageRefs": []any{ref}, "credentials": []any{imageUpdateCred(host, platformRegistryPass)}}
+	// onPodman checks ref there until want holds of the answer: the manager
+	// sends each change of a registry to its agents in the background.
+	onPodman := func(what string, want func(msg string, got map[string]any) bool) {
+		t.Helper()
+		t.Eventually(30*time.Second, what, func() bool {
+			res := t.Attempt("image_update.check_ref", map[string]any{"environmentId": podman, "imageRef": ref}, false)
+			return want(res.Text, res.Data)
+		})
+	}
+
+	onDocker := func(when string) {
+		t.Helper()
+		if msg := t.MustFail("image_update.check_ref", map[string]any{"imageRef": ref}, false); statusOf(msg) != 500 || !strings.Contains(msg, "server gave HTTP response to HTTPS client") {
+			t.Fatalf("image_update.check_ref of a plain HTTP registry on Docker %s = %s, want 500", when, msg)
+		}
+	}
+
+	onDocker("with insecure false")
+	if got := imageUpdateResult(t, t.Must("image_update.check_images", batch), ref); !strings.Contains(Str(got, "error"), regPlainHTTP) {
+		t.Fatalf("image_update.check_images with a login for plain HTTP = %s", coreJSON(got))
+	}
+	onPodman("check_ref to keep the saved login from plain HTTP", func(msg string, _ map[string]any) bool {
+		return statusOf(msg) == 400 && strings.Contains(msg, regPlainHTTP)
+	})
+	t.Must("registry.update", map[string]any{"id": id, "insecure": true})
+	onDocker("with insecure true")
+	onPodman("check_ref to log in to the insecure registry", func(_ string, got map[string]any) bool {
+		return Str(got, "updateType") == "not_pulled" && Str(got, "usedCredential") == "true"
+	})
+	if got := imageUpdateResult(t, t.Must("image_update.check_images", batch), ref); Str(got, "error") != "" || Str(got, "usedCredential") != "true" {
+		t.Fatalf("image_update.check_images with an insecure registry = %s", coreJSON(got))
+	}
+	t.MustConfirm("registry.delete", map[string]any{"id": id})
 }
 
 // imageUpdatePulled pushes the surface's first image and pulls it with
@@ -296,6 +349,11 @@ func imageUpdateRefusals(t *T, fx *imageUpdateFixture) {
 	}
 	if msg := t.MustFail("image_update.check_ref", map[string]any{"imageRef": ""}, false); !strings.Contains(msg, "400") {
 		t.Fatalf("check_ref without a reference = %q", msg)
+	}
+	// The status of a registry failure is its own since Arcane v3.5.1
+	// (#6021), 500 before.
+	if msg := t.MustFail("image_update.check_ref", map[string]any{"imageRef": fx.repo + ":missing"}, false); statusOf(msg) != 404 {
+		t.Fatalf("check_ref of a tag the registry lacks = %q, want 404", msg)
 	}
 	if msg := t.MustFail("image_update.release_notes", map[string]any{"imageRef": fx.ref, "digest": "not-a-digest"}, false); !strings.Contains(msg, "400") {
 		t.Fatalf("release_notes with a bad digest = %q", msg)

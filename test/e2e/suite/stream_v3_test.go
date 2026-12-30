@@ -200,6 +200,8 @@ func streamVersionEnvs(t *T, f streamFeed) {
 	if Str(vp, "type") != "snapshot" || Str(vp, "info.currentVersion") == "" || Str(vp, "info.currentVersion") != Str(app, "currentVersion") {
 		t.Fatalf("version payload %.300v, server.app_version currentVersion %q", vp, Str(app, "currentVersion"))
 	}
+	// That the channel leaves releaseNotes out since Arcane v3.5.1 is not
+	// checked: with update checks off, the estate has no notes to send.
 
 	// environments: a snapshot holding the estate's environments, each with
 	// a status, also listed by environment.list. A second snapshot may follow

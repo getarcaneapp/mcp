@@ -61,17 +61,9 @@ func platformStartUpgradeManager(t *testing.T) platformUpgradeManager {
 	platformPull(st, platformRegistryImage, "2")
 	platformEnsureImage(st, "docker", "28-dind") // estateDind, for its Docker CLI
 
-	// Not platformContainer: the registry's storage is an anonymous volume,
-	// removed with it.
-	created := st.platformMust("container.create", map[string]any{
-		"name": st.Name("upg-registry"), "image": platformRegistryImage + ":2",
-		"ports": map[string]any{"5000": ""}, "labels": map[string]any{platformLabel: runID},
+	reg := platformRegistryContainer(st, map[string]any{
+		"name": st.Name("upg-registry"), "ports": map[string]any{"5000": ""},
 	})
-	reg := Str(created, "id")
-	if reg == "" {
-		st.Fatalf("container.create (registry) returned no id: %v", created)
-	}
-	platformCleanup(st, "container.delete", map[string]any{"containerId": reg, "force": true, "volumes": true})
 	regPort := platformPublicPort(st, reg, 5000)
 	// Seed it from the manager image already on the daemon, not from ghcr
 	// again: a one-shot Docker CLI on the daemon's socket tags it and
@@ -403,7 +395,10 @@ func platformUpgradeJobDone(t *T, jobID string) {
 		r, ok := rows[0].(map[string]any)
 		return r, ok
 	}()
-	if Str(status, "status") != "completed" || Str(row, "environmentId") != "0" || Str(row, "status") != "up_to_date" || Str(status, "completedAt") == "" {
+	// Since Arcane v3.5.1 a row that ends up to date has percent 100 and its
+	// toVersion is its fromVersion.
+	if Str(status, "status") != "completed" || Str(row, "environmentId") != "0" || Str(row, "status") != "up_to_date" || Str(status, "completedAt") == "" ||
+		Str(row, "percent") != "100" || Str(row, "fromVersion") == "" || Str(row, "toVersion") != Str(row, "fromVersion") {
 		t.Fatalf("upgrade job %s = %v", jobID, status)
 	}
 }
@@ -411,7 +406,8 @@ func platformUpgradeJobDone(t *T, jobID string) {
 // platformUpgradeProgress follows the running self-upgrade of the upgrade
 // manager to its end: the stage events pulling and upgrading, and the done
 // event of an upgrader that left the container in place (Arcane settles it
-// 15 s after the upgrader's exit).
+// 15 s after the upgrader's exit): percent 100, no message and toVersion
+// equal to fromVersion since Arcane v3.5.1.
 func platformUpgradeProgress(t *T) {
 	t.Helper()
 	prog := t.Must("system.upgrade_progress", map[string]any{"seconds": 120, "maxEvents": 1000})
@@ -426,7 +422,8 @@ func platformUpgradeProgress(t *T) {
 		}
 	}
 	last := sysEvent(events[len(events)-1])
-	if !stages["pulling"] || !stages["upgrading"] || Str(last, "type") != "done" || Str(last, "message") != "Upgrader exited without restarting Arcane" {
+	if !stages["pulling"] || !stages["upgrading"] || Str(last, "type") != "done" || Str(last, "message") != "" ||
+		Str(last, "percent") != "100" || Str(last, "fromVersion") == "" || Str(last, "toVersion") != Str(last, "fromVersion") {
 		t.Fatalf("system.upgrade_progress of an upgrade that kept the container: stages %v, last %s (stopped: %s)", stages, coreJSON(last), Str(prog, "stopped"))
 	}
 }

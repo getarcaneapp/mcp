@@ -159,6 +159,8 @@ func TestUsage_V321Facts(t *testing.T) {
 		{passkey.ActionLoginFinish, "The ceremony is spent even when the assertion is refused"},
 		// CompleteLogin (auth/service.go:304-315).
 		{passkey.ActionLoginFinish, "A passkey login counts as both factors"},
+		// passkeyHTTPError (handler.go:532-533 at v3.5.1).
+		{passkey.ActionLoginAvailability, "every other passkey action fails with 409 and a reason that names ARCANE_APP_URL (500 'passkey service is unavailable' on an Arcane older than v3.5.1)"},
 		// Arcane v3.3.0 (#5280) refuses a disabled account in the passkey
 		// service, passkeyHTTPError answering 403.
 		{passkey.ActionLoginFinish, "a disabled account fails with 403 'user account is disabled' (500 'authentication failed' before Arcane v3.3.0)"},

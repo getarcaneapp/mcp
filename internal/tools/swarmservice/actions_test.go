@@ -56,7 +56,7 @@ func TestUsage_ArcaneV321(t *testing.T) {
 		{swarmservice.ActionScale, []string{"swarm-services:update", manager, "When the count goes down", "every call needs confirm=true", "anonymous volumes", "even an unchanged one", "refused with 400"}, []string{"No confirmation is asked"}},
 		{swarmservice.ActionTasks, []string{"swarm-services:read", manager, "Since Arcane v3.4.2 error holds only Docker's error, empty for a task that has not failed", "name is <service>.<slot> (or <service>.<nodeId> for a global service)"}, []string{"name is empty", "status message"}},
 		{swarmservice.ActionDelete, []string{"swarm-services:delete", manager, "anonymous volumes", "Named volumes, networks, configs and secrets stay"}, []string{"swarm:services"}},
-		{swarmservice.ActionLogs, []string{"swarm-services:logs"}, nil},
+		{swarmservice.ActionLogs, []string{"swarm-services:logs", "Since Arcane v3.5.1 the service field of each line, shown as [name] before its text, names the task that wrote it: <service>.<slot>@<node>, without the slot for a global service", "An older Arcane or agent leaves that field out"}, nil},
 	}
 	for _, c := range cases {
 		s := spec(t, c.id)

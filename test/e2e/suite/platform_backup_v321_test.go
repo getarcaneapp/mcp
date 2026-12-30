@@ -132,7 +132,7 @@ func v321RemoteOnlyBackup(t *T, gone string) {
 		st := Str(ended, "activity.status")
 		return st != "running" && st != "queued" && st != ""
 	})
-	if Str(ended, "activity.status") != "success" || Str(ended, "activity.latestMessage") != "No environment matched the backup selection" {
+	if Str(ended, "activity.status") != "success" || Str(ended, "activity.latestMessage") != "No agent matched the backup selection" {
 		t.Fatalf("the activity of a backup that selects no environment = %v, want success saying that none matched", ended["activity"])
 	}
 	if FindItem(Items(t.Must("backup.list", map[string]any{"limit": 100})), "id", backupID) != nil {

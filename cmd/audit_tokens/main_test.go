@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -93,6 +94,37 @@ func TestClaimsIn_SizesBesideNamedTokenFigures(t *testing.T) {
 	}
 }
 
+// The page about output schemas gives each surface's tools/list without them
+// and with them, in both languages, and each size is checked against its own
+// measure. A row of anything else is not read.
+func TestClaimsIn_ListSizes(t *testing.T) {
+	got := claimsIn("doc.md", "| meta | 134 KB | 205 KB |\n| individual | 1,38 MB | 2.78 MB |\n| people | 1 KB | 2 KB |\n| meta | 134 KB | 55 tools |")
+	want := []claim{
+		{"doc.md", 1, "meta", unitBare, 134000, "134 KB"},
+		{"doc.md", 1, "meta", unitWire, 205000, "205 KB"},
+		{"doc.md", 2, "individual", unitBare, 1.38e6, "1,38 MB"},
+		{"doc.md", 2, "individual", unitWire, 2.78e6, "2.78 MB"},
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("claims:\n%+v\nwant\n%+v", got, want)
+	}
+	m := measurement{Tokens: 1, ModelBytes: 2, BareBytes: 134000, WireBytes: 205000}
+	for _, c := range want[:2] {
+		if measured, ok := verdict(c, m, 0); !ok || measured != c.Value {
+			t.Errorf("%s: measured %g, ok %v", c.Unit, measured, ok)
+		}
+	}
+	for _, page := range []string{"output-schemas.md", "../es/reference/output-schemas.md"} {
+		data, err := os.ReadFile(filepath.Join("..", "..", "site", "src", "content", "docs", "reference", filepath.FromSlash(page)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if found := claimsIn(page, string(data)); len(found) != 2*len(surfaces) {
+			t.Errorf("%s: %d sizes are checked, want two for each surface: %+v", page, len(found), found)
+		}
+	}
+}
+
 func TestRounding(t *testing.T) {
 	for n, want := range map[int]string{379: "~400 tokens", 999: "~1000 tokens", 1000: "~1.0 k tokens", 1234: "~1.2 k tokens", 9999: "~10.0 k tokens", 10000: "~10 k tokens", 15389: "~15 k tokens"} {
 		if got := roundTokens(n); got != want {
@@ -153,7 +185,7 @@ func TestMeasureAll_FiguresAsThePagesWriteThem(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(table.String(), "| individual | 549 |") {
+	if !strings.Contains(table.String(), "| individual | 551 |") {
 		t.Fatalf("table:\n%s", table.String())
 	}
 	dyn := measured["dynamic"]
@@ -416,6 +448,34 @@ func TestWeigh_NotJSON_Error(t *testing.T) {
 				t.Errorf("err = %v, want it to start with %q", err, tt.want)
 			}
 		})
+	}
+}
+
+// The bytes on the wire are what the server sends, which escapes no HTML,
+// and those without output schemas are of the same answer with none declared.
+func TestWeigh_WithoutOutputSchemas(t *testing.T) {
+	list := func(output any) []*mcp.ListToolsResult {
+		return []*mcp.ListToolsResult{{Tools: []*mcp.Tool{
+			{Name: "a", Description: "a <b> & c", InputSchema: map[string]any{"type": "object"}, OutputSchema: output},
+			{Name: "b", InputSchema: map[string]any{"type": "object"}},
+		}}}
+	}
+	with, err := weigh(list(map[string]any{"type": "object", "description": "<x>"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	without, err := weigh(list(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const schema = `,"outputSchema":{"description":"<x>","type":"object"}`
+	if without.BareBytes != without.WireBytes || with.BareBytes != without.WireBytes || with.WireBytes != without.WireBytes+len(schema) {
+		t.Errorf("with %+v, without %+v", with, without)
+	}
+	plain := list(nil)
+	plain[0].Tools[0].Description = "a (b) + c"
+	if m, plainErr := weigh(plain); plainErr != nil || m.WireBytes != without.WireBytes {
+		t.Errorf("a <b> & c is %d bytes on the wire, a (b) + c %d, %v", without.WireBytes, m.WireBytes, plainErr)
 	}
 }
 

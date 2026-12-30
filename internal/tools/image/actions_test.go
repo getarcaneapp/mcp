@@ -152,3 +152,21 @@ func TestConfirmNotes(t *testing.T) {
 		}
 	}
 }
+
+// TestTexts_ArcaneV351 holds the usage notes to what Arcane v3.5.1 changed: a
+// saved login is kept from plain HTTP (#6025), image.patch_targets says when a
+// patched image is gone (#5990), and a Dockerfile that needs BuildKit is
+// refused on Podman with its reason (#5981).
+func TestTexts_ArcaneV351(t *testing.T) {
+	for id, want := range map[string][]string{
+		image.ActionAttestations: {"Since Arcane v3.5.1 a saved login is not sent over plain HTTP to a registry whose insecure is false (400, see registry.update), unless it is on localhost or a loopback address"},
+		image.ActionPatchTargets: {"patchRemoved (since Arcane v3.5.1, true when the last patch completed but its image is no longer on the host)"},
+		image.ActionBuild:        {"Podman has no BuildKit", "refuses one that needs BuildKit (a # syntax line, RUN --mount, --network or --security, COPY or ADD --link)"},
+	} {
+		for _, w := range want {
+			if usage := spec(t, id).Usage; !strings.Contains(usage, w) {
+				t.Errorf("%s usage lacks %q: %s", id, w, usage)
+			}
+		}
+	}
+}

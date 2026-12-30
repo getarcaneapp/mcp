@@ -244,6 +244,9 @@ func TestUsage_V321Facts(t *testing.T) {
 		{user.ActionCreate, "Preferences and the font size are each user's own, set with auth.profile_update"},
 		// SubmittedFields: an empty email clears it (service.go:346-357).
 		{user.ActionUpdate, "an empty displayName or email clears it"},
+		// types.User marks the three nullable (v3.5.1), and UpdateUser
+		// stores the null of a submitted field.
+		{user.ActionUpdate, "Since Arcane v3.5.1, null clears displayName, email or locale."},
 		// ClaimUsername compares LOWER(username).
 		{user.ActionCreate, "409 when another user has it, compared case-insensitively since Arcane v3.5.0 and exactly before"},
 		// scim/service.go ReplaceUser and PatchUser write what the provider

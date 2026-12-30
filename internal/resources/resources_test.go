@@ -82,9 +82,14 @@ func (f *fakeArcane) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	body, ok := fakeRoutes[r.URL.EscapedPath()]
 	if !ok {
+		// Arcane v3.5.1 calls an environment an agent, an older one does not.
+		detail := "Environment not found"
+		if r.URL.Path == "/api/agents/nope-v351" {
+			detail = "Agent not found"
+		}
 		w.Header().Set("Content-Type", "application/problem+json")
 		w.WriteHeader(http.StatusNotFound)
-		_, _ = w.Write([]byte(`{"title":"Not Found","status":404,"detail":"Environment not found"}`))
+		_, _ = w.Write([]byte(`{"title":"Not Found","status":404,"detail":"` + detail + `"}`))
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -227,6 +232,8 @@ func TestUnit_Read_ArcaneErrors_AreJSONRPCErrors(t *testing.T) {
 		wantMsg  string
 	}{
 		{"unknown environment is not found", 0, "arcane://environment/nope", jsonrpc.CodeInvalidParams, "Resource not found"},
+		{"unknown environment, by its hint", 0, "arcane://environment/nope", jsonrpc.CodeInvalidParams, "the environment does not exist"},
+		{"unknown environment (v3.5.1)", 0, "arcane://environment/nope-v351", jsonrpc.CodeInvalidParams, "the environment does not exist"},
 		{"unknown container is not found", 0, "arcane://environment/0/container/ghost", jsonrpc.CodeInvalidParams, "container.get"},
 		{"401 keeps its status", http.StatusUnauthorized, "arcane://environments", -40100, "ARCANE_API_KEY"},
 		{"403 keeps its status", http.StatusForbidden, "arcane://environment/0/containers", -40300, "permission"},

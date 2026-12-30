@@ -119,7 +119,8 @@ func TestUsage_ArcaneV321(t *testing.T) {
 			remote, "Needs projects:read.",
 		},
 		projectbackup.ActionGet: {
-			"it leaves out s3DestinationName and remoteAvailable, and unlike `project_backup.create` the activityId",
+			"since Arcane v3.5.1, s3DestinationName and remoteAvailable of a backup on S3, as `project_backup.list` gives them",
+			"Unlike `project_backup.create` it leaves out the activityId",
 			notFound, remote, "Needs projects:read.",
 		},
 		projectbackup.ActionCreate: {
@@ -132,6 +133,7 @@ func TestUsage_ArcaneV321(t *testing.T) {
 			"also needs projects:down and projects:deploy while they run, 403 otherwise",
 			"an Arcane that runs in a container the Docker daemon it manages does not hold (DOCKER_HOST pointing at another daemon) finds no container of its own, and every backup it starts ends failed with failed to inspect Arcane container mounts",
 			"A local_s3 backup whose S3 copy fails still ends succeeded, with destination local and the error kept",
+			"Since Arcane v3.5.1 an S3 destination that does not answer within 30 seconds fails the copy",
 			"Project and volume backups share the environment's backup repository",
 			busy, remote, "Needs projects:backup.",
 		},

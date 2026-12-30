@@ -1,16 +1,16 @@
 {
-  "arcane": "v3.5.0",
-  "actions": 549,
+  "arcane": "v3.5.1",
+  "actions": 551,
   "domains": 55,
   "kinds": {
-    "read": 269,
-    "write": 130,
+    "read": 270,
+    "write": 131,
     "destructive": 150
   },
   "tools": {
     "dynamic": 2,
     "meta": 55,
-    "individual": 549
+    "individual": 551
   },
   "tokens": {
     "dynamic": 900,
@@ -19,14 +19,14 @@
   },
   "routes": {
     "operations": 535,
-    "extra": 14
+    "extra": 16
   },
   "prompts": 7,
   "resources": 14,
   "e2e": {
-    "arcane": "v3.5.0",
-    "date": "2026-12-27",
-    "actions": 549,
-    "covered": 549
+    "arcane": "v3.5.1",
+    "date": "2026-12-30",
+    "actions": 551,
+    "covered": 551
   }
 }

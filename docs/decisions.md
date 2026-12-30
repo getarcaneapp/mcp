@@ -379,7 +379,10 @@ package never can.
 arcane-mcp 3.x is for Arcane 3.x, so the version alone says which Arcane it
 needs. `container.exec` runs without asking for confirmation: the command is
 what the caller asked for, and asking twice would add nothing. Read-only and
-safe mode still hold it back.
+safe mode still hold it back. `container.exec_command` is treated the same,
+and excluding `container.exec` removes it too: whoever excluded the first
+wants no commands run in containers. Excluding only `container.exec_command`
+leaves `container.exec`.
 
 ## D55: No `.env` from the working directory
 

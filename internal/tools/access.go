@@ -43,6 +43,9 @@ type accessEntry struct {
 	// Permissions are then all of them.
 	Argument string
 	Values   []accessValue
+	// Refused are the values of Argument that Arcane refuses to every
+	// caller.
+	Refused []string
 }
 
 // accessValue is the permissions one value of an entry's argument needs.
@@ -176,13 +179,14 @@ func accessOf(entry accessEntry, vocab map[string]toolutil.Permission, note stri
 	return access, errors.Join(errs...)
 }
 
-// argumentOf gives access the entry's argument and the permissions of each
-// value, refusing values without an argument, an argument without two
-// values, a value twice or with a permission the entry does not list, and
-// a permission of the entry no value needs.
+// argumentOf gives access the entry's argument, the permissions of each
+// value and the values refused to every caller, refusing values without an
+// argument, an argument without two values, a value twice or with a
+// permission the entry does not list, and a permission of the entry no value
+// needs.
 func argumentOf(entry accessEntry, access *toolutil.Access) []error {
 	if entry.Argument == "" {
-		if len(entry.Values) > 0 {
+		if len(entry.Values)+len(entry.Refused) > 0 {
 			return []error{fmt.Errorf("%s has values but no argument", entry.ID)}
 		}
 		return nil
@@ -192,13 +196,10 @@ func argumentOf(entry accessEntry, access *toolutil.Access) []error {
 		errs = append(errs, fmt.Errorf("%s chooses its permissions by %s with %d values", entry.ID, entry.Argument, len(entry.Values)))
 	}
 	needed := map[string]bool{}
-	seen := map[string]bool{}
+	listed := slices.Clone(entry.Refused)
 	access.Argument = entry.Argument
 	for _, v := range entry.Values {
-		if seen[v.Value] {
-			errs = append(errs, fmt.Errorf("%s lists %s=%s twice", entry.ID, entry.Argument, v.Value))
-		}
-		seen[v.Value] = true
+		listed = append(listed, v.Value)
 		for _, name := range v.Permissions {
 			needed[name] = true
 			if !slices.Contains(entry.Permissions, name) {
@@ -207,9 +208,23 @@ func argumentOf(entry accessEntry, access *toolutil.Access) []error {
 		}
 		access.ByValue = append(access.ByValue, toolutil.ValuePermissions{Value: v.Value, Permissions: slices.Clone(v.Permissions)})
 	}
+	errs = append(errs, listedTwice(entry, listed)...)
+	access.Refused = slices.Clone(entry.Refused)
 	for _, name := range entry.Permissions {
 		if !needed[name] {
 			errs = append(errs, fmt.Errorf("%s lists %q, which no value of %s needs", entry.ID, name, entry.Argument))
+		}
+	}
+	return errs
+}
+
+// listedTwice is an error for each of the values of the entry's argument
+// that an earlier one repeats.
+func listedTwice(entry accessEntry, values []string) []error {
+	var errs []error
+	for i, v := range values {
+		if slices.Contains(values[:i], v) {
+			errs = append(errs, fmt.Errorf("%s lists %s=%s twice", entry.ID, entry.Argument, v))
 		}
 	}
 	return errs

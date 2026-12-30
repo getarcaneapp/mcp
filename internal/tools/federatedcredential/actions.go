@@ -59,41 +59,6 @@ const (
 	roleIDNote       = "ID of the role the rule's service user gets, from `role.list` (built-in roles have fixed IDs such as role_deployer). An unknown role answers 400 invalid federated credential, and a role granting a permission the caller lacks (in environmentId, when given) 403 permission denied. While a rule uses the role, `role.delete` refuses to delete it (409)."
 )
 
-// updateInputSchema is federated_credential.update's input, the generated
-// one with null allowed where Arcane v3.2.1 takes it.
-// UpdateFederatedCredential (backend/internal/federated/handler.go:101-126)
-// passes the fields the body holds (types.SubmittedBody) to Update
-// (service.go:223-308), which keeps a field only when the body leaves it
-// out: a null expiresAt removes the expiry, a null description clears it and
-// a null environmentId removes the scope (seen live on v3.2.1), as the web
-// UI sends them (federated-credential-form-sheet.svelte), while the schema
-// Arcane publishes types the three as plain strings, which refused null
-// here and left no way to make a rule stop expiring. Everything else is the
-// operation's schema as openapi.Parse derives it, so the catalog's input
-// parity check excuses only the three types. The generic executor still
-// sends the call (bindings of update-federated-credential, a null body
-// field included).
-var updateInputSchema = map[string]any{
-	"type":                 "object",
-	"additionalProperties": false,
-	"required":             []any{"id"},
-	"properties": map[string]any{
-		"id":              map[string]any{"type": "string"},
-		"name":            map[string]any{"type": "string", "minLength": 1.0, "maxLength": 255.0},
-		"description":     map[string]any{"type": []any{"string", "null"}, "maxLength": 1000.0},
-		"enabled":         map[string]any{"type": "boolean"},
-		"issuerUrl":       map[string]any{"type": "string"},
-		"audiences":       map[string]any{"type": []any{"array", "null"}, "items": map[string]any{"type": "string"}},
-		"subjectClaim":    map[string]any{"type": "string"},
-		"subjectMatch":    map[string]any{"type": "string"},
-		"matchType":       map[string]any{"type": "string", "enum": []any{"exact", "glob"}},
-		"roleId":          map[string]any{"type": "string"},
-		"environmentId":   map[string]any{"type": []any{"string", "null"}},
-		"tokenTtlSeconds": map[string]any{"type": "integer", "format": "int64", "minimum": 60.0, "maximum": 3600.0},
-		"expiresAt":       map[string]any{"type": []any{"string", "null"}, "format": "date-time"},
-	},
-}
-
 // overlay refines the generated declarations of the federated_credential
 // domain.
 var overlay = toolutil.Overlay{
@@ -128,6 +93,11 @@ var overlay = toolutil.Overlay{
 		},
 	},
 	ActionUpdate: {
+		// UpdateFederatedCredential passes the fields the body holds
+		// (types.SubmittedBody) to Update, which keeps a field only when the
+		// body leaves it out, so null clears description and removes
+		// environmentId and expiresAt (seen live on v3.2.1). Arcane
+		// publishes the three as nullable since v3.5.1.
 		Usage: "Partial update of a trust rule (id from federated_credential.list): only the fields sent change, a field left out keeps its value. " +
 			"The merged rule is checked as at create, so a blank subjectMatch or roleId, an empty audiences list, a non-HTTPS issuerUrl, an unknown roleId, an environmentId that names no environment or a glob that is only * answers 400, a blank name 422, and an unknown id 404. " +
 			"null clears description, removes expiresAt (the rule then never expires) and removes the environmentId scope. Needs federated:update, and the rule's role, new or kept, must not grant a permission the caller lacks (403 permission denied). " +
@@ -148,8 +118,7 @@ var overlay = toolutil.Overlay{
 			"tokenTtlSeconds": {Description: "Lifetime in seconds of the Arcane access tokens issued from now on. Tokens already issued keep their expiry. Left out, it stays."},
 			"expiresAt":       {Description: "New date and time (RFC 3339) from which the rule stops matching. Left out, the current one stays, and null removes it so the rule never expires.", Example: exampleExpiresAt},
 		},
-		Example:     map[string]any{"id": exampleRuleID, "audiences": []any{exampleAudience}, "expiresAt": exampleExpiresAt},
-		InputSchema: updateInputSchema,
+		Example: map[string]any{"id": exampleRuleID, "audiences": []any{exampleAudience}, "expiresAt": exampleExpiresAt},
 		// enabled false revokes every live session the rule issued
 		// (service.go:264 and :273-280 at Arcane v3.2.1), which no later
 		// call restores. The other fields only change values a later call

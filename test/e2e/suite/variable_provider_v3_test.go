@@ -428,9 +428,9 @@ func vpCheckCreateRefusals(t *T, inputs map[string]any) {
 		return params
 	}
 	vrWantFail(t, "variable.provider_create", with(map[string]any{"environmentIds": []any{"0"}}), false, "400", "name is required")
-	vrWantFail(t, "variable.provider_create", with(map[string]any{"name": vpName(t, "bad")}), false, "400", "at least one environment is required")
+	vrWantFail(t, "variable.provider_create", with(map[string]any{"name": vpName(t, "bad")}), false, "400", "at least one agent is required")
 	vrWantFail(t, "variable.provider_create", with(map[string]any{"name": vpName(t, "bad"), "environmentIds": []any{"no-such-env"}}), false,
-		"400", "one or more environments do not exist")
+		"400", "one or more agents do not exist")
 }
 
 // vpCheckPrecedence checks that a global variable, here an injected secret,

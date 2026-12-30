@@ -53,30 +53,14 @@ func newOutputBuilder(components map[string]any) *schemaBuilder {
 	return b
 }
 
-// isEnvelopeDecoration reports the members of Arcane's multi-environment
-// envelope that v3.1.1 also puts into a few entities answered whole
-// (types/jobschedule.go, settings.go, system.go: JobScheduleConfig,
-// SettingsSnapshot, UpgradeCheckResult, JobListResponse), by their
-// documented text: environments ("Per-environment ... behind a
-// multi-environment response") and failedEnvironments. A request body that
-// reuses such an entity (update-job-schedules) takes them as no input: they
-// report per-environment results and no handler reads them.
-func isEnvelopeDecoration(name string, m map[string]any) bool {
-	desc, _ := m["description"].(string)
-	switch name {
-	case "environments":
-		return strings.HasPrefix(desc, "Per-environment ") && strings.HasSuffix(desc, " behind a multi-environment response")
-	case "failedEnvironments":
-		return desc == "Environments whose results are missing from a multi-environment response"
-	}
-	return false
-}
-
 // dropped reports a property schema this builder's direction leaves out.
 // Huma's "$schema" link is output decoration and never an input. The row
 // decoration of a listed entity (types.EnvironmentTag's environmentId and
-// environmentName) is readOnly since Arcane v3.2.1 (#5170), so the readOnly
-// rule leaves it out of every input.
+// environmentName) is readOnly since Arcane v3.2.1 (#5170), and so are the
+// members of the multi-environment envelope that a few entities answered
+// whole carry (environments and failedEnvironments of JobScheduleConfig,
+// which update-job-schedules takes as its body) since v3.5.1, so the
+// readOnly rule leaves them out of every input.
 //
 // The keyword counts on the property's own keys only, beside a $ref
 // included, which is where Huma's generator writes it (Huma v2.41.0
@@ -91,13 +75,8 @@ func isEnvelopeDecoration(name string, m map[string]any) bool {
 // only through its $ref target or an allOf branch stays in the output.
 func (b *schemaBuilder) dropped(name string, schema any) bool {
 	m, _ := schema.(map[string]any)
-	if !b.output {
-		if name == "$schema" {
-			return true
-		}
-		if isEnvelopeDecoration(name, m) {
-			return true
-		}
+	if !b.output && name == "$schema" {
+		return true
 	}
 	return !b.keepReadOnly && m[b.drop] == true
 }

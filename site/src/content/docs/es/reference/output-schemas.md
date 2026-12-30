@@ -9,7 +9,7 @@ Una herramienta MCP puede declarar un **esquema de salida**: el JSON Schema del 
 
 - **individual**: cada una de las %%actions%% herramientas declara el esquema de su acción. Una herramienta cuya acción no tuviera uno no podría listarse: el servidor se niega a arrancar sin él.
 - **meta**: cada herramienta de dominio declara el mismo esquema de *despacho*, porque una herramienta ejecuta muchas acciones. Es un objeto abierto que documenta los miembros que puede llevar el valor de cualquier acción: `items` (una respuesta de lista), `value` (un valor suelto), `pagination` (`currentPage`, `itemsPerPage`, `totalItems`, `totalPages`, `grandTotalItems`), `cookies`, y `status` con `httpStatus` (una respuesta sin cuerpo). El esquema propio de la acción elegida está en `arcane://tools/{id}`.
-- **dynamic**: `arcane_execute_action` declara el esquema de despacho. `arcane_find_action` declara el de su propio resultado (la lista de coincidencias, que el SDK de MCP deriva de su resultado tipado y con el que comprueba cada resultado), y cada una de sus cinco primeras coincidencias (las que llevan `inputSchema`) lleva también el `outputSchema` de la acción cuando ocupa como mucho 6 KiB de JSON. Uno mayor (46 de las 549 acciones: las seis de proyecto, `swarm_service.get`, las respuestas de usuario, inicio de sesión y passkeys, las de los proveedores de variables, y las demás de más de 6 KiB) se sustituye por `outputSchemaUri`, el recurso `arcane://tools/{id}` descrito abajo, y una `outputSchemaNote` que explica por qué, para que un resultado de búsqueda no multiplique su tamaño (consulta [Superficies de herramientas](/arcane-mcp/es/tool-surfaces/)). gitlab-mcp-server pone en línea el esquema de salida de cada coincidencia.
+- **dynamic**: `arcane_execute_action` declara el esquema de despacho. `arcane_find_action` declara el de su propio resultado (la lista de coincidencias, que el SDK de MCP deriva de su resultado tipado y con el que comprueba cada resultado), y cada una de sus cinco primeras coincidencias (las que llevan `inputSchema`) lleva también el `outputSchema` de la acción cuando ocupa como mucho 6 KiB de JSON. Uno mayor (46 de las 551 acciones: las seis de proyecto, `swarm_service.get`, las respuestas de usuario, inicio de sesión y passkeys, las de los proveedores de variables, y las demás de más de 6 KiB) se sustituye por `outputSchemaUri`, el recurso `arcane://tools/{id}` descrito abajo, y una `outputSchemaNote` que explica por qué, para que un resultado de búsqueda no multiplique su tamaño (consulta [Superficies de herramientas](/arcane-mcp/es/tool-surfaces/)). gitlab-mcp-server pone en línea el esquema de salida de cada coincidencia.
 - **`arcane://tools/{id}`** lleva el `outputSchema` de la acción en todas las superficies, diga lo que diga `ARCANE_MCP_OUTPUT_SCHEMAS`, como documentación de su valor.
 - En modo seguro las herramientas conservan sus esquemas. Una llamada que modifica algo responde allí con una vista previa, que es un resultado de error sin contenido estructurado, en todas las superficies (consulta [Modo seguro](/arcane-mcp/es/safety/#modo-seguro)), porque una vista previa no es el valor que describe el esquema. gitlab-mcp-server responde la vista previa como error solo en sus herramientas individuales, y como éxito bajo el esquema de despacho abierto en sus herramientas meta y dynamic. arcane-mcp da la misma respuesta en todas.
 
@@ -17,8 +17,8 @@ Una herramienta MCP puede declarar un **esquema de salida**: el JSON Schema del 
 
 El esquema describe `structuredContent`, que no es el cuerpo de la respuesta de Arcane. El servidor saca la carga útil del sobre `{success, data, pagination}` de Arcane (consulta [Formato de salida](/arcane-mcp/es/reference/output-format/)). Los campos de un objeto suben al nivel superior, una lista va bajo `items` y un valor suelto bajo `value`. `pagination` y los demás miembros del sobre (como `failedEnvironments`) quedan a su lado.
 
-- **507 de las 549 acciones** responden con JSON que declara el documento OpenAPI de Arcane. Su esquema se deriva de ese documento. Ocho de ellas ejecutan un manejador propio que conserva la forma de la operación: `auth.logout` (solo elige la credencial), `container.get`, `container.edit` y `container.redeploy` (ocultan los valores que Arcane marca como secretos y añaden `secretEnvNote`), `event.list_recent` (cada filtro de tipo como su propio valor en la consulta), `podman_quadlet.update` (completa un texto más corto hasta el tamaño del archivo actual), `system.prune_all` (comprueba antes cada modo) y `system.upgrade_job_start` (une environmentIds en la ruta).
-- **Las otras 42** devuelven un valor que construye el propio arcane-mcp, así que sus esquemas están escritos en el servidor a partir del código que construye esos valores:
+- **507 de las 551 acciones** responden con JSON que declara el documento OpenAPI de Arcane. Su esquema se deriva de ese documento. Ocho de ellas ejecutan un manejador propio que conserva la forma de la operación: `auth.logout` (solo elige la credencial), `container.get`, `container.edit` y `container.redeploy` (ocultan los valores que Arcane marca como secretos y añaden `secretEnvNote`), `event.list_recent` (cada filtro de tipo como su propio valor en la consulta), `podman_quadlet.update` (completa un texto más corto hasta el tamaño del archivo actual), `system.prune_all` (comprueba antes cada modo) y `system.upgrade_job_start` (une environmentIds en la ruta).
+- **Las otras 44** devuelven un valor que construye el propio arcane-mcp, así que sus esquemas están escritos en el servidor a partir del código que construye esos valores:
   - **descargas** (el `content` de un texto, o el `contentType`, `bytes`, `filename` y `encoding` de un archivo binario adjunto al resultado);
   - **resúmenes de flujos de progreso** (`status`, `events`, `activityId`, `errors`, `tail`);
   - **ventanas de flujo**: líneas de log, muestras, eventos enviados por el servidor y la salida de un comando;
@@ -36,7 +36,16 @@ Arcane no siempre envía lo que declara su documento, y además el servidor func
 
 Es la única diferencia deliberada con gitlab-mcp-server en los propios esquemas. Sus esquemas son estrictos (campos obligatorios, objetos cerrados) porque salen de los mismos tipos de Go que rellena su propio código, y su biblioteca cliente descarta cualquier campo que añada GitLab. arcane-mcp transmite el JSON de Arcane tal como llega, de un programa que no escribe, y funciona con otras versiones de Arcane distintas de aquella para la que se construyó.
 
-Donde se sabe que Arcane envía otro tipo, el esquema amplía ese campo. Arcane (de la v2.16.1 a la v3.5.0, cuya biblioteca compose-go, de la v2.16.1 a la v2.18.0, no cambia en este punto) envía los tamaños en bytes de compose (`mem_limit`, `mem_reservation`, `mem_swappiness`, `memswap_limit`, `shm_size`, el `shm_size` de una construcción, el `memory` de los recursos de despliegue, el `size` de un tmpfs) como cadenas, por ejemplo `"0"`, mientras su documento dice entero, así que esos campos aceptan un entero o una cadena.
+Donde se sabe que Arcane envía otro tipo, el esquema amplía ese campo y admite los dos, el del documento de Arcane y el que envía. Todos son campos de un servicio de compose. Arcane (de la v2.16.1 a la v3.5.1) devuelve un servicio tal como lo escribe su biblioteca compose-go (de la v2.16.1 a la v2.18.0, sin cambios en este punto), y algunos de sus tipos tienen una forma propia:
+
+| Campos | El documento de Arcane dice | Arcane envía |
+| --- | --- | --- |
+| Tamaños en bytes: `mem_limit`, `mem_reservation`, `mem_swappiness`, `memswap_limit`, `shm_size`, el `shm_size` de una construcción, el `memory` de los recursos de despliegue, el `size` de un tmpfs, el `Rate` de un dispositivo de `blkio_config` | entero | una cadena, por ejemplo `"0"` |
+| Duraciones: `interval`, `timeout`, `start_period` y `start_interval` de un healthcheck, `stop_grace_period`, y `delay`, `monitor` y `window` de un despliegue | entero | una cadena, por ejemplo `"30s"` |
+| Permisos de archivo: el `mode` de los `configs` y los `secrets` de un servicio, y de los `secrets` de una construcción | entero | el número octal como cadena, por ejemplo `"0440"` |
+| `ulimits` de un servicio y de una construcción | un objeto por límite | un entero si el límite tiene un solo valor, por ejemplo `65535`, y un objeto con `soft` y `hard` si tiene dos |
+| `extra_hosts` de un servicio y de una construcción | un objeto con los nombres y sus direcciones | una lista de cadenas, por ejemplo `"db.test=10.0.0.9"` |
+| `ssh` de una construcción | un objeto por clave | una cadena por clave, por ejemplo `"default"` o `"key=/run/agent.sock"` |
 
 ## Cuando un resultado aun así no encaja
 
@@ -70,8 +79,8 @@ Los esquemas llevan descripciones y los esquemas de los componentes a los que ha
 
 | Superficie | `tools/list` sin ellos | Con ellos |
 | --- | --- | --- |
-| individual | 1,38 MB | 2,78 MB |
-| meta | 134 KB | 205 KB |
-| dynamic | 4,9 KB | 7,5 KB |
+| individual | 1,94 MB | 3,70 MB |
+| meta | 157 KB | 235 KB |
+| dynamic | 5,0 KB | 7,6 KB |
 
 Un cliente puede pasar también los esquemas de salida al modelo, así que las cifras de tokens de cada superficie los cuentan (consulta [Superficies de herramientas](/arcane-mcp/es/tool-surfaces/)).

@@ -19,7 +19,7 @@
 
 </div>
 
-**All of [Arcane](https://github.com/getarcaneapp/arcane) for your AI assistant.** Every capability of the Docker management platform's API, as 549 actions in 55 domains: containers, images, Compose projects, volumes, networks, Swarm, Podman pods and quadlets, environments and agents, registries, GitOps, templates, backups, vulnerability scanning, users, roles, settings and diagnostics. One self-contained binary that works with Claude, Cursor, VS Code, Codex and any other [MCP](https://modelcontextprotocol.io) client. You ask in plain language; it does the Arcane work.
+**All of [Arcane](https://github.com/getarcaneapp/arcane) for your AI assistant.** Every capability of the Docker management platform's API, as 551 actions in 55 domains: containers, images, Compose projects, volumes, networks, Swarm, Podman pods and quadlets, environments and agents, registries, GitOps, templates, backups, vulnerability scanning, users, roles, settings and diagnostics. One self-contained binary that works with Claude, Cursor, VS Code, Codex and any other [MCP](https://modelcontextprotocol.io) client. You ask in plain language; it does the Arcane work.
 
 It is an independent community project, not affiliated with or endorsed by the Arcane project.
 
@@ -29,9 +29,9 @@ It is an independent community project, not affiliated with or endorsed by the A
 
 ## Why this server
 
-- **1:1 parity.** Every Arcane API operation (557 in Arcane v3.5.0) and every other route it serves maps to [one action](docs/capabilities.md) or is [left out with a reason](api/coverage-allowlist.yaml). CI enforces it.
-- **Validated live.** The [latest recorded e2e run](https://docs.jmrp.io/arcane-mcp/testing/e2e-coverage/) covers all 549 actions against Arcane v3.5.0, on every tool surface, with a Swarm node and a Podman host among its machines.
-- **Three tool surfaces.** `dynamic`, the default: 2 tools, ~900 tokens of context. `meta`: 55 tools, ~41 k tokens. `individual`: 549 tools, ~657 k tokens. [How to choose](https://docs.jmrp.io/arcane-mcp/tool-surfaces/).
+- **1:1 parity.** Every Arcane API operation (557 in Arcane v3.5.1) and every other route it serves maps to [one action](docs/capabilities.md) or is [left out with a reason](api/coverage-allowlist.yaml). CI enforces it.
+- **Validated live.** The [latest recorded e2e run](https://docs.jmrp.io/arcane-mcp/testing/e2e-coverage/) covers all 551 actions against Arcane v3.5.1, on every tool surface, with a Swarm node and a Podman host among its machines.
+- **Three tool surfaces.** `dynamic`, the default: 2 tools, ~900 tokens of context. `meta`: 55 tools, ~41 k tokens. `individual`: 551 tools, ~662 k tokens. [How to choose](https://docs.jmrp.io/arcane-mcp/tool-surfaces/).
 - **Two transports.** Stdio for a desktop client, or HTTP for a shared server that keeps each user's key apart.
 - **Guard rails.** Deletes, prunes, redeploys and other destructive actions need `confirm: true`. Without it the server asks you, if the client supports MCP elicitation, or refuses. With it the server does not ask: it relies on the model having asked you.
 - **Limits you set.** Read-only mode, safe mode (previews, no changes) and [exclusions by name](https://docs.jmrp.io/arcane-mcp/safety/).

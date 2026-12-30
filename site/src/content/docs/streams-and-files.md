@@ -11,7 +11,7 @@ Live streams are actions that connect, **listen for a bounded window**, and retu
 
 A stream that Arcane closes with an error status is an error, and so is an error that it sends in place of data, such as the logs of a container that does not exist. When an agent cannot be reached or refuses the stream, Arcane accepts the connection first and then closes it without a reason: the action says so and names what usually causes it. On the manager's own environment, when the session ends or Arcane shuts down halfway, the error gives Arcane's reason and repeats the last log lines or output received.
 
-Some breaks cannot be told from a normal end. Arcane ends a finished log or stats stream by dropping the connection, and a proxy, a restart or, on a remote environment, a lost tunnel or an ended session can leave the same trace. The action then returns the lines or samples that arrived. The text of an empty log warns of it, and so does that of a log read with `follow` that ends before its window. A stats stream that ends without a sample is an error. `container.exec` and `container.attach` report a dropped connection as an error.
+Some breaks cannot be told from a normal end. Arcane ends a finished log or stats stream by dropping the connection, and a proxy, a restart or, on a remote environment, a lost tunnel or an ended session can leave the same trace. The action then returns the lines or samples that arrived. The text of an empty log warns of it, and so does that of a log read with `follow` that ends before its window. A stats stream that ends without a sample is an error. `container.exec`, `container.exec_command` and `container.attach` report a dropped connection as an error.
 
 ### Logs
 
@@ -33,7 +33,7 @@ By default the action returns the current tail and stops. With `follow: true` it
 
 ### Stats and diagnostics samples
 
-`container.stats`, `container.stats_all`, `system.stats`, `diagnostics.snapshot` and `diagnostics.actors_stream` collect `samples` messages (default 1, at most 60), waiting at most `seconds` (default 10). One sample answers _"how much memory is it using?"_; several show a trend.
+`container.stats`, `container.stats_all`, `system.stats`, `diagnostics.snapshot`, `diagnostics.actors_stream` and `diagnostics.database_stream` collect `samples` messages (default 1, at most 60), waiting at most `seconds` (default 10). One sample answers _"how much memory is it using?"_; several show a trend.
 
 In `system.stats`, `diskUsage` and `diskTotal` are sums over every disk Arcane can see. `disks` lists them one by one: look there to tell whether a given disk is full. `networkRxBytes` and `networkTxBytes`, like the network rates of `system.metrics`, are the traffic of Arcane's own container, not the host's, unless that container uses host networking or its `HOST_PROC` points at the host's mounted `/proc`.
 
@@ -72,6 +72,25 @@ For history rather than what is happening now, use `event.list` or `activity.lis
 
 The terminal is an interactive TTY, so the server first silences it (empty prompts, no line editing, `stty -echo`), then runs the command in a subshell framed by markers that an echo of the typed line cannot contain. The result is `{output, exitCode, completed}`; on timeout `completed` is false and a note says the output may be partial. Commands that wait for input are stopped at the timeout. `cols` and `rows` set the terminal's size, for commands that lay out their output to it (`ps`, `ls`, `top -b`); left out, Docker's default size. `container.exec` is a write action, so read-only mode removes it and safe mode previews it. When the terminal breaks, the error says whether the command can have run.
 
+### Running a program without a shell
+
+`container.exec_command` runs one program with its arguments, each given as its own item, and returns `{stdout, stderr, exitCode, completed, truncated}`:
+
+```json
+{
+  "action": "container.exec_command",
+  "params": { "containerId": "db", "command": ["sort", "-r"], "stdin": "a\nb\n" }
+}
+```
+
+It works in an image that has no shell, keeps the two outputs apart and sends `stdin` (up to 1 MiB) to the program, then closes it. Pipes, redirections and variables are not expanded: use `container.exec` for those, and for a command that needs a terminal. It needs Arcane v3.5.1 or later, on the environment's agent too.
+
+- Any exit code is an answer. A program that cannot be started is an error, except on a Podman host, where Podman gives exit code 126 or 127 with the reason in `stderr`.
+- Output beyond `ARCANE_MCP_MAX_DOWNLOAD_BYTES`, both streams together, is left out with `truncated: true`, and the exit code still comes.
+- When `seconds` runs out (30 by default, at most 120), `completed` is false and **the program is not stopped**: it goes on in the container, where `container.processes` lists it.
+
+It is a write action like `container.exec`, and excluding `container.exec` removes it too (see [Safety](/arcane-mcp/safety/#exclusions)).
+
 ### Writing to a container's main process
 
 `container.attach` joins the process the container was started with, as `docker attach` does, where `container.exec` starts a new shell beside it. It is for consoles: a game server's, or a REPL's. It needs Arcane v3.4.0 or later.
@@ -103,7 +122,7 @@ These requests are not cut off by `ARCANE_MCP_TIMEOUT`, because a large pull can
 
 ## Progress notifications
 
-When a client sends a tool call with a progress token (MCP `_meta.progressToken`), the long operations above also report progress while they run, as `notifications/progress`: the progress streams per line (_"abc123 Downloading: 45%"_ when Docker gives a layer's size), the log, stats and live-feed windows per message received, and `container.exec` and `container.attach` per chunk of output. Notifications are rate-limited to at most two a second, and a final one closes every call (_"completed (121 event(s))"_, _"collected 12 log line(s): stream closed by Arcane"_). It works the same on all three tool surfaces. A call without a token gets no notifications, and the result is the same either way.
+When a client sends a tool call with a progress token (MCP `_meta.progressToken`), the long operations above also report progress while they run, as `notifications/progress`: the progress streams per line (_"abc123 Downloading: 45%"_ when Docker gives a layer's size), the log, stats and live-feed windows per message received, and `container.exec`, `container.exec_command` and `container.attach` per chunk of output. Notifications are rate-limited to at most two a second, and a final one closes every call (_"completed (121 event(s))"_, _"collected 12 log line(s): stream closed by Arcane"_). It works the same on all three tool surfaces. A call without a token gets no notifications, and the result is the same either way.
 
 ## Downloads
 
@@ -146,4 +165,4 @@ Arcane moves large files (image archives, volume backups, build workspace files,
 
 `upload.session_get` reports progress and `upload.session_delete` abandons a session.
 
-The archive actions Arcane v3.1.0 added work the other way round: `project.export` and `volume.export` pack a project's files or a volume's contents into a complete upload session on their own environment and return it, ready for `project.import` or `volume_backup.upload` there. Since Arcane v3.4.0 the archive of a volume stays on its environment, because only a project archive can be read back. To take that one to another environment, `upload.chunk_get` reads each chunk (an embedded blob, capped by `ARCANE_MCP_MAX_DOWNLOAD_BYTES`) and `upload.chunk_put` writes it into a session created on the target. Through an assistant this suits files of modest size; every chunk travels through the model's context as base64.
+The archive actions Arcane v3.1.0 added work the other way round: `project.export` and `volume.export` pack a project's files or a volume's contents into a complete upload session on their own environment and return it, ready for `project.import` or `volume_backup.upload` there. `upload.session_download` gives either archive as one file, up to `ARCANE_MCP_MAX_DOWNLOAD_BYTES`, and ends its session: a larger one is refused before the download, and its session stays. To take an archive to another environment, `upload.chunk_get` reads each chunk (an embedded blob, under the same limit) and `upload.chunk_put` writes it into a session created on the target. Arcane from v3.4.0 to v3.5.0 reads back only a project's archive. Through an assistant this suits files of modest size; every chunk travels through the model's context as base64.

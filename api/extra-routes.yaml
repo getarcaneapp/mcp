@@ -135,6 +135,48 @@ routes:
           A {type: resize, cols, rows} message resizes the terminal of a
           running session. The action sets the size once, with cols and rows,
           and runs one command to its end, so nothing is ever resized.
+  - id: ws-container-exec
+    # Served by the terminal's handler with a protocol of its own
+    # (backend/api/ws/exec.go, types/container.go ContainerExecRequest, since
+    # Arcane v3.5.1). The first message, within 30 seconds, is the request.
+    # Output comes as binary messages, the first byte 1 for stdout and 2 for
+    # stderr, each answered with {type: ack}: after 64 without one Arcane
+    # stops sending. Input goes as binary messages, then {type: eof}. The last
+    # message is {type: exit, exitCode, error}.
+    method: GET
+    path: /agents/{id}/ws/containers/{containerId}/exec
+    kind: websocket
+    domain: container
+    action: exec_command
+    permission: containers:exec
+    source: backend/api/ws/proxy_permissions.go
+    params:
+      - {name: id, in: path, input: environmentId}
+      - {name: containerId, in: path, input: containerId}
+      - {name: command, in: message, input: command}
+      - {name: user, in: message, input: user}
+      - {name: stdin, in: message, input: stdin}
+      - name: tty
+        in: message
+        fixed: "false"
+      - name: shell
+        in: message
+        omitted: >-
+          Arcane reads it only when no command is sent, to start a shell that
+          reads its input. The action always sends a command, and one that
+          needs a shell names it there (sh, -c, the command line).
+      - name: cols
+        in: message
+        omitted: >-
+          The width of the terminal, in the request or in a {type: resize}
+          message. The action asks for none, which keeps stderr apart from
+          stdout, and container.exec runs a command in a terminal.
+      - name: rows
+        in: message
+        omitted: The height of the terminal, of which the action asks for none (see cols).
+      - name: type
+        in: message
+        fixed: <ack after each output message, eof after stdin>
   - id: ws-container-attach
     # Arcane serves it with the terminal's handler (api/ws/exec.go), which
     # reads shell, user, cols and rows on the terminal route only.
@@ -243,6 +285,15 @@ routes:
     kind: websocket
     domain: diagnostics
     action: actors_stream
+    permission: diagnostics:read
+    source: backend/api/ws/diagnostics.go
+    params: []
+  - id: ws-diagnostics-database-stream
+    method: GET
+    path: /diagnostics/database/stream
+    kind: websocket
+    domain: diagnostics
+    action: database_stream
     permission: diagnostics:read
     source: backend/api/ws/diagnostics.go
     params: []

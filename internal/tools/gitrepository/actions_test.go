@@ -259,3 +259,13 @@ func TestServedText_D47(t *testing.T) {
 		}
 	}
 }
+
+// TestUsage_DeleteUnverified: the refusal of a delete that an agent could not
+// answer for (EnvironmentService.CheckGitRepositoryReferences) says agent
+// since Arcane v3.5.1.
+func TestUsage_DeleteUnverified(t *testing.T) {
+	const want = "cannot verify git repository references on agent <name>, or on environment <name> before Arcane v3.5.1"
+	if usage := spec(t, gitrepository.ActionDelete).Usage; !strings.Contains(usage, want) {
+		t.Errorf("git_repository.delete usage lacks %q: %s", want, usage)
+	}
+}

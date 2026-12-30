@@ -4,6 +4,7 @@
 package tools
 
 import (
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -22,11 +23,15 @@ func argumentTable() *accessData {
 }
 
 func TestAttachAccess_Argument(t *testing.T) {
-	specs := accessSpecs()
-	if err := attachAccess(specs, argumentTable()); err != nil {
+	specs, table := accessSpecs(), argumentTable()
+	table.Actions[2].Refused = []string{"take", "hide"}
+	if err := attachAccess(specs, table); err != nil {
 		t.Fatalf("attachAccess: %v", err)
 	}
 	a := specs[2].Access
+	if !slices.Equal(a.Refused, []string{"take", "hide"}) {
+		t.Errorf("refused = %v", a.Refused)
+	}
 	if a.Argument != "action" || len(a.ByValue) != 2 || a.ByValue[1].Value != "poke" || !slices.Equal(a.ByValue[1].Permissions, []string{"things:write"}) {
 		t.Errorf("thing.list: %+v", a)
 	}
@@ -38,7 +43,12 @@ func TestAttachAccess_ArgumentRefusals(t *testing.T) {
 		want string
 	}{
 		"values without an argument": {func(e *accessEntry) { e.Argument = "" }, "thing.list has values but no argument"},
-		"one value":                  {func(e *accessEntry) { e.Values = e.Values[:1]; e.Permissions = []string{"things:read"} }, "thing.list chooses its permissions by action with 1 values"},
+		"a refused value without an argument": {func(e *accessEntry) {
+			*e = accessEntry{ID: e.ID, Class: e.Class, Permissions: e.Permissions, Credentials: e.Credentials, Refused: []string{"take"}}
+		}, "thing.list has values but no argument"},
+		"a refused value that needs a permission": {func(e *accessEntry) { e.Refused = []string{"take", "look"} }, "thing.list lists action=look twice"},
+		"a refused value twice":                   {func(e *accessEntry) { e.Refused = []string{"take", "take"} }, "thing.list lists action=take twice"},
+		"one value":                               {func(e *accessEntry) { e.Values = e.Values[:1]; e.Permissions = []string{"things:read"} }, "thing.list chooses its permissions by action with 1 values"},
 		"a value twice": {func(e *accessEntry) {
 			e.Values = append(e.Values, accessValue{Value: "look", Permissions: []string{"things:read"}})
 		}, "thing.list lists action=look twice"},
@@ -54,6 +64,24 @@ func TestAttachAccess_ArgumentRefusals(t *testing.T) {
 				t.Errorf("err = %v\nwant %q", err, c.want)
 			}
 		})
+	}
+}
+
+// The catalog knows the upload kinds whose sessions nobody reads back.
+func TestAllSpecs_RefusedValues(t *testing.T) {
+	specs, err := AllSpecs()
+	if err != nil {
+		t.Fatalf("AllSpecs: %v", err)
+	}
+	refused := map[string]string{}
+	for _, s := range specs {
+		if len(s.Access.Refused) > 0 {
+			refused[s.ID] = strings.Join(s.Access.Refused, " ")
+		}
+	}
+	want := map[string]string{"upload.chunk_get": "build-workspace image", "upload.session_download": "build-workspace image"}
+	if !maps.Equal(refused, want) {
+		t.Errorf("refused = %v, want %v", refused, want)
 	}
 }
 

@@ -221,7 +221,7 @@ func whTargetRefusals(t *T, projectID string) {
 		{map[string]any{"targetType": "project", "targetMode": "all", "targetId": projectID}, true, 400, scope},
 		{map[string]any{"targetType": "gitops", "targetMode": "repository"}, true, 400, scope},
 		{map[string]any{"targetType": "gitops", "targetMode": "repository", "repositoryId": whUnknownID}, true, 404, "git repository not found"},
-		{map[string]any{"targetType": "gitops", "resourceIds": []any{whUnknownID, projectID}}, false, 404, "webhook target not found in this environment"},
+		{map[string]any{"targetType": "gitops", "resourceIds": []any{whUnknownID, projectID}}, false, 404, "webhook target not found on this agent"},
 		{map[string]any{"targetType": "provider", "targetId": whUnknownID}, false, 404, "provider not found"},
 	}
 	for _, r := range refused {
@@ -429,7 +429,7 @@ func whProvider(t *T, envID string) {
 
 	// Only on the local environment.
 	if msg := t.MustFail("webhook.create", map[string]any{"environmentId": envID, "name": t.Name("pr-x"), "targetType": "provider", "targetId": provID}, false); statusOf(msg) != 400 ||
-		!strings.Contains(msg, "create them on the local environment") {
+		!strings.Contains(msg, "create them on the local agent") {
 		t.Fatalf("webhook.create of a provider on a remote environment = %s", msg)
 	}
 	name := t.Name("pr")
@@ -504,7 +504,7 @@ func whGitOpsTargets(t *T, g *projGit) {
 	t.MustConfirm("gitops.delete", map[string]any{"syncId": s2})
 	t.Must("webhook.update", map[string]any{"webhookId": gone, "enabled": false})
 	if msg := t.MustFail("webhook.update", map[string]any{"webhookId": gone, "enabled": true}, false); statusOf(msg) != 404 ||
-		!strings.Contains(msg, "webhook target not found in this environment") {
+		!strings.Contains(msg, "webhook target not found on this agent") {
 		t.Fatalf("webhook.update enabling a webhook whose sync is gone = %s", msg)
 	}
 	whWantTargets(t, "", gone, map[string]string{"enabled": "false", "targetId": s2, "targetName": ""})

@@ -70,7 +70,7 @@ La mayoría de las acciones pasan por el ejecutor genérico `toolutil.ExecuteRES
 | una descarga de texto (logs, YAML, PEM) | el texto, limitado por `ARCANE_MCP_MAX_DOWNLOAD_BYTES` |
 | una descarga binaria (tarballs, copias de seguridad, perfiles) | metadatos más un recurso blob incrustado |
 
-Los manejadores escritos a mano (`internal/tools/livestream` y las capas de cada dominio) cubren las rutas que quedan fuera de OpenAPI: logs y estadísticas por WebSocket, el terminal de contenedores tras `container.exec`, el canal SSE, los flujos de diagnóstico, pprof, el disparador anónimo de webhooks y el intercambio de tokens federados RFC 8693. [Flujos y ficheros](/arcane-mcp/es/streams-and-files/) describe qué devuelve cada uno.
+Los manejadores escritos a mano (`internal/tools/livestream` y las capas de cada dominio) cubren las rutas que quedan fuera de OpenAPI: logs y estadísticas por WebSocket, el terminal de contenedores tras `container.exec`, la ruta de ejecución tras `container.exec_command`, el canal SSE, los flujos de diagnóstico (el de la base de datos de Arcane entre ellos), pprof, el disparador anónimo de webhooks y el intercambio de tokens federados RFC 8693. [Flujos y ficheros](/arcane-mcp/es/streams-and-files/) describe qué devuelve cada uno.
 
 ## Autenticación
 

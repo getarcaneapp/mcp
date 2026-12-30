@@ -56,7 +56,7 @@ A destructive action runs only once confirmed: with `confirm: true` in the call 
 - **Operation ID:** `browse-volume-backup-files`
 - **Access:** permission `volumes:read` in the environment it acts on (or globally). Built-in roles that hold it: `role_admin`, `role_deployer`, `role_editor`, `role_monitor`, `role_no_shell_editor`, `role_viewer`
 - **Credentials:** user API key, environment access token, logged-in session
-- **Usage:** One directory level of the backup (backupId from volume_backup.list, path relative to the root, default the root) as entries with path, name and isDirectory, paged with start and limit (default 20). search matches full paths case-insensitively across the whole backup, ignoring path. A failed backup, which has no snapshot, is refused with 400 volume backup has no Rustic snapshot. The paths returned are what volume_backup.restore with action restorefiles takes.
+- **Usage:** One directory level of the backup (backupId from volume_backup.list, path relative to the root, default the root) as entries with path, name and isDirectory, paged with start and limit (default 20). search matches full paths case-insensitively across the whole backup, ignoring path. Since Arcane v3.5.1 a path that is not in the backup, or is a file, fails with 404. A failed backup, which has no snapshot, is refused with 400 volume backup has no Rustic snapshot. The paths returned are what volume_backup.restore with action restorefiles takes.
 - **Related actions:** `volume_backup.list`, `volume_backup.files`, `volume_backup.restore`
 - **Example:** `{"backupId":"app-data-1762675200123456789-5c1e9a7b","path":"config"}`
 - **Next steps:**
@@ -389,7 +389,7 @@ Upload an existing local volume backup to the selected S3 destination
 - **Operation ID:** `upload-retained-volume-backup-to-s3`
 - **Access:** permission `volumes:backup` in the environment it acts on (or globally). Built-in roles that hold it: `role_admin`, `role_editor`, `role_no_shell_editor`
 - **Credentials:** user API key, environment access token, logged-in session
-- **Usage:** Copies an existing succeeded local backup (backupId from volume_backup.list) to an S3 destination (s3DestinationId from s3_destination.list). The returned backup has destination local_s3 and a remoteSnapshotId. A failed or S3-only backup is refused with 400 only successful local volume backups can be uploaded, a backup already on S3 with 409, and a busy volume with 409 a backup is already running for this volume. To back up straight to S3 use volume_backup.create with destination s3.
+- **Usage:** Copies an existing succeeded local backup (backupId from volume_backup.list) to an S3 destination (s3DestinationId from s3_destination.list). The returned backup has destination local_s3 and a remoteSnapshotId. A failed or S3-only backup is refused with 400 only successful local volume backups can be uploaded, a backup already on S3 with 409, and a busy volume with 409 a backup is already running for this volume. Since Arcane v3.5.1 a destination that cannot be reached fails with 502, and one that does not answer within 30 seconds with 504. To back up straight to S3 use volume_backup.create with destination s3.
 - **Related actions:** `volume_backup.list`, `s3_destination.list`, `volume_backup.create`
 - **Example:** `{"backupId":"app-data-1762675200123456789-5c1e9a7b","s3DestinationId":"7d2f9c4e-1b3a-4f6d-8e5c-0a9b7c6d5e4f"}`
 

@@ -128,14 +128,17 @@ var overlay = toolutil.Overlay{
 		NextSteps: []string{"Before `volume.delete` or `volume.rename`, remove each listed container with `container.delete`, after checking it with `container.get`."},
 	},
 	ActionExport: {
-		Usage:          "Packs the volume's contents as a tar.gz named <volumeName>.tar.gz (read through a temporary read-only helper container, so the volume and its containers are not stopped) into a complete upload session of kind volume-backup on this environment and returns that session: its id is the uploadId that volume_backup.upload takes on this environment, which can restore it into any volume here. The archive cannot leave the environment this way: since Arcane v3.4.0 the file of a volume-backup session cannot be read back (upload.chunk_get answers 403). To take a volume to another environment, make a backup with volume_backup.create, read its .tar.gz with volume_backup.download (within ARCANE_MCP_MAX_DOWNLOAD_BYTES), send it there with upload.session_create (kind volume-backup) and upload.chunk_put, and restore it with volume_backup.upload, or use project.transfer or project.export with volumes for a project's own volumes. No backup record is made by this export. An unknown volume fails with 404, and an archive larger than the free space Arcane keeps for uploads is refused. Needs volumes:backup.",
+		Usage:          "Packs the volume's contents as a tar.gz named <volumeName>.tar.gz (read through a temporary read-only helper container, so the volume and its containers are not stopped) into a complete upload session of kind volume-backup on this environment and returns that session: its id is the uploadId that volume_backup.upload takes on this environment, which can restore it into any volume here. To take the volume to another environment, read the archive chunk by chunk with upload.chunk_get, send it there with upload.session_create (kind volume-backup, same filename, size and chunkSize) and upload.chunk_put, and restore it with volume_backup.upload. upload.session_download returns the whole archive instead and ends the session. Both are bound by ARCANE_MCP_MAX_DOWNLOAD_BYTES. An Arcane older than v3.5.1 answers them with 403 for a volume export: there, make a backup with volume_backup.create and read its .tar.gz with volume_backup.download. For a project's own volumes there is also project.transfer, or project.export with volumes. No backup record is made by this export. An unknown volume fails with 404, and an archive larger than the free space Arcane keeps for uploads is refused. Needs volumes:backup.",
 		Aliases:        []string{"export volume", "volume archive", "tar volume"},
-		RelatedActions: []string{"volume_backup.upload", "upload.session_delete", "volume_backup.create", "volume_backup.download", "project.export", ActionGet},
+		RelatedActions: []string{"volume_backup.upload", "upload.chunk_get", "upload.session_download", "upload.session_delete", "volume_backup.create", "volume_backup.download", "project.export", ActionGet},
 		Params: map[string]toolutil.ParamNote{
 			"volumeName": {Description: "Name of the volume to pack, from `volume.list`.", Example: exampleVolumeName},
 		},
-		Example:   map[string]any{"volumeName": exampleVolumeName},
-		NextSteps: []string{"Restore the archive into a volume with `volume_backup.upload` and the returned id as uploadId on this environment, or drop it with `upload.session_delete`."},
+		Example: map[string]any{"volumeName": exampleVolumeName},
+		NextSteps: []string{
+			"Restore the archive into a volume with `volume_backup.upload` and the returned id as uploadId on this environment, or drop it with `upload.session_delete`.",
+			"To take it to another environment, read each chunk with `upload.chunk_get` (kind volume-backup) and send it to a session there with `upload.chunk_put`, or get the whole file with `upload.session_download`.",
+		},
 	},
 	ActionCounts: {
 		Usage:          "Returns only the inuse, unused and total volume counts (Arcane's own volumes excluded unless includeInternal is true). A volume counts as in use while any container, running or stopped, mounts it. volume.list returns the same counts with the items.",

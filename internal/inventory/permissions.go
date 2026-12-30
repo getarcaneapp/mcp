@@ -92,6 +92,10 @@ type ActionAccess struct {
 	Argument string `yaml:"argument,omitempty"`
 	// Values are the permissions each value of Argument needs, sorted.
 	Values map[string][]string `yaml:"values,omitempty"`
+	// Refused are the values of Argument the handler refuses for every
+	// caller, so they have no permission: with Values they are every value
+	// the operation lists. The action's note declares them.
+	Refused []string `yaml:"refused,omitempty"`
 	// Global are the environment-scoped permissions of Permissions that
 	// only a global grant satisfies here: a route whose path names no
 	// environment resolves them against none (GlobalOnly), sorted.
@@ -146,6 +150,12 @@ type PermissionNote struct {
 	// the access hint then leaves out its sentence on resource-scoped
 	// grants, which the note contradicts (container.counts).
 	WholeEnvironment bool `yaml:"whole_environment,omitempty"`
+	// Refused are the values of the argument that chooses the action's
+	// permission which the handler refuses for every caller, and for which
+	// Arcane so declares no permission (upload.chunk_get's image). A person
+	// writes them after reading the handler: a value with neither a
+	// permission nor a place here stops the generator.
+	Refused []string `yaml:"refused,omitempty"`
 }
 
 // ReviewedSites are in-handler sites that add no requirement to one
@@ -207,6 +217,20 @@ func (n *PermissionNotes) CredentialsOf(action string) []string {
 	for _, note := range n.Notes {
 		if note.Action == action && len(note.Credentials) > 0 {
 			return note.Credentials
+		}
+	}
+	return nil
+}
+
+// RefusedOf is the argument values the note of action says are refused for
+// every caller, nil when it names none.
+func (n *PermissionNotes) RefusedOf(action string) []string {
+	if n == nil {
+		return nil
+	}
+	for _, note := range n.Notes {
+		if note.Action == action {
+			return note.Refused
 		}
 	}
 	return nil
@@ -548,6 +572,9 @@ func (inv *Inventory) CheckPermissions(p *Permissions, notes *PermissionNotes, v
 		}
 		errs = append(errs, inv.checkAction(id, a, routes[id], extra, p.Vocabulary)...)
 		errs = append(errs, inv.checkGrants(id, a, routes[id], p.Vocabulary, notes.CredentialsOf(id))...)
+		if refused := notes.RefusedOf(id); strings.Join(refused, " ") != strings.Join(a.Refused, " ") {
+			errs = append(errs, fmt.Errorf("permissions.yaml: %s has refused values %v, its note names %v (run make gen-permissions)", id, a.Refused, refused))
+		}
 	}
 	stale := make([]string, 0)
 	for id := range p.Actions {
@@ -701,10 +728,12 @@ func (inv *Inventory) checkAction(id string, a ActionAccess, routes []string, ex
 // checkArgument holds an entry's argument and values together: both or
 // neither, at least two values that do not all need the same permissions,
 // each value's permissions sorted, and Permissions exactly their union. The
-// values are the argument's enum on each of the action's operations.
+// values and the refused ones, none of them twice, are the argument's enum
+// on each of the action's operations.
 func (inv *Inventory) checkArgument(id string, a ActionAccess, routes []string) []error {
+	values := append(sortedMapKeys(a.Values), a.Refused...)
 	if a.Argument == "" {
-		if len(a.Values) > 0 {
+		if len(values) > 0 {
 			return []error{fmt.Errorf("permissions.yaml: %s has values but no argument", id)}
 		}
 		return nil
@@ -714,6 +743,7 @@ func (inv *Inventory) checkArgument(id string, a ActionAccess, routes []string) 
 		errs = append(errs, fmt.Errorf("permissions.yaml: %s has access %s and an argument that chooses its permission", id, a.Access))
 	}
 	errs = append(errs, a.checkValues(id)...)
+	sort.Strings(values)
 	for _, route := range routes {
 		op, ok := inv.Spec.Operation(route)
 		if !ok {
@@ -724,8 +754,9 @@ func (inv *Inventory) checkArgument(id string, a ActionAccess, routes []string) 
 			errs = append(errs, fmt.Errorf("permissions.yaml: %s chooses its permission by %s, which operation %s takes as no argument with listed values", id, a.Argument, route))
 			continue
 		}
-		if strings.Join(enum, " ") != strings.Join(sortedMapKeys(a.Values), " ") {
-			errs = append(errs, fmt.Errorf("permissions.yaml: %s has values %v for %s, operation %s allows %v", id, sortedMapKeys(a.Values), a.Argument, route, enum))
+		if strings.Join(enum, " ") != strings.Join(values, " ") {
+			errs = append(errs, fmt.Errorf("permissions.yaml: %s has values %v and refused values %v for %s, operation %s allows %v "+
+				"(a value refused for every caller goes in refused: of the action's note)", id, sortedMapKeys(a.Values), a.Refused, a.Argument, route, enum))
 		}
 	}
 	return errs
@@ -863,6 +894,9 @@ func writeActionLine(b *bytes.Buffer, id string, a ActionAccess) {
 		}
 		fmt.Fprintf(b, ", argument: %s, values: {%s}", a.Argument, strings.Join(values, ", "))
 	}
+	if len(a.Refused) > 0 {
+		fmt.Fprintf(b, ", refused: [%s]", strings.Join(a.Refused, ", "))
+	}
 	if len(a.Global) > 0 {
 		fmt.Fprintf(b, ", global: [%s]", strings.Join(a.Global, ", "))
 	}
@@ -907,7 +941,9 @@ const permissionsHeader = `# Generated by cmd/gen_permissions from Arcane's sour
 # (its path names no environment). argument names the argument whose value
 # chooses the permission Arcane checks (a merged ?action= operation), and
 # values the permissions of each value: permissions are then all of them,
-# and a call needs those of the value it passes. credentials are the
+# and a call needs those of the value it passes. refused are the other
+# values of that argument, which the handler refuses for every caller, as the
+# action's note in permission-notes.yaml declares. credentials are the
 # credentials that can succeed on the action: what Arcane's authentication
 # takes on the route, api_key (a user API key in X-API-Key),
 # environment_token (an environment access token in X-API-Key) and session

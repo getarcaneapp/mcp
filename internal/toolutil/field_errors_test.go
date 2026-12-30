@@ -39,6 +39,12 @@ func TestDispatch_ValidationError_FieldLines(t *testing.T) {
 			want: []string{`- environmentId (path.id): environment not found (got "nope")`},
 		},
 		{
+			name: "path parameter mapped through its wire name (v3.5.1)", op: "create-volume",
+			args: map[string]any{"name": "v1", "environmentId": "nope"}, status: 422,
+			body: `{"title":"Unprocessable Entity","errors":[{"message":"agent not found","location":"path.id","value":"nope"}]}`,
+			want: []string{`- environmentId (path.id): agent not found (got "nope")`},
+		},
+		{
 			name: "nested body path keeps the rest", op: "create-volume",
 			args: map[string]any{"name": "v1"}, status: 400,
 			body: `{"title":"Bad Request","errors":[{"message":"expected string","location":"body.labels.a","value":1}]}`,

@@ -183,7 +183,24 @@ func TestUpdater_Node(t *testing.T) {
 		updNodeCompose(t, n)
 		updNodeSettled(t, n)
 		updNodeToolsVersion(t, n)
+		updNodePatchRemoved(t, n, "false")
 	})
+	// Every deployment is rolled back or rejected: nothing runs the image.
+	st.MustConfirm("image.delete", n.params(map[string]any{"imageId": n.patched, "force": true}))
+	t.Run("patch_removed", func(t *testing.T) {
+		EachSurface(t, func(t *T) { updNodePatchRemoved(t, n, "true") })
+	})
+}
+
+// updNodePatchRemoved checks patchRemoved of the source image in
+// image.patch_targets (Arcane v3.5.1, #5990): false while the patched image is
+// on the node, true once it was deleted.
+func updNodePatchRemoved(t *T, n *updNode, want string) {
+	t.Helper()
+	target := FindItem(Items(t.Must("image.patch_targets", n.params(map[string]any{"limit": 100}))), "imageId", n.source)
+	if Str(target, "lastPatch.status") != "completed" || Str(target, "patchRemoved") != want {
+		t.Fatalf("image.patch_targets of %s = %s, want patchRemoved %q", updNodeSource, coreJSON(target), want)
+	}
 }
 
 // updNodeScan scans the source image, whose report the auto-patch job reads.

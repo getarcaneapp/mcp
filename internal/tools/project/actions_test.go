@@ -149,6 +149,52 @@ func TestTexts_ArcaneV350(t *testing.T) {
 	}
 }
 
+// TestTexts_ArcaneV351 holds the help to what Arcane v3.5.1 changed for
+// projects: one whose compose file does not load can be destroyed, and
+// removeVolumes keeps a volume the file no longer declares (#5977), a service
+// that exits 0 does not fail a deploy (#5943), and Podman refuses a Dockerfile
+// that needs BuildKit (#5981).
+func TestTexts_ArcaneV351(t *testing.T) {
+	const broken = "on an Arcane older than v3.5.1"
+	for _, c := range []struct {
+		id, param string // param "" is the usage
+		want      []string
+		not       []string
+	}{
+		{project.ActionCreate, "project", []string{"such a project fails to deploy until", broken + " to destroy too"}, []string{"to deploy or destroy until"}},
+		{project.ActionUpdate, "composeContent", []string{"deploy and down then fail until it is fixed", broken + " destroy too"}, []string{"deploy and destroy then fail"}},
+		{project.ActionDestroy, "", []string{
+			"so one taken out of the file since the last deploy stays, for volume.delete to remove", "does not load, or is gone, is destroyed too",
+			"by their Compose labels, and answers 409, with nothing removed", "leaves the containers of the second behind",
+			// project/service.go deployedComposeProject: no file, no list of
+			// declared volumes to keep to.
+			"removeVolumes=true then deletes every volume of the project that those containers mount, also one no longer in the file",
+		}, nil},
+		{project.ActionDestroy, "removeVolumes", []string{
+			"External volumes are kept, and since Arcane v3.5.1 so is one the compose file no longer declares (`volume.delete` removes it), unless the file does not load or is gone: then every volume of the project that its containers mount is deleted",
+		}, nil},
+		{project.ActionDeploy, "", []string{"ends with exit code 0, such as a one-shot job, does not fail the call since Arcane v3.5.1", "project.runtime shows one that fails later"}, nil},
+		{project.ActionLifecycle, "", []string{"With updateservices, as with project.deploy, a service that ends with exit code 0 does not fail the call since Arcane v3.5.1"}, nil},
+		{project.ActionBuild, "", []string{"Podman has no BuildKit: there the local provider refuses a Dockerfile that needs it"}, nil},
+	} {
+		s := spec(t, c.id)
+		text := s.Usage
+		if c.param != "" {
+			text = s.ParamNotes[c.param].Description
+		}
+		for _, w := range c.want {
+			if !strings.Contains(text, w) {
+				t.Errorf("%s %s lacks %q: %s", c.id, c.param, w, text)
+			}
+		}
+		for _, n := range c.not {
+			if strings.Contains(text, n) {
+				t.Errorf("%s %s still says %q", c.id, c.param, n)
+			}
+		}
+	}
+}
+
 // Only project.compose and the answer of project.update carry composeHash
 // (Arcane v3.4.1 project/service.go GetProjectDetails), so the restore names
 // project.compose as its source, never project.get.

@@ -110,7 +110,7 @@ A destructive action runs only once confirmed: with `confirm: true` in the call 
 - **Operation ID:** `down-swarm-stack`
 - **Access:** permission `swarm-stacks:update` in the environment it acts on (or globally). Built-in roles that hold it: `role_admin`, `role_editor`, `role_no_shell_editor`
 - **Credentials:** user API key, environment access token, logged-in session
-- **Usage:** Removes a stack's services (waiting for their tasks to stop), then every config, secret and network carrying its label, but keeps the source Arcane saved for it, so swarm_stack.up brings it back. Volumes are kept. Refused with 400 and the reason when the stack has no saved source, when that source no longer renders or when no service of the stack is running (an Arcane older than v3.5.0 answers the first and the last with a bare 500). The wait for the tasks lasts at most the swarmOperationTimeout setting (default 30 seconds) plus, since Arcane v3.5.0, the longest stop_grace_period of the stack's services (10 seconds for one that sets none). Swarm manager only.
+- **Usage:** Removes a stack's services (waiting for their tasks to stop), then every config, secret and network carrying its label, but keeps the source Arcane saved for it, so swarm_stack.up brings it back. Volumes are kept. Refused with 400 and the reason when the stack has no saved source, when that source no longer renders or lacks a file its configs or secrets read, or when no service of the stack is running (an Arcane older than v3.5.0 answers the first and the last with a bare 500). The wait for the tasks lasts at most the swarmOperationTimeout setting (default 30 seconds) plus, since Arcane v3.5.0, the longest stop_grace_period of the stack's services (10 seconds for one that sets none). Swarm manager only.
 - **Related actions:** `swarm_stack.up`, `swarm_stack.delete`, `swarm_stack.list`
 - **Example:** `{"name":"shop"}`
 
@@ -211,17 +211,17 @@ Replace every task of every service of a running Swarm stack on the newest image
 - **Operation ID:** `render-swarm-stack-config`
 - **Access:** permission `swarm-stacks:create` in the environment it acts on (or globally). Built-in roles that hold it: `role_admin`, `role_editor`, `role_no_shell_editor`
 - **Credentials:** user API key, environment access token, logged-in session
-- **Usage:** Validates and interpolates a stack without deploying it. It takes no files: configs or secrets read from files resolve against the stack's saved source, so they render only once the stack has been deployed. name and composeContent are required (envContent and overrideContent optional). Returns renderedCompose and the names the deploy would use: services (&lt;stack&gt;_&lt;service&gt;), networks, volumes, configs and secrets (&lt;stack&gt;_&lt;key&gt;_&lt;hash&gt;). An invalid name or compose is a 400 error. Swarm manager only.
+- **Usage:** Validates and interpolates a stack without deploying it. It takes no files: configs or secrets read from files resolve against the stack's saved source. Since Arcane v3.5.1 a file that is not saved there leaves its config or secret in the result under its name without the hash and adds a text to warnings that names the file, which the deploy will need. An older Arcane or agent refuses that render with 400, so there such a stack renders only once it has been deployed with its files. name and composeContent are required (envContent and overrideContent optional). Returns renderedCompose and the names the deploy would use: services (&lt;stack&gt;_&lt;service&gt;), networks, volumes, configs and secrets (&lt;stack&gt;_&lt;key&gt;_&lt;hash&gt;). An invalid name or compose is a 400 error. Swarm manager only.
 - **Related actions:** `swarm_stack.deploy`, `swarm_stack.source_get`
 - **Example:** `{"composeContent":"services:\n  web:\n    image: nginx:${NGINX_TAG}\n    ports:\n      - \"8080:80\"\n    deploy:\n      replicas: 2\n","envContent":"NGINX_TAG=1.27-alpine\n","name":"shop"}`
 - **Next steps:**
-  - When the rendered result is what you meant, deploy the same name and contents with `swarm_stack.deploy`, adding in files every config or secret file the compose reads.
+  - When the rendered result is what you meant, deploy the same name and contents with `swarm_stack.deploy`, adding in files every config or secret file the compose reads, those that warnings name included.
 
 **Parameters:**
 
 | Parameter | Type | Required | Default or values | Description |
 | --- | --- | --- | --- | --- |
-| `composeContent` | string | yes |  | Docker Compose YAML to validate and render, required and not blank. ${VAR} references are interpolated from envContent (and since Arcane v3.3.0 the global variables). Relative paths resolve against the stack's saved source directory, so file-based configs and secrets render only once the stack has been deployed with its files. |
+| `composeContent` | string | yes |  | Docker Compose YAML to validate and render, required and not blank. ${VAR} references are interpolated from envContent (and since Arcane v3.3.0 the global variables). Relative paths resolve against the stack's saved source directory. A config or secret whose file is not saved there gives a warning since Arcane v3.5.1 (an older Arcane or agent refuses the render with 400). |
 | `envContent` | string | no |  | Optional .env content (KEY=value lines) used to interpolate ${VAR} in composeContent and overrideContent. Nothing is saved. |
 | `environmentId` | string | no |  | Environment ID. Optional: defaults to the server's configured environment (ARCANE_ENVIRONMENT_ID, "0" is Arcane's local Docker environment). |
 | `name` | string | yes |  | Stack name that prefixes the rendered service names (&lt;name&gt;_&lt;service&gt;) and the networks and volumes that set no name of their own, and whose saved source directory relative paths resolve against. Lowercase letters, digits, hyphens and underscores, starting with a letter or digit. |

@@ -38,9 +38,9 @@ func d47(s string) rune {
 // v3.2.1. delete removes the pod, its containers and their anonymous volumes
 // (pkg/podman/pods.go PodRemove, seen live with a kube play emptyDir), and
 // prune removes every stopped pod with no filter (PodPrune), so both always
-// confirm. lifecycle confirms only for kill: stop is graceful and changes
-// nothing on a pod that is not Running (that it ends a .kube unit whose last
-// pod it stops is documented, not asked, unlike container.lifecycle's stop).
+// confirm. lifecycle confirms only for kill: stop is graceful (that it ends
+// a .kube unit whose last pod it stops, a Degraded one included since Arcane
+// v3.5.1, is documented, not asked, unlike container.lifecycle's stop).
 // create and the reads never confirm.
 func TestDestructive_PodmanPodActions(t *testing.T) {
 	pod := map[string]any{"podId": "p"}
@@ -134,10 +134,10 @@ func TestUsage_ArcaneV321(t *testing.T) {
 		{podmanpod.ActionList, []string{"The starting point for every podId", "Created (never started), Running, Degraded", "Stopped (some exited, none running)", "Error (a container in an unknown state)", "search matches name, ID, status or a network name", "sort by name, status or created", "Needs podman-pods:list."}, nil},
 		{podmanpod.ActionGet, []string{"sharedNamespaces", "isInfra", "An unknown pod answers 404", "Needs podman-pods:read."}, nil},
 		{podmanpod.ActionCreate, []string{"with no container but its infra container", "A name already taken answers 409", "else 400", "Nothing runs until podman_pod.lifecycle start", "Needs podman-pods:create."}, nil},
-		{podmanpod.ActionLifecycle, []string{"the infra container included", "Podman stops only a pod whose state is Running", "still reports completed", "only action that needs confirm=true", "answers 409", "turns Degraded", "--rm (autoRemove)", "once a stop or kill leaves none of the manifest's pods running", "and so is one a podman-kube@ unit runs", "for a .kube quadlet with KubeDownForce=true", "A stop does not ask for confirmation even then", "Needs podman-pods:start, stop, restart, pause (for pause and unpause) or kill, by action."}, []string{"quadlet .pod unit"}},
+		{podmanpod.ActionLifecycle, []string{"the infra container included", "Since Arcane v3.5.1 it stops a Running pod and, on a Degraded one, the containers still running, and it refuses a pod with a paused container with 409 (unpause it first)", "Arcane older than v3.5.1 (or an older agent) stops only a Running pod and reports completed for a Degraded or Paused one too, unchanged", "still reports completed", "only action that needs confirm=true", "answers 409", "turns Degraded", "--rm (autoRemove)", "once a stop or kill leaves none of the manifest's pods running", "and so is one a podman-kube@ unit runs", "for a .kube quadlet with KubeDownForce=true", "A stop does not ask for confirmation even then", "Needs podman-pods:start, stop, restart, pause (for pause and unpause) or kill, by action."}, []string{"quadlet .pod unit"}},
 		{podmanpod.ActionDelete, []string{"only running container is the infra container is removed", "fails with 500 and nothing is removed", "anonymous volumes", "named volumes stay (except those a .kube quadlet's stop removes, below), and so do bind-mounted host paths", "its stop runs podman kube down", "A second call answers 404", "Needs podman-pods:delete."}, []string{"Volumes are kept", "refused unless force"}},
 		{podmanpod.ActionPrune, []string{"Arcane sends Podman no filter", "whoever created them", "Exited (every container exited, killed ones included) or Stopped (some containers exited and none running, the others never started or paused)", "never started (Created)", "Arcane drops Podman's per-pod error", "Needs podman-pods:prune."}, []string{"Returns the removed pods"}},
-		{podmanpod.ActionStats, []string{"comma-joined", "12-character short IDs", "shows -- in memUsage", "0.00% in cpu and mem", "no row", "An unknown name answers 404", "Needs podman-pods:read."}, []string{"for its usage"}},
+		{podmanpod.ActionStats, []string{"comma-joined", "12-character short IDs", "shows -- in memUsage", "0.00% in cpu and mem", "no row", "a pod whose usage Podman cannot read is left out since Arcane v3.5.1", "An unknown name answers 404", "Needs podman-pods:read."}, []string{"for its usage"}},
 		{podmanpod.ActionTop, []string{"pause process included", "empty titles and processes", "500 unknown descriptor", "Needs podman-pods:read."}, nil},
 	}
 	for _, c := range cases {
@@ -152,9 +152,18 @@ func TestUsage_ArcaneV321(t *testing.T) {
 				t.Errorf("%s usage still says %q", c.id, n)
 			}
 		}
-		if !strings.HasSuffix(s.Usage, "(where podman.status reports detected true), elsewhere 400 Podman was not detected on this environment.") {
+		if !strings.HasSuffix(s.Usage, "(where podman.status reports detected true), elsewhere 400 Podman was not detected.") {
 			t.Errorf("%s usage does not end with the Podman-only sentence: %s", c.id, s.Usage)
 		}
+	}
+}
+
+// The next step of podman_pod.lifecycle says which stops change nothing
+// although the call reports completed.
+func TestLifecycle_NextStep_StopThatChangesNothing(t *testing.T) {
+	const want = "a stop on a pod with nothing running changes nothing, and Arcane older than v3.5.1 does not stop a Degraded or Paused one"
+	if next := strings.Join(spec(t, podmanpod.ActionLifecycle).NextSteps, " "); !strings.Contains(next, want) {
+		t.Errorf("next steps = %q, want %q in them", next, want)
 	}
 }
 
@@ -177,6 +186,7 @@ func TestParamNotes_ArcaneV321(t *testing.T) {
 		{podmanpod.ActionCreate, "volumes[].source", []string{"no slash or backslash is a named volume", "refused with a 400"}},
 		{podmanpod.ActionCreate, "pid", []string{"ns:PATH joins the namespace at that path"}},
 		{podmanpod.ActionCreate, "sharedNamespaces", []string{"Left out, Podman shares ipc, net and uts"}},
+		{podmanpod.ActionLifecycle, "action", []string{"stop changes nothing unless the pod is Running or, since Arcane v3.5.1, Degraded, and answers 409 while a container of it is paused"}},
 		{podmanpod.ActionLifecycle, "timeout", []string{"for action stop only", "10 seconds"}},
 		{podmanpod.ActionLifecycle, "signal", []string{"Arcane drops it for every other action", "SIGKILL", "500 invalid signal"}},
 		{podmanpod.ActionDelete, "force", []string{"running and paused containers", "other than the infra container"}},

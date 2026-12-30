@@ -14,6 +14,7 @@ const Domain = "diagnostics"
 const (
 	ActionActors          = "diagnostics.actors"
 	ActionActorsStream    = "diagnostics.actors_stream"
+	ActionDatabaseStream  = "diagnostics.database_stream"
 	ActionGoroutines      = "diagnostics.goroutines"
 	ActionPprofCmdline    = "diagnostics.pprof_cmdline"
 	ActionPprofCpuProfile = "diagnostics.pprof_cpu_profile"
@@ -34,10 +35,11 @@ const (
 // handWritten lists the actions this package must give a Handler and
 // InputSchema in its overlay: their routes are outside the OpenAPI document.
 var handWritten = []string{
-	ActionActorsStream, // GET /diagnostics/actors/stream (websocket)
-	ActionRunCommand,   // GET /diagnostics/stream (websocket)
-	ActionServerLogs,   // GET /diagnostics/logs/stream (websocket)
-	ActionSnapshot,     // GET /diagnostics/stream (websocket)
+	ActionActorsStream,   // GET /diagnostics/actors/stream (websocket)
+	ActionDatabaseStream, // GET /diagnostics/database/stream (websocket)
+	ActionRunCommand,     // GET /diagnostics/stream (websocket)
+	ActionServerLogs,     // GET /diagnostics/logs/stream (websocket)
+	ActionSnapshot,       // GET /diagnostics/stream (websocket)
 }
 
 // generatedSpecs returns the declarations derived from the Arcane spec
@@ -55,6 +57,11 @@ func generatedSpecs() []toolutil.ActionSpec {
 		{
 			ID: ActionActorsStream, Domain: Domain, Action: "actors_stream",
 			OperationID: "ws-diagnostics-actors-stream", Method: "GET", Path: "/diagnostics/actors/stream",
+		},
+		{
+			ID: ActionDatabaseStream, Domain: Domain, Action: "database_stream",
+			OperationID: "ws-diagnostics-database-stream", Method: "GET", Path: "/diagnostics/database/stream",
+			Since: "v3.5.1",
 		},
 		{
 			ID: ActionGoroutines, Domain: Domain, Action: "goroutines",

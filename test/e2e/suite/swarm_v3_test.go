@@ -194,11 +194,15 @@ func swv3Agent(t *testing.T, h *T, label string, dockerPort, port int) string {
 	}
 }
 
-// swv3Status is swarm.status of envID. A manager node ID goes with a
-// cluster ID and the other way round: both come from a manager alone.
+// swv3Status is swarm.status of envID, whose node is not locked. A manager
+// node ID goes with a cluster ID and the other way round: both come from a
+// manager alone.
 func swv3Status(t *T, envID string) (enabled bool, clusterID string) {
 	t.Helper()
 	st := t.Must("swarm.status", map[string]any{"environmentId": envID})
+	if st["locked"] != false {
+		t.Fatalf("swarm.status of %s = %s, want locked false", envID, coreJSON(st))
+	}
 	if (Str(st, "clusterId") == "") != (Str(st, "managerNodeId") == "") {
 		t.Fatalf("swarm.status of %s = %s, want clusterId and managerNodeId together", envID, coreJSON(st))
 	}
@@ -264,7 +268,8 @@ func swv3LiveStatus(t *T, fx *swv3Fixture) {
 // and its refusals, join token rotation (worker only, both, the replaced
 // token refused), the spec update round trip with what a left-out field
 // resets, the autolock unlock key, a restart that locks the manager and
-// unlock with a wrong and the right key, and the manager's forced leave.
+// unlock with a wrong and the right key, the manager's forced leave, and
+// an autolocked init whose locked manager is forced out.
 func TestSwarmV3_PrivateSwarm(t *testing.T) {
 	fx := swv3Start(t)
 	if fx == nil {
@@ -280,6 +285,7 @@ func TestSwarmV3_PrivateSwarm(t *testing.T) {
 		key := swv3Spec(t, fx)
 		swv3Unlock(t, fx, key)
 		swv3LeaveManager(t, fx)
+		swv3LeaveLocked(t, fx)
 	})
 }
 
@@ -588,9 +594,11 @@ func swv3Spec(t *T, fx *swv3Fixture) string {
 	return key
 }
 
-// swv3Unlock restarts p's daemon, which comes back locked, checks what a
-// locked manager refuses, and unlocks it with a wrong and the right key.
-func swv3Unlock(t *T, fx *swv3Fixture, key string) {
+// swv3Lock restarts the daemon of p, an autolocked manager, which comes
+// back locked, and checks what a locked manager answers: swarm.status with
+// locked true alone (Arcane v3.5.1), and 409 to a read and to a leave
+// without force.
+func swv3Lock(t *T, fx *swv3Fixture) {
 	t.Helper()
 	p := fx.p.env
 	t.Must("container.lifecycle", map[string]any{"containerId": fx.p.ctr, "action": "restart"})
@@ -598,12 +606,20 @@ func swv3Unlock(t *T, fx *swv3Fixture, key string) {
 	t.Eventually(90*time.Second, "p's agent to reach its daemon again", func() bool {
 		return !t.Call("swarm.status", map[string]any{"environmentId": p}, false).IsError
 	})
-	swv3Want(t, "swarm.info on a locked manager", t.MustFail("swarm.info", map[string]any{"environmentId": p}, false), "409", "Swarm mode is not enabled")
-	// v3.4.1: 409 Failed to leave swarm.
-	swv3Want(t, "swarm.leave on a locked manager", t.MustFail("swarm.leave", map[string]any{"environmentId": p, "force": true}, true), "409", "Swarm mode is not enabled")
-	if on, cid := swv3Status(t, p); on || cid != "" {
-		t.Fatalf("swarm.status of the locked p: enabled %v, clusterId %q, want only enabled false", on, cid)
+	swv3Want(t, "swarm.info on a locked manager", t.MustFail("swarm.info", map[string]any{"environmentId": p}, false), "409", "the swarm on this node is locked")
+	swv3Want(t, "swarm.leave on a locked manager", t.MustFail("swarm.leave", map[string]any{"environmentId": p}, true), "409", "the swarm on this node is locked")
+	st := t.Must("swarm.status", map[string]any{"environmentId": p})
+	if st["enabled"] != false || st["locked"] != true || Str(st, "clusterId") != "" || Str(st, "managerNodeId") != "" {
+		t.Fatalf("swarm.status of the locked p = %s, want enabled false and locked true alone", coreJSON(st))
 	}
+}
+
+// swv3Unlock locks p with a restart and unlocks it with a wrong and the
+// right key.
+func swv3Unlock(t *T, fx *swv3Fixture, key string) {
+	t.Helper()
+	p := fx.p.env
+	swv3Lock(t, fx)
 
 	unlock := map[string]any{"environmentId": p, "key": key}
 	swv3Want(t, "swarm.unlock without confirm", t.MustFail("swarm.unlock", unlock, false), "swarm.unlock is destructive", "Nothing was done")
@@ -632,5 +648,29 @@ func swv3LeaveManager(t *T, fx *swv3Fixture) {
 	t.MustConfirm("swarm.leave", map[string]any{"environmentId": p, "force": true})
 	if on, cid := swv3Status(t, p); on || cid != "" || swv3LocalState(t, fx.p.ctr) != "inactive" {
 		t.Fatalf("p still in a swarm after a forced leave: enabled %v, clusterId %q", on, cid)
+	}
+}
+
+// swv3LeaveLocked makes p the manager of one more swarm, with autolock set
+// by swarm.init's autoLockManagers (Arcane v3.5.1 puts it into the spec),
+// locks it and forces it out while locked, which Arcane v3.5.1 allows.
+func swv3LeaveLocked(t *T, fx *swv3Fixture) {
+	t.Helper()
+	p := fx.p.env
+	t.Must("swarm.init", swv3On(p, map[string]any{"spec": map[string]any{}, "advertiseAddr": "eth0", "autoLockManagers": true}))
+	info := t.Must("swarm.info", map[string]any{"environmentId": p})
+	if Str(info, "spec.EncryptionConfig.AutoLockManagers") != "true" {
+		t.Fatalf("swarm.info after a swarm.init with autoLockManagers = %s, want autolock on", coreJSON(info["spec"]))
+	}
+	if k := Str(t.Must("swarm.unlock_key", map[string]any{"environmentId": p}), "unlockKey"); !strings.HasPrefix(k, "SWMKEY-1-") {
+		t.Fatalf("swarm.unlock_key after a swarm.init with autoLockManagers = %q", k)
+	}
+	swv3Lock(t, fx)
+	force := map[string]any{"environmentId": p, "force": true}
+	swv3Want(t, "a forced swarm.leave without confirm", t.MustFail("swarm.leave", force, false),
+		"force also takes out a locked manager")
+	t.MustConfirm("swarm.leave", force)
+	if on, cid := swv3Status(t, p); on || cid != "" || swv3LocalState(t, fx.p.ctr) != "inactive" {
+		t.Fatalf("the locked p still in a swarm after a forced leave: enabled %v, clusterId %q", on, cid)
 	}
 }

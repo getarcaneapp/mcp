@@ -4,6 +4,7 @@
 package tools_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/jmrplens/arcane-mcp/v3/internal/inventory"
@@ -69,6 +70,29 @@ func TestBuildCatalog_Exclude_ByDomainAndTool(t *testing.T) {
 	}
 	if _, ok := cat.Lookup("container.list"); !ok {
 		t.Error("container.list should survive")
+	}
+}
+
+// The only pair excluded together is container.exec_command with
+// container.exec, and the other action of a pair is always one of the
+// catalog: a name nothing matches would switch the rule off in silence.
+func TestAllSpecs_ExcludedWith_Resolves(t *testing.T) {
+	cat, err := tools.BuildCatalog(actioncatalog.Options{})
+	if err != nil {
+		t.Fatalf("BuildCatalog: %v", err)
+	}
+	var pairs []string
+	for _, s := range cat.Actions() {
+		if s.ExcludedWith == "" {
+			continue
+		}
+		pairs = append(pairs, s.ID+" with "+s.ExcludedWith)
+		if other, ok := cat.Lookup(s.ExcludedWith); !ok || other.ID != s.ExcludedWith || other.ID == s.ID {
+			t.Errorf("%s is excluded with %q, which is not another action's ID", s.ID, s.ExcludedWith)
+		}
+	}
+	if got := strings.Join(pairs, ", "); got != "container.exec_command with container.exec" {
+		t.Errorf("excluded together: %s", got)
 	}
 }
 

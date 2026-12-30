@@ -163,7 +163,7 @@ export function structuredData({ route, locale, title, description, updated, per
 	const nodes = [];
 	if (home) {
 		// Nothing below but the WebPage may depend on the page's language.
-		// "v3.5.0"
+		// "v3.5.1"
 		const major = Number.parseInt(stats.arcane.slice(1), 10);
 		Object.assign(website, {
 			description: inBoth((language) => home.descriptions[language]),

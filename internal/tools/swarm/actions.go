@@ -64,12 +64,13 @@ const specNote = "Docker's swarm spec, fields as swarm.info returns them: Name, 
 // settings/model.go:250, default 30 seconds, #5161).
 const timeoutNote = "Each Docker call it makes gives up after the environment's swarmOperationTimeout setting (30 seconds by default)."
 
-// managerOnlyNote: ensureSwarmManager (swarm/service.go:610-641) maps an
-// engine whose node state is not active (a locked one included) to
-// ErrSwarmNotEnabled and one without ControlAvailable to
+// managerOnlyNote: ensureSwarmManager (swarm/service.go:660-694 at v3.5.1)
+// maps an engine whose node state is not active to ErrSwarmNotEnabled, a
+// locked one to ErrSwarmLocked (since v3.5.1, #6020: before, to
+// ErrSwarmNotEnabled too) and one without ControlAvailable to
 // ErrSwarmManagerRequired, which mapSwarmServiceError
-// (swarm/handler.go:265-304) answers 409 and 403.
-const managerOnlyNote = "Swarm manager only: 409 Swarm mode is not enabled outside a swarm (a locked manager included), 403 Swarm manager access required on a worker."
+// (swarm/handler.go:265-307) answers 409, 409 and 403.
+const managerOnlyNote = "Swarm manager only: 409 Swarm mode is not enabled outside a swarm, 403 Swarm manager access required on a worker. A manager locked after a restart answers 409 the swarm on this node is locked (Arcane older than v3.5.1 says Swarm mode is not enabled there too)."
 
 // remoteReasonNote: since v3.4.0 (#5358) the manager runs init, join and
 // leave of a remote environment itself (nodes.RemoteAction) to record the
@@ -107,22 +108,24 @@ var overlay = toolutil.Overlay{
 	// GetSwarmStatus (handler.go:93-113) answers SwarmRuntimeStatus from
 	// GetStatus (service.go:266-281): docker info, so enabled is the node
 	// state active with a node ID, the cluster ID comes only from a manager
-	// and managerNodeId only with ControlAvailable (#5372, #5358). The KV
-	// flag answers alone when docker info fails. The route is also an
+	// and managerNodeId only with ControlAvailable (#5372, #5358). locked is
+	// the node state locked (v3.5.1, #6020), always present. The KV flag
+	// answers alone when docker info fails. The route is also an
 	// environment aggregate (AggregateStatus at service.go:283-291), which
 	// this server does not offer: it refuses a comma in environmentId
 	// (toolutil.EnvironmentIDError).
 	ActionStatus: {
 		Usage: "Cheap check whether an environment's engine is in swarm mode, since Arcane v3.4.0 read from the engine on every call, so it also sees a swarm joined or left with the docker CLI. " +
 			"Returns enabled, true for workers as well as managers, and on a manager clusterId, the swarm's ID (the id of swarm.info), and managerNodeId (since Arcane v3.4.0), this engine's own node ID (the nodeId of swarm_node.get). A worker has neither. " +
-			"enabled is false outside a swarm, and also while the engine is still joining or is a manager locked after a restart. " +
-			"When Arcane cannot read the engine, it answers the last state it stored, with enabled alone. " +
+			"enabled is false outside a swarm, and also while the engine is still joining or is a manager locked after a restart. Since Arcane v3.5.1 locked is true for that last one, which needs swarm.unlock. " +
+			"When Arcane cannot read the engine, it answers the last state it stored, with enabled alone (locked is then false whatever the engine's state). " +
 			"swarm.info and the other cluster reads additionally need a manager.",
 		Aliases:        []string{"is swarm mode enabled", "is this a swarm manager"},
 		RelatedActions: []string{ActionInfo, ActionInit, ActionJoin, ActionUnlock, "swarm_node.get", actionEnvironmentList},
 		Example:        map[string]any{"environmentId": exampleManagerEnvironmentID},
 		NextSteps: []string{
-			"When enabled is false, start a swarm here with `swarm.init` or join an existing one with `swarm.join_environments` called on the manager's environment. If `swarm.init` then answers 409, the engine is still joining or locked, and a locked manager needs `swarm.unlock`.",
+			"When locked is true, unlock the manager with `swarm.unlock` and the key `swarm.unlock_key` gave before the restart.",
+			"When enabled is false, start a swarm here with `swarm.init` or join an existing one with `swarm.join_environments` called on the manager's environment. If `swarm.init` then answers 409, the engine is still joining or locked (an Arcane older than v3.5.1 does not return locked).",
 			"When managerNodeId is set this engine is a manager: `swarm.info` shows the cluster and its spec, and `swarm_node.get` with managerNodeId as nodeId shows the node.",
 			"When enabled is true without clusterId this engine is a worker: read the cluster on the environment of one of its managers.",
 		},
@@ -158,15 +161,18 @@ var overlay = toolutil.Overlay{
 			Text: "forceNewCluster rebuilds the swarm from this engine's state with this engine as its only manager: every other manager is dropped from the cluster and has to join again, while services, secrets and configs are kept.",
 		},
 		Params: map[string]toolutil.ParamNote{
-			"spec":             {Description: specNote + " Pass {} for Docker's defaults."},
-			"listenAddr":       {Description: listenAddrNote, Example: exampleListenAddr},
-			"advertiseAddr":    {Description: advertiseAddrNote, Example: exampleAdvertiseAddr},
-			"dataPathAddr":     {Description: dataPathAddrNote, Example: "eth1"},
-			"dataPathPort":     {Description: "UDP port of the overlay (VXLAN) data traffic of every node of the new swarm, 1024 to 49151, fixed at init. Left out or 0, Docker uses 4789.", Example: 7789},
-			"defaultAddrPool":  {Description: "CIDR pools that overlay networks without a subnet of their own get one from. Arcane clears host bits and fails the call on a value that is not a CIDR. Each of those networks, the ingress network included, takes one subnet of subnetSize, so a single /24 pool at the default of 24 has room for one network. Left out, Docker uses 10.0.0.0/8.", Example: []any{exampleAddrPool, exampleSecondAddrPool}},
-			"subnetSize":       {Description: "Prefix length of each overlay subnet carved from the default address pools, 24 for /24 networks. With defaultAddrPool set, Docker uses 24 when it is left out or 0, and refuses a value above 29 or below a pool's own prefix length.", Example: 26},
-			"forceNewCluster":  {Description: "Rebuild a single-manager swarm from this engine's existing swarm state, the recovery for a swarm that lost its manager quorum: the other managers are dropped and must join again. It also skips Arcane's 409 check that the engine is not in a swarm yet. true needs confirmation."},
-			"autoLockManagers": {Description: "Turn on autolock: a restarted manager stays locked until `swarm.unlock` gets the key that `swarm.unlock_key` returns."},
+			"spec":            {Description: specNote + " Pass {} for Docker's defaults."},
+			"listenAddr":      {Description: listenAddrNote, Example: exampleListenAddr},
+			"advertiseAddr":   {Description: advertiseAddrNote, Example: exampleAdvertiseAddr},
+			"dataPathAddr":    {Description: dataPathAddrNote, Example: "eth1"},
+			"dataPathPort":    {Description: "UDP port of the overlay (VXLAN) data traffic of every node of the new swarm, 1024 to 49151, fixed at init. Left out or 0, Docker uses 4789.", Example: 7789},
+			"defaultAddrPool": {Description: "CIDR pools that overlay networks without a subnet of their own get one from. Arcane clears host bits and fails the call on a value that is not a CIDR. Each of those networks, the ingress network included, takes one subnet of subnetSize, so a single /24 pool at the default of 24 has room for one network. Left out, Docker uses 10.0.0.0/8.", Example: []any{exampleAddrPool, exampleSecondAddrPool}},
+			"subnetSize":      {Description: "Prefix length of each overlay subnet carved from the default address pools, 24 for /24 networks. With defaultAddrPool set, Docker uses 24 when it is left out or 0, and refuses a value above 29 or below a pool's own prefix length.", Example: 26},
+			"forceNewCluster": {Description: "Rebuild a single-manager swarm from this engine's existing swarm state, the recovery for a swarm that lost its manager quorum: the other managers are dropped and must join again. It also skips Arcane's 409 check that the engine is not in a swarm yet. true needs confirmation."},
+			// InitSwarm puts it into the spec since v3.5.1 (#6020,
+			// service.go:369). Before, it went as a field of its own, and
+			// Docker then stored the spec without it.
+			"autoLockManagers": {Description: "Turn on autolock: a restarted manager stays locked until `swarm.unlock` gets the key that `swarm.unlock_key` returns. EncryptionConfig.AutoLockManagers in spec does the same. With Arcane older than v3.5.1 use that one, because this parameter may leave autolock off there."},
 			"availability":     {Description: availabilityNote, Example: "drain"},
 		},
 		Example: map[string]any{"environmentId": exampleManagerEnvironmentID, "advertiseAddr": exampleAdvertiseAddr, "spec": map[string]any{}},
@@ -229,16 +235,17 @@ var overlay = toolutil.Overlay{
 		Example:        map[string]any{"environmentId": exampleManagerEnvironmentID},
 		NextSteps:      []string{"Pass the worker or manager token as joinToken to `swarm.join` on the environment of the engine to add, with the managers' addresses (managerAddress in `swarm_node.list`) as remoteAddrs."},
 	},
-	// LeaveSwarm (handler.go:151-159, service.go:402-423): ensureSwarmActive
-	// (409 for anything not active, locked included) and SwarmLeave, run by
-	// the agent on a remote environment, whose recorded manager role the
+	// LeaveSwarm (handler.go:151-159, service.go:432-455 at v3.5.1):
+	// ensureSwarmActive (409 for anything not active, a locked node only
+	// without force since v3.5.1, #6020) and SwarmLeave, run by the agent
+	// on a remote environment, whose recorded manager role the
 	// manager then clears. Docker refuses an active manager without force
 	// with a notAvailableError, which since v3.4.2 (#5576)
 	// mapSwarmServiceError answers 503 with Docker's text (before, 500
 	// Failed to leave swarm), and removes the node's task containers
 	// (daemon/cluster/swarm.go Leave).
 	ActionLeave: {
-		Usage: "Takes this environment's engine out of its swarm (docker swarm leave). Docker force-removes the containers of the swarm tasks that ran on it. It answers 409 Swarm mode is not enabled when it is not in a swarm, a locked node included (swarm.unlock first). Needs swarm:leave. " +
+		Usage: "Takes this environment's engine out of its swarm (docker swarm leave). Docker force-removes the containers of the swarm tasks that ran on it. It answers 409 Swarm mode is not enabled when it is not in a swarm. A locked manager answers 409 the swarm on this node is locked without force and, since Arcane v3.5.1, leaves with it. An older Arcane or agent refuses it with 409 either way (swarm.unlock first). Needs swarm:leave. " +
 			remoteReasonNote + ". " +
 			"Docker refuses any manager without force (demote it first with swarm_node.role_change (action demote)), which Arcane answers since Arcane v3.4.2 with 503 and Docker's reason (it names --force), and forcing the last manager out discards the swarm's state. " +
 			timeoutNote + " " +
@@ -246,10 +253,10 @@ var overlay = toolutil.Overlay{
 		Aliases:        []string{"docker swarm leave"},
 		RelatedActions: []string{"swarm_node.role_change", "swarm_node.delete", actionSwarmNodeList, ActionStatus},
 		ConfirmNote: &toolutil.ConfirmNote{
-			Text: "Docker force-removes the containers of this node's swarm tasks and forgets the swarm on this engine. Forcing out the last manager loses the whole swarm: its services, secrets and configs.",
+			Text: "Docker force-removes the containers of this node's swarm tasks and forgets the swarm on this engine. Forcing out the last manager loses the whole swarm: its services, secrets and configs. force also takes out a locked manager, whose copy of the swarm's state is then gone even with the unlock key.",
 		},
 		Params: map[string]toolutil.ParamNote{
-			"force": {Description: "Leave even when this engine is a manager, which Docker refuses without force whatever the quorum (demote it first with `swarm_node.role_change` with action demote to leave safely). Forcing the last manager out discards the swarm's state. A locked node (swarm.unlock first) gets Arcane's 409 whatever force says. Default false."},
+			"force": {Description: "Leave even when this engine is a manager, which Docker refuses without force whatever the quorum (demote it first with `swarm_node.role_change` with action demote to leave safely). Forcing the last manager out discards the swarm's state. A locked manager needs it too, since Arcane v3.5.1 (an older Arcane or agent answers 409 whatever force says): use `swarm.unlock` instead to keep the node in the swarm. Default false."},
 		},
 		Example: map[string]any{"environmentId": exampleWorkerEnvironmentID},
 		NextSteps: []string{

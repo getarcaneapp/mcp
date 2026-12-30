@@ -176,9 +176,9 @@ func TestSettingsV3_Manager(t *testing.T) {
 		}
 
 		setRefuse(t, "settings.update", settingUpdate("enableGravatar", "true"),
-			"enableGravatar is a environment setting and cannot be updated through manager settings")
+			"enableGravatar belongs to the agent settings and cannot be updated through the manager settings")
 		setRefuse(t, "settings.update", settingUpdate("oidcScopes", "openid"),
-			"oidcScopes is a authentication setting and cannot be updated through manager settings")
+			"oidcScopes belongs to the authentication settings and cannot be updated through the manager settings")
 		setRefuse(t, "settings.update", settingUpdate("mcpe2eNoSuchKey", "x"), "unknown setting mcpe2eNoSuchKey")
 		setRefuse(t, "settings.update", settingUpdate("customLogoHash", "x"), "unknown setting customLogoHash")
 		setRefuse(t, "settings.update", settingUpdate("avatarMaxUploadSizeMb", "abc"), "avatarMaxUploadSizeMb must be a whole number")
@@ -251,7 +251,7 @@ func setAuthentication(t *T) {
 	setCronReset(t, "settings.authentication_update", "ldapSyncInterval", got)
 
 	setRefuse(t, "settings.authentication_update", settingUpdate("avatarMaxUploadSizeMb", "5"),
-		"avatarMaxUploadSizeMb is a manager setting and cannot be updated through authentication settings")
+		"avatarMaxUploadSizeMb belongs to the manager settings and cannot be updated through the authentication settings")
 	setRefuse(t, "settings.authentication_update", map[string]any{"body": map[string]any{"oidcEnabled": "true", "oidcClientId": ""}},
 		"oidcClientId is required when oidcEnabled is on")
 	// An empty secret clears it only while its provider is off: with
@@ -337,9 +337,9 @@ func TestSettingsV3_Environment(t *testing.T) {
 		setEnvCron(t, got)
 
 		setRefuse(t, "settings.environment_update", settingUpdate("avatarMaxUploadSizeMb", "5"),
-			"avatarMaxUploadSizeMb is a manager setting and cannot be updated through environment settings")
+			"avatarMaxUploadSizeMb belongs to the manager settings and cannot be updated through the agent settings")
 		setRefuse(t, "settings.environment_update", settingUpdate("oidcScopes", "openid"),
-			"oidcScopes is a authentication setting and cannot be updated through environment settings")
+			"oidcScopes belongs to the authentication settings and cannot be updated through the agent settings")
 		setRefuse(t, "settings.environment_update", settingUpdate("upgradeLogRetentionDays", "-1"), "upgradeLogRetentionDays must be at least 0")
 		setRefuse(t, "settings.environment_update", settingUpdate("metricsSampleInterval", "5"), "metricsSampleInterval must be at least 10")
 		setRefuse(t, "settings.environment_update", settingUpdate("toolsImageVersion", "v2"), "toolsImageVersion must be latest or a release version")
@@ -527,7 +527,7 @@ func setRemote(t *T) {
 			t.Fatalf("settings.environment_get(%s) projectsDirectory = %v", e.Role, pd)
 		}
 	}
-	setRefuse(t, "settings.environment_get", map[string]any{"environmentId": "00000000-0000-4000-8000-00000005e771"}, "404", "environment not found")
+	setRefuse(t, "settings.environment_get", map[string]any{"environmentId": "00000000-0000-4000-8000-00000005e771"}, "404", "agent not found")
 	setRefuse(t, "settings.environment_get", map[string]any{"environmentId": "0," + agent},
 		"environmentId names one environment, and a comma lists several")
 
@@ -544,10 +544,10 @@ func setRemote(t *T) {
 	// refuses its locked key and its job schedules, and the manager
 	// answers with the agent's status and detail as they are.
 	setRefuse(t, "settings.environment_update", map[string]any{"environmentId": agent, "body": map[string]any{"avatarMaxUploadSizeMb": "5"}},
-		"avatarMaxUploadSizeMb is a manager setting and cannot be updated through environment settings")
+		"avatarMaxUploadSizeMb belongs to the manager settings and cannot be updated through the agent settings")
 	locked := t.MustFail("settings.environment_update", map[string]any{"environmentId": agent, "body": map[string]any{"projectsDirectory": "/tmp"}}, false)
 	setWant(t, "the agent's refusal of its locked key", locked, "400 Bad Request: ", "ARCANE_PROJECTS_DIRECTORY")
-	if strings.Contains(locked, "environment returned error") {
+	if strings.Contains(locked, "agent returned error") || strings.Contains(locked, "environment returned error") {
 		t.Fatalf("the agent's refusal arrives nested in the manager's: %s", locked)
 	}
 	setRefuse(t, "settings.environment_update", map[string]any{"environmentId": agent, "body": map[string]any{"autoUpdateInterval": "0 4 * * *"}},
@@ -579,9 +579,10 @@ func setRemote(t *T) {
 }
 
 // setCategoryIDs are the categories an administrator sees, in Arcane's
-// order (v3.4.1, settings search service; metrics since v3.4.0).
+// order (v3.5.1, settings search service; metrics since v3.4.0, branding and
+// connectivity since v3.5.1).
 var setCategoryIDs = []string{
-	"storage", "docker", "users", "jobschedule", "activity", "metrics", "build", "authentication", "security",
+	"storage", "docker", "users", "branding", "connectivity", "jobschedule", "activity", "metrics", "build", "authentication", "security",
 	"notifications", "apikeys", "s3destinations", "systembackups", "webhooks", "timeouts", "tunnel",
 }
 
@@ -644,15 +645,37 @@ func setSearchAdmin(t *T) {
 			t.Fatalf("settings.search(timeout) is not sorted by relevance: %v", timeout)
 		}
 	}
-	// pollingInterval is internal: never found.
-	if s := t.Must("settings.search", map[string]any{"query": "polling"}); Str(s, "count") != "0" {
-		t.Fatalf("settings.search(polling) = %v", s)
-	}
+	setSearchV351(t)
 	if s := t.Must("settings.search", map[string]any{"query": "zzzqqq"}); Str(s, "count") != "0" || len(setResults(s)) != 0 {
 		t.Fatalf("settings.search(zzzqqq) = %v", s)
 	}
 	setRefuse(t, "settings.search", map[string]any{"query": "   "}, "Query parameter is required")
 	setRefuse(t, "settings.search", map[string]any{}, "invalid params", "query")
+}
+
+// setSearchV351 checks what Arcane v3.5.1 changed in the search:
+// pollingInterval belongs to jobschedule and is found, a query that only a
+// category's title matches answers all its settings as matching, and an
+// internal key is still never found.
+func setSearchV351(t *T) {
+	t.Helper()
+	polling := setResults(t.Must("settings.search", map[string]any{"query": "pollingInterval"}))
+	if len(polling) != 1 || Str(polling[0], "id") != "jobschedule" ||
+		FindItem(Items(map[string]any{"items": polling[0]["matchingSettings"]}), "key", "pollingInterval") == nil {
+		t.Fatalf("settings.search(pollingInterval) = %v, want it in jobschedule", polling)
+	}
+	// "Storage & Limits" is no text of any setting.
+	storage := setResults(t.Must("settings.search", map[string]any{"query": "Storage & Limits"}))
+	if len(storage) != 1 || Str(storage[0], "id") != "storage" {
+		t.Fatalf("settings.search(Storage & Limits) = %v, want the storage category", setIDs(storage))
+	}
+	all, _ := storage[0]["settings"].([]any)
+	if matching, _ := storage[0]["matchingSettings"].([]any); len(all) == 0 || len(matching) != len(all) {
+		t.Fatalf("settings.search(Storage & Limits) matches %d settings, want all %d of the category", len(matching), len(all))
+	}
+	if s := t.Must("settings.search", map[string]any{"query": "analyticsEnabled"}); Str(s, "count") != "0" {
+		t.Fatalf("settings.search(analyticsEnabled) = %v, want none: the key is internal", s)
+	}
 }
 
 // TestSettingsV3_Discovery searches the settings and lists their categories
@@ -677,6 +700,12 @@ func TestSettingsV3_Discovery(t *testing.T) {
 		}
 		if got := setIDs(setResults(as.Must("settings.search", map[string]any{"query": "timeout"}))); slices.Contains(got, "authentication") || !slices.Contains(got, "timeouts") {
 			t.Fatalf("settings.search(timeout) with environment-settings:read = %v", got)
+		}
+		// Since Arcane v3.5.1 branding and connectivity need settings:update.
+		updKey := akCreate(t, map[string]any{"name": setName(t, "update"), "permissions": []any{akGrant("settings:update")}})
+		upd := identityAs(t, arcane.Options{APIKey: Str(updKey, "key")})
+		if got := setIDs(Items(upd.Must("settings.categories", nil))); !slices.Equal(got, []string{"branding", "connectivity"}) {
+			t.Fatalf("settings.categories with settings:update = %v, want branding and connectivity", got)
 		}
 		noKey := akCreate(t, map[string]any{"name": setName(t, "events"), "permissions": []any{akGrant("events:list")}})
 		none := identityAs(t, arcane.Options{APIKey: Str(noKey, "key")})

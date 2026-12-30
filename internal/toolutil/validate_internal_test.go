@@ -94,7 +94,7 @@ func TestSecretAndContentNames(t *testing.T) {
 			t.Errorf("secretName(%q) = true", name)
 		}
 	}
-	for _, name := range []string{"env", "Env", "environment", "preDeployEnv", "envContent", "yaml", "manifest", "definition", "changes"} {
+	for _, name := range []string{"env", "Env", "environment", "preDeployEnv", "envContent", "yaml", "manifest", "definition", "changes", "stdin", "input"} {
 		if !contentName(name) {
 			t.Errorf("contentName(%q) = false", name)
 		}

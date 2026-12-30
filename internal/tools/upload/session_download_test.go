@@ -40,8 +40,15 @@ func downloadSpec(t *testing.T) *toolutil.ActionSpec {
 // session (403 for a caller without projects:create).
 func archiveFake(t *testing.T, size, getStatus int, downloads *atomic.Int32) *httptest.Server {
 	t.Helper()
+	return sessionFake(t, "project-archive", "", size, getStatus, downloads)
+}
+
+// sessionFake is archiveFake for a session of any kind, with the volume a
+// volume.export session names as its source.
+func sessionFake(t *testing.T, kind, source string, size, getStatus int, downloads *atomic.Int32) *httptest.Server {
+	t.Helper()
 	var gone atomic.Bool
-	const base = "/api/agents/0/uploads/project-archive/3f9a1c7e5b2d8046"
+	base := "/api/agents/0/uploads/" + kind + "/3f9a1c7e5b2d8046"
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
@@ -52,7 +59,11 @@ func archiveFake(t *testing.T, size, getStatus int, downloads *atomic.Int32) *ht
 			w.WriteHeader(getStatus)
 			_, _ = io.WriteString(w, `{"success":false,"error":"permission denied"}`)
 		case r.URL.Path == base:
-			_, _ = fmt.Fprintf(w, `{"success":true,"data":{"id":"3f9a1c7e5b2d8046","kind":"project-archive","size":%d,"complete":true}}`, size)
+			_, _ = fmt.Fprintf(w, `{"success":true,"data":{"id":"3f9a1c7e5b2d8046","kind":%q,"source":%q,"size":%d,"complete":true}}`, kind, source, size)
+		case r.URL.Path == base+"/download" && kind == "volume-backup" && source == "":
+			downloads.Add(1)
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = io.WriteString(w, `{"title":"Forbidden","status":403,"detail":"permission denied: only volume exports can be downloaded"}`)
 		case r.URL.Path == base+"/download":
 			downloads.Add(1)
 			w.Header().Set("Content-Type", "application/gzip")
@@ -68,9 +79,82 @@ func archiveFake(t *testing.T, size, getStatus int, downloads *atomic.Int32) *ht
 
 func runDownload(t *testing.T, srv *httptest.Server, limit int64) (*toolutil.Result, error) {
 	t.Helper()
+	return runKind(t, srv, "project-archive", limit)
+}
+
+// runKind downloads the session of kind.
+func runKind(t *testing.T, srv *httptest.Server, kind string, limit int64) (*toolutil.Result, error) {
+	t.Helper()
 	c, _ := arcane.New(arcane.Options{BaseURL: srv.URL, APIKey: "k"})
 	deps := &toolutil.Deps{Client: c, EnvironmentID: "0", MaxDownloadBytes: limit}
-	return downloadSpec(t).Run(context.Background(), deps, map[string]any{"kind": "project-archive", "uploadId": "3f9a1c7e5b2d8046"})
+	return downloadSpec(t).Run(context.Background(), deps, map[string]any{"kind": kind, "uploadId": "3f9a1c7e5b2d8046"})
+}
+
+// A volume export (Arcane v3.5.1) is guarded like a project archive: over
+// the cap it is refused with the session kept, within it downloaded.
+func TestSessionDownload_VolumeExport(t *testing.T) {
+	var downloads atomic.Int32
+	srv := sessionFake(t, "volume-backup", "mcpdemo_pgdata", 257, http.StatusOK, &downloads)
+	defer srv.Close()
+	_, err := runKind(t, srv, "volume-backup", 256)
+	if err == nil || !strings.Contains(err.Error(), "257 bytes, over ARCANE_MCP_MAX_DOWNLOAD_BYTES (256)") || !strings.Contains(err.Error(), "at least the session's chunkSize") {
+		t.Fatalf("err = %v", err)
+	}
+	if downloads.Load() != 0 {
+		t.Fatal("the download was asked for, which consumes the session")
+	}
+	res, err := runKind(t, srv, "volume-backup", 257)
+	if err != nil || res.Data["bytes"] != 257 || res.Data["truncated"] != false || downloads.Load() != 1 {
+		t.Fatalf("within the cap = %+v, %v", res, err)
+	}
+}
+
+// A volume-backup session without a source (sent with upload.session_create,
+// or any on an Arcane older than v3.5.1) goes to Arcane whatever its size,
+// so that its 403 is the answer.
+func TestSessionDownload_VolumeBackupWithoutSource(t *testing.T) {
+	var downloads atomic.Int32
+	srv := sessionFake(t, "volume-backup", "", 257, http.StatusOK, &downloads)
+	defer srv.Close()
+	_, err := runKind(t, srv, "volume-backup", 100)
+	if err == nil || !strings.Contains(err.Error(), "only volume exports can be downloaded") || strings.Contains(err.Error(), "ARCANE_MCP_MAX_DOWNLOAD_BYTES") {
+		t.Fatalf("err = %v", err)
+	}
+	if downloads.Load() != 1 {
+		t.Fatalf("%d downloads", downloads.Load())
+	}
+}
+
+// A caller with volumes:backup but not volumes:upload may not read the
+// session of an export: it downloads unchecked.
+func TestSessionDownload_VolumeExportUnreadable(t *testing.T) {
+	var downloads atomic.Int32
+	srv := sessionFake(t, "volume-backup", "mcpdemo_pgdata", 10, http.StatusForbidden, &downloads)
+	defer srv.Close()
+	res, err := runKind(t, srv, "volume-backup", 100)
+	if err != nil || res.Data["bytes"] != 10 || downloads.Load() != 1 {
+		t.Fatalf("403 on the session: %+v, %v", res, err)
+	}
+}
+
+// A file over the cap whose size could not be checked is an error, not a cut
+// answer: Arcane may have deleted the session, so it says what to do then.
+func TestSessionDownload_UncheckedOverTheCap(t *testing.T) {
+	for kind, source := range map[string]string{"project-archive": "", "volume-backup": "mcpdemo_pgdata"} {
+		var downloads atomic.Int32
+		srv := sessionFake(t, kind, source, 257, http.StatusForbidden, &downloads)
+		res, err := runKind(t, srv, kind, 100)
+		if res != nil || err == nil || downloads.Load() != 1 ||
+			!strings.Contains(err.Error(), "over ARCANE_MCP_MAX_DOWNLOAD_BYTES (100), so it is not returned") ||
+			!strings.Contains(err.Error(), "if that answers 404, make the export again with project.export or volume.export") {
+			t.Errorf("%s: %+v, %v", kind, res, err)
+		}
+		// As the advice says, a larger cap does not bring back this one.
+		if _, err = runKind(t, srv, kind, 1000); err == nil || !strings.Contains(err.Error(), "404") {
+			t.Errorf("%s again: %v", kind, err)
+		}
+		srv.Close()
+	}
 }
 
 // A file over the cap is refused before the download, so the session stays
@@ -159,7 +243,7 @@ func TestSessionDownload_OtherKindSkipsTheSizeCheck(t *testing.T) {
 
 // Arguments that cannot build the request never reach Arcane.
 func TestSessionDownload_BadArguments(t *testing.T) {
-	_, err := downloadSpec(t).Run(context.Background(), &toolutil.Deps{EnvironmentID: "0"}, map[string]any{"kind": "project-archive", "uploadId": ".."})
+	_, err := downloadSpec(t).Run(context.Background(), &toolutil.Deps{EnvironmentID: "0"}, map[string]any{"kind": "volume-backup", "uploadId": ".."})
 	if err == nil {
 		t.Fatal("a dot segment was accepted")
 	}

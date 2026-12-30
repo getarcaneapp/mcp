@@ -73,13 +73,14 @@ func TestUsage_V321Notes(t *testing.T) {
 		swarmstack.ActionSourceUpdate: {"a field left out keeps its saved value", "resolveImage changed", "restores the previous source", "matches no credentialed registry"},
 		swarmstack.ActionServices:     {"An empty page when only a saved source is left", "404 when the stack has neither"},
 		swarmstack.ActionTasks:        {"An empty page when only a saved source is left", "serviceId"},
-		swarmstack.ActionDown:         {"Refused with 400 and the reason", "no service of the stack is running", "an Arcane older than v3.5.0 answers the first and the last with a bare 500", "the longest stop_grace_period"},
+		swarmstack.ActionDown:         {"Refused with 400 and the reason", "no longer renders or lacks a file its configs or secrets read", "no service of the stack is running", "an Arcane older than v3.5.0 answers the first and the last with a bare 500", "the longest stop_grace_period"},
 		swarmstack.ActionDelete:       {"swarmOperationTimeout", "since Arcane v3.5.0, the longest stop_grace_period", "call it again", "deployed outside Arcane the second call is a 404"},
 		// Arcane v3.4.2 DeployStack (#5547) validates the name and
 		// resolveImage before upsertStackSource.
-		swarmstack.ActionDeploy:       {"An invalid name or resolveImage is refused with 400 before anything is saved (since Arcane v3.4.2)", "for an invalid compose (400) too, leaves the saved source as it was before the call", "What Docker had already created or updated stays", "An Arcane older than v3.5.0 keeps the source of the failed deploy instead", "<stack>_<key>_<hash>"},
-		swarmstack.ActionUp:           {"resolveImage always", "prune", "404 when no source is saved"},
-		swarmstack.ActionRenderConfig: {"<stack>_<key>_<hash>", "400"},
+		swarmstack.ActionDeploy: {"An invalid name or resolveImage is refused with 400 before anything is saved (since Arcane v3.4.2)", "for an invalid compose (400) too, leaves the saved source as it was before the call", "What Docker had already created or updated stays", "An Arcane older than v3.5.0 keeps the source of the failed deploy instead", "<stack>_<key>_<hash>"},
+		swarmstack.ActionUp:     {"resolveImage always", "prune", "404 when no source is saved"},
+		// Arcane v3.5.1 planManagedFileResources with allowMissing (#6020).
+		swarmstack.ActionRenderConfig: {"<stack>_<key>_<hash>", "An invalid name or compose is a 400 error", "Since Arcane v3.5.1 a file that is not saved there leaves its config or secret in the result under its name without the hash and adds a text to warnings", "An older Arcane or agent refuses that render with 400"},
 		// Arcane v3.5.0 ForceUpdateStack (stacks/service.go:670-672): a stack
 		// that is down is refused with 400.
 		swarmstack.ActionForceUpdate: {"Arcane v3.3.0", "drops the pinned digest", "stops at the first service Docker refuses", "fails with 400 is not running (an Arcane older than v3.5.0 answers 500 Failed to force update swarm stack)", "stop and stay, with their anonymous volumes, as task history"},
@@ -90,6 +91,13 @@ func TestUsage_V321Notes(t *testing.T) {
 				t.Errorf("%s usage lacks %q: %s", id, want, u)
 			}
 		}
+	}
+	render := spec(t, swarmstack.ActionRenderConfig)
+	if d := render.ParamNotes["composeContent"].Description; !strings.Contains(d, "A config or secret whose file is not saved there gives a warning since Arcane v3.5.1 (an older Arcane or agent refuses the render with 400)") {
+		t.Errorf("render_config composeContent note = %q", d)
+	}
+	if next := strings.Join(render.NextSteps, " "); !strings.Contains(next, "adding in files every config or secret file the compose reads, those that warnings name included") {
+		t.Errorf("render_config next steps = %q", next)
 	}
 	checkSortNotes(t)
 	checkSourceUpdateNotes(t)

@@ -89,7 +89,7 @@ func TestConfirmNotes(t *testing.T) {
 // Podman's secrets manager and container creation, and what the live
 // estate answered), and none of the claims they replaced.
 func TestUsage_ArcaneV321(t *testing.T) {
-	notDetected := "On a Docker environment Arcane answers 400 Podman was not detected on this environment, and 503 when the Podman engine's API cannot be reached."
+	notDetected := "On a Docker environment Arcane answers 400 Podman was not detected, and 503 when the Podman engine's API cannot be reached."
 	want := map[string][]string{
 		podmansecret.ActionList: {
 			"id (25 hex digits), createdAt, updatedAt and spec: name, driver (name, and options such as the file driver's path) and labels when it has any",
@@ -109,8 +109,8 @@ func TestUsage_ArcaneV321(t *testing.T) {
 		},
 		podmansecret.ActionCreate: {
 			"Returns only its id.",
-			"Podman refuses with 500 a name already in use (secret name in use",
-			"a name with =, / or , or of more than 253 characters (invalid secret name), a value of 512000 bytes or more and an unknown driver",
+			"A name already in use is refused with 409 (Arcane older than v3.5.1 answers 500 secret name in use): replace a secret with podman_secret.update instead",
+			"Podman refuses with 500 a name with =, / or , or of more than 253 characters (invalid secret name), a value of 512000 bytes or more and an unknown driver",
 			"a container that mounts it as a file holds the copy Podman made when the container was created, and one that takes it as an environment variable (type=env) reads it again at each start",
 			"Arcane records the change in its event log.",
 			notDetected,
@@ -161,7 +161,7 @@ func TestParamNotes_ArcaneV321(t *testing.T) {
 		{podmansecret.ActionGet, "secretId", "Podman also takes a unique prefix of the ID, but not part of a name"},
 		{podmansecret.ActionDelete, "secretId", "Podman also takes a unique prefix of the ID, but not part of a name"},
 		{podmansecret.ActionCreate, "name", "1 to 253 characters without =, / or ,"},
-		{podmansecret.ActionCreate, "name", "A name already in use is refused with 500 secret name in use"},
+		{podmansecret.ActionCreate, "name", "A name already in use is refused with 409, or with 500 secret name in use by Arcane older than v3.5.1"},
 		{podmansecret.ActionCreate, "data", "from 1 to 511999 bytes (Podman answers 500 for 512000 or more)"},
 		{podmansecret.ActionCreate, "driver", "file, pass or shell (Podman answers 500 invalid driver for any other)"},
 		{podmansecret.ActionCreate, "driver", "the default driver of the host's containers.conf, file unless it says otherwise"},

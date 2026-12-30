@@ -388,6 +388,7 @@ func TestProjectBackupV3_Lifecycle(t *testing.T) {
 	if env == "" {
 		return
 	}
+	s3 := platformStartS3(t)
 	EachSurface(t, func(t *T) {
 		id, path := pbProject(t, env)
 		vol := pbOptionsBeforeDeploy(t, env, id)
@@ -403,7 +404,45 @@ func TestProjectBackupV3_Lifecycle(t *testing.T) {
 		pbRestore(t, env, id, vol, path, Str(files, "id"), Str(full, "id"))
 		pbRestoreAsNew(t, env, id, path, Str(full, "id"))
 		pbDelete(t, env, id, Str(files, "id"))
+		pbOnS3(t, env, id, s3)
 	})
+}
+
+// pbOnS3 backs the project's files up to an S3 destination of this
+// surface's own and checks that get answers, like list, the destination's
+// name and that S3 holds the copy (since Arcane v3.5.1). The manager sends
+// its destinations to the agent in the background, so the first create may
+// not find it yet.
+func pbOnS3(t *T, env, id string, s3 platformS3) {
+	t.Helper()
+	name := pbName(t, "s3")
+	destID := Str(t.Must("s3_destination.create", s3.destination(name, "mcpe2e-"+t.Surface[:3], "pb")), "id")
+	if destID == "" {
+		t.Fatal("s3_destination.create returned no id")
+	}
+	platformCleanup(t, "s3_destination.delete", map[string]any{"id": destID})
+	args := vbOn(env, map[string]any{"projectId": id, "volumes": []any{}, "stopContainers": false, "destination": "s3", "s3DestinationId": destID})
+	var bkID, last string
+	for deadline := time.Now().Add(60 * time.Second); bkID == ""; time.Sleep(time.Second) {
+		res := t.Attempt("project_backup.create", args, false)
+		bkID, last = Str(res.Data, "id"), res.Text
+		if bkID == "" && time.Now().After(deadline) {
+			t.Fatalf("project_backup.create to S3 destination %s: %s", destID, last)
+		}
+	}
+	onBackup := vbOn(env, map[string]any{"projectId": id, "backupId": bkID})
+	platformCleanup(t, "project_backup.delete", onBackup)
+	got := pbFinished(t, env, id, bkID)
+	if Str(got, "status") != "succeeded" || Str(got, "destination") != "s3" || Str(got, "s3DestinationId") != destID || Str(got, "remoteSnapshotId") == "" {
+		t.Fatalf("project backup to S3 = %v, want it succeeded on %s", got, destID)
+	}
+	listed := FindItem(Items(t.Must("project_backup.list", vbOn(env, map[string]any{"projectId": id}))), "id", bkID)
+	for from, b := range map[string]map[string]any{"get": got, "list": listed} {
+		if Str(b, "s3DestinationName") != name || b["remoteAvailable"] != true {
+			t.Fatalf("project_backup.%s of a backup on S3 = %v, want s3DestinationName %s and remoteAvailable true", from, b, name)
+		}
+	}
+	pbRun(t, "project_backup.delete", onBackup, true)
 }
 
 // pbOptionsBeforeDeploy reads the options of the project before its first
@@ -580,6 +619,7 @@ func pbReadBoth(t *T, env, id string, files, full map[string]any) {
 	if Str(list[0], "status") != "succeeded" || Str(list[0], "localSnapshotId") == "" || Str(list[0], "localSnapshotId") != Str(full, "localSnapshotId") {
 		t.Fatalf("listed backup %v differs from get %v", list[0], full)
 	}
+	// A local backup has no S3 copy to describe (pbOnS3 has one).
 	for _, field := range []string{"activityId", "remoteAvailable", "s3DestinationName"} {
 		if _, ok := full[field]; ok {
 			t.Fatalf("project_backup.get answers %s: %v", field, full)

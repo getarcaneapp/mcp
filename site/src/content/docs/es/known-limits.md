@@ -9,10 +9,10 @@ Las salvedades de arcane-mcp se explican donde corresponde a cada una: seguridad
 
 Las acciones destructivas esperan una aprobación (consulta [Confirmación de las acciones destructivas](/arcane-mcp/es/safety/#confirmación-de-las-acciones-destructivas)). Estas escrituras no la esperan, a propósito, aunque pueden detener servicios o perder datos:
 
-- **`container.exec` y `container.attach`** ejecutan la orden, o envían la entrada, que indique quien llama. Exclúyelas con `ARCANE_MCP_EXCLUDE_TOOLS` si el asistente no debe tenerlas.
+- **`container.exec`, `container.exec_command` y `container.attach`** ejecutan la orden, o envían la entrada, que indique quien llama. Exclúyelas con `ARCANE_MCP_EXCLUDE_TOOLS=container.exec,container.attach` si el asistente no debe tenerlas: excluir `container.exec` retira también `container.exec_command`.
 - **`project.export` con `stopProject`** detiene un proyecto en marcha mientras se leen sus volúmenes y lo vuelve a arrancar antes de responder.
 - **`start` de `podman_quadlet.lifecycle`** sobre un quadlet que depende de un quadlet `.kube` (`Requires=`, `Wants=` y similares) ejecuta el manifiesto de ese quadlet: solo pregunta un nombre que termina en `.kube`.
-- **`stop` de `podman_pod.lifecycle`** sobre el último pod en marcha de un quadlet `.kube` o de una unidad `podman-kube@` termina la unidad, que ejecuta `podman kube down`.
+- **`stop` de `podman_pod.lifecycle`** sobre el último pod en marcha o en Degraded de un quadlet `.kube` o de una unidad `podman-kube@` termina la unidad, que ejecuta `podman kube down`.
 - **`up` de `project.deploy` sobre un proyecto gestionado por GitOps** elimina los contenedores huérfanos, como hace Arcane en cada despliegue de un proyecto así.
 
 El modo de solo lectura retira todas las escrituras, y el modo seguro las previsualiza en lugar de enviarlas (consulta [Modo de solo lectura](/arcane-mcp/es/safety/#modo-de-solo-lectura) y [Modo seguro](/arcane-mcp/es/safety/#modo-seguro)).

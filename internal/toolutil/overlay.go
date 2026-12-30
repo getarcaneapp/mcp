@@ -24,8 +24,11 @@ type Refinement struct {
 	Aliases        []string
 	Tags           []string
 	RelatedActions []string
-	Mutating       *bool
-	Destructive    *bool
+	// ExcludedWith is the action whose exclusion removes this one too (see
+	// ActionSpec.ExcludedWith).
+	ExcludedWith string
+	Mutating     *bool
+	Destructive  *bool
 	// DestructiveWhen makes a Destructive action's confirmation depend on
 	// its arguments (see ActionSpec.DestructiveWhen).
 	DestructiveWhen []DestructiveCondition
@@ -95,6 +98,7 @@ func (r Refinement) applyTo(s *ActionSpec) {
 	s.Title = cmp.Or(r.Title, s.Title)
 	s.Description = cmp.Or(r.Description, s.Description)
 	s.Usage = cmp.Or(r.Usage, s.Usage)
+	s.ExcludedWith = cmp.Or(r.ExcludedWith, s.ExcludedWith)
 	s.NoNextSteps = cmp.Or(r.NoNextSteps, s.NoNextSteps)
 	s.ConfirmCheck = cmp.Or(r.ConfirmCheck, s.ConfirmCheck)
 	s.ConfirmNote = cmp.Or(r.ConfirmNote, s.ConfirmNote)

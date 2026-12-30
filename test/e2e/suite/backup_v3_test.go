@@ -399,7 +399,9 @@ func bkVolumeRun(t *T) string {
 	pid := Str(set[0], "id")
 	bad := maps.Clone(policy)
 	bad["selectionMode"] = "some"
-	bkFail(t, "backup.volume_config_update", map[string]any{"policies": []any{bad}}, false, "selectionMode must be all, allowlist, or blocklist")
+	// selectionMode of a policy is an enum of the spec since Arcane v3.5.1, so
+	// this server refuses another value and names the three.
+	bkFail(t, "backup.volume_config_update", map[string]any{"policies": []any{bad}}, false, "some does not equal any of: [ all allowlist blocklist]")
 	bad["selectionMode"], bad["id"] = "allowlist", "e0a5c3f8-62d1-4b9e-a74c-1f38d92b5e06"
 	bkFail(t, "backup.volume_config_update", map[string]any{"policies": []any{bad}}, false, "policy not found")
 

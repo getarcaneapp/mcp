@@ -135,6 +135,19 @@ func TestOverlayMustApply_Valid_Returns(t *testing.T) {
 	}
 }
 
+func TestOverlayApply_ExcludedWith(t *testing.T) {
+	base := []toolutil.ActionSpec{{ID: "a.x"}, {ID: "a.y", ExcludedWith: "a.x"}, {ID: "a.z", ExcludedWith: "a.x"}}
+	out, err := toolutil.Overlay{"a.x": {Title: "T"}, "a.y": {Title: "T"}, "a.z": {ExcludedWith: "a.y"}}.Apply(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []string{"", "a.x", "a.y"} {
+		if out[i].ExcludedWith != want {
+			t.Errorf("%s is excluded with %q, want %q", out[i].ID, out[i].ExcludedWith, want)
+		}
+	}
+}
+
 func TestJSONText_EncodableOrNot(t *testing.T) {
 	tests := []struct {
 		name   string

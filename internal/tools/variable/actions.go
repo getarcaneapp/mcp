@@ -213,7 +213,8 @@ var overlay = toolutil.Overlay{
 	},
 	ActionSyncStatus: {
 		// handler.go:121-128, SyncStatuses (service.go:421-433, sorted by
-		// environmentId, environmentName never set), recordSyncPending and
+		// environmentId, environmentName set since v3.5.1: service.go
+		// SyncStatuses there), recordSyncPending and
 		// recordSyncStatus (service.go:435-462), the startup SyncAll
 		// (bootstrap.go:271-278), the health check's SyncEnvironment
 		// (environment/service.go:1083) and ForgetSyncState
@@ -224,7 +225,7 @@ var overlay = toolutil.Overlay{
 		// too and is synced at once (environment/service.go:1229-1257,
 		// #5467), and a provider without values is logged, not an error of
 		// the sync (EffectiveLayers, RequireRuntimeGlobalEnv).
-		Usage:          "Read-only: returns the last recorded global-variable sync result per environment, sorted by environmentId (environmentId, status synced, pending or error, error, lastSyncedAt), without pushing anything. The record is held only in memory: it is empty right after an Arcane restart until the startup sync records results, and an environment's entry is dropped when Arcane resets its sync state (environment.sync, pairing an agent, a volume backup policy change on it, its agent connecting again, or deleting it) until the next sync, health check or variable change records it again. pending means a background push after a variable or provider change has not finished, or that the agent's tunnel was not ready, in which case it stays pending until a later sync: since Arcane v3.4.1 one runs as soon as the agent connects again. synced says the push arrived, not that every provider could be read: that is lastError in variable.provider_list. Needs variables:read.",
+		Usage:          "Read-only: returns the last recorded global-variable sync result per environment, sorted by environmentId (environmentId, since Arcane v3.5.1 environmentName, status synced, pending or error, error, lastSyncedAt), without pushing anything. The record is held only in memory: it is empty right after an Arcane restart until the startup sync records results, and an environment's entry is dropped when Arcane resets its sync state (environment.sync, pairing an agent, a volume backup policy change on it, its agent connecting again, or deleting it) until the next sync, health check or variable change records it again. pending means a background push after a variable or provider change has not finished, or that the agent's tunnel was not ready, in which case it stays pending until a later sync: since Arcane v3.4.1 one runs as soon as the agent connects again. synced says the push arrived, not that every provider could be read: that is lastError in variable.provider_list. Needs variables:read.",
 		RelatedActions: []string{ActionSync, ActionList, ActionProviderList},
 		NextSteps:      []string{"Where an environment shows error, or stays pending long after the change, resend with `variable.sync`."},
 	},

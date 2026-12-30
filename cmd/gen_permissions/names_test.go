@@ -30,6 +30,10 @@ func namedTable(t *testing.T, change func(*inventory.Permissions, *inventory.Per
 				Access: inventory.AccessPermission, Argument: "mode", Global: []string{"images:upload"},
 				Values: map[string][]string{"build-workspace": {"images:upload"}},
 			},
+			"upload.read": {
+				Access: inventory.AccessPermission, Argument: "kind", Refused: []string{"build-workspace", "image"},
+				Values: map[string][]string{"tar-xz": {"images:upload"}},
+			},
 		},
 	}
 	notes := &inventory.PermissionNotes{Notes: []inventory.PermissionNote{
@@ -61,6 +65,7 @@ func TestRenderTable_NamesWhatEntriesShare(t *testing.T) {
 		`{Value: argKindBuildWorkspace, Permissions: []string{permBuildWorkspacesCreate}}, {Value: "image", Permissions: []string{permImagesUpload}}`,
 		`{Value: argKindBuildWorkspace, Permissions: []string{permBuildWorkspacesCreate}}, {Value: "tar-gz",`,
 		`Argument: "mode", Values: []accessValue{{Value: "build-workspace", Permissions: []string{permImagesUpload}}}, Global: []string{permImagesUpload}}`,
+		`{{Value: "tar-xz", Permissions: []string{permImagesUpload}}}, Refused: []string{argKindBuildWorkspace, "image"}}`,
 		`{Action: "upload.chunk-put", Note: noteUploadChunkPut}`,
 		`{Action: "upload.start", Note: "Checked in the handler."}`,
 		`{Action: "upload.stop", Note: noteUploadChunkPut}`,

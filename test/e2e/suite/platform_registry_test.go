@@ -32,9 +32,10 @@ const (
 //   - Plain: plain HTTP, anonymous, deletes enabled. Arcane browses it as an
 //     insecure registry (repositories, tags, tag_delete).
 //   - TLS: HTTPS with htpasswd auth and a throw-away CA that the daemon
-//     trusts through /etc/docker/certs.d/<addr>/ca.crt. registry.test makes
-//     the Docker daemon log in, and Docker logs in over plain HTTP only to
-//     127.0.0.0/8, which Arcane (outside the daemon) cannot reach.
+//     trusts through /etc/docker/certs.d/<addr>/ca.crt, so registry.test
+//     passes through the daemon's own login. The login of a plain HTTP
+//     registry, which Arcane tries itself since v3.5.1, is tested on the
+//     registry of regStartLocked.
 type platformRegistries struct {
 	Plain, TLS string // host:port
 }
@@ -46,8 +47,8 @@ func platformStartRegistries(t *testing.T) platformRegistries {
 	platformPull(st, platformRegistryImage, "2")
 	platformPull(st, platformCraneImage, "debug")
 
-	plain := platformContainer(st, map[string]any{
-		"name": st.Name("registry"), "image": platformRegistryImage + ":2",
+	plain := platformRegistryContainer(st, map[string]any{
+		"name":  st.Name("registry"),
 		"env":   []any{"REGISTRY_STORAGE_DELETE_ENABLED=true"},
 		"ports": map[string]any{"5000": ""},
 	})
@@ -56,8 +57,8 @@ func platformStartRegistries(t *testing.T) platformRegistries {
 	certs := platformNewTLS(st, ip)
 	script := `mkdir -p /certs && printf '%s\n' "$CERT" > /certs/tls.crt && printf '%s\n' "$KEY" > /certs/tls.key && ` +
 		`printf '%s\n' "$HTPASSWD" > /certs/htpasswd && exec registry serve /etc/docker/registry/config.yml`
-	tls := platformContainer(st, map[string]any{
-		"name": st.Name("registry-tls"), "image": platformRegistryImage + ":2",
+	tls := platformRegistryContainer(st, map[string]any{
+		"name":       st.Name("registry-tls"),
 		"entrypoint": []any{"sh", "-c", script},
 		"env": []any{
 			"CERT=" + certs.CertPEM, "KEY=" + certs.KeyPEM, "HTPASSWD=" + platformRegistryHtpasswd,

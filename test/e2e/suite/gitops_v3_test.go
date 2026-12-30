@@ -17,12 +17,16 @@ import (
 // existing project (destructive when projectId is sent) with envContent,
 // and a swarm_stack sync deleted with removeStack, and what v3.2.1 changed:
 // explicit zero limits stored on create (#5168) and disabled repositories
-// refused (#5172). Its own git server keeps the repository's branches apart
-// from TestProjects_Git.
+// refused (#5172). What v3.5.1 changed is in gitopsBidirectionalEnv and
+// gitopsBackupDeleted. Its own git server keeps the repository's branches
+// apart from TestProjects_Git.
 func TestGitOps_V3(t *testing.T) {
 	g := projGitServer(t)
 	t.Run("bidirectional", func(t *testing.T) {
 		EachSurface(t, func(t *T) { gitopsBidirectional(t, g) })
+	})
+	t.Run("backup_deleted_file", func(t *testing.T) {
+		EachSurface(t, func(t *T) { gitopsBackupDeleted(t, g) })
 	})
 	t.Run("adopt", func(t *testing.T) {
 		EachSurface(t, func(t *T) { gitopsAdopt(t, g) })
@@ -145,6 +149,7 @@ func gitopsBidirectional(t *T, g *projGit) {
 		t.Fatalf("project compose after a pull = %q", c)
 	}
 
+	gitopsBidirectionalEnv(t, g, branch, syncID, pid)
 	gitopsBidirectionalConflict(t, g, branch, syncID, pid)
 
 	t.MustConfirm("gitops.delete", map[string]any{"syncId": syncID})
@@ -172,6 +177,98 @@ func gitopsBidirectionalPush(t *T, syncID, pid string) {
 	if d := FindItem(projItems(rev, "diffs"), "path", "compose.yaml"); d == nil || !strings.Contains(Str(d, "patch"), "arcane-"+t.Surface) {
 		t.Fatalf("gitops.backup_revision = %v", rev)
 	}
+}
+
+// gitopsShow is the content of file on branch in the git server's
+// repository, or "missing" when the branch does not hold it.
+func gitopsShow(t *T, g *projGit, branch, file string) string {
+	t.Helper()
+	out := t.Must("container.exec", map[string]any{
+		"environmentId": "0", "containerId": g.ContainerID,
+		"command": "git --no-pager --git-dir=/srv/git/repo.git show " + branch + ":" + file + " 2>/dev/null || echo missing",
+	})
+	return strings.TrimSpace(Str(out, "output"))
+}
+
+// gitopsBidirectionalEnv changes the .env on both sides of the bidirectional
+// sync syncID. Since Arcane v3.5.1 (#5994) a run pulls the repository's .env,
+// which gitops.backup_preview does not show, and keeps what the project sets
+// itself. No run commits the project's .env.
+func gitopsBidirectionalEnv(t *T, g *projGit, branch, syncID, pid string) {
+	t.Helper()
+	const file = "stack/.env"
+	run := func(when string) string {
+		t.Helper()
+		if res := t.MustConfirm("gitops.sync", map[string]any{"syncId": syncID}); Str(res, "success") != "true" {
+			t.Fatalf("gitops.sync %s = %v", when, res)
+		}
+		return Str(t.Must("project.compose", map[string]any{"projectId": pid}), "envContent")
+	}
+	commit := func(value string) {
+		t.Helper()
+		gitopsPush(t, g, "git checkout -q "+branch+"; printf 'GREETING="+value+"\\n' > "+file+"; git commit -qam env; git push -q origin "+branch)
+	}
+
+	t.MustConfirm("project.update", map[string]any{"projectId": pid, "envContent": "GREETING=hello\nLOCAL=mine\n"})
+	run("after a change of the project's .env")
+	if got := gitopsShow(t, g, branch, file); got != "GREETING=hello" {
+		t.Fatalf("%s on %s after a run = %q, want the repository's own", file, branch, got)
+	}
+
+	commit("pulled")
+	if prev := t.Must("gitops.backup_preview", map[string]any{"syncId": syncID}); Str(prev, "state") != "clean" {
+		t.Fatalf("gitops.backup_preview with a new .env in the repository = %v", prev)
+	}
+	if env := run("after a new .env in the repository"); !strings.Contains(env, "GREETING=pulled") || !strings.Contains(env, "LOCAL=mine") {
+		t.Fatalf("project .env after the run = %q, want the repository's GREETING and its own LOCAL", env)
+	}
+
+	t.MustConfirm("project.update", map[string]any{"projectId": pid, "envContent": "GREETING=own\nLOCAL=mine\n"})
+	commit("again")
+	if env := run("with GREETING set on both sides"); !strings.Contains(env, "GREETING=own") {
+		t.Fatalf("project .env after the run = %q, want its own GREETING kept", env)
+	}
+	if got := gitopsShow(t, g, branch, file); got != "GREETING=again" {
+		t.Fatalf("%s on %s = %q, want the repository's own", file, branch, got)
+	}
+}
+
+// gitopsBackupDeleted deletes a file that a backup sync lists in
+// backupPaths: since Arcane v3.5.1 (#5996) the next run removes it from the
+// repository, where an older one failed.
+func gitopsBackupDeleted(t *T, g *projGit) {
+	branch := "deleted-" + t.Surface
+	gitopsBranch(t, g, branch)
+	repo := projRepoCreate(t, g, "deleted-repo")
+	name := t.Name("deleted")
+	pid := Str(projCreate(t, name, gitopsCompose("one"), "GREETING=one\n", nil, map[string]string{"data/a.txt": "a\n"}), "id")
+	dir := "backups/" + name
+	created := t.MustConfirm("gitops.create", map[string]any{
+		"name": name, "repositoryId": Str(repo, "id"), "branch": branch, "mode": "backup", "projectId": pid,
+		"backupDirectory": dir, "backupPaths": []any{"data/a.txt"}, "autoSync": false, "backupOnSave": false,
+	})
+	syncID := Str(created, "id")
+	if syncID == "" || Str(created, "lastSyncStatus") != "success" {
+		t.Fatalf("gitops.create backup = %v", created)
+	}
+	t.Cleanup("gitops.delete", map[string]any{"syncId": syncID})
+	if got := gitopsShow(t, g, branch, dir+"/data/a.txt"); got != "a" {
+		t.Fatalf("the backed up file = %q", got)
+	}
+	t.MustConfirm("project.workspace_update", map[string]any{
+		"projectId": pid, "manifest": projJSON(t, map[string]any{"fileChanges": []any{map[string]any{"operation": "delete", "relativePath": "data/a.txt"}}}),
+	})
+	prev := t.Must("gitops.backup_preview", map[string]any{"syncId": syncID})
+	if c := FindItem(projItems(prev, "changes"), "path", "data/a.txt"); Str(prev, "state") != "changes" || Str(c, "change") != "removed" {
+		t.Fatalf("gitops.backup_preview after deleting a listed file = %v", prev)
+	}
+	if res := t.MustConfirm("gitops.sync", map[string]any{"syncId": syncID}); Str(res, "success") != "true" {
+		t.Fatalf("gitops.sync after deleting a listed file = %v", res)
+	}
+	if got := gitopsShow(t, g, branch, dir+"/data/a.txt"); got != "missing" {
+		t.Fatalf("the deleted file is still in the repository: %q", got)
+	}
+	t.MustConfirm("gitops.delete", map[string]any{"syncId": syncID})
 }
 
 // gitopsBidirectionalConflict changes compose.yaml on both sides of the

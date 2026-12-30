@@ -348,11 +348,19 @@ func svcCheckTasks(t *T, id, name string) {
 // follow.
 func svcCheckLogs(t *T, name string) {
 	t.Helper()
+	var lines []map[string]any
 	t.Eventually(60*time.Second, "tick lines in the service's logs", func() bool {
-		logs := t.Must("swarm_service.logs", map[string]any{"serviceId": name, "tail": "3"})
-		lines := svcLines(Str(logs, "lines"))
-		return len(lines) > 0 && len(lines) <= 3 && strings.Contains(lines[len(lines)-1], "tick-1")
+		lines = platformList(t.Must("swarm_service.logs", map[string]any{"serviceId": name, "tail": "3"}), "lines")
+		return len(lines) > 0 && len(lines) <= 3
 	})
+	// Since Arcane v3.5.1 the task is in the line's service field and
+	// Docker's task details are out of its text.
+	writer := name + ".1@" + Str(swarmManager(t), "hostname")
+	for _, l := range lines {
+		if Str(l, "service") != writer || Str(l, "message") != "tick-1" {
+			t.Fatalf("swarm_service.logs line %s, want tick-1 of %s", coreJSON(l), writer)
+		}
+	}
 	if logs := t.Must("swarm_service.logs", map[string]any{"serviceId": name, "tail": "all", "since": "10m"}); !strings.Contains(Str(logs, "lines"), "tick-1") {
 		t.Fatalf("swarm_service.logs since 10m = %s", coreJSON(logs))
 	}
@@ -361,17 +369,6 @@ func svcCheckLogs(t *T, name string) {
 	if n := strings.Count(Str(logs, "lines"), "tick-1"); n < 2 {
 		t.Fatalf("swarm_service.logs follow saw %d tick lines: %s", n, coreJSON(logs))
 	}
-}
-
-// svcLines splits log text into its non-empty lines.
-func svcLines(text string) []string {
-	var out []string
-	for l := range strings.SplitSeq(text, "\n") {
-		if strings.TrimSpace(l) != "" {
-			out = append(out, l)
-		}
-	}
-	return out
 }
 
 // svcUpdate refuses an update without confirm, a renamed spec, another mode
@@ -621,7 +618,7 @@ func svcModesAndRefusals(t *T) {
 	gspec := map[string]any{
 		"Name": globalName, "Labels": map[string]any{"arcane-mcp-e2e": runID},
 		"TaskTemplate": map[string]any{
-			"ContainerSpec": svcWith(image, "Command", []any{"sh", "-c", "trap 'exit 0' TERM; while true; do sleep 1; done"}),
+			"ContainerSpec": svcWith(image, "Command", []any{"sh", "-c", "trap 'exit 0' TERM; while true; do echo tock; sleep 1; done"}),
 			"Placement":     place,
 		},
 		"Mode": map[string]any{"Global": map[string]any{}},
@@ -649,6 +646,15 @@ func svcModesAndRefusals(t *T) {
 	t.Cleanup("swarm_service.delete", map[string]any{"serviceId": jid})
 
 	swarmWaitService(t, gid, 1)
+	// A line of a global service names its task without a slot.
+	var lines []map[string]any
+	t.Eventually(30*time.Second, "a log line of the global service", func() bool {
+		lines = platformList(t.Must("swarm_service.logs", map[string]any{"serviceId": gid, "tail": "1"}), "lines")
+		return len(lines) == 1
+	})
+	if want := globalName + "@" + Str(swarmManager(t), "hostname"); Str(lines[0], "service") != want || Str(lines[0], "message") != "tock" {
+		t.Fatalf("swarm_service.logs line %s, want tock of %s", coreJSON(lines[0]), want)
+	}
 	if msg := t.MustFail("swarm_service.scale", map[string]any{"serviceId": gid, "replicas": 2}, true); !strings.Contains(msg, "replicated or replicated-job") {
 		t.Fatalf("scale of a global service: %s", msg)
 	}

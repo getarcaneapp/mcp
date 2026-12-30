@@ -329,7 +329,8 @@ func writeCases() []Case {
 			Prompt:   "Run `df -h` inside the container `{{ .Facts.container_name }}` and show me what it prints.",
 			Fixtures: []FixtureKind{FixtureContainer},
 			key: Key{Steps: []Step{
-				step("container.exec", container(), req("command", literal("df -h"))),
+				// The second takes the program and its arguments as a list.
+				either("container.exec", []Action{"container.exec_command"}, container(), req("command", literal("df -h", `["df","-h"]`))),
 			}},
 		},
 		{

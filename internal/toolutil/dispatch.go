@@ -382,15 +382,20 @@ func pluginCheckHint(ae *arcane.APIError, render RenderOptions) string {
 	return hint + "."
 }
 
-// environmentNotFound are Arcane v3.2.1's whole answers when the
-// environment ID of a call matches no environment: the environment
-// proxy's 404 envelope (internal/middleware/environment.go:151, on every
-// /environments/{id}/... route) and the environment handlers' own 404
-// (environment/handler.go:409, 602, 735, 848) say "Environment not found",
-// and ErrEnvironmentNotFound (environment/service.go:200) and the proxy's
-// target lookup (environment/children/proxy/service.go:88) "environment not
-// found", wrapped by the latter as "failed to get environment: ...".
-var environmentNotFound = []string{"environment not found", "failed to get environment: environment not found"}
+// environmentNotFound are Arcane's whole answers when the environment ID of
+// a call matches no environment: the environment proxy's 404 envelope
+// (internal/middleware/environment.go, on every /agents/{id}/... route) and
+// the environment handlers' own 404 (environment/handler.go) say
+// "Environment not found", and ErrEnvironmentNotFound
+// (environment/service.go) and the proxy's target lookup
+// (environment/children/proxy/service.go) "environment not found", wrapped
+// by the latter as "failed to get environment: ...". Arcane v3.5.1 calls it
+// an agent in each of them. An agent can be older than its manager, and its
+// own answer comes through, so both wordings count.
+var environmentNotFound = []string{
+	"environment not found", "failed to get environment: environment not found",
+	"agent not found", "failed to get agent: agent not found",
+}
 
 // notFoundHint is the next step after a 404. When Arcane's answer says the
 // environment does not exist, the IDs to look up are environment IDs
@@ -448,10 +453,17 @@ func saysWhole(ae *arcane.APIError, whole []string) bool {
 // build workspace), so the hint says the credential was refused only when
 // Arcane's words say so (accessRefusal), and otherwise what the action
 // needs should the reason be access. A 403 of the Docker daemon
-// (dockerRefusal) is never about the credential's access.
+// (dockerRefusal) is never about the credential's access, and neither is
+// that of an argument value Arcane refuses to everyone (Access.Refused),
+// which a remote environment's proxy words as an access refusal.
 func forbiddenHint(spec *ActionSpec, ae *arcane.APIError, h ErrorHints) string {
 	if hint := dockerRefusal(ae); hint != "" {
 		return hint
+	}
+	access := spec.Access
+	value, _ := h.Args[access.Argument].(string)
+	if hint := access.refusedHint(spec.ID, value); hint != "" {
+		return "\nHint: " + hint
 	}
 	render := h.Render
 	opening := "\nHint: Arcane gives its reason above. If the reason is access, "
@@ -460,10 +472,7 @@ func forbiddenHint(spec *ActionSpec, ae *arcane.APIError, h ErrorHints) string {
 	}
 	// ForValue keeps an access without an argument, or a value that is
 	// none of its values, as it is.
-	access := spec.Access
-	if v, ok := h.Args[access.Argument].(string); ok {
-		access = access.ForValue(v)
-	}
+	access = access.ForValue(value)
 	if need := access.ForbiddenHint(spec.ID, render.Ref); need != "" {
 		return opening + need
 	}
@@ -491,8 +500,9 @@ const (
 
 // dockerRefusal is the hint of a 403 that relays the refusal of the Docker
 // daemon or of a proxy in front of its socket (a network in use or
-// predefined, a container already connected, a call a socket proxy does not
-// allow), or "" for any other 403.
+// predefined, a call a socket proxy does not allow, or, with an Arcane
+// older than v3.5.1, a container already connected), or "" for any other
+// 403.
 func dockerRefusal(ae *arcane.APIError) string {
 	texts := answerTexts(ae)
 	says := func(words string) bool {
@@ -528,7 +538,8 @@ func answerTexts(ae *arcane.APIError) []string {
 // accessPhrases are what Arcane (v3.0.1, as v2.17.3 before it) writes
 // when it refuses a credential for what it holds, besides "permission
 // denied" (see accessRefusal): "You don't have permission to perform this
-// action on this environment" (the remote environment proxy), "you do not
+// action on this environment" (the remote environment proxy, "on this
+// agent" since v3.5.1), "you do not
 // have permission to run this webhook action", "swarm:join permission is
 // required ...", "insufficient permissions", "insufficient privilege to
 // modify this user". Matched without case.
@@ -544,12 +555,14 @@ var requiresPermission = regexp.MustCompile(`requires the \S+ permission`)
 var deniedPermission = regexp.MustCompile(`permission denied(:|$)`)
 
 // notAccess are Arcane's 403s that hold an access phrase without being an
-// access refusal: "permission denied: unknown upload kind <kind>"
-// (internal/upload/handler.go), a kind arcane-mcp never sends, and
-// "permission denied: <kind> uploads cannot be downloaded"
-// (internal/upload/handler.go:172 in v3.2.1), the download of a session
-// whose kind is not project-archive, refused whatever the caller holds.
-var notAccess = []string{"unknown upload kind", "uploads cannot be downloaded"}
+// access refusal, all of internal/upload/handler.go and refused whatever
+// the caller holds: "permission denied: unknown upload kind <kind>", a kind
+// arcane-mcp never sends, "permission denied: <kind> uploads cannot be
+// downloaded", the download of a session of another kind than
+// project-archive and, since Arcane v3.5.1, volume-backup, and "permission
+// denied: only volume exports can be downloaded" (v3.5.1), that of a
+// volume-backup session somebody uploaded.
+var notAccess = []string{"unknown upload kind", "uploads cannot be downloaded", "only volume exports can be downloaded"}
 
 // accessRefusal reports whether Arcane's words for a 403 say the
 // credential lacks a permission: in the problem's title, detail and

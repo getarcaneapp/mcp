@@ -464,6 +464,9 @@ var overlay = toolutil.Overlay{
 		Description: "Return the recent log lines of a Swarm service across its tasks, optionally listening for new lines for a few seconds",
 		Usage: "serviceId is the service ID or name from swarm_service.list (a stack's services are named <stack>_<service>, see swarm_stack.services). " +
 			"Merges the output of all the service's tasks: returns the last tail lines (default 100, or 'all') in lines. Narrow with since, add timestamps, or set follow to keep listening for up to seconds. " +
+			// api/ws/log_streams.go serviceLogNormalizers and
+			// swarm/service.go ServiceTaskNames (v3.5.1, #6020).
+			"Since Arcane v3.5.1 the service field of each line, shown as [name] before its text, names the task that wrote it: <service>.<slot>@<node>, without the slot for a global service, or the first 12 characters of the task's ID when Arcane cannot read the names. An older Arcane or agent leaves that field out and starts the text with Docker's task details (com.docker.swarm.task.id=...). " +
 			"Use swarm_service.tasks to see which task or node failed when the logs are empty. Needs swarm-services:logs, on an environment that is a Swarm manager.",
 		Aliases:        []string{"docker service logs"},
 		RelatedActions: []string{ActionList, ActionTasks, ActionGet, "swarm_stack.services"},

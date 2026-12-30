@@ -85,12 +85,22 @@ func swarmStacks(t *T) {
 // its saved source back.
 func swarmStackRenderAndSource(t *T, name, compose, env string) {
 	// ---- render ----
-	// render_config takes no files: a file-based config resolves
-	// against the saved source, so it renders once the stack exists.
+	// render_config takes no files: a file-based config resolves against the
+	// saved source, and its name then has the hash of the content.
 	r := t.Must("swarm_stack.render_config", map[string]any{"name": name, "composeContent": compose, "envContent": env})
 	if !strings.Contains(Str(r, "renderedCompose"), "MSG: hello-"+runID) || !strings.Contains(Str(r, "services"), name+"_web") ||
-		!strings.Contains(Str(r, "configs"), "appconf") {
+		!strings.Contains(Str(r, "configs"), name+"_appconf_") || r["warnings"] != nil {
 		t.Fatalf("swarm_stack.render_config = %v", r)
+	}
+	// Under a name with no saved source the file is missing: since Arcane
+	// v3.5.1 a warning, and the config's name without a hash.
+	unsaved := swsName(t, "unsaved")
+	r = t.Must("swarm_stack.render_config", map[string]any{"name": unsaved, "composeContent": compose, "envContent": env})
+	configs, _ := r["configs"].([]any)
+	warnings, _ := r["warnings"].([]any)
+	if len(configs) != 1 || configs[0] != unsaved+"_appconf" || len(warnings) != 1 ||
+		warnings[0] != "config "+unsaved+"_appconf: app.conf is not saved with the stack; a deploy needs it and adds a hash of its content to the name" {
+		t.Fatalf("swarm_stack.render_config of a stack not saved: configs %v, warnings %v", r["configs"], r["warnings"])
 	}
 	t.MustFail("swarm_stack.render_config", map[string]any{"name": name, "composeContent": "services: [unclosed"}, false)
 

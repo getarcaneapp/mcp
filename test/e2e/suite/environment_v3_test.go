@@ -211,6 +211,17 @@ func TestEnvironmentV3_Lifecycle(t *testing.T) {
 		if v := t.Must("environment.version", map[string]any{"environmentId": "0"}); ev3Version(Str(v, "currentVersion")) != ev3Version(estate.ArcaneVersion) {
 			t.Fatalf("environment.version of the local environment = %s, want %s", coreJSON(v), estate.ArcaneVersion)
 		}
+		// Without the release notes (Arcane v3.5.1), of the manager and of an
+		// agent. The estate reaches no release source and Arcane ignores a
+		// query it does not know, so this shows only that the call is accepted
+		// and the version is the same. The unit test of the action holds the
+		// query (internal/tools/environment/actions_test.go).
+		for _, env := range []string{"0", estate.Managers["a"].Environments["agent"]} {
+			v := t.Must("environment.version", map[string]any{"environmentId": env, "releaseNotes": false})
+			if ev3Version(Str(v, "currentVersion")) != ev3Version(estate.ArcaneVersion) || Str(v, "releaseNotes") != "" {
+				t.Fatalf("environment.version of %s with releaseNotes false = %s, want %s and no notes", env, coreJSON(v), estate.ArcaneVersion)
+			}
+		}
 
 		ev3Snippets(t, id)
 
@@ -218,7 +229,7 @@ func TestEnvironmentV3_Lifecycle(t *testing.T) {
 		ev3Has(t, "environment.mtls_bundle_download", t.MustFail("environment.mtls_bundle_download", map[string]any{"environmentId": id}, false), "not available")
 		ev3Has(t, "environment.mtls_file_download", t.MustFail("environment.mtls_file_download", map[string]any{"environmentId": id, "fileName": "ca.crt"}, false), "not available")
 		ev3Has(t, "environment.mtls_ca_download", t.MustFail("environment.mtls_ca_download", nil, false), "not available")
-		ev3Has(t, "environment.mtls_bundle_download of 0", t.MustFail("environment.mtls_bundle_download", map[string]any{"environmentId": "0"}, false), "not an agent")
+		ev3Has(t, "environment.mtls_bundle_download of 0", t.MustFail("environment.mtls_bundle_download", map[string]any{"environmentId": "0"}, false), "The local agent has no mTLS assets")
 
 		ev3Has(t, "environment.tunnel_restart of a pending environment", t.MustFail("environment.tunnel_restart", map[string]any{"environmentId": id}, false), "not connected")
 		ev3Has(t, "environment.sync of a pending environment", t.MustFail("environment.sync", map[string]any{"environmentId": id}, false),
@@ -348,8 +359,8 @@ func ev3Snippets(t *T, id string) {
 	if !strings.HasPrefix(token, "arc_etkn_") {
 		t.Fatalf("environment.deployment_snippets enrollmentToken = %q", token)
 	}
-	ev3Has(t, "dockerRun", Str(snip, "dockerRun"), "ARCANE_AGENT=true", "ARCANE_AGENT_TRANSPORT=auto", "ARCANE_AGENT_TOKEN="+token, "ghcr.io/getarcaneapp/agent")
-	ev3Has(t, "dockerCompose", Str(snip, "dockerCompose"), "ARCANE_AGENT_TOKEN="+token)
+	ev3Has(t, "dockerRun", Str(snip, "dockerRun"), "--pull always", "ARCANE_AGENT=true", "ARCANE_AGENT_TRANSPORT=auto", "ARCANE_AGENT_TOKEN="+token, "ghcr.io/getarcaneapp/agent")
+	ev3Has(t, "dockerCompose", Str(snip, "dockerCompose"), "pull_policy: always", "ARCANE_AGENT_TOKEN="+token)
 	// The token carries manager a's ARCANE_APP_URL: no manager URL needed.
 	if strings.Contains(Str(snip, "dockerRun"), "ARCANE_MANAGER_API_URL") || snip["mtls"] != nil {
 		t.Fatalf("snippets on a manager with ARCANE_APP_URL and no agent mTLS = %s", coreJSON(snip))

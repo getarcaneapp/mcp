@@ -7,6 +7,46 @@ Esta página es para quien instala y ejecuta arcane-mcp. Describe cada versión 
 
 ## Sin publicar
 
+### Cambios de comportamiento
+
+- **Excluir `container.exec` retira también la nueva `container.exec_command`**, porque las dos ejecutan una orden en un contenedor. Si usas `ARCANE_MCP_EXCLUDE_TOOLS=container.exec`, no tienes que cambiar nada. Excluir solo `container.exec_command` deja `container.exec`. Consulta [Seguridad](/arcane-mcp/es/safety/#exclusiones).
+- **Un registro con inicio de sesión por HTTP sin cifrar** necesita `insecure` a true en Arcane v3.5.1. Ponlo con `registry.update` si consultas uno. Sin él, Arcane no envía las credenciales guardadas y responde 400. Un registro en `localhost` o en una dirección de loopback no lo necesita.
+- **`project.destroy` con `removeVolumes`** en Arcane v3.5.1 borra solo los volúmenes que el fichero compose declara ahora. Un volumen que se quitó del fichero desde el último despliegue se queda. Bórralo con `volume.delete`. Si el fichero compose no se puede cargar, o ya no está, borra todos los volúmenes del proyecto que montan sus contenedores, declarados o no.
+
+### Versión de Arcane
+
+- Hecha para **Arcane v3.5.1** (antes, v3.5.0). Un Arcane 3.x anterior sigue funcionando: las acciones nuevas se rechazan allí indicando la versión que las añadió, y la ayuda indica las principales diferencias de una versión anterior.
+- **551 acciones en 55 dominios**: 2 nuevas, y ninguna eliminada ni renombrada.
+
+### Acciones nuevas
+
+- **`container.exec_command`** ejecuta un programa en un contenedor sin usar una shell. Funciona en una imagen que no tiene ninguna, admite entrada estándar (hasta 1 MiB) y devuelve por separado la salida estándar, la salida de error y el código de salida. El agente también necesita Arcane v3.5.1. `container.exec` sigue ejecutando una línea de órdenes en una shell, en cualquier Arcane 3.x. Al agotarse el tiempo el programa no se detiene, y la respuesta lo dice. Como `container.exec`, se ejecuta sin preguntar antes. Consulta [Ejecutar un programa sin shell](/arcane-mcp/es/streams-and-files/#ejecutar-un-programa-sin-shell).
+- **`diagnostics.database_stream`** muestra la base de datos del propio Arcane: su tamaño, sus tablas con sus filas y sus grupos de conexiones.
+
+### Lo que cambia en Arcane v3.5.1
+
+- **Las exportaciones de volúmenes se pueden volver a leer.** `upload.chunk_get` y `upload.session_download` leen ahora la sesión que crea `volume.export`, así que un volumen se puede descargar, o copiar a otro entorno fragmento a fragmento. Arcane, de la v3.4.0 a la v3.5.0, responde 403. Una exportación mayor que `ARCANE_MCP_MAX_DOWNLOAD_BYTES` se rechaza antes de descargarla y su sesión se conserva.
+- **Proyectos**: `project.destroy` destruye también un proyecto cuyo fichero compose no se puede cargar, porque encuentra sus contenedores por las etiquetas de Compose. Responde 409, sin borrar nada, cuando pueden ser de otro proyecto o cuando `removeVolumes` borraría un volumen que ninguno de ellos usa. Un servicio que termina con código de salida 0 ya no hace fallar `project.deploy` ni `updateservices` de `project.lifecycle`.
+- **GitOps**: una sincronización bidireccional trae también el `.env` de `backupDirectory`, salvo las claves que el proyecto define por su cuenta, y nunca confirma el del proyecto. `gitops.backup_preview` no muestra ese cambio. Una sincronización de copia quita del repositorio un fichero de la lista que el proyecto ya no tiene, mientras que un Arcane anterior falla.
+- **Contenedores**: `container.redeploy` y `container.edit` conservan las direcciones estáticas de un contenedor. Una edición que envía `networkingConfig` fija solo las direcciones que nombra. `container.generate_compose` conserva las opciones del contenedor (límites, capacidades, opciones de seguridad, direcciones estáticas y más), y su fichero usa las redes y los volúmenes que ya existen.
+- **Registros e imágenes**: `registry.test` acepta un registro por HTTP sin cifrar con `insecure` a true sin los `insecure-registries` del demonio de Docker. `registry.repositories` no tiene máximo en `limit`, y 0 o -1 devuelve todos los nombres (antes, 100 como mucho). `image_update.check_ref` responde a un fallo del registro con su propio estado (404, 400, 503 o 504), no con 500. `image.patch_targets` tiene `patchRemoved`, que es true cuando la imagen parcheada ya no está en el host. En Podman, `project.build` e `image.build` rechazan un Dockerfile que necesita BuildKit y dicen por qué.
+- **Swarm**: `swarm.status` indica en `locked` que un gestor necesita su clave de desbloqueo tras un reinicio, y `swarm.leave` con `force` saca del swarm a un gestor así. La pregunta de `swarm.leave` ahora lo dice. `swarm.init` con `autoLockManagers` activa el autobloqueo. `swarm_service.logs` indica en el campo `service` de cada línea la tarea que la escribió. `swarm_stack.render_config` procesa un stack cuyos ficheros de configs o secrets aún no están guardados y los nombra en `warnings`.
+- **Podman**: `stop` de `podman_pod.lifecycle` para también un pod en Degraded, y se rechaza con 409 mientras algún contenedor del pod está en pausa. Antes los dos casos se daban por completados sin parar nada. La purga de la caché de compilación de `system.prune_all` es la purga de imágenes de Podman, así que quita también las imágenes sin etiqueta que no usa ningún contenedor, aunque se omita `images`. La pregunta lo dice.
+- **Copias de seguridad**: `backup.upload_to_s3` y `volume_backup.upload_to_s3` responden 502 si no se puede conectar con el destino S3, y 504 si no contesta en 30 segundos. `project_backup.get` da el nombre del destino S3 e indica si la copia está allí. Una ruta que no está en una copia, o que es un fichero, responde 404 en `backup.browse_files` y `volume_backup.browse_files`.
+- **Notificaciones**: `notification.settings_delete` responde 404 para un proveedor que nunca se guardó, y `notification.test` responde 502, y no 500, cuando no se puede entregar el mensaje.
+- **Respuestas cortas**: `server.app_version` y `environment.version` admiten `releaseNotes: false`, que deja fuera el texto de las notas de la versión.
+- **Usuarios**: un `displayName`, `email` o `locale` nulo en `user.update` lo borra.
+- **Ajustes**: `settings.categories` y `settings.search` muestran la conectividad y la marca a quien tiene `settings:update`, e incluyen `autoUpdate`, `pollingInterval` y `scheduledPruneEnabled` en la programación de los trabajos.
+- **Trabajos y variables**: `job.run` con `restart` reinicia también `filesystem-watcher`, y un trabajo desconocido responde 404 ahí y en `job.list_runs`. `variable.sync_status` da el nombre de cada entorno en `environmentName`, y `vulnerability.ignored` encuentra también un registro por su propio ID.
+- **Rechazos más claros**: 409 para un contenedor que ya está conectado a una red o que no lo está, y para un nombre de secreto de Podman ya en uso. El 400 de `system.convert_docker_run` da el motivo. Con una `APP_URL` que las passkeys no pueden usar, sus acciones responden 409 y nombran `ARCANE_APP_URL`. Muchos mensajes dicen ahora "agent" donde decían "environment".
+
+### Correcciones
+
+- `project.compose`, `project.runtime`, `project.update` y otras acciones que devuelven servicios ya no ponen null en el resultado estructurado en algunos campos de un servicio: las duraciones (las de un healthcheck, `stop_grace_period`, las esperas de despliegue), el `mode` de un config o un secret, un ulimit con un solo valor, `extra_hosts`, las claves `ssh` de una construcción y las velocidades de dispositivo de `blkio_config`. Arcane los envía con otro tipo que el de su documento, por ejemplo `"30s"` o `"0440"` donde dice un número, y el servidor ahora lo acepta. Consulta [Esquemas de salida](/arcane-mcp/es/reference/output-schemas/#relajados-a-propósito).
+- El `input` de `container.attach` ya no se repite en la vista previa del modo seguro ni en el error de una llamada rechazada. Solo aparece su tamaño. `stdin` de `container.exec_command` se trata igual.
+- Lo que escribe un programa ya no puede cerrar el bloque de código en el que se muestra, en `container.exec`, `container.attach` y las acciones de registros. El texto que seguía a una línea de tres acentos graves parecía del propio servidor.
+- `upload.session_download` responde con un error, y no con un éxito vacío, cuando el fichero supera `ARCANE_MCP_MAX_DOWNLOAD_BYTES` y la credencial no puede leer antes el tamaño de la sesión.
+
 ## v3.1.0 (2026-12-27)
 
 ### Cambios de comportamiento

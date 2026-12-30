@@ -67,7 +67,8 @@ func dgGzip(b []byte) bool { return len(b) > 2 && b[0] == 0x1f && b[1] == 0x8b }
 // report (groups largest first that add up to the total), the actors
 // stream (one entry per environment, each named), the snapshot stream
 // (runtime figures, the call's own WebSocket listed, samples 2 s apart),
-// the leak scan with its 30 s cache and the refusal of the commands Arcane
+// the database stream (the manager's own two SQLite databases), the leak
+// scan with its 30 s cache and the refusal of the commands Arcane
 // v3.2.0 dropped, and the server logs, which Arcane v3.2.1 drops at the
 // first request line (the result says so).
 func TestDiagnosticsV3_Runtime(t *testing.T) {
@@ -77,6 +78,7 @@ func TestDiagnosticsV3_Runtime(t *testing.T) {
 		dgGoroutines(t, dgEnv("edge"))
 		dgActorsStream(t)
 		dgSnapshot(t)
+		dgDatabaseStream(t)
 		dgLeakScan(t)
 		dgServerLogs(t)
 	})
@@ -197,6 +199,58 @@ func dgActorsStream(t *T) {
 		t.Fatalf("diagnostics.actors_stream remote entries are not sorted by ID: %v", ids)
 	}
 	dgRemoteActors(t, byID, ids)
+}
+
+// dgDatabaseStream checks one sample of diagnostics.database_stream (Arcane
+// v3.5.1): the manager runs on SQLite, whose two databases are Arcane's own,
+// with rows in its settings table, and that of the background jobs.
+func dgDatabaseStream(t *T) {
+	t.Helper()
+	s := t.Must("diagnostics.database_stream", map[string]any{"samples": 1, "seconds": 15})
+	if platformNum(s, "count") != 1 || Str(s, "sample.provider") != "sqlite" || Str(s, "sample.version") == "" ||
+		platformNum(s, "sample.schemaVersion") <= 0 || Str(s, "sample.error") != "" {
+		t.Fatalf("diagnostics.database_stream: count %v, provider %q, version %q, schemaVersion %q, error %q", s["count"],
+			Str(s, "sample.provider"), Str(s, "sample.version"), Str(s, "sample.schemaVersion"), Str(s, "sample.error"))
+	}
+	sample, _ := s["sample"].(map[string]any)
+	pools := platformList(sample, "pools")
+	for _, name := range []string{"read", "write"} {
+		if p := FindItem(pools, "name", name); p == nil || platformNum(p, "maxOpen") < 1 {
+			t.Fatalf("diagnostics.database_stream pool %s = %v", name, p)
+		}
+	}
+	dgDatabases(t, platformList(sample, "databases"))
+}
+
+// dgDatabases checks the two databases of a diagnostics.database_stream
+// sample and that the tables of the first come largest first.
+func dgDatabases(t *T, databases []map[string]any) {
+	t.Helper()
+	if len(databases) != 2 {
+		t.Fatalf("diagnostics.database_stream has %d databases, want Arcane's and its background jobs'", len(databases))
+	}
+	for _, db := range databases {
+		if platformNum(db, "sizeBytes") <= 0 || Str(db, "journalMode") == "" || len(platformList(db, "tables")) == 0 {
+			t.Fatalf("diagnostics.database_stream database %q: %v bytes, journal mode %q, %d tables", Str(db, "name"),
+				db["sizeBytes"], Str(db, "journalMode"), len(platformList(db, "tables")))
+		}
+	}
+	tables := platformList(databases[0], "tables")
+	settings := FindItem(tables, "name", "settings")
+	if platformNum(settings, "rows") < 1 || platformNum(settings, "dataBytes") <= 0 {
+		t.Fatalf("diagnostics.database_stream settings table = %v, want rows", settings)
+	}
+	for i := 1; i < len(tables); i++ {
+		if dgTableBytes(tables[i]) > dgTableBytes(tables[i-1]) {
+			t.Fatalf("diagnostics.database_stream tables are not largest first: %v after %v", tables[i], tables[i-1])
+		}
+	}
+}
+
+// dgTableBytes is the size of a table of diagnostics.database_stream with
+// its indexes.
+func dgTableBytes(table map[string]any) float64 {
+	return platformNum(table, "dataBytes") + platformNum(table, "indexBytes")
 }
 
 // dgRemoteActors checks that the actors_stream entries byID hold a ready one
@@ -481,9 +535,9 @@ func TestDiagnosticsV3_ManagerB(t *testing.T) {
 
 // TestDiagnosticsV3_ReadOnlyKey shows the split between the two
 // permissions with an API key of the scenario's own that holds only
-// diagnostics:read: the goroutine report, the snapshot and the leak scan
-// answer, and two pprof actions are refused with 403 (every pprof route
-// checks the same permission).
+// diagnostics:read: the goroutine report, the snapshot, the database stream
+// and the leak scan answer, and two pprof actions are refused with 403
+// (every pprof route checks the same permission).
 func TestDiagnosticsV3_ReadOnlyKey(t *testing.T) {
 	EachSurface(t, func(t *T) {
 		key := akCreate(t, map[string]any{"name": dgName(t, "read"), "permissions": []any{akGrant("diagnostics:read")}})
@@ -492,6 +546,7 @@ func TestDiagnosticsV3_ReadOnlyKey(t *testing.T) {
 		if snap := as.Must("diagnostics.snapshot", map[string]any{"samples": 1, "seconds": 10}); Str(snap, "sample.type") != "snapshot" {
 			t.Fatalf("diagnostics.snapshot with diagnostics:read: type %q", Str(snap, "sample.type"))
 		}
+		dgDatabaseStream(as)
 		if leak := as.Must("diagnostics.run_command", map[string]any{"command": "leakScan"}); Str(leak, "leakReport.scannedAt") == "" {
 			t.Fatalf("diagnostics.run_command leakScan with diagnostics:read has no report")
 		}

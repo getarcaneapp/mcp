@@ -196,11 +196,11 @@ func TestUsage_V321Facts(t *testing.T) {
 		{notification.ActionSettingsUpsert, "an enabled telegram chat ID written chat:topic needs a positive topic number"},
 		{notification.ActionSettingsUpsert, "a field of the wrong type is refused for generic"},
 		{notification.ActionSettingsUpsert, "so every call asks for confirmation"},
-		{notification.ActionSettingsDelete, "Reports success even when the provider was never saved"},
+		{notification.ActionSettingsDelete, "A provider never saved, or a name that is no provider, fails with 404 (an Arcane older than v3.5.1 reports success)"},
 		// TestNotification uses environment "0" and send, not notifyEnabledProviders.
 		{notification.ActionTest, "each for the local environment \"0\""},
 		{notification.ActionTest, "it writes nothing to the event log and sends no mobile push"},
-		{notification.ActionTest, "fails with 500 Failed to send test notification"},
+		{notification.ActionTest, "fails with 502 (500 on an Arcane older than v3.5.1) Failed to send test notification"},
 	} {
 		if got := lookup(t, c.id).Usage; !strings.Contains(got, c.want) {
 			t.Errorf("%s usage lacks %q:\n%s", c.id, c.want, got)
@@ -222,6 +222,9 @@ func TestParamNotes_V321Facts(t *testing.T) {
 		{notification.ActionDispatch, "batchImageUpdate.updates{}.currentCreated", "Not used in the notification."},
 		{notification.ActionDispatch, "vulnerabilityFound.cveId", "as the email's intro and subject"},
 		{notification.ActionDispatch, "autoHeal.containerId", "a mobile push opens that container"},
+		// The schema refuses another provider before the call.
+		{notification.ActionSettingsUpsert, "provider", "Another value is refused."},
+		{notification.ActionSettingsDelete, "provider", "A provider never saved fails with 404 (an Arcane older than v3.5.1 reports success)"},
 		{notification.ActionSettingsUpsert, "config", "authMode none drops a stored smtpPassword"},
 		{notification.ActionSettingsUpsert, "config", "sending a token drops a stored password"},
 		{notification.ActionSettingsUpsert, "config", "successBodyContains (a response whose first 64 KiB lack it counts as a failure)"},

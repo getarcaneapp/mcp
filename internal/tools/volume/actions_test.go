@@ -5,6 +5,7 @@ package volume_test
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -67,7 +68,7 @@ func TestUsage_V321Notes(t *testing.T) {
 		volume.ActionRename:          {"rolled back", "409", "507"},
 		volume.ActionGet:             {"since Arcane v3.4.1, containerNames"},
 		volume.ActionList:            {"label", "volumes:list only on some volumes", "not narrowed by search, inUse or label"},
-		volume.ActionExport:          {"<volumeName>.tar.gz", "since Arcane v3.4.0 the file of a volume-backup session cannot be read back", "403", "read its .tar.gz with volume_backup.download", "restore it with volume_backup.upload"},
+		volume.ActionExport:          {"<volumeName>.tar.gz", "read the archive chunk by chunk with upload.chunk_get", "restore it with volume_backup.upload", "returns the whole archive instead and ends the session", "An Arcane older than v3.5.1 answers them with 403 for a volume export", "read its .tar.gz with volume_backup.download"},
 	} {
 		u := spec(t, id).Usage
 		for _, want := range wants {
@@ -78,6 +79,21 @@ func TestUsage_V321Notes(t *testing.T) {
 	}
 	if note := spec(t, volume.ActionWorkspaceGet).ParamNotes["path"].Description; !strings.Contains(note, "root is listed") {
 		t.Errorf("workspace_get path note = %q", note)
+	}
+}
+
+// volume.export leads to the calls that read its archive back since Arcane
+// v3.5.1.
+func TestExport_LeadsToTheArchive(t *testing.T) {
+	s := spec(t, volume.ActionExport)
+	const want = "read each chunk with `upload.chunk_get` (kind volume-backup) and send it to a session there with `upload.chunk_put`, or get the whole file with `upload.session_download`"
+	if next := strings.Join(s.NextSteps, " "); !strings.Contains(next, want) {
+		t.Errorf("next steps = %q, want %q in them", next, want)
+	}
+	for _, id := range []string{"upload.chunk_get", "upload.session_download"} {
+		if !slices.Contains(s.RelatedActions, id) {
+			t.Errorf("related actions = %v, want %s among them", s.RelatedActions, id)
+		}
 	}
 }
 

@@ -44,6 +44,19 @@ func ExecOutputSchema() map[string]any {
 	})
 }
 
+// ExecCommandOutputSchema is ExecCommandHandler's value: one program's
+// output, each stream apart.
+func ExecCommandOutputSchema() map[string]any {
+	return toolutil.OutputObject("The output of the program run in the container.", map[string]any{
+		"stdout":    toolutil.Nullable("string", "What the program wrote to its standard output, terminal escapes removed."),
+		"stderr":    toolutil.Nullable("string", "What the program wrote to its standard error, terminal escapes removed."),
+		"completed": toolutil.Nullable("boolean", "True when the program finished within the window."),
+		"exitCode":  toolutil.Nullable("integer", "The program's exit code, when it finished."),
+		"truncated": toolutil.Nullable("boolean", "True when the program wrote more than ARCANE_MCP_MAX_DOWNLOAD_BYTES and the rest was left out."),
+		"note":      toolutil.Nullable("string", "Why the output may be partial."),
+	})
+}
+
 // AttachOutputSchema is AttachHandler's value: what a container's main
 // process printed while the call was attached.
 func AttachOutputSchema() map[string]any {

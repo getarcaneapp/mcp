@@ -16,7 +16,9 @@ const podIDNote = "Name or ID of the pod, from `podman_pod.list` (or the id `pod
 // common.ErrPodmanNotDetected, a 400). podman.status itself answers 200 on
 // every environment, with detected false on a Docker one
 // (internal/podman/service.go Status, handler.go).
-const podmanOnlyNote = " Only on a Podman environment (where podman.status reports detected true), elsewhere 400 Podman was not detected on this environment."
+// v3.5.1 ends the text with "on this agent", older releases with "on this
+// environment" (#6032), so the note quotes what both say.
+const podmanOnlyNote = " Only on a Podman environment (where podman.status reports detected true), elsewhere 400 Podman was not detected."
 
 // kubeServiceNote is what stopping or removing a pod a .kube quadlet runs
 // does besides. Its unit plays the manifest with a service container
@@ -140,7 +142,10 @@ var overlay = toolutil.Overlay{
 	ActionLifecycle: {
 		Usage: "Runs one lifecycle action on every container of a pod, the infra container included, as podman pod start, stop, restart, pause, unpause or kill. Returns only a message (Pod ACTION completed). " +
 			"start starts a Created or Exited pod (a Running one stays as it is), restart stops and starts every container and also starts a pod that is not running. " +
-			"stop sends each container its stop signal and kills it after timeout seconds, but Podman stops only a pod whose state is Running: on a Degraded or Paused pod stop changes nothing and still reports completed (use kill or restart, or unpause first). " +
+			// children/pods/service.go Action and stopRunningContainers
+			// (v3.5.1, #6024): Podman's own pod stop answers 304 unless
+			// the pod is Running.
+			"stop sends each container its stop signal and kills it after timeout seconds. Since Arcane v3.5.1 it stops a Running pod and, on a Degraded one, the containers still running, and it refuses a pod with a paused container with 409 (unpause it first). On a pod in any other state stop changes nothing and still reports completed. Arcane older than v3.5.1 (or an older agent) stops only a Running pod and reports completed for a Degraded or Paused one too, unchanged: use kill or restart there, or unpause first. " +
 			"pause freezes the running containers and unpause resumes them, and both report completed even with nothing to pause or resume. " +
 			"kill sends signal (default SIGKILL) to every running container and is the only action that needs confirm=true. A pod with no running container (a Paused one included) answers 409. A signal a process ignores leaves it running, while the infra container exits on SIGTERM, so the pod turns Degraded. " +
 			"The pod and its containers stay (podman_pod.delete removes them), except that Podman removes a member created with --rm (autoRemove) once it stops. " + kubeServiceNote + " A stop does not ask for confirmation even then: the arguments do not say which quadlet runs the pod. Needs podman-pods:start, stop, restart, pause (for pause and unpause) or kill, by action." + podmanOnlyNote,
@@ -152,12 +157,12 @@ var overlay = toolutil.Overlay{
 		RelatedActions: []string{ActionGet, ActionDelete, ActionTop},
 		Params: map[string]toolutil.ParamNote{
 			"podId":   {Description: podIDNote, Example: examplePodName},
-			"action":  {Description: "What to do to every container of the pod. kill needs confirm=true, the others run without it. stop changes nothing unless the pod is Running, and kill answers 409 unless a container runs.", Example: "stop"},
+			"action":  {Description: "What to do to every container of the pod. kill needs confirm=true, the others run without it. stop changes nothing unless the pod is Running or, since Arcane v3.5.1, Degraded, and answers 409 while a container of it is paused. kill answers 409 unless a container runs.", Example: "stop"},
 			"timeout": {Description: "Seconds each container gets to exit after its stop signal before Podman kills it, for action stop only (Arcane drops it for the others). Left out, each container's own stop timeout (10 seconds unless set when it was created).", Example: 30},
 			"signal":  {Description: "Signal that action kill sends, by name (SIGTERM, TERM) or number. Arcane drops it for every other action. Left out, Podman sends SIGKILL. An unknown name answers 500 invalid signal.", Example: "SIGTERM"},
 		},
 		Example:   map[string]any{"podId": examplePodName, "action": "stop", "timeout": 30},
-		NextSteps: []string{"The message says only that Podman accepted the action: read the pod's state and each container's state and exitCode with `podman_pod.get`, since a stop on a pod that was not Running changes nothing."},
+		NextSteps: []string{"The message says only that Podman accepted the action: read the pod's state and each container's state and exitCode with `podman_pod.get`, since a stop on a pod with nothing running changes nothing, and Arcane older than v3.5.1 does not stop a Degraded or Paused one."},
 	},
 	ActionDelete: {
 		Usage: "Removes a pod and every container in it, as podman pod rm. Without force, a pod whose only running container is the infra container is removed, while one with another running or paused container fails with 500 and nothing is removed. force=true stops the running and paused containers first. " +
@@ -191,7 +196,7 @@ var overlay = toolutil.Overlay{
 	},
 	ActionStats: {
 		Usage: "One snapshot of resource usage per container of the pods named in names (names or IDs, sent comma-joined, empty means every pod), as podman pod stats --no-stream: pod and cid (12-character short IDs), name, cpu and mem (percentages), memUsage (SI units), memUsageBytes (binary units), netIo, blockIo and pids, all Podman's formatted strings. " +
-			"A container that is not running shows -- in memUsage, memUsageBytes, netIo, blockIo and pids and 0.00% in cpu and mem, and a pod with no container gives no row. An unknown name answers 404. Needs podman-pods:read." + podmanOnlyNote,
+			"A container that is not running shows -- in memUsage, memUsageBytes, netIo, blockIo and pids and 0.00% in cpu and mem, and a pod with no container gives no row. Without names, a pod whose usage Podman cannot read is left out since Arcane v3.5.1, where an older one fails the whole call. An unknown name answers 404. Needs podman-pods:read." + podmanOnlyNote,
 		Aliases:        []string{"podman pod stats"},
 		RelatedActions: []string{ActionTop, ActionList},
 		Params: map[string]toolutil.ParamNote{

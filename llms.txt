@@ -1,6 +1,6 @@
 # arcane-mcp
 
-> MCP server for Arcane, the Docker management platform: every capability of Arcane's API (549 actions in 55 domains) as tools for any MCP client, from one static Go binary or container image.
+> MCP server for Arcane, the Docker management platform: every capability of Arcane's API (551 actions in 55 domains) as tools for any MCP client, from one static Go binary or container image.
 
 It needs the URL of an Arcane server (`ARCANE_URL`) and an Arcane API key (`ARCANE_API_KEY`, created in Arcane on the Account page, or under System, API Keys for a scoped key); every action runs with that key's permissions. By default it serves two tools, `arcane_find_action` (search the catalog) and `arcane_execute_action` (run one action by ID); `ARCANE_MCP_TOOL_SURFACE=meta` or `individual` serves one tool per domain or per action. Destructive actions need confirmation, `ARCANE_MCP_READ_ONLY=true` hides every action that changes anything, and `ARCANE_MCP_SAFE_MODE=true` previews changes instead of making them. It speaks stdio by default and Streamable HTTP with `ARCANE_MCP_HTTP_ADDR`.
 
@@ -52,8 +52,8 @@ One page per domain lists every action with its parameters and the Arcane routes
 - [auth](https://docs.jmrp.io/arcane-mcp/reference/tools/auth/): 13 actions; 3 read-only, 10 that change something (5 destructive)
 - [backup](https://docs.jmrp.io/arcane-mcp/reference/tools/backup/): 26 actions; 13 read-only, 13 that change something (3 destructive)
 - [build](https://docs.jmrp.io/arcane-mcp/reference/tools/build/): 5 actions; 3 read-only, 2 that change something (1 destructive)
-- [container](https://docs.jmrp.io/arcane-mcp/reference/tools/container/): 21 actions; 12 read-only, 9 that change something (4 destructive)
-- [diagnostics](https://docs.jmrp.io/arcane-mcp/reference/tools/diagnostics/): 12 actions; 12 read-only, 0 that change something (0 destructive)
+- [container](https://docs.jmrp.io/arcane-mcp/reference/tools/container/): 22 actions; 12 read-only, 10 that change something (4 destructive)
+- [diagnostics](https://docs.jmrp.io/arcane-mcp/reference/tools/diagnostics/): 13 actions; 13 read-only, 0 that change something (0 destructive)
 - [environment](https://docs.jmrp.io/arcane-mcp/reference/tools/environment/): 19 actions; 8 read-only, 11 that change something (3 destructive)
 - [event](https://docs.jmrp.io/arcane-mcp/reference/tools/event/): 7 actions; 5 read-only, 2 that change something (2 destructive)
 - [federated_credential](https://docs.jmrp.io/arcane-mcp/reference/tools/federated_credential/): 6 actions; 2 read-only, 4 that change something (2 destructive)
@@ -104,7 +104,7 @@ One page per domain lists every action with its parameters and the Arcane routes
 
 ## References for models
 
-- [Medium reference](https://docs.jmrp.io/arcane-mcp/llms-medium.txt): every action in one line (kind, title, description, parameter names), the domain overviews, resources and prompts, without schemas; about 216 KB, small enough to load whole
+- [Medium reference](https://docs.jmrp.io/arcane-mcp/llms-medium.txt): every action in one line (kind, title, description, parameter names), the domain overviews, resources and prompts, without schemas; about 218 KB, small enough to load whole
 - [Full reference](https://docs.jmrp.io/arcane-mcp/llms-full.txt): every action with its usage note, access, example, parameters and input and output schemas; about 4.0 MB, to search rather than load
 
 ## Optional

@@ -96,7 +96,7 @@ var overlay = toolutil.Overlay{
 		// The service (service.go:314-391) clears an empty email, refuses
 		// an email change under oidcMergeAccounts and a profile change of
 		// an LDAP user while LDAP is on.
-		Usage:          "Admin edit of any user by userId (from user.list), needs users:update. Only the fields you pass change among username, displayName, email, locale and timeFormat, and an empty displayName or email clears it. A password replaces the user's password (checked against the password policy of settings.authentication_get), clears requiresPasswordChange and revokes every session of the user, so a call with one needs confirm=true. Refused with 403: a password for your own user (since Arcane v3.2.1, use auth.change_password), another user's password or any edit of a global admin by a caller who is not a global admin, an email change while the oidcMergeAccounts setting is on, a change of username, displayName, email or password of a user synced from LDAP while LDAP is on, and a password for a service account (the user a federated credential logs in as), which never signs in with one. 409 when the username or email is taken, 404 for an unknown userId. An identity provider that provisions the user over SCIM may set username, displayName and email again on its next update. Roles change through role.user_assignments_set, your own profile and preferences through auth.profile_update.",
+		Usage:          "Admin edit of any user by userId (from user.list), needs users:update. Only the fields you pass change among username, displayName, email, locale and timeFormat, and an empty displayName or email clears it. Since Arcane v3.5.1, null clears displayName, email or locale. A password replaces the user's password (checked against the password policy of settings.authentication_get), clears requiresPasswordChange and revokes every session of the user, so a call with one needs confirm=true. Refused with 403: a password for your own user (since Arcane v3.2.1, use auth.change_password), another user's password or any edit of a global admin by a caller who is not a global admin, an email change while the oidcMergeAccounts setting is on, a change of username, displayName, email or password of a user synced from LDAP while LDAP is on, and a password for a service account (the user a federated credential logs in as), which never signs in with one. 409 when the username or email is taken, 404 for an unknown userId. An identity provider that provisions the user over SCIM may set username, displayName and email again on its next update. Roles change through role.user_assignments_set, your own profile and preferences through auth.profile_update.",
 		Aliases:        []string{"reset user password", "rename user", "edit account"},
 		RelatedActions: []string{ActionGet, actionRoleUserAssignmentsSet, "auth.profile_update", "auth.change_password"},
 		InputSchema:    updateSchema(),
@@ -158,14 +158,15 @@ var overlay = toolutil.Overlay{
 // profileProperties are the account fields user.create and user.update
 // send, with the bounds of Arcane v3.2.1's types.User (types/user.go:122-147):
 // the fields the two handlers read, without preferences and fontSize,
-// which they drop. Bounds are float64, as in a schema decoded from JSON.
+// which they drop. The three optional texts take null since Arcane v3.5.1.
+// Bounds are float64, as in a schema decoded from JSON.
 func profileProperties() map[string]any {
 	return map[string]any{
 		"username":    map[string]any{"type": "string", "minLength": 1.0, "maxLength": 255.0, "pattern": "^[^@]+$"},
 		"password":    map[string]any{"type": "string", "minLength": 8.0},
-		"displayName": map[string]any{"type": "string", "maxLength": 255.0},
-		"email":       map[string]any{"type": "string"},
-		"locale":      map[string]any{"type": "string"},
+		"displayName": map[string]any{"type": []any{"string", "null"}, "maxLength": 255.0},
+		"email":       map[string]any{"type": []any{"string", "null"}},
+		"locale":      map[string]any{"type": []any{"string", "null"}},
 		"timeFormat":  map[string]any{"type": "string", "enum": []any{"auto", "12h", "24h"}},
 	}
 }

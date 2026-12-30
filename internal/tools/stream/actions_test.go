@@ -70,6 +70,8 @@ func TestSnapshot_V321Notes(t *testing.T) {
 		"environments deleted since Arcane started stay listed",
 		// upgrade/service.go RunStreamProducer publishes only a stored job.
 		"arcane-upgrade sends the latest upgrade job, as system.upgrade_job_get shows it, on connect when one exists and on each change",
+		// version/service.go RunStreamProducer asks for no release notes.
+		"only when it changes, and since Arcane v3.5.1 without releaseNotes. arcane-upgrade",
 		// stream.go lowercases and trims the names.
 		"Channel names are case-insensitive and unknown ones are dropped without an error",
 	} {

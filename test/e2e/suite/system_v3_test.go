@@ -199,7 +199,7 @@ func sysReadConvert(t *T) {
 	}
 	for _, bad := range []string{"docker ps", `docker run "nginx`, "ls -la"} {
 		sysWant(t, "system.convert_docker_run of "+bad, t.MustFail("system.convert_docker_run", map[string]any{"dockerRunCommand": bad}, false),
-			"400", "Failed to parse docker run command")
+			"400", "Failed to convert docker run command: ")
 	}
 }
 

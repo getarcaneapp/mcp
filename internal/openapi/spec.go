@@ -169,8 +169,7 @@ type Spec struct {
 	security []map[string][]string
 	// outComponents are the components output schemas use, with the
 	// overrides of output_overrides.go applied to copies.
-	outComponents    map[string]any
-	copiedComponents map[string]bool
+	outComponents map[string]any
 	// inComponents are the components input schemas use, with the
 	// overrides of input_overrides.go applied to copies.
 	inComponents map[string]any

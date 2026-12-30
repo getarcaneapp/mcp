@@ -345,10 +345,13 @@ func TestCheckPermissions_ExtraRouteWithoutPermission(t *testing.T) {
 
 func TestCheckPermissions_NilNotes(t *testing.T) {
 	inv, p, _ := embedded(t)
-	// Without the notes, only the entries a note narrows are refused.
+	// Without the notes, only the entries a note narrows are refused, and
+	// those with the refused values a note declares.
 	err := inv.CheckPermissions(p, nil, vendored())
 	if err == nil || err.Error() != "permissions.yaml: notification.dispatch has credentials [environment_token], the OpenAPI document lets operation dispatch-notification take an API key\n"+
-		"permissions.yaml: swarm_node.agent_deployment_create has credentials [api_key session]: an environment token is listed exactly when it can succeed (on operation get-swarm-node-agent-deployment: not with admin, a global permission or a global-only grant)" {
+		"permissions.yaml: swarm_node.agent_deployment_create has credentials [api_key session]: an environment token is listed exactly when it can succeed (on operation get-swarm-node-agent-deployment: not with admin, a global permission or a global-only grant)\n"+
+		"permissions.yaml: upload.chunk_get has refused values [build-workspace image], its note names [] (run make gen-permissions)\n"+
+		"permissions.yaml: upload.session_download has refused values [build-workspace image], its note names [] (run make gen-permissions)" {
 		t.Errorf("without notes: %v", err)
 	}
 }
@@ -582,5 +585,99 @@ func TestCheckPermissions_ArgumentOnAdminAndExtraRoute(t *testing.T) {
 		if strings.Contains(got, unwanted) {
 			t.Errorf("%q in\n%s", unwanted, got)
 		}
+	}
+}
+
+// The values a handler refuses for every caller, declared in the action's
+// note: with the values that need a permission they are every value the
+// operation lists, each once.
+func TestCheckPermissions_RefusedValues(t *testing.T) {
+	const id = "upload.chunk_get"
+	// both sets the refused values of the entry and of its note, so that
+	// only the operation's list is left to disagree.
+	both := func(refused ...string) func(*inventory.Permissions, *inventory.PermissionNotes) {
+		return func(p *inventory.Permissions, n *inventory.PermissionNotes) {
+			a := p.Actions[id]
+			a.Refused = refused
+			p.Actions[id] = a
+			noteOf(n, id).Refused = refused
+		}
+	}
+	const allows = "operation read-upload-chunk allows [build-workspace image project-archive volume-backup] (a value refused for every caller goes in refused: of the action's note)"
+	cases := map[string]struct {
+		change func(*inventory.Permissions, *inventory.PermissionNotes)
+		want   string
+	}{
+		"every value has its place": {both("build-workspace", "image"), ""},
+		"in another order":          {both("image", "build-workspace"), ""},
+		"a value in neither":        {both("image"), "upload.chunk_get has values [project-archive volume-backup] and refused values [image] for kind, " + allows},
+		"a value in both":           {both("build-workspace", "image", "volume-backup"), "and refused values [build-workspace image volume-backup] for kind, " + allows},
+		"an unknown value":          {both("build-workspace", "image", "zip"), "and refused values [build-workspace image zip] for kind, " + allows},
+		"the entry without the note's": {func(p *inventory.Permissions, _ *inventory.PermissionNotes) {
+			a := p.Actions[id]
+			a.Refused = nil
+			p.Actions[id] = a
+		}, "upload.chunk_get has refused values [], its note names [build-workspace image] (run make gen-permissions)"},
+		"the note without the entry's": {func(_ *inventory.Permissions, n *inventory.PermissionNotes) {
+			noteOf(n, id).Refused = nil
+		}, "upload.chunk_get has refused values [build-workspace image], its note names [] (run make gen-permissions)"},
+		"on an action without an argument": {func(p *inventory.Permissions, n *inventory.PermissionNotes) {
+			a := p.Actions["user.delete"]
+			a.Refused = []string{"image"}
+			p.Actions["user.delete"] = a
+			noteOf(n, "user.delete").Refused = a.Refused
+		}, "user.delete has values but no argument"},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			err := mutate(t, c.change)
+			if c.want == "" {
+				if err != nil {
+					t.Fatalf("err = %v, want none", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Errorf("err = %v\nwant %q", err, c.want)
+			}
+		})
+	}
+}
+
+// noteOf is the note of an action in n, to change.
+func noteOf(n *inventory.PermissionNotes, action string) *inventory.PermissionNote {
+	for i := range n.Notes {
+		if n.Notes[i].Action == action {
+			return &n.Notes[i]
+		}
+	}
+	panic("no note of " + action)
+}
+
+func TestPermissionNotes_RefusedOf(t *testing.T) {
+	n := &inventory.PermissionNotes{Notes: []inventory.PermissionNote{
+		{Action: "a.get", Note: "A"},
+		{Action: "b.get", Note: "B", Refused: []string{"x", "y"}},
+	}}
+	for action, want := range map[string]string{"a.get": "", "b.get": "x y", "c.get": ""} {
+		if got := strings.Join(n.RefusedOf(action), " "); got != want {
+			t.Errorf("%s: %q, want %q", action, got, want)
+		}
+	}
+	var none *inventory.PermissionNotes
+	if got := none.RefusedOf("b.get"); got != nil {
+		t.Errorf("no notes: %v", got)
+	}
+}
+
+func TestMarshal_RefusedValues(t *testing.T) {
+	_, p, _ := embedded(t)
+	const line = "argument: kind, values: {project-archive: [projects:export], volume-backup: [volumes:backup]}, refused: [build-workspace, image], credentials:"
+	out := string(p.Marshal())
+	if got := strings.Count(out, line); got != 2 {
+		t.Errorf("%d lines with %q, want chunk_get's and session_download's", got, line)
+	}
+	if got := strings.Count(out, "refused: ["); got != 2 {
+		t.Errorf("%d refused lists, want 2", got)
 	}
 }

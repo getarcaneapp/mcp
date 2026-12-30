@@ -355,7 +355,11 @@ func TestServerLogs_CallerCancels(t *testing.T) {
 }
 
 func TestSnapshotAndActors_SampleGlobalStreams(t *testing.T) {
-	for id, path := range map[string]string{diagnostics.ActionSnapshot: "/api/diagnostics/stream", diagnostics.ActionActorsStream: "/api/diagnostics/actors/stream"} {
+	for id, path := range map[string]string{
+		diagnostics.ActionSnapshot:       "/api/diagnostics/stream",
+		diagnostics.ActionActorsStream:   "/api/diagnostics/actors/stream",
+		diagnostics.ActionDatabaseStream: "/api/diagnostics/database/stream",
+	} {
 		t.Run(id, func(t *testing.T) {
 			deps := depsFor(t, func(w http.ResponseWriter, r *http.Request) {
 				if r.URL.Path != path {
@@ -580,8 +584,8 @@ func lookup(t *testing.T, id string) *toolutil.ActionSpec {
 // its capture), so none mutates, asks for confirmation or carries a note.
 func TestDestructiveClassification(t *testing.T) {
 	specs := diagnostics.Specs()
-	if len(specs) != 12 {
-		t.Fatalf("diagnostics has %d actions, want 12", len(specs))
+	if len(specs) != 13 {
+		t.Fatalf("diagnostics has %d actions, want 13", len(specs))
 	}
 	for _, s := range specs {
 		full := lookup(t, s.ID)
@@ -633,7 +637,7 @@ func TestUsage_V321Facts(t *testing.T) {
 			t.Errorf("%s usage lacks %q:\n%s", c.id, c.want, got)
 		}
 	}
-	for _, id := range []string{diagnostics.ActionActors, diagnostics.ActionGoroutines, diagnostics.ActionSnapshot, diagnostics.ActionActorsStream, diagnostics.ActionServerLogs} {
+	for _, id := range []string{diagnostics.ActionActors, diagnostics.ActionGoroutines, diagnostics.ActionSnapshot, diagnostics.ActionActorsStream, diagnostics.ActionDatabaseStream, diagnostics.ActionServerLogs} {
 		if u := lookup(t, id).Usage; !strings.Contains(u, "Needs diagnostics:read granted globally") {
 			t.Errorf("%s usage does not name diagnostics:read:\n%s", id, u)
 		}

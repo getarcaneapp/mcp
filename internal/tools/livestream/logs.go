@@ -81,7 +81,7 @@ func LogsHandler(idProperty, pathTemplate string) toolutil.Handler {
 			return nil, fmt.Errorf("arcane answered with an error: %s%s", failure, receivedNote("Lines received before it", text))
 		}
 		data := map[string]any{"lines": lines, "count": len(lines), "stopped": string(reason)}
-		return &toolutil.Result{Data: data, Text: logsHeader(len(lines), reason, in.Follow) + "\n\n```\n" + text + "```\n"}, nil
+		return &toolutil.Result{Data: data, Text: logsHeader(len(lines), reason, in.Follow) + "\n\n" + toolutil.Fenced("", text)}, nil
 	}
 }
 

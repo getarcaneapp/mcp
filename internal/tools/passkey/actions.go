@@ -303,7 +303,7 @@ var overlay = toolutil.Overlay{
 	},
 	ActionLoginAvailability: {
 		Usage: "Public check (no credentials) whether any passkey is registered on this Arcane instance's WebAuthn domain (the host of its APP_URL), i.e. whether a passkey login can work at all. It does not say which user, and it is not rate-limited. " +
-			"It is also false (not an error) when Arcane's APP_URL is invalid, in which case every other passkey action fails with 500 'passkey service is unavailable'.",
+			"It is also false (not an error) when Arcane's APP_URL is invalid, such as one with an IP address instead of a domain name, in which case every other passkey action fails with 409 and a reason that names ARCANE_APP_URL (500 'passkey service is unavailable' on an Arcane older than v3.5.1).",
 		RelatedActions: []string{ActionLoginBegin},
 		NextSteps:      []string{"When available is true, a passkey login starts with `passkey.login_begin`."},
 	},

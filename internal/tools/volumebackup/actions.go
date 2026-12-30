@@ -115,7 +115,7 @@ var overlay = toolutil.Overlay{
 		NextSteps: []string{"To put back some of these paths, pass them as paths to `volume_backup.restore` with action restorefiles."},
 	},
 	ActionBrowseFiles: {
-		Usage:          "One directory level of the backup (backupId from volume_backup.list, path relative to the root, default the root) as entries with path, name and isDirectory, paged with start and limit (default 20). search matches full paths case-insensitively across the whole backup, ignoring path." + noSnapshotNote + " The paths returned are what volume_backup.restore with action restorefiles takes.",
+		Usage:          "One directory level of the backup (backupId from volume_backup.list, path relative to the root, default the root) as entries with path, name and isDirectory, paged with start and limit (default 20). search matches full paths case-insensitively across the whole backup, ignoring path. Since Arcane v3.5.1 a path that is not in the backup, or is a file, fails with 404." + noSnapshotNote + " The paths returned are what volume_backup.restore with action restorefiles takes.",
 		RelatedActions: []string{ActionList, ActionFiles, ActionRestore},
 		Params: map[string]toolutil.ParamNote{
 			"backupId": {Description: "ID of the backup to browse, from `volume_backup.list`.", Example: exampleBackupID},
@@ -162,7 +162,7 @@ var overlay = toolutil.Overlay{
 		NextSteps: []string{safetyBackupStep + " A volume created with composeVolume has no safety backup."},
 	},
 	ActionUploadToS3: {
-		Usage:          "Copies an existing succeeded local backup (backupId from volume_backup.list) to an S3 destination (s3DestinationId from s3_destination.list). The returned backup has destination local_s3 and a remoteSnapshotId. A failed or S3-only backup is refused with 400 only successful local volume backups can be uploaded, a backup already on S3 with 409, and a busy volume with " + busyVolumeNote + ". To back up straight to S3 use volume_backup.create with destination s3.",
+		Usage:          "Copies an existing succeeded local backup (backupId from volume_backup.list) to an S3 destination (s3DestinationId from s3_destination.list). The returned backup has destination local_s3 and a remoteSnapshotId. A failed or S3-only backup is refused with 400 only successful local volume backups can be uploaded, a backup already on S3 with 409, and a busy volume with " + busyVolumeNote + ". Since Arcane v3.5.1 a destination that cannot be reached fails with 502, and one that does not answer within 30 seconds with 504. To back up straight to S3 use volume_backup.create with destination s3.",
 		RelatedActions: []string{ActionList, actionS3DestinationList, ActionCreate},
 		Params: map[string]toolutil.ParamNote{
 			"backupId":        {Description: "ID of the backup to copy, from `volume_backup.list`: a succeeded backup with a local copy and no S3 copy yet.", Example: exampleBackupID},

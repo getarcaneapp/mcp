@@ -195,5 +195,5 @@ func attachResult(raw string, sent bool, reason toolutil.StopReason) *toolutil.R
 	if strings.TrimSpace(output) == "" {
 		return &toolutil.Result{Data: data, Text: fmt.Sprintf("%s: it printed nothing meanwhile (%s).\n", header, reason)}
 	}
-	return &toolutil.Result{Data: data, Text: fmt.Sprintf("%s (%s).\n\n```\n%s\n```\n", header, reason, strings.TrimRight(output, "\n"))}
+	return &toolutil.Result{Data: data, Text: fmt.Sprintf("%s (%s).\n\n%s", header, reason, toolutil.Fenced("", strings.TrimRight(output, "\n")))}
 }

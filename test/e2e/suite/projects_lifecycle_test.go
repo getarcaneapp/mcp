@@ -382,6 +382,164 @@ func projWaitLogs(t *T, id string, markers ...string) {
 	})
 }
 
+// projOneShot is a compose file with the service web, which keeps running and
+// has the extra keys web, and the service once, which ends at once with code.
+func projOneShot(code, web string) string {
+	return "services:\n  web:\n    image: busybox:1.37\n    command: [\"sleep\", \"3600\"]\n    stop_signal: SIGKILL\n" + web +
+		"  once:\n    image: busybox:1.37\n    command: [\"sh\", \"-c\", \"exit " + code + "\"]\n"
+}
+
+// Arcane looks at the containers half a second after it started them, and
+// again only while one is starting, so a service may end after its only look.
+// With projAfterOnce web starts once the other service has ended, and with
+// projChecked web is starting until its first check, 30 seconds later.
+const (
+	projAfterOnce = "    depends_on:\n      once:\n        condition: service_completed_successfully\n"
+	projChecked   = "    healthcheck:\n      test: [\"CMD\", \"true\"]\n"
+)
+
+// projOwnJSON is a compose file that is never deployed, whose service typed
+// has every field that compose-go writes to JSON in a form of its own and not
+// as Arcane's document declares it (internal/openapi output_overrides.go).
+const projOwnJSON = `services:
+  typed:
+    image: busybox:1.37
+    mem_limit: 64m
+    stop_grace_period: 90s
+    healthcheck:
+      test: ["CMD", "true"]
+      interval: 30s
+    configs:
+      - {source: conf, target: /conf.txt, mode: 0440}
+    secrets:
+      - {source: pass, target: pass, mode: 0400}
+    ulimits:
+      nproc: 65535
+      nofile: {soft: 20000, hard: 40000}
+    extra_hosts:
+      - "db.test:10.0.0.9"
+      - "six.test:::1"
+    blkio_config:
+      device_read_bps:
+        - {path: /dev/sda, rate: 1mb}
+    build:
+      context: .
+      ssh: [default, "key=/run/agent.sock"]
+      extra_hosts: ["ci.test:10.0.0.8"]
+      secrets:
+        - {source: pass, mode: 0400}
+      ulimits:
+        nproc: 100
+        nofile: {soft: 200, hard: 400}
+configs:
+  conf: {content: hello}
+secrets:
+  pass: {file: ./pass.txt}
+`
+
+// projOwnJSONWant is what Arcane sends for the service typed, by the path of
+// each field in its config.
+var projOwnJSONWant = map[string]string{
+	"mem_limit":            "67108864",
+	"stop_grace_period":    "1m30s",
+	"healthcheck.interval": "30s",
+	"configs":              `[{"mode":"0440","source":"conf","target":"/conf.txt"}]`,
+	"secrets":              `[{"mode":"0400","source":"pass","target":"pass"}]`,
+	"ulimits":              `{"nofile":{"hard":40000,"soft":20000},"nproc":65535}`,
+	"extra_hosts":          `["db.test=10.0.0.9","six.test=::1"]`,
+	"blkio_config":         `{"device_read_bps":[{"Path":"/dev/sda","Rate":"1048576"}],"weight":0}`,
+	"build.ssh":            `["default","key=/run/agent.sock"]`,
+	"build.extra_hosts":    `["ci.test=10.0.0.8"]`,
+	"build.secrets":        `[{"mode":"0400","source":"pass"}]`,
+	"build.ulimits":        `{"nofile":{"hard":400,"soft":200},"nproc":100}`,
+}
+
+// projCheckOwnJSON gives the project the compose file projOwnJSON and checks
+// that the structured result of each action that returns its services has the
+// values Arcane sends: a field the output schema does not take is null there.
+func projCheckOwnJSON(t *T, id string) {
+	t.Helper()
+	updated := t.MustConfirm("project.update", map[string]any{"projectId": id, "composeContent": projOwnJSON})
+	runtime := t.Must("project.runtime", map[string]any{"projectId": id})
+	compose := t.Must("project.compose", map[string]any{"projectId": id})
+	for from, services := range map[string][]map[string]any{
+		"project.update":  projItems(updated, "services"),
+		"project.compose": projItems(compose, "services"),
+		"project.runtime": projItems(runtime, "runtimeServices"),
+	} {
+		if len(services) != 1 {
+			t.Errorf("%s has %d services, want typed alone: %v", from, len(services), services)
+			continue
+		}
+		cfg := services[0]
+		if from == "project.runtime" {
+			cfg, _ = cfg["serviceConfig"].(map[string]any)
+		}
+		for path, want := range projOwnJSONWant {
+			if got := Str(cfg, path); got != want {
+				t.Errorf("%s: %s = %s, want %s", from, path, got, want)
+			}
+		}
+	}
+}
+
+// TestProjects_OneShot deploys a project with a service that ends by itself.
+// Since Arcane v3.5.1 (#5943) exit code 0 is a success, which an older one
+// reported as a failed deploy, and the project then counts as partially
+// running. Another code still fails the deploy. Before the project exists on
+// Docker, its compose file has the values that compose-go writes in a form of
+// its own, durations among them, which the output schemas must take.
+func TestProjects_OneShot(t *testing.T) {
+	EachSurface(t, func(t *T) {
+		pullTestImage(t)
+		id := Str(projCreate(t, t.Name("proj-oneshot"), projOneShot("0", projAfterOnce), "", nil, nil), "id")
+		projCheckOwnJSON(t, id)
+		t.MustConfirm("project.update", map[string]any{"projectId": id, "composeContent": projOneShot("0", projAfterOnce)})
+		for _, step := range []struct {
+			action  string
+			confirm bool
+		}{{"up", false}, {"redeploy", true}} {
+			res := t.MustResult("project.deploy", map[string]any{"projectId": id, "action": step.action}, step.confirm)
+			if Str(res.Data, "status") != "completed" {
+				t.Fatalf("project.deploy %s with a service that exits 0 = %s", step.action, res.Text)
+			}
+			if rt := t.Must("project.runtime", map[string]any{"projectId": id}); Str(rt, "status") != "partially running" || Str(rt, "runningCount") != "1" {
+				t.Fatalf("project.runtime after %s = %v", step.action, rt)
+			}
+		}
+		t.MustConfirm("project.update", map[string]any{"projectId": id, "composeContent": projOneShot("3", projChecked)})
+		if msg := t.MustFail("project.deploy", map[string]any{"projectId": id, "action": "up"}, false); !strings.Contains(msg, "-once-1 exited (3)") {
+			t.Fatalf("project.deploy with a service that exits 3 = %s", msg)
+		}
+	})
+}
+
+// TestProjects_BuildKitOnPodman: Podman has no BuildKit, so since Arcane
+// v3.5.1 (#5981) a Dockerfile that needs it is refused with a message that
+// says so, while a plain one builds.
+func TestProjects_BuildKitOnPodman(t *testing.T) {
+	EachSurfaceWith(t, Options{Env: Podman}, func(t *T) {
+		pullTestImage(t)
+		name := t.Name("proj-podbuild")
+		image := "localhost/" + name + "-img:e2e"
+		compose := "services:\n  plain:\n    build: ./plain\n    image: " + image + "\n  kit:\n    build: ./kit\n    image: " + image + "-kit\n"
+		id := Str(projCreate(t, name, compose, "", nil, map[string]string{
+			"plain/Dockerfile": "FROM docker.io/library/busybox:1.37\nRUN echo " + name + " > /built.txt\n",
+			"kit/Dockerfile":   "FROM docker.io/library/busybox:1.37\nRUN --mount=type=cache,target=/c echo " + name + " > /built.txt\n",
+		}), "id")
+		t.Cleanup("image.delete", map[string]any{"imageId": image, "force": true})
+		if msg := t.MustFail("project.build", map[string]any{"projectId": id, "services": []any{"kit"}, "load": true}, false); !strings.Contains(msg, "this Dockerfile needs BuildKit, which Podman does not provide") {
+			t.Fatalf("project.build of a BuildKit Dockerfile on Podman = %s", msg)
+		}
+		if res := t.Must("project.build", map[string]any{"projectId": id, "services": []any{"plain"}, "load": true}); Str(res, "status") != "completed" {
+			t.Fatalf("project.build on Podman = %v", res)
+		}
+		if FindItem(Items(t.Must("image.list", map[string]any{"search": name + "-img"})), "repoTags", image) == nil {
+			t.Fatalf("built image %s not listed on Podman", image)
+		}
+	})
+}
+
 // TestProjects_Build builds a project's image from a Dockerfile in its
 // workspace.
 func TestProjects_Build(t *testing.T) {

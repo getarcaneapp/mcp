@@ -425,14 +425,16 @@ before its own Arcane has accepted its key (D56,
 - **Secrets in tool results.** A tool call returns Arcane's complete value,
   environment values and Compose files included, to whoever holds the key
   (D20). Only data resources redact.
-- **Commands inside containers.** `container.exec` is not confirmed. It runs
-  any command the caller names in a running container, which can destroy data
-  as surely as a destructive action, but it counts as a write, so it never
-  asks for `confirm: true` or an elicitation answer: the command is already
-  what the caller asked for, and confirming every exec would ask twice for it.
-  Read-only mode removes it, safe mode previews it, and
-  `ARCANE_MCP_EXCLUDE_TOOLS=container.exec` removes it on its own. The
-  maintainer accepted this on 5 November 2026 (D54).
+- **Commands inside containers.** `container.exec` and
+  `container.exec_command` are not confirmed. They run any command the caller
+  names in a running container, which can destroy data as surely as a
+  destructive action, but they count as writes, so they never ask for
+  `confirm: true` or an elicitation answer: the command is already what the
+  caller asked for, and confirming every exec would ask twice for it.
+  Read-only mode removes them, safe mode previews them, and
+  `ARCANE_MCP_EXCLUDE_TOOLS=container.exec` removes both and nothing else.
+  Excluding only `container.exec_command` leaves `container.exec`. The
+  maintainer accepted this for `container.exec` on 5 November 2026 (D54).
 - **The credential's own reach.** An operator key with an administrator role
   makes every client that runs as the operator an administrator.
 - **Unauthenticated HTTP.** A token-mode listener without

@@ -24,7 +24,8 @@ type Options struct {
 	// ReadOnly removes every mutating action.
 	ReadOnly bool
 	// Exclude removes actions by canonical ID, by domain, or by the tool name
-	// of any surface (arcane_container, arcane_container_delete).
+	// of any surface (arcane_container, arcane_container_delete). An entry
+	// that names an action also removes those declared ExcludedWith it.
 	Exclude []string
 }
 
@@ -138,13 +139,16 @@ func (n declaredNames) claim(id string) error {
 }
 
 // place puts s among the actions served or, when an exclusion names it or
-// read-only mode removes it, among those withheld.
+// the action it is excluded with, or read-only mode removes it, among those
+// withheld.
 func (c *Catalog) place(s *toolutil.ActionSpec, exclude exclusions, readOnly bool) {
 	name, metaTool := IndividualToolName(s.ID), MetaToolName(s.Domain)
 	withheldAliases := []string{name, metaTool + "." + s.Action, s.OperationID}
 	switch {
 	case exclude.match(s.ID, s.Domain, metaTool, name):
 		c.withhold(s.ID, WithheldExcluded, withheldAliases)
+	case s.ExcludedWith != "" && exclude.match(s.ExcludedWith, IndividualToolName(s.ExcludedWith)):
+		c.withhold(s.ID, withheldWith(s.ExcludedWith), withheldAliases)
 	case readOnly && s.Mutating:
 		c.withhold(s.ID, WithheldReadOnly, withheldAliases)
 	default:
@@ -228,11 +232,18 @@ func (c *Catalog) WithheldAction(name string) (id, reason string, ok bool) {
 	return id, reason, true
 }
 
-// Why an action is withheld: the reasons Withheld returns.
+// Why an action is withheld: the reasons Withheld returns, with
+// withheldWith's.
 const (
 	WithheldExcluded = "excluded by the server configuration (ARCANE_MCP_EXCLUDE_TOOLS)"
 	WithheldReadOnly = "the server runs in read-only mode (ARCANE_MCP_READ_ONLY)"
 )
+
+// withheldWith is why an action is withheld when the configuration excludes
+// only other, the action it is excluded with (ActionSpec.ExcludedWith).
+func withheldWith(other string) string {
+	return WithheldExcluded + ", which excludes " + other + ", and this action can do the same"
+}
 
 // WithheldMessage is how a surface refuses a call that names a withheld
 // action: its canonical ID (whatever name the caller used) and the reason,

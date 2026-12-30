@@ -38,8 +38,10 @@ const (
 	contentNote = "id (25 hex digits), createdAt, updatedAt and spec: name, driver (name, and options such as the file driver's path) and labels when it has any"
 
 	// notDetectedNote: the runtime detection every service call starts
-	// with (internal/podman/service.go detect, common/errors.go:76-77).
-	notDetectedNote = " On a Docker environment Arcane answers 400 Podman was not detected on this environment, and 503 when the Podman engine's API cannot be reached."
+	// with (internal/podman/service.go detect, common/errors.go:84), whose
+	// text ends with "on this agent" since v3.5.1 and "on this environment"
+	// before (#6032).
+	notDetectedNote = " On a Docker environment Arcane answers 400 Podman was not detected, and 503 when the Podman engine's API cannot be reached."
 
 	// notFoundNote: Podman's 404 (compat/secrets.go:80 and :112 through
 	// utils.SecretNotFound), kept by Arcane's client (pkg/podman/client.go
@@ -125,16 +127,17 @@ var overlay = toolutil.Overlay{
 		// handler.go:88-96, service.go:75-81 (replace false),
 		// pkg/podman/secrets.go:34-64. Podman's libpod create answers
 		// 500 for every failure (libpod/secrets.go:47-50), which Arcane
-		// keeps as 500: name in use (secrets.go:191-193),
-		// validateSecretName (:332-337), the size check (:174-176) and
-		// getDriver (:340-353), all seen live.
+		// keeps as 500: validateSecretName (secrets.go:332-337), the size
+		// check (:174-176) and getDriver (:340-353), all seen live. A name
+		// in use (:191-193) is a 409 of Arcane's own since v3.5.1
+		// (pkg/podman/secrets.go:65, #6024), before a 500 too.
 		Usage: "Creates a Podman secret from name and data (the value as plain text, never returned by any action), with optional driver, driverOptions and labels. Returns only its id. " +
-			"Podman refuses with 500 a name already in use (secret name in use: replace a secret with podman_secret.update instead), a name with =, / or , or of more than 253 characters (invalid secret name), a value of 512000 bytes or more and an unknown driver. " +
+			"A name already in use is refused with 409 (Arcane older than v3.5.1 answers 500 secret name in use): replace a secret with podman_secret.update instead. Podman refuses with 500 a name with =, / or , or of more than 253 characters (invalid secret name), a value of 512000 bytes or more and an unknown driver. " +
 			"Containers use the secret by its name, such as a Secret= line in a quadlet or podman run --secret: " + containersNote + "." + eventNote + notDetectedNote + " Needs podman-secrets:create.",
 		Aliases:        []string{"podman secret create"},
 		RelatedActions: []string{ActionList, ActionUpdate, "podman_quadlet.create"},
 		Params: map[string]toolutil.ParamNote{
-			"name":          {Description: "Name of the new secret: 1 to 253 characters without =, / or , (Podman answers 500 invalid secret name otherwise). Containers and the other podman_secret actions refer to the secret by it. A name already in use is refused with 500 secret name in use. Avoid . and .., which this server refuses as a secretId.", Example: exampleSecretName},
+			"name":          {Description: "Name of the new secret: 1 to 253 characters without =, / or , (Podman answers 500 invalid secret name otherwise). Containers and the other podman_secret actions refer to the secret by it. A name already in use is refused with 409, or with 500 secret name in use by Arcane older than v3.5.1. Avoid . and .., which this server refuses as a secretId.", Example: exampleSecretName},
 			"data":          {Description: "The secret's value as plain text, " + dataNote, Example: exampleSecretValue},
 			"driver":        {Description: driverNote, Example: exampleDriver},
 			"driverOptions": {Description: driverOptionsNote},

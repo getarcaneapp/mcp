@@ -73,11 +73,11 @@ var overlay = toolutil.Overlay{
 		Usage: "Prunes several resource types of one environment in one call. Each is an object {mode, until}: containers none|stopped|olderThan, images none|dangling|all|olderThan, " +
 			"volumes none|anonymous|all (all also removes unused named volumes), networks none|unused|olderThan, buildCache none|unused|all|olderThan. " +
 			"Modes are spelled exactly: since Arcane v3.3.0 an unknown one is refused with 422, an older Arcane does not refuse it (a volumes mode other than anonymous prunes named volumes too), so this server refuses it before calling. " +
-			"until is required with olderThan (a duration such as 24h or a timestamp). Omitted resources are left alone. Containers go first, then the other types together. " +
+			"until is required with olderThan (a duration such as 24h or a timestamp). Omitted resources are left alone (but on Podman a buildCache prune takes untagged images too). Containers go first, then the other types together. " +
 			"Runs in the background and returns only an activityId (an already running prune of the environment returns its activityId instead). Follow its status, messages and errors with activity.get. Needs system:prune.",
 		Aliases:        []string{"docker system prune", "clean up docker", "free disk space"},
 		RelatedActions: []string{ActionDiskUsage, "activity.get", "image.prune", "volume.prune", "network.prune", "container.list"},
-		ConfirmNote:    &toolutil.ConfirmNote{Text: "Everything the options select goes on the whole environment, not only what this conversation created, and pruned volumes lose their data."},
+		ConfirmNote:    &toolutil.ConfirmNote{Text: "Everything the options select goes on the whole environment, not only what this conversation created, and pruned volumes lose their data. On a Podman host a buildCache prune of any mode is Podman's image prune: it also removes the untagged images no container uses, even when images is left out."},
 		Params: map[string]toolutil.ParamNote{
 			"containers":       {Description: "How to prune stopped containers. Left out (or mode none), containers are kept. Containers go first, before the other resource types, so what they used can go too."},
 			"containers.mode":  {Description: "none keeps containers, stopped removes every stopped container (Docker's container prune), olderThan only the stopped ones created before until. Since Arcane v3.5.0 a stopped container that a Podman quadlet manages is kept.", Example: "stopped"},
@@ -90,8 +90,13 @@ var overlay = toolutil.Overlay{
 			"networks":         {Description: "How to prune networks. Left out (or mode none), networks are kept."},
 			"networks.mode":    {Description: "none keeps networks, unused removes every network without a running container (Docker's network prune, so also networks only stopped containers use, which then fail to start), olderThan only the unused ones created before until.", Example: "unused"},
 			"networks.until":   {Description: untilNote, Example: "24h"},
-			"buildCache":       {Description: "How to prune the build cache. Left out (or mode none), the build cache is kept."},
-			"buildCache.mode":  {Description: "none keeps the cache, unused runs Docker's build cache prune (dangling records), all removes every unused cache record (like docker builder prune --all), olderThan removes the records unused would remove that were last used before until.", Example: "unused"},
+			// children/prune/service.go executePruneCache and
+			// pkg/podman/client.go PruneBuildCache (v3.5.1, #5870): POST
+			// /images/prune, with buildcache true for mode all. Podman
+			// 5.8.2 removed the untagged images with unused and all, seen
+			// live (TestPodman_V3BuildCachePrune).
+			"buildCache":       {Description: "How to prune the build cache. Left out (or mode none), the build cache is kept. Podman keeps its build cache as untagged images: since Arcane v3.5.1 every mode there runs Podman's image prune, which removes the untagged images no container uses, whatever made them, and an older Arcane or agent removes nothing there."},
+			"buildCache.mode":  {Description: "none keeps the cache, unused runs Docker's build cache prune (dangling records), all removes every unused cache record (like docker builder prune --all), olderThan removes the records unused would remove that were last used before until. On Podman unused removes the untagged images no container uses, olderThan only those created before until, and all also the caches of RUN --mount=type=cache, which needs Podman 5.3 or later (an older one fails that part, as the activity shows).", Example: "unused"},
 			"buildCache.until": {Description: untilNote, Example: "72h"},
 		},
 		Example: map[string]any{
@@ -120,7 +125,7 @@ var overlay = toolutil.Overlay{
 	},
 	ActionConvertDockerRun: {
 		Usage: "Pass dockerRunCommand, a full 'docker run ...' command line. Nothing is created or run. Returns dockerCompose (YAML), envVars (env-file text) and serviceName. " +
-			"A command line Arcane cannot parse answers 400 Failed to parse docker run command, and one it parses but cannot convert 500. Feed the result to project.create to deploy it as a Compose project. Needs containers:create.",
+			"A command line Arcane cannot parse or convert answers 400 Failed to convert docker run command with the reason. Arcane older than v3.5.1 answers 400 Failed to parse docker run command without it, and 500 for one it parses but cannot convert. Feed the result to project.create to deploy it as a Compose project. Needs containers:create.",
 		Aliases:        []string{"docker run to compose", "composerize"},
 		RelatedActions: []string{"project.create", "container.create", "container.generate_compose"},
 		Params: map[string]toolutil.ParamNote{
@@ -187,9 +192,9 @@ var overlay = toolutil.Overlay{
 	ActionUpgradeJobStart: {
 		Description: "Upgrade Arcane on the environments named, the manager last",
 		Usage: "Starts an upgrade job on the manager for exactly the environments environmentIds lists (0 is the manager, which restarts last). The job always runs on the manager, whatever environment the server is configured with. " +
-			"Remote environments go first, up to 16 at a time, each sent the manager's newest version, and an agent that cannot be reached is marked skipped_offline. Since Arcane v3.3.0 an environment, the manager included, that already runs the newest version is marked up_to_date and left alone. " +
+			"Remote environments go first, up to 16 at a time, each sent the manager's newest version, and an agent that cannot be reached is marked skipped_offline. Since Arcane v3.3.0 an environment, the manager included, that already runs the newest version is marked up_to_date and left alone, and since Arcane v3.5.1 up_to_date is also the status of an agent whose image was the same after the pull (failed before). " +
 			"Since Arcane v3.2.0 the list travels in the request path and there is no upgrade-everything call: list every environment to upgrade, from environment.list. The list is sent in the body too, which Arcane v3.0.x and v3.1.x read (they would upgrade every enabled environment without it) and v3.2.0 and later ignore. On those older releases only a list of one environment works, as their path names one environment. " +
-			"An unknown or disabled environment answers 400 naming it, and a job already running 409. The manager is left out of the job when its local Docker is disabled (ARCANE_LOCAL_DOCKER_ENABLED=false), and a list of only the manager then fails with no environments to upgrade. " +
+			"An unknown or disabled environment answers 400 naming it, and a job already running 409. The manager is left out of the job when its local Docker is disabled (ARCANE_LOCAL_DOCKER_ENABLED=false), and a list of only the manager then fails with 400, as there is nothing to upgrade. " +
 			"Needs system:upgrade in every listed environment, checked again when the job runs. Every call needs confirm=true. Returns the job with its id, status and per-environment results. " +
 			"Follow it with system.upgrade_job_get, or watch the manager's own progress with system.upgrade_progress.",
 		Aliases:        []string{"upgrade all environments", "update fleet", "update all"},
@@ -220,6 +225,8 @@ var overlay = toolutil.Overlay{
 		Usage: "Listens for a window (seconds, default 5, at most 120, or until maxEvents) to the self-upgrade progress of the Arcane instance serving environmentId (an agent's through its tunnel), as server-sent events: " +
 			"type stage, progress, log or done, with percent, message, fromVersion, toVersion and replay. While an upgrade runs it replays the events so far (replay true) and then follows new ones until done. " +
 			"After an upgrade that ended without restarting the instance (it failed, or the image was already the newest), it replays that upgrade's events, the last one done, and ends. " +
+			// progressFeed.finish (children/upgrade/helpers.go, v3.5.1).
+			"When the image was already the newest, that done event has since Arcane v3.5.1 percent 100, no message and toVersion equal to fromVersion, where an older Arcane says that the upgrader exited without restarting it. " +
 			"On an instance that has run no upgrade since it started, the stream ends at once: the lines of an upgrade log written in the last 15 minutes, if any, as replayed log events, then one done event with percent 100 and toVersion the running version. " +
 			"Returns the events received with why collection stopped. Use system.upgrade_job_get for a job's overall state. Needs system:read.",
 		Aliases:        []string{"upgrade log", "watch upgrade"},

@@ -74,6 +74,8 @@ var methodExceptions = map[string]string{
 	"upload.session_download": "streams a project-archive session's file and deletes the session once the whole file was sent " +
 		"(UploadHandler.DownloadSession, Arcane v3.2.0), so a second call finds nothing",
 	"container.exec": "a WebSocket upgrade (GET) that runs a command in the container, which can change anything inside it",
+	"container.exec_command": "a WebSocket upgrade (GET) that runs a command in the container, which can change anything inside it " +
+		"(ContainerTerminal's exec branch, Arcane v3.5.1)",
 	"container.attach": "a WebSocket upgrade (GET) that can write to the standard input of the container's main process " +
 		"(ContainerAttach, Arcane v3.4.0)",
 	"image_update.check_by_id": "Arcane stores the check's result as the image's update record and logs an activity and an event " +
@@ -311,12 +313,10 @@ type rawSpec struct {
 //     of a request: an input leaves them out (and out of required), except
 //     the body of fullRecordOps, whose handler reads them;
 //   - types.EnvironmentTag decorates every listed entity with
-//     environmentId and environmentName, readOnly since v3.2.1 (#5170), so
-//     the readOnly rule above covers them;
-//   - v3.1.1's multi-environment members of an entity answered whole
-//     (types/jobschedule.go: environments, "Per-environment ... behind a
-//     multi-environment response", and failedEnvironments) are results:
-//     no input either;
+//     environmentId and environmentName, readOnly since v3.2.1 (#5170), and
+//     the multi-environment members of an entity answered whole
+//     (types/jobschedule.go: environments and failedEnvironments) are
+//     readOnly since v3.5.1, so the readOnly rule above covers them;
 //   - a required query parameter that allows one string is sent, not asked
 //     for (Arcane v3's ?action=test);
 //   - HTTP conditional request headers serve a browser's cache: no input.
@@ -328,37 +328,19 @@ var (
 	conditionalHeader = map[string]bool{"If-Match": true, "If-None-Match": true, "If-Modified-Since": true, "If-Unmodified-Since": true}
 )
 
-// envelopeDecoration reports environments and failedEnvironments of an
-// entity answered whole, by their texts (types/base.go:63-64 and the
-// entities' own).
-func envelopeDecoration(name string, m map[string]any) bool {
-	desc, _ := m["description"].(string)
-	switch name {
-	case "environments":
-		return strings.HasPrefix(desc, "Per-environment ") && strings.HasSuffix(desc, " behind a multi-environment response")
-	case "failedEnvironments":
-		return desc == "Environments whose results are missing from a multi-environment response"
-	}
-	return false
-}
-
 // dropUnsentProperties deletes from props what a request does not send (see
 // writeView) and returns the names that cannot be required.
 func dropUnsentProperties(props map[string]any, keepReadOnly bool) map[string]bool {
 	notRequired := map[string]bool{"$schema": true}
 	delete(props, "$schema")
 	for name, ps := range props {
-		m := mapOf(ps)
-		switch {
-		case envelopeDecoration(name, m):
-			delete(props, name)
-			notRequired[name] = true
-		case m["readOnly"] == true:
-			if !keepReadOnly {
-				delete(props, name)
-			}
-			notRequired[name] = true
+		if mapOf(ps)["readOnly"] != true {
+			continue
 		}
+		if !keepReadOnly {
+			delete(props, name)
+		}
+		notRequired[name] = true
 	}
 	return notRequired
 }
@@ -678,35 +660,6 @@ type inputException struct {
 // inputExceptions are the properties a hand-written input schema departs
 // from its Arcane operation on purpose, by action ID then property name.
 var inputExceptions = map[string]map[string]inputException{
-	"api_key.update": {
-		"description": {
-			facets: []string{"type"},
-			reason: "null clears the description: UpdateApiKey keeps a field only when the body leaves it out (types.SubmittedBody, " +
-				"backend/internal/apikey/service.go UpdateApiKey at Arcane v3.2.1) and the web UI sends null, but Arcane's schema types it as a plain string",
-		},
-		"expiresAt": {
-			facets: []string{"type"},
-			reason: "null removes the expiry (UpdateApiKey keeps it only when the body leaves it out, seen live on v3.2.1, " +
-				"and api-key-form-sheet.svelte sends null for no expiry): with Arcane's plain string type no call could make a key stop expiring",
-		},
-	},
-	"federated_credential.update": {
-		"description": {
-			facets: []string{"type"},
-			reason: "null clears the description: Update keeps a field only when the body leaves it out (types.SubmittedBody, " +
-				"backend/internal/federated/service.go:229-242 at Arcane v3.2.1, seen live) and the web UI sends null, but Arcane's schema types it as a plain string",
-		},
-		"environmentId": {
-			facets: []string{"type"},
-			reason: "null removes the environment scope (Update keeps the field only when the body leaves it out, seen live on v3.2.1) " +
-				"and federated-credential-form-sheet.svelte sends null for every environment, but Arcane's schema types it as a plain string",
-		},
-		"expiresAt": {
-			facets: []string{"type"},
-			reason: "null removes the expiry (Update keeps it only when the body leaves it out, seen live on v3.2.1, " +
-				"and federated-credential-form-sheet.svelte sends null for no expiry): with Arcane's plain string type no call could make a rule stop expiring",
-		},
-	},
 	"swarm_service.update": {
 		"spec": {
 			facets: []string{"$ref"},
@@ -737,14 +690,6 @@ var inputExceptions = map[string]map[string]inputException{
 			reason: "the hand schema (livestream.SSEInput, with its own window inputs seconds and maxEvents) declares a plain integer " +
 				"and the handler sends limit only above 0. Arcane's documented default 0 would mislead: the activity stream producers " +
 				"(backend/internal/activity/handler.go:250 at Arcane v3.0.1) turn 0 or less into 50 and cap any value at 100, so an omitted limit means 50",
-		},
-	},
-	"oidc.role_mapping_update": {
-		"environmentId": {
-			facets: []string{"type"},
-			reason: "null makes the mapping global: UpdateOidcRoleMapping keeps a field only when the body leaves it out (types.SubmittedBody, " +
-				"backend/internal/oidc/handler.go:387-414 at Arcane v3.2.1) and the web UI sends null when its form clears the environment, " +
-				"but Arcane's schema types it as a plain string, so no call could make a scoped mapping global",
 		},
 	},
 	"user.create": userIgnoredFields,

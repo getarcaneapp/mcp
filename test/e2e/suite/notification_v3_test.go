@@ -609,14 +609,14 @@ func (s *ntSurface) gitStack(t *T) {
 	s.line(t, s.log, "POST", "Deployment successful", "Project: "+stack, "Source: Git Sync")
 }
 
-// failures checks the delivery failures: a test is a 500 with the URL cut
-// to its host, a dispatch with nothing delivered is a 500 and logs a
-// failed event.
+// failures checks the delivery failures: a test is a 502 (since Arcane
+// v3.5.1) with the URL cut to its host, a dispatch with nothing delivered is
+// a 500 and logs a failed event.
 func (s *ntSurface) failures(t *T) {
 	t.Helper()
 	s.upsert(t, true, ntConfig(s.fail, ntAllEvents()))
 	s.clear()
-	msg := ntFail(t, "notification.test", map[string]any{"provider": "generic"}, false, "500", "Failed to send test notification")
+	msg := ntFail(t, "notification.test", map[string]any{"provider": "generic"}, false, "502 Bad Gateway", "Failed to send test notification")
 	if strings.Contains(msg, "/cgi-bin/fail") {
 		t.Fatalf("notification.test failure shows the webhook path: %q", msg)
 	}
@@ -637,7 +637,9 @@ func (s *ntSurface) failures(t *T) {
 func (s *ntSurface) checks(t *T) {
 	t.Helper()
 	s.upsert(t, true, ntConfig(s.hook, ntAllEvents()))
-	ntFail(t, "notification.settings_upsert", map[string]any{"provider": "nope", "enabled": true, "config": ntConfig(s.hook, nil)}, true, "400", "invalid provider")
+	// The provider is an enum of the spec since Arcane v3.5.1, so this
+	// server refuses an unknown one and names the eleven.
+	ntFail(t, "notification.settings_upsert", map[string]any{"provider": "nope", "enabled": true, "config": ntConfig(s.hook, nil)}, true, "invalid params", "provider", "googlechat")
 	bad := ntConfig(s.fail, nil)
 	bad["payloadTemplate"] = "{{.title"
 	ntFail(t, "notification.settings_upsert", map[string]any{"provider": "generic", "enabled": true, "config": bad}, true, "400", "payload template")
@@ -690,7 +692,7 @@ func (s *ntSurface) templates(t *T) {
 	subject := "{{.Event}} on {{.Environment}}: {{.Title}}"
 	body := `<p class="mcpe2e">{{.Event}} {{.Title}}</p>{{range .Rows}}<i>{{.Label}}={{.Value}}</i>{{end}}`
 	for typ, want := range map[string][]string{
-		"simple":                {"test", "Environment="},
+		"simple":                {"test", "Agent="},
 		"image-update":          {"image_update", "nginx:latest"},
 		"metrics-alert":         {"metrics_alert", "Threshold=90%"},
 		"container-event":       {"container_died", "test-container"},
@@ -724,7 +726,7 @@ func (s *ntSurface) templates(t *T) {
 		maps.Copy(config, extra)
 		return map[string]any{"provider": "email", "enabled": false, "config": config}
 	}
-	t.Cleanup("notification.settings_delete", map[string]any{"provider": "email"})
+	platformCleanup(t, "notification.settings_delete", map[string]any{"provider": "email"})
 	ntFail(t, "notification.settings_upsert", email(map[string]any{"bodyTemplate": "{{.Nothing}}"}), true, "400", "body template failed")
 	ntFail(t, "notification.settings_get", map[string]any{"provider": "email"}, false, "404")
 	t.MustConfirm("notification.settings_upsert", email(map[string]any{"subjectTemplate": subject, "bodyTemplate": body}))
@@ -751,7 +753,7 @@ func (s *ntSurface) credentials(t *T) {
 		t.Logf("a googlechat provider is saved on manager a: the credential round trip is not run")
 		return
 	}
-	t.Cleanup("notification.settings_delete", map[string]any{"provider": "googlechat"})
+	platformCleanup(t, "notification.settings_delete", map[string]any{"provider": "googlechat"})
 	url := s.hook + "?key=mcpe2e&token=mcpe2e"
 	up := t.MustConfirm("notification.settings_upsert", map[string]any{"provider": "googlechat", "enabled": false, "config": map[string]any{"webhookUrl": url}})
 	if Str(up, "provider") != "googlechat" || Str(up, "config.webhookUrl") != "" {
@@ -789,7 +791,7 @@ func (s *ntSurface) ntfy(t *T) {
 		t.Logf("an ntfy provider is saved on manager a: its password and host rules are not run")
 		return
 	}
-	t.Cleanup("notification.settings_delete", map[string]any{"provider": "ntfy"})
+	platformCleanup(t, "notification.settings_delete", map[string]any{"provider": "ntfy"})
 	const host = "ntfy.mcpe2e.invalid"
 	args := func(extra map[string]any) map[string]any {
 		config := map[string]any{"topic": "mcpe2e", "username": "mcpe2e", "autoPriority": true}
@@ -823,7 +825,8 @@ func (s *ntSurface) ntfy(t *T) {
 }
 
 // remove checks the delete: refused without confirm, with the note, then
-// gone; a name never saved still reports success.
+// gone; a second delete and a name never saved are not found (since Arcane
+// v3.5.1).
 func (s *ntSurface) remove(t *T) {
 	t.Helper()
 	ntFail(t, "notification.settings_delete", map[string]any{"provider": "generic"}, false, ntConfirmDelete)
@@ -833,7 +836,9 @@ func (s *ntSurface) remove(t *T) {
 	}
 	ntFail(t, "notification.settings_get", map[string]any{"provider": "generic"}, false, "404")
 	ntFail(t, "notification.test", map[string]any{"provider": "generic"}, false, "400", "please save your generic settings")
-	t.MustConfirm("notification.settings_delete", map[string]any{"provider": ntName(t, "never-saved")})
+	for _, provider := range []string{"generic", ntName(t, "never-saved")} {
+		ntFail(t, "notification.settings_delete", map[string]any{"provider": provider}, true, "404", "no notification settings are saved for "+provider)
+	}
 }
 
 // TestNotificationV3 drives every notification action on every surface
@@ -845,7 +850,7 @@ func TestNotificationV3(t *testing.T) {
 	EachSurface(t, func(t *T) {
 		s := ntOn(t, run)
 		s.absent(t)
-		t.Cleanup("notification.settings_delete", map[string]any{"provider": "generic"})
+		platformCleanup(t, "notification.settings_delete", map[string]any{"provider": "generic"})
 		s.save(t)
 		s.samples(t)
 		s.kinds(t)

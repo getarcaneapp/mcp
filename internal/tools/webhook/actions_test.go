@@ -308,3 +308,12 @@ func TestServedText_D47(t *testing.T) {
 		}
 	}
 }
+
+// TestUsage_UpdaterName: the target name of a webhook that runs the updater
+// (backend/internal/webhook/service.go) changed in Arcane v3.5.1.
+func TestUsage_UpdaterName(t *testing.T) {
+	const want = "or Agent updater, which an Arcane older than v3.5.1 calls Environment updater"
+	if usage := spec(t, webhook.ActionList).Usage; !strings.Contains(usage, want) {
+		t.Errorf("webhook.list usage lacks %q: %s", want, usage)
+	}
+}

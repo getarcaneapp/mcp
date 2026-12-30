@@ -4,9 +4,15 @@
 package environment_test
 
 import (
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/jmrplens/arcane-mcp/v3/internal/arcane"
+	"github.com/jmrplens/arcane-mcp/v3/internal/tools"
+	"github.com/jmrplens/arcane-mcp/v3/internal/tools/actioncatalog"
 	"github.com/jmrplens/arcane-mcp/v3/internal/tools/environment"
 	"github.com/jmrplens/arcane-mcp/v3/internal/toolutil"
 )
@@ -66,12 +72,12 @@ func TestUsage_V321Notes(t *testing.T) {
 		environment.ActionCreate:                   {"only name and enabled", "starts pending", "the ID appended"},
 		environment.ActionUpdate:                   {"refuses its agent token", "re-tested in the background"},
 		environment.ActionDelete:                   {"federated credentials", "global variables and (since Arcane v3.5.0) variable providers scoped to it alone", "bound enrollment token", "role assignments", "cannot be deleted (400)"},
-		environment.ActionTest:                     {"since Arcane v3.4.2, it answers with the probe's reason as the error's detail", "503 for docker ping failed", "agent reported that its Docker daemon is not responsive", "500 for the environment rejected the access token", "older releases answer 500 unexpected error occurred", "stays pending"},
-		environment.ActionVersion:                  {"502", "a pending one stays pending"},
-		environment.ActionDeploymentSnippets:       {"single-use enrollment token", "ARCANE_APP_URL", "ARCANE_AGENT_TRANSPORT=auto", "one still unused stops working", "No private key ever leaves the agent"},
+		environment.ActionTest:                     {"since Arcane v3.4.2, it answers with the probe's reason as the error's detail", "503 for docker ping failed", "agent reported that its Docker daemon is not responsive", "500 for an access token the agent rejected", "older releases answer 500 unexpected error occurred", "stays pending"},
+		environment.ActionVersion:                  {"502", "a pending one stays pending", "Set releaseNotes to false for a short answer"},
+		environment.ActionDeploymentSnippets:       {"single-use enrollment token", "ARCANE_APP_URL", "ARCANE_AGENT_TRANSPORT=auto", "since Arcane v3.5.1 they always pull that image first", "one still unused stops working", "No private key ever leaves the agent"},
 		environment.ActionMtlsBundleDownload:       {"<name>-<id>.pem", "private key is not in it"},
 		environment.ActionMtlsFileDownload:         {"ca.crt", "agent.crt", "no private key"},
-		environment.ActionPair:                     {"not in pending status", "not linked to an environment", "401", "since Arcane v3.5.0, the plugins the manager distributes"},
+		environment.ActionPair:                     {"not in pending status", "not linked to an agent\" (\"to an environment\" before Arcane v3.5.1)", "401", "since Arcane v3.5.0, the plugins the manager distributes"},
 		environment.ActionEnroll:                   {"environment goes back to pending", "invalid enrollment token", "Nothing is spent", "Agent when it is empty"},
 		environment.ActionEnrollmentTokenSecretGet: {"environments:pair"},
 		environment.ActionTunnelRestart:            {"restarted by user", "30 seconds", "409"},
@@ -89,6 +95,50 @@ func TestUsage_V321Notes(t *testing.T) {
 	}
 	if note := spec(t, environment.ActionList).ParamNotes["sort"].Description; !strings.Contains(note, "by id") {
 		t.Errorf("list sort note = %q", note)
+	}
+}
+
+// releaseNotes of environment.version goes out as the query parameter, and
+// left out it is not sent, which Arcane reads as true (environment/handler.go
+// GetVersion at v3.5.1). The estate has no release to show it with.
+func TestVersion_ReleaseNotes(t *testing.T) {
+	cat, err := tools.BuildCatalog(actioncatalog.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	version, ok := cat.Lookup(environment.ActionVersion)
+	if !ok {
+		t.Fatal("environment.version missing")
+	}
+	const want = "false leaves the release notes of the newest version out of the answer. Default true. Since Arcane v3.5.1: an older manager or agent ignores it and sends them."
+	if note := version.ParamNotes["releaseNotes"].Description; note != want {
+		t.Errorf("releaseNotes note = %q, want %q", note, want)
+	}
+	for name, tt := range map[string]struct {
+		args map[string]any
+		want string
+	}{
+		"left out": {map[string]any{"environmentId": "e1"}, ""},
+		"false":    {map[string]any{"environmentId": "e1", "releaseNotes": false}, "releaseNotes=false"},
+		"true":     {map[string]any{"environmentId": "e1", "releaseNotes": true}, "releaseNotes=true"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var got string
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				got = r.URL.Path + "?" + r.URL.RawQuery
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = io.WriteString(w, `{"currentVersion":"v3.5.1"}`)
+			}))
+			defer srv.Close()
+			c, clientErr := arcane.New(arcane.Options{BaseURL: srv.URL, APIKey: "k"})
+			if clientErr != nil {
+				t.Fatal(clientErr)
+			}
+			_, runErr := version.Run(t.Context(), &toolutil.Deps{Client: c, EnvironmentID: "0"}, tt.args)
+			if path := "/api/agents/e1/version?" + tt.want; runErr != nil || got != path {
+				t.Errorf("requested %s, err %v, want %s", got, runErr, path)
+			}
+		})
 	}
 }
 

@@ -107,7 +107,7 @@ func ExecHandler(pathTemplate string) toolutil.Handler {
 			return nil, err
 		}
 		_ = conn.Close(websocket.StatusNormalClosure, "")
-		reportExecEnd(ctx, len(raw), timedOut)
+		reportExecEnd(ctx, len(raw), timedOut, "terminal output")
 		return execResult(raw, f, timedOut, window)
 	}
 }
@@ -122,8 +122,8 @@ func execWindow(seconds int) time.Duration {
 }
 
 // reportExecEnd is the last progress notification of a call that asked for
-// them: how the command ended and how many bytes the terminal printed.
-func reportExecEnd(ctx context.Context, printed int, timedOut bool) {
+// them: how the command ended and how many bytes it printed, of what.
+func reportExecEnd(ctx context.Context, printed int, timedOut bool, what string) {
 	rep := toolutil.ProgressFrom(ctx)
 	if !rep.Active() {
 		return
@@ -132,7 +132,7 @@ func reportExecEnd(ctx context.Context, printed int, timedOut bool) {
 	if timedOut {
 		state = "command timed out"
 	}
-	rep.Done(ctx, float64(printed), 0, fmt.Sprintf("%s (%d byte(s) of terminal output)", state, printed))
+	rep.Done(ctx, float64(printed), 0, fmt.Sprintf("%s (%d byte(s) of %s)", state, printed, what))
 }
 
 // execQuery is the terminal's query: the shell (/bin/sh by default), the
@@ -273,7 +273,7 @@ func execResult(raw string, f execFrame, timedOut bool, window time.Duration) (*
 	} else {
 		header = "Command did not finish."
 	}
-	return &toolutil.Result{Data: data, Text: header + "\n\n```\n" + output + "\n```\n"}, nil
+	return &toolutil.Result{Data: data, Text: header + "\n\n" + toolutil.Fenced("", output)}, nil
 }
 
 func parseExec(raw, begin, end string) (output string, code int, complete bool) {

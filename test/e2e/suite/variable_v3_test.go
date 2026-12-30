@@ -77,16 +77,18 @@ func vrStatuses(v any) []map[string]any {
 	return out
 }
 
-// vrCheckStatuses checks that statuses are sorted by environmentId, never
-// carry environmentName (Arcane fills it nowhere) and record environment
-// "0" as synced, and returns the entry of "0".
+// vrCheckStatuses checks that statuses are sorted by environmentId, name
+// their environment as environment.get does (Arcane v3.5.1, an older one
+// never names it) and record environment "0" as synced, and returns the entry
+// of "0".
 func vrCheckStatuses(t *T, what string, statuses []map[string]any) map[string]any {
 	t.Helper()
 	ids := make([]string, 0, len(statuses))
 	for _, st := range statuses {
-		ids = append(ids, Str(st, "environmentId"))
-		if _, has := st["environmentName"]; has {
-			t.Fatalf("%s: a status carries environmentName: %s", what, coreRaw(statuses))
+		id := Str(st, "environmentId")
+		ids = append(ids, id)
+		if want := Str(t.Must("environment.get", map[string]any{"environmentId": id}), "name"); want == "" || Str(st, "environmentName") != want {
+			t.Fatalf("%s: environment %s is named %q, want %q: %s", what, id, Str(st, "environmentName"), want, coreRaw(statuses))
 		}
 	}
 	if !slices.IsSorted(ids) {
@@ -217,9 +219,9 @@ func TestVariableV3(t *testing.T) {
 		aID := vrCreate(t, map[string]any{"key": k1, "value": "global", "allEnvironments": true}, "global", false, "all", false)
 		bID := vrCreate(t, map[string]any{"key": k1, "value": "scoped", "environmentIds": []any{"0", " 0 "}}, "scoped", false, `["0"]`, false)
 		vrWantFail(t, "variable.create", map[string]any{"key": k1, "value": "x", "allEnvironments": true}, false,
-			"409", "already exists for an overlapping environment scope")
+			"409", "already exists for an overlapping agent scope")
 		vrWantFail(t, "variable.create", map[string]any{"key": k1, "value": "x", "environmentIds": []any{"0"}}, false,
-			"409", "already exists for an overlapping environment scope")
+			"409", "already exists for an overlapping agent scope")
 		// Surrounding whitespace is trimmed from the key.
 		sID := vrCreate(t, map[string]any{"key": " " + k2 + " ", "value": "plain-one", "environmentIds": []any{"0"}}, "plain-one", false, `["0"]`, false)
 
@@ -356,11 +358,11 @@ func vrCheckCreateRefusals(t *T, key string) {
 			"invalid key", "use letters, numbers, and underscores")
 	}
 	vrWantFail(t, "variable.create", map[string]any{"key": key, "value": "x"}, false,
-		"400", "at least one environment is required")
+		"400", "at least one agent is required")
 	vrWantFail(t, "variable.create", map[string]any{"key": key, "value": "x", "environmentIds": []any{" ", ""}}, false,
-		"400", "at least one environment is required")
+		"400", "at least one agent is required")
 	vrWantFail(t, "variable.create", map[string]any{"key": key, "value": "x", "environmentIds": []any{"0", vrName(t, "no-such-env")}}, false,
-		"400", "one or more environments do not exist")
+		"400", "one or more agents do not exist")
 }
 
 // vrCheckUpdateRefusals checks the refusals of an update: a value without
@@ -373,12 +375,12 @@ func vrCheckUpdateRefusals(t *T, k1, aID, sID string) {
 	vrWantFail(t, "variable.update", map[string]any{"id": "00000000-0000-4000-8000-000000000000", "injectIntoContainers": true}, false,
 		"404", "global variable not found")
 	vrWantFail(t, "variable.update", map[string]any{"id": aID, "allEnvironments": false}, false,
-		"400", "at least one environment is required")
+		"400", "at least one agent is required")
 	// a narrowed to "0" would overlap the scoped variable with its key.
 	vrWantFail(t, "variable.update", map[string]any{"id": aID, "allEnvironments": false, "environmentIds": []any{"0"}}, false,
-		"409", "already exists for an overlapping environment scope")
+		"409", "already exists for an overlapping agent scope")
 	vrWantFail(t, "variable.update", map[string]any{"id": sID, "key": k1}, false,
-		"409", "already exists for an overlapping environment scope")
+		"409", "already exists for an overlapping agent scope")
 	vrWantFail(t, "variable.update", map[string]any{"id": sID, "key": "bad-key"}, false,
 		"invalid key")
 }

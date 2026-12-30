@@ -83,8 +83,8 @@ func regStartLocked(t *testing.T, plain string) string {
 	st := platformSetup(t, Local)
 	ip := platformDindIP(st)
 	script := `mkdir -p /auth && printf '%s\n' "$HTPASSWD" > /auth/htpasswd && exec registry serve /etc/docker/registry/config.yml`
-	id := platformContainer(st, map[string]any{
-		"name": "mcpe2e-registry-" + runID + "-locked", "image": platformRegistryImage + ":2",
+	id := platformRegistryContainer(st, map[string]any{
+		"name":       "mcpe2e-registry-" + runID + "-locked",
 		"entrypoint": []any{"sh", "-c", script},
 		"env": []any{
 			"HTPASSWD=" + platformRegistryHtpasswd, "REGISTRY_AUTH=htpasswd",
@@ -103,8 +103,17 @@ func regStartLocked(t *testing.T, plain string) string {
 			"SRC=" + plain + "/mcpe2e/base:1.37", "DST=" + addr + "/mcpe2e/locked:v1",
 		},
 	})
+	// More names than the 100 an Arcane older than v3.5.1 returned: a
+	// repository is a directory of the registry's storage.
+	st.Must("container.exec", map[string]any{
+		"containerId": id,
+		"command":     fmt.Sprintf("cd /var/lib/registry/docker/registry/v2/repositories/mcpe2e && for i in $(seq %d); do cp -r locked many-$i; done", regMany),
+	})
 	return addr
 }
+
+// regMany is how many repositories regStartLocked adds to mcpe2e/locked.
+const regMany = 110
 
 // TestRegistryV3_Registries drives every manager a registry action except
 // sync on each surface: create and its refusals, get, list, partial
@@ -320,14 +329,48 @@ func regLocked(t *T, locked string) {
 	})
 	id := Str(reg, "id")
 	regWantFail(t, "registry.repositories", map[string]any{"id": id}, false, "denied access with the configured credentials")
+	regWantFail(t, "registry.test", map[string]any{"id": id}, false, "Registry test failed", "login failed")
 	t.MustConfirm("registry.update", map[string]any{"id": id, "token": platformRegistryPass})
+	regPlainLogin(t, id)
 	if names := regNames(t.Must("registry.repositories", map[string]any{"id": id, "limit": 100})); !slices.Contains(names, "mcpe2e/locked") {
 		t.Fatalf("registry.repositories with the right token = %v", names)
+	}
+	// No maximum since Arcane v3.5.1 (#6021), and 0 or -1 is every name.
+	for limit, want := range map[int]int{0: regMany + 1, -1: regMany + 1, 105: 105, -2: 20} {
+		if names := regNames(t.Must("registry.repositories", map[string]any{"id": id, "limit": limit})); len(names) != want {
+			t.Fatalf("registry.repositories with limit %d returned %d names, want %d", limit, len(names), want)
+		}
 	}
 	regWantFail(t, "registry.tag_delete", map[string]any{"id": id, "repository": "mcpe2e/locked", "tag": "v1"}, true,
 		"does not allow this operation")
 	if tags := Items(t.Must("registry.tags", map[string]any{"id": id, "repository": "mcpe2e/locked"})); FindItem(tags, "name", "v1") == nil {
 		t.Fatalf("registry.tags after a refused tag delete = %v", tags)
+	}
+}
+
+// regPlainHTTP is the start of Arcane v3.5.1's refusal to send a saved
+// password over plain HTTP (#6025).
+const regPlainHTTP = "the registry only answers over plain HTTP, so Arcane did not send the saved password"
+
+// regPlainLogin checks that the login of the htpasswd registry id, which
+// answers only plain HTTP, is sent there with insecure true alone: without it
+// browsing and registry.test answer 400, with it registry.test passes
+// although the daemon does not take the registry as insecure (#6021).
+func regPlainLogin(t *T, id string) {
+	t.Helper()
+	t.Must("registry.update", map[string]any{"id": id, "insecure": false})
+	for action, params := range map[string]map[string]any{
+		"registry.repositories": {"id": id},
+		"registry.tags":         {"id": id, "repository": "mcpe2e/locked"},
+		"registry.test":         {"id": id},
+	} {
+		if msg := t.MustFail(action, params, false); statusOf(msg) != 400 || !strings.Contains(msg, regPlainHTTP) {
+			t.Fatalf("%s over plain HTTP with insecure false = %s, want 400", action, msg)
+		}
+	}
+	t.Must("registry.update", map[string]any{"id": id, "insecure": true})
+	if ok := t.Must("registry.test", map[string]any{"id": id}); Str(ok, "message") != "Authentication succeeded" {
+		t.Fatalf("registry.test over plain HTTP with insecure true = %v", ok)
 	}
 }
 

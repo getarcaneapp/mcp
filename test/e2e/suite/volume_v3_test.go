@@ -12,16 +12,20 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jmrplens/arcane-mcp/v3/internal/arcane"
 )
 
 // Scenarios of the volume domain on Arcane v3.2.1: the list filters and
 // Arcane's own volumes, the refusals of delete and rename, the workspace
 // that lists one folder per call and takes a manifest without a revision
 // (baselineIndex guards a concurrent edit, a failed batch is rolled back),
-// and the export of a volume as an upload session restored elsewhere.
+// and the export of a volume as an upload session read back (Arcane v3.5.1)
+// and restored elsewhere.
 // volume.prune is global and lives in zz_global_test.go only.
 
 // volInternalLabel marks a volume as Arcane's own.
@@ -551,11 +555,71 @@ func volAgent(t *testing.T) string {
 	}
 }
 
-// TestVolumeV3_Export packs a volume into an upload session and restores it
-// into a second volume with volume_backup.upload. Arcane stages the archive
-// only while 5% of the disk stays free (pkg/projects.FreeSpaceBudget), which
-// the shared host often is not, so it runs on an agent of its own
-// (volAgent) that manages the same daemon.
+// volReadExport reads the archive of the export exp of the volume src back
+// (since Arcane v3.5.1): its one chunk with upload.chunk_get, which leaves
+// the session as it was, and a second export whole with
+// upload.session_download, which ends that session. Both hold d/data.txt
+// with data.
+func volReadExport(t *T, envID, src, data string, exp map[string]any) {
+	t.Helper()
+	if Str(exp, "source") != src || Str(exp, "totalChunks") != "1" {
+		t.Fatalf("volume.export = %s, want source %s and one chunk", coreJSON(exp), src)
+	}
+	archive := upBlob(t.MustResult("upload.chunk_get", pv3On(envID, map[string]any{"kind": upVolume, "uploadId": Str(exp, "id"), "index": 0}), false))
+	if Str(exp, "size") != strconv.Itoa(len(archive)) || platformTarGz(t, archive)["d/data.txt"] != data {
+		t.Fatalf("upload.chunk_get of the export: %d bytes of %s holding %v", len(archive), Str(exp, "size"), platformTarGz(t, archive))
+	}
+	if kept := t.Must("upload.session_get", pv3On(envID, map[string]any{"kind": upVolume, "uploadId": Str(exp, "id")})); kept["complete"] != true || Str(kept, "source") != src {
+		t.Fatalf("upload.session_get after the read = %s", coreJSON(kept))
+	}
+
+	again := t.Must("volume.export", pv3On(envID, map[string]any{"volumeName": src}))
+	id := Str(again, "id")
+	platformCleanup(t, "upload.session_delete", pv3On(envID, map[string]any{"kind": upVolume, "uploadId": id}))
+	res := t.MustResult("upload.session_download", pv3On(envID, map[string]any{"kind": upVolume, "uploadId": id}), false)
+	whole := upBlob(res)
+	if Str(res.Data, "filename") != src+".tar.gz" || Str(again, "size") != strconv.Itoa(len(whole)) || platformTarGz(t, whole)["d/data.txt"] != data {
+		t.Fatalf("upload.session_download of the export = %v, %d bytes of %s", res.Data, len(whole), Str(again, "size"))
+	}
+	upGone(t, envID, upVolume, id)
+}
+
+// volExportOverCap exports a volume whose archive is over the suite's
+// ARCANE_MCP_MAX_DOWNLOAD_BYTES (8 MiB): the download is refused before it
+// starts and the session stays. To a key that may not read the session it is
+// an error too, which says that the session may be gone.
+func volExportOverCap(t *T, envID string) {
+	t.Helper()
+	big := volName(t, "exp-big")
+	volCreate(t, big, nil)
+	platformRunToExit(t, volName(t, "exp-big-fill"), map[string]any{
+		"cmd":        []any{"sh", "-c", "dd if=/dev/urandom of=/data/big.bin bs=1M count=9"},
+		"hostConfig": map[string]any{"binds": []any{big + ":/data"}},
+	})
+	exp := t.Must("volume.export", pv3On(envID, map[string]any{"volumeName": big}))
+	session := pv3On(envID, map[string]any{"kind": upVolume, "uploadId": Str(exp, "id")})
+	platformCleanup(t, "upload.session_delete", session)
+	upWantFail(t, "upload.session_download", session, false,
+		"the session's file is "+Str(exp, "size")+" bytes, over ARCANE_MCP_MAX_DOWNLOAD_BYTES", "the session stays")
+	if kept := t.Must("upload.session_get", session); kept["complete"] != true {
+		t.Fatalf("the export refused for its size changed: %s", coreJSON(kept))
+	}
+
+	// volumes:backup downloads the export but does not read the session, so
+	// the size is only known at the limit. The session may be gone by then.
+	key := akCreate(t, map[string]any{"name": volName(t, "exp-key"), "permissions": []any{akGrant("volumes:backup", envID)}})
+	reader := identityAs(t, arcane.Options{APIKey: Str(key, "key")})
+	upWantFail(reader, "upload.session_get", session, false, "403")
+	upWantFail(reader, "upload.session_download", session, false,
+		"over ARCANE_MCP_MAX_DOWNLOAD_BYTES (8388608), so it is not returned", "if that answers 404, make the export again")
+}
+
+// TestVolumeV3_Export packs a volume into an upload session, reads its
+// archive back and restores it into a second volume with
+// volume_backup.upload. Arcane stages the archive only while 5% of the disk
+// stays free (pkg/projects.FreeSpaceBudget), which the shared host often is
+// not, so it runs on an agent of its own (volAgent) that manages the same
+// daemon.
 func TestVolumeV3_Export(t *testing.T) {
 	envID := volAgent(t)
 	if envID == "" {
@@ -581,8 +645,8 @@ func TestVolumeV3_Export(t *testing.T) {
 		if uploadID == "" || Str(exp, "kind") != "volume-backup" || Str(exp, "filename") != src+".tar.gz" || exp["complete"] != true {
 			t.Fatalf("volume.export = %s", coreJSON(exp))
 		}
-		// Its file stays here: only project archives can be read back.
-		upNotReadable(t, "upload.chunk_get", pv3On(envID, map[string]any{"kind": "volume-backup", "uploadId": uploadID, "index": 0}))
+		volReadExport(t, envID, src, data, exp)
+		volExportOverCap(t, envID)
 		// volume_backup.upload consumes the session.
 		t.MustConfirm("volume_backup.upload", pv3On(envID, map[string]any{"volumeName": restored, "uploadId": uploadID}))
 		t.Eventually(60*time.Second, "the exported data in "+restored, func() bool {

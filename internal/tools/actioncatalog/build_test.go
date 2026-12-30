@@ -247,3 +247,58 @@ func (tt unmatchedCase) check(t *testing.T) {
 		}
 	}
 }
+
+// An action declared ExcludedWith another goes with it when an exclusion
+// names that other one, and says so. Nothing else changes: the pair does not
+// work the other way round, and a wider exclusion or read-only mode gives
+// its own reason.
+func TestBuild_ExcludedWith(t *testing.T) {
+	const (
+		all      = "container.get,container.list,container.restart,image.list,volume.list"
+		excluded = "excluded by the server configuration (ARCANE_MCP_EXCLUDE_TOOLS)"
+		with     = excluded + ", which excludes container.get, and this action can do the same"
+		readOnly = "the server runs in read-only mode (ARCANE_MCP_READ_ONLY)"
+	)
+	tests := []excludedWithCase{
+		{"nothing excluded", actioncatalog.Options{}, all, ""},
+		{"the other, by its ID", actioncatalog.Options{Exclude: []string{"container.get"}}, "container.list,image.list,volume.list", with},
+		{"the other, by its tool name", actioncatalog.Options{Exclude: []string{"arcane_container_get"}}, "container.list,image.list,volume.list", with},
+		{"this one only", actioncatalog.Options{Exclude: []string{"container.restart"}}, "container.get,container.list,image.list,volume.list", excluded},
+		{"both", actioncatalog.Options{Exclude: []string{"container.get", "container.restart"}}, "container.list,image.list,volume.list", excluded},
+		{"the domain", actioncatalog.Options{Exclude: []string{"container"}}, "image.list,volume.list", excluded},
+		{"another action", actioncatalog.Options{Exclude: []string{"container.list"}}, "container.get,container.restart,image.list,volume.list", ""},
+		{"no name of any action", actioncatalog.Options{Exclude: []string{"arcane_"}}, all, ""},
+		{"read-only", actioncatalog.Options{ReadOnly: true}, "container.get,container.list,image.list,volume.list", readOnly},
+		{"the other, read-only too", actioncatalog.Options{ReadOnly: true, Exclude: []string{"container.get"}}, "container.list,image.list,volume.list", with},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, tt.check)
+	}
+}
+
+// excludedWithCase is a catalog where container.restart is excluded with
+// container.get, the actions left and why container.restart is not one of
+// them ("" when it is).
+type excludedWithCase struct {
+	name   string
+	opts   actioncatalog.Options
+	want   string
+	reason string
+}
+
+func (tt excludedWithCase) check(t *testing.T) {
+	specs := sample()
+	specs[1].ExcludedWith = "container.get"
+	cat, err := actioncatalog.Build(specs, tt.opts)
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	if got := ids(cat.Actions()); got != tt.want {
+		t.Errorf("Actions = %s, want %s", got, tt.want)
+	}
+	for _, name := range []string{"container.restart", "arcane_container_restart", "arcane_container.restart", "restart-container"} {
+		if reason, _ := cat.Withheld(name); reason != tt.reason {
+			t.Errorf("Withheld(%q) = %q, want %q", name, reason, tt.reason)
+		}
+	}
+}

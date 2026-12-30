@@ -95,8 +95,9 @@ func (s *ActionSpec) check(ctx context.Context, deps *Deps, args map[string]any)
 }
 
 // environmentDisabled is the environment proxy's 400 on every route of an
-// environment that is disabled (Arcane v3.4.2 middleware/environment.go:152).
-var environmentDisabled = []string{"environment is disabled"}
+// environment that is disabled (Arcane v3.4.2 middleware/environment.go:152),
+// which Arcane v3.5.1 calls an agent.
+var environmentDisabled = []string{"environment is disabled", "agent is disabled"}
 
 // readStopsCall reports a failed read of a ConfirmCheck that the action
 // would meet as well, so that asking the user about the call would only

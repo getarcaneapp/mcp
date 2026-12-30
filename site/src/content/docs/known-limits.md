@@ -9,10 +9,10 @@ The caveats of arcane-mcp are explained where each belongs: safety, security, tr
 
 Destructive actions wait for approval (see [Confirmation of destructive actions](/arcane-mcp/safety/#confirmation-of-destructive-actions)). These writes do not, by design, although they can stop services or lose data:
 
-- **`container.exec` and `container.attach`** run the command, or send the input, the caller names. Exclude them with `ARCANE_MCP_EXCLUDE_TOOLS` if the assistant should not have them.
+- **`container.exec`, `container.exec_command` and `container.attach`** run the command, or send the input, the caller names. Exclude them with `ARCANE_MCP_EXCLUDE_TOOLS=container.exec,container.attach` if the assistant should not have them: excluding `container.exec` removes `container.exec_command` too.
 - **`project.export` with `stopProject`** stops a running project while its volumes are read and starts it again before it answers.
 - **`podman_quadlet.lifecycle` `start`** of a quadlet that depends on a `.kube` quadlet (`Requires=`, `Wants=` and the like) plays that quadlet's manifest: only a name that ends in `.kube` asks.
-- **`podman_pod.lifecycle` `stop`** of the last running pod of a `.kube` quadlet or a `podman-kube@` unit ends the unit, which runs `podman kube down`.
+- **`podman_pod.lifecycle` `stop`** of the last running or Degraded pod of a `.kube` quadlet or a `podman-kube@` unit ends the unit, which runs `podman kube down`.
 - **`project.deploy` `up` on a GitOps-managed project** removes orphaned containers, as Arcane does on every deploy of such a project.
 
 Read-only mode removes every write, and safe mode previews them instead of sending them (see [Read-only mode](/arcane-mcp/safety/#read-only-mode) and [Safe mode](/arcane-mcp/safety/#safe-mode)).

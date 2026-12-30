@@ -44,9 +44,10 @@ const (
 //     changed on connect and then at most once a second (:111), with the
 //     manager's per-environment revisions (:699-724). changeKinds is never
 //     pruned, so environments deleted since Arcane started stay listed.
-//   - version: version/service.go:543-595, the GetAppVersionInfo of
-//     server.app_version on connect, again only when it changes (polled
-//     every 5 minutes, :87, and after an image update check).
+//   - version: version/service.go RunStreamProducer, the GetAppVersionInfo
+//     of server.app_version on connect, again only when it changes (polled
+//     every 5 minutes, and after an image update check), without the
+//     release notes since v3.5.1.
 //   - arcane-upgrade: system/children/upgrade/service.go:1375-1400, the
 //     latest upgrade job (FindUpgradeJob, :1526) when one exists, then each
 //     change, results filtered by system:read (stream.go:226-228).
@@ -55,7 +56,7 @@ const snapshotUsage = "Use to watch live state for a short window (seconds, defa
 	"environments sends a snapshot of every environment the caller can see, with its live status, on connect, again when one changes (checked every 5 seconds), and unchanged once 30 seconds have passed since the last one. " +
 	"activities sends a snapshot per environment on connect (the local one 0 and each connected remote one), then live activity and message updates for 0, a new snapshot of a remote environment when its list changes, and type error when a list fails. " +
 	"events (payload eventLog, type changed) sends no event entries but the change revisions of each environment (environmentId, epoch and kinds, a map from resource kind such as container, image or activity to its latest revision), once on connect and at most once a second after that. They are the manager's counters for every environment the caller can see, remote ones included, and environments deleted since Arcane started stay listed. " +
-	"version sends the server.app_version info on connect, then only when it changes. arcane-upgrade sends the latest upgrade job, as system.upgrade_job_get shows it, on connect when one exists and on each change. " +
+	"version sends the server.app_version info on connect, then only when it changes, and since Arcane v3.5.1 without releaseNotes. arcane-upgrade sends the latest upgrade job, as system.upgrade_job_get shows it, on connect when one exists and on each change. " +
 	"Channel names are case-insensitive and unknown ones are dropped without an error. The activities channel needs activities:list and arcane-upgrade system:read, each checked on its own, so a caller without them gets the other channels or only heartbeats. " +
 	"Narrow channels (e.g. 'environments,version') to cut noise, since one environments snapshot can take several KB. For history use event.list or activity.list, and for one environment's next change event.wait_changes."
 

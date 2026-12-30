@@ -272,6 +272,9 @@ func TestUsage_V321Facts(t *testing.T) {
 		{[]string{settings.ActionPublic}, "A remote environmentId needs a credential (401 without one)"},
 		{[]string{settings.ActionSearch}, "query (trimmed and lower-cased)"},
 		{[]string{settings.ActionSearch}, "by relevanceScore, highest first"},
+		{[]string{settings.ActionSearch}, "since Arcane v3.5.1 one whose title alone matches lists all its settings there"},
+		{[]string{settings.ActionSearch, settings.ActionCategories}, "on an Arcane older than v3.5.1 also autoUpdate"},
+		{[]string{settings.ActionCategories}, "since Arcane v3.5.1 settings:update for connectivity and branding"},
 		{[]string{settings.ActionCategories}, "every permission for authentication"},
 		{[]string{settings.ActionCategories}, "A caller without any of them gets an empty list."},
 	}

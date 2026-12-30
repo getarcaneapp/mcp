@@ -154,10 +154,11 @@ var overlay = toolutil.Overlay{
 	},
 	ActionRoleMappingUpdate: {
 		// UpdateOidcRoleMapping (handler.go:387-414: SubmittedFields keeps
-		// what the body leaves out), role/service.go:922-953.
+		// what the body leaves out, so a null environmentId makes the mapping
+		// global, which Arcane publishes as nullable since v3.5.1),
+		// role/service.go:922-953.
 		Usage:          "Global admin only. id from oidc.role_mapping_list. Changes only the fields passed: claimValue, roleId, and environmentId, where null makes the mapping global. A blank claimValue or roleId and an unknown role or environment answer 400, a row with source env 409, an unknown id 404. Takes effect at each user's next OIDC login or LDAP sync.",
 		RelatedActions: []string{ActionRoleMappingList, actionRoleList, "environment.list"},
-		InputSchema:    updateInputSchema,
 		Params: map[string]toolutil.ParamNote{
 			"id":            {Description: mappingIDNote, Example: exampleMappingID},
 			"claimValue":    {Description: claimValueNote + " Left out, the current one stays.", Example: exampleClaimValue},
@@ -172,30 +173,6 @@ var overlay = toolutil.Overlay{
 		Usage:          "Public, no session needed. Returns what the login page shows: mergeAccounts (the oidcMergeAccounts setting), and providerName and providerLogoUrl when they are set. It does not say whether OIDC is on: oidc.config fails with 400 while it is off, and settings.authentication_get shows oidcEnabled.",
 		RelatedActions: []string{ActionConfig, "settings.authentication_get"},
 		NextSteps:      []string{"Whether OIDC is usable now shows in `oidc.config`, which fails with 400 while it is off. `settings.authentication_get` shows every OIDC setting, and an environment variable's lock on any of them."},
-	},
-}
-
-// updateInputSchema is oidc.role_mapping_update's input, the generated one
-// with null allowed for environmentId. UpdateOidcRoleMapping (Arcane v3.2.1
-// internal/oidc/handler.go:387-414) keeps a field only when the body leaves
-// it out (types.SubmittedBody), so a null environmentId makes the mapping
-// global, as the web UI sends it when its form clears the environment
-// (role-mappings-tab.svelte:54-56), while Arcane's schema types it as a
-// plain string, which refused null here and left no way to make a scoped
-// mapping global but deleting it. claimValue and roleId stay strings: Arcane
-// refuses a null one as blank. Everything else is the operation's schema as
-// openapi.Parse derives it, so the catalog's input parity check excuses
-// only that type. The generic executor still sends the call (bindings of
-// update-oidc-role-mapping, a null body field included).
-var updateInputSchema = map[string]any{
-	"type":                 "object",
-	"additionalProperties": false,
-	"required":             []any{"id"},
-	"properties": map[string]any{
-		"id":            map[string]any{"type": "string"},
-		"claimValue":    map[string]any{"type": "string"},
-		"roleId":        map[string]any{"type": "string"},
-		"environmentId": map[string]any{"type": []any{"string", "null"}},
 	},
 }
 

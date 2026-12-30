@@ -47,7 +47,7 @@ const (
 	sourceEnvNote      = "Content to save as the stack's .env (KEY=value lines), used to interpolate ${VAR} in composeContent and overrideContent. Left out, the saved one is kept. An empty string deletes it."
 	sourceFilesNote    = "Extra files of the stack (config or secret files, env_file). Left out, the saved ones are kept. Passed, they replace the saved extra files: a file saved before and missing here is deleted, and an empty list (or null) deletes them all. Start from the files of `swarm_stack.source_get`. A file at compose.yaml is ignored, and one at .env or compose.override.yaml fills envContent or overrideContent when that one ends up empty."
 
-	renderComposeNote  = "Docker Compose YAML to validate and render, required and not blank. ${VAR} references are interpolated from envContent (and since Arcane v3.3.0 the global variables). Relative paths resolve against the stack's saved source directory, so file-based configs and secrets render only once the stack has been deployed with its files."
+	renderComposeNote  = "Docker Compose YAML to validate and render, required and not blank. ${VAR} references are interpolated from envContent (and since Arcane v3.3.0 the global variables). Relative paths resolve against the stack's saved source directory. A config or secret whose file is not saved there gives a warning since Arcane v3.5.1 (an older Arcane or agent refuses the render with 400)."
 	renderOverrideNote = "Optional Compose YAML merged on top of composeContent, like a compose.override.yaml file. Nothing is saved."
 	renderEnvNote      = "Optional .env content (KEY=value lines) used to interpolate ${VAR} in composeContent and overrideContent. Nothing is saved."
 
@@ -120,7 +120,10 @@ var overlay = toolutil.Overlay{
 		NextSteps: []string{"Services start in the background: follow them with `swarm_stack.tasks` until currentState is running, and for a failed task read its error there and its service's output with `swarm_service.logs`."},
 	},
 	ActionRenderConfig: {
-		Usage: "Validates and interpolates a stack without deploying it. It takes no files: configs or secrets read from files resolve against the stack's saved source, so they render only once the stack has been deployed. " +
+		// pkg/swarm/render.go and resources.go planManagedFileResources
+		// with allowMissing (v3.5.1, #6020).
+		Usage: "Validates and interpolates a stack without deploying it. It takes no files: configs or secrets read from files resolve against the stack's saved source. " +
+			"Since Arcane v3.5.1 a file that is not saved there leaves its config or secret in the result under its name without the hash and adds a text to warnings that names the file, which the deploy will need. An older Arcane or agent refuses that render with 400, so there such a stack renders only once it has been deployed with its files. " +
 			"name and composeContent are required (envContent and overrideContent optional). Returns renderedCompose and the names the deploy would use: services (<stack>_<service>), networks, volumes, configs and secrets (<stack>_<key>_<hash>). An invalid name or compose is a 400 error. Swarm manager only.",
 		Aliases:        []string{"docker stack config"},
 		RelatedActions: []string{ActionDeploy, ActionSourceGet},
@@ -131,7 +134,7 @@ var overlay = toolutil.Overlay{
 			"envContent":      {Description: renderEnvNote, Example: exampleEnvContent},
 		},
 		Example:   map[string]any{"name": exampleStackName, "composeContent": exampleRenderContent, "envContent": exampleEnvContent},
-		NextSteps: []string{"When the rendered result is what you meant, deploy the same name and contents with `swarm_stack.deploy`, adding in files every config or secret file the compose reads."},
+		NextSteps: []string{"When the rendered result is what you meant, deploy the same name and contents with `swarm_stack.deploy`, adding in files every config or secret file the compose reads, those that warnings name included."},
 	},
 	ActionServices: {
 		Usage: "name from swarm_stack.list. Returns a page of the stack's services (id, name as <stack>_<service>, image, mode, replicas, runningReplicas, ports, networks, nodes, mounts, labels, stackName). An empty page when only a saved source is left (after swarm_stack.down), 404 when the stack has neither services nor a saved source. " +
@@ -227,7 +230,7 @@ var overlay = toolutil.Overlay{
 	},
 	ActionDown: {
 		Usage: "Removes a stack's services (waiting for their tasks to stop), then every config, secret and network carrying its label, but keeps the source Arcane saved for it, so swarm_stack.up brings it back. Volumes are kept. " +
-			"Refused with 400 and the reason when the stack has no saved source, when that source no longer renders or when no service of the stack is running (an Arcane older than v3.5.0 answers the first and the last with a bare 500). " +
+			"Refused with 400 and the reason when the stack has no saved source, when that source no longer renders or lacks a file its configs or secrets read, or when no service of the stack is running (an Arcane older than v3.5.0 answers the first and the last with a bare 500). " +
 			"The wait for the tasks lasts at most the swarmOperationTimeout setting (default 30 seconds) plus, since Arcane v3.5.0, the longest stop_grace_period of the stack's services (10 seconds for one that sets none). Swarm manager only.",
 		Aliases:        []string{"bring down swarm stack", "docker stack rm keep source"},
 		RelatedActions: []string{ActionUp, ActionDelete, ActionList},

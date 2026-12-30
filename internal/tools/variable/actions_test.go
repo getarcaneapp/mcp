@@ -341,3 +341,12 @@ func TestServedText_D47(t *testing.T) {
 		}
 	}
 }
+
+// TestUsage_SyncStatusName: since Arcane v3.5.1 each sync status names its
+// environment (SyncStatuses, backend/internal/variable/service.go).
+func TestUsage_SyncStatusName(t *testing.T) {
+	const want = "environmentId, since Arcane v3.5.1 environmentName, status synced, pending or error"
+	if usage := spec(t, variable.ActionSyncStatus).Usage; !strings.Contains(usage, want) {
+		t.Errorf("variable.sync_status usage lacks %q: %s", want, usage)
+	}
+}

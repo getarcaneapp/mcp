@@ -155,6 +155,36 @@ func TestUsage_ArcaneV321(t *testing.T) {
 	}
 }
 
+// releaseNotes of server.app_version, which is true unless the call says
+// otherwise and leaves the notes' text out when false
+// (version/service.go GetAppVersionInfo at Arcane v3.5.1).
+func TestAppVersion_ReleaseNotes(t *testing.T) {
+	note := catalogSpec(t, server.ActionAppVersion).ParamNotes["releaseNotes"].Description
+	for _, w := range []string{"false leaves the text of the newest release's notes", "Defaults to true", "Arcane older than v3.5.1 ignores it"} {
+		if !strings.Contains(note, w) {
+			t.Errorf("releaseNotes note lacks %q: %s", w, note)
+		}
+	}
+	for name, tt := range map[string]struct {
+		args map[string]any
+		want string
+	}{
+		"left out": {nil, ""},
+		"false":    {map[string]any{"releaseNotes": false}, "releaseNotes=false"},
+		"true":     {map[string]any{"releaseNotes": true}, "releaseNotes=true"},
+	} {
+		var query string
+		_, err := runAgainst(t, server.ActionAppVersion, tt.args, func(w http.ResponseWriter, r *http.Request) {
+			query = r.URL.RawQuery
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, `{"currentVersion":"v3.5.1"}`)
+		})
+		if err != nil || query != tt.want {
+			t.Errorf("%s: query %q, err %v, want %q", name, query, err, tt.want)
+		}
+	}
+}
+
 // TestServedText_D47 holds every text the overlay serves to printable ASCII
 // without a semicolon.
 func TestServedText_D47(t *testing.T) {

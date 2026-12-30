@@ -197,15 +197,16 @@ func psCheckGet(t *T, pfx, aID, bID string) {
 	psWantFail(t, "podman_secret.get", map[string]any{"secretId": pfx + "unknown"}, false, "404", "no such secret")
 }
 
-// psCheckCreateRefusals checks Podman's refusals of a create (500, not
-// 409) and this server's refusal of an empty value, and that none of them
-// stored a secret.
+// psCheckCreateRefusals checks the refusals of a create (409 for a name
+// already in use since Arcane v3.5.1, Podman's 500 for the others) and this
+// server's refusal of an empty value, and that none of them stored a
+// secret.
 func psCheckCreateRefusals(t *T, pfx string) {
 	t.Helper()
 	psDrop(t, pfx+"bogus") // only should a refusal not refuse
-	psWantFail(t, "podman_secret.create", map[string]any{"name": pfx + "a", "data": psValue("dup")}, false, "secret name in use")
-	psWantFail(t, "podman_secret.create", map[string]any{"name": pfx + "eq=x", "data": psValue("eq")}, false, "invalid secret name")
-	psWantFail(t, "podman_secret.create", map[string]any{"name": pfx + "bogus", "data": psValue("bogus"), "driver": "bogus"}, false, "invalid driver")
+	psWantFail(t, "podman_secret.create", map[string]any{"name": pfx + "a", "data": psValue("dup")}, false, "409", `a secret named "`+pfx+`a" already exists`)
+	psWantFail(t, "podman_secret.create", map[string]any{"name": pfx + "eq=x", "data": psValue("eq")}, false, "500", "invalid secret name")
+	psWantFail(t, "podman_secret.create", map[string]any{"name": pfx + "bogus", "data": psValue("bogus"), "driver": "bogus"}, false, "500", "invalid driver")
 	t.MustFail("podman_secret.create", map[string]any{"name": pfx + "empty", "data": ""}, false)
 	if _, items := psList(t, map[string]any{"search": pfx, "sort": "name"}); !slices.Equal(psNames(items), []string{pfx + "a", pfx + "b"}) {
 		t.Fatalf("search=%s after the refused creates = %v, want only a and b", pfx, psNames(items))

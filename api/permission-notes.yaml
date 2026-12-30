@@ -8,7 +8,10 @@
 # handler takes fewer credentials than its route's Security admits: the
 # generator narrows the action's entry to them, and its sources (where the
 # handler or its service refuses the others) need only be lines of Arcane's
-# Go source.
+# Go source. A note with refused: lists the values of the argument that
+# chooses the action's permission which the handler refuses for every caller:
+# Arcane declares no permission for them, and the generator stops at a value
+# that has neither a permission nor a place in that list.
 # reviewed: the other places a handler or service checks a permission, each
 # with why it adds no requirement to one action.
 # whole_environment: true on a note that needs the action's permission in the
@@ -71,7 +74,7 @@ notes:
       Without system-backups:list granted globally only volume backups are
       listed, whatever resourceType asks for.
     sources:
-      - backend/internal/system/children/backup/handler.go:139
+      - backend/internal/system/children/backup/handler.go:140
   - action: build.workspace_update
     note: >-
       Each file change also needs its own permission in the environment:
@@ -242,8 +245,8 @@ notes:
       the route.
     credentials: [environment_token]
     sources:
-      - backend/internal/notification/service.go:226
-      - backend/internal/notification/service.go:229
+      - backend/internal/notification/service.go:227
+      - backend/internal/notification/service.go:230
   # Arcane v3.5.0 plugins: a plugin's manifest may declare a permission for a
   # command, granted in a role as plugin:<pluginId>:<command>.
   - action: plugin.call
@@ -296,18 +299,18 @@ notes:
       webhooks webhooks:update in the source and webhooks:create in the
       target.
     sources:
-      - backend/internal/di/providers.go:195
+      - backend/internal/di/providers.go:194
   - action: project.transfer_preflight
     note: *project-transfer
     sources:
-      - backend/internal/di/providers.go:195
+      - backend/internal/di/providers.go:194
   - action: project.transfer_resource_create
     note: >-
       The handler also needs projects:read and volumes:read (networks:read
       for a network) in the source environment and volumes:create
       (networks:create) in the target environment.
     sources:
-      - backend/internal/di/providers.go:195
+      - backend/internal/di/providers.go:194
   - action: project_backup.create
     note: >-
       While the project's containers run, stopContainers true (the default)
@@ -329,7 +332,7 @@ notes:
       projects:down and projects:deploy (with redeploy true and nothing
       running projects:deploy), in the environment or on the project.
     sources:
-      - backend/internal/project/children/backup/service.go:1581
+      - backend/internal/project/children/backup/service.go:1582
   - action: project_backup.restore_as_new
     note: >-
       Also needs projects:read on the source project, and start true also
@@ -348,8 +351,8 @@ notes:
       manager-wide types globally. A type the caller cannot list is left out
       without an error, so a caller with no list permission finds nothing.
     sources:
-      - backend/internal/search/children/resources/service.go:408
-      - backend/internal/search/children/resources/service.go:413
+      - backend/internal/search/children/resources/service.go:409
+      - backend/internal/search/children/resources/service.go:414
   - action: settings.categories
     note: >-
       Lists only the categories the caller can reach, each by permissions of
@@ -373,15 +376,15 @@ notes:
       the caller holds a permission in, unless it holds environments:list
       globally. A channel the caller may not read sends nothing.
     sources:
-      - backend/api/handlers/stream.go:170
-      - backend/api/handlers/stream.go:180
-      - backend/api/handlers/stream.go:221
-      - backend/api/handlers/stream.go:227
+      - backend/api/handlers/stream.go:174
+      - backend/api/handlers/stream.go:184
+      - backend/api/handlers/stream.go:225
+      - backend/api/handlers/stream.go:231
       - backend/internal/activity/handler.go:320
       - backend/internal/activity/helpers.go:38
       - backend/internal/activity/helpers.go:51
-      - backend/internal/environment/handler.go:205
-      - backend/internal/environment/handler.go:296
+      - backend/internal/environment/handler.go:206
+      - backend/internal/environment/handler.go:297
       - backend/internal/event/service.go:864
   - action: swarm.join_candidates
     note: >-
@@ -414,17 +417,23 @@ notes:
       system:upgrade is checked again in each listed environment when the
       job reaches it: a caller who no longer holds it there fails the job.
     sources:
-      - backend/internal/system/children/upgrade/service.go:1550
+      - backend/internal/system/children/upgrade/service.go:1562
   # Arcane v3.4.0: reading an upload session back (in chunks or whole) is for
   # the archives project.export leaves there, under the export's permission,
-  # and an agent environment answers it too.
+  # and an agent environment answers it too. Arcane v3.5.1: volume.export
+  # leaves its archives there as well, in a session that names its volume
+  # (source), under volumes:backup.
   - action: upload.chunk_get
     note: &upload-download >-
-      The route checks no permission. Only a project-archive session is read
-      back (another kind answers 403), and the caller needs projects:export
-      in the environment or on the session's project.
+      The route checks no permission. A project-archive session needs
+      projects:export in the environment or on the session's project, and a
+      volume-backup session that volume.export made needs volumes:backup in
+      the environment or on the volume. Any other session answers 403, and
+      an Arcane older than v3.5.1 reads back only project-archive.
+    refused: [build-workspace, image]
     sources:
       - backend/internal/upload/handler.go:113
+      - backend/internal/upload/handler.go:118
   - action: upload.chunk_put
     note: &upload-kind >-
       The route checks no permission, the handler needs the permission of
@@ -434,35 +443,40 @@ notes:
       build-workspace, projects:create for project-archive. An unknown kind
       is refused.
     sources:
+      - backend/internal/upload/handler.go:87
       - backend/internal/upload/handler.go:89
-      - backend/internal/upload/handler.go:91
   - action: upload.session_create
     note: *upload-kind
     sources:
+      - backend/internal/upload/handler.go:87
       - backend/internal/upload/handler.go:89
-      - backend/internal/upload/handler.go:91
   - action: upload.session_delete
     note: >-
       The route checks no permission, the handler needs the permission of
       the upload kind in the environment: images:upload for image,
       volumes:upload for volume-backup (or on the target volume of a
       session created with one), build-workspaces:create for
-      build-workspace, projects:create for project-archive, which
-      projects:export in the environment or on the session's project also
-      passes. An unknown kind is refused.
+      build-workspace, projects:create for project-archive. A session the
+      caller may download can be deleted as well: a project-archive one with
+      projects:export in the environment or on the session's project and,
+      since Arcane v3.5.1, a volume export with volumes:backup in the
+      environment or on its volume. An unknown kind is refused.
     sources:
+      - backend/internal/upload/handler.go:87
       - backend/internal/upload/handler.go:89
-      - backend/internal/upload/handler.go:91
-      - backend/internal/upload/handler.go:200
+      - backend/internal/upload/handler.go:113
+      - backend/internal/upload/handler.go:118
   - action: upload.session_download
     note: *upload-download
+    refused: [build-workspace, image]
     sources:
       - backend/internal/upload/handler.go:113
+      - backend/internal/upload/handler.go:118
   - action: upload.session_get
     note: *upload-kind
     sources:
+      - backend/internal/upload/handler.go:87
       - backend/internal/upload/handler.go:89
-      - backend/internal/upload/handler.go:91
   - action: user.delete
     note: >-
       Deleting a global administrator needs a global administrator, and the
@@ -686,9 +700,9 @@ reviewed:
   - sources:
       - backend/internal/middleware/environment.go:212
       - backend/internal/middleware/environment.go:220
-      - backend/internal/middleware/environment.go:322
+      - backend/internal/middleware/environment.go:326
       - backend/internal/role/service.go:1129
-      - backend/internal/user/service.go:1106
+      - backend/internal/user/service.go:1102
       - backend/internal/environment/children/proxy/service.go:168
     reason: >-
       Arcane's own agent identity (a Sudo permission set, which only the
@@ -699,10 +713,9 @@ reviewed:
   - sources:
       - backend/internal/middleware/environment.go:221
       - backend/internal/middleware/environment.go:218
-      - backend/internal/middleware/environment.go:233
-      - backend/internal/middleware/environment.go:336
-      - backend/internal/middleware/environment.go:341
-      - backend/internal/middleware/environment.go:373
+      - backend/internal/middleware/environment.go:237
+      - backend/internal/middleware/environment.go:343
+      - backend/internal/middleware/environment.go:378
       - backend/internal/environment/children/proxy/service.go:169
     reason: >-
       The environment proxy, which applies on the manager, before forwarding
@@ -712,18 +725,18 @@ reviewed:
       for the agent to check the rest: the same requirement, checked where
       the agent is.
   - sources:
-      - backend/internal/activity/service.go:769
-      - backend/internal/activity/service.go:910
+      - backend/internal/activity/service.go:761
+      - backend/internal/activity/service.go:902
     reason: >-
       Hides job-run entries from activity.list and activity.clear_history
       unless the caller holds the route's own permission (activities:list,
       activities:delete) in the route's environment: the requirement the
       route already checks.
   - sources:
-      - backend/internal/di/providers.go:193
-      - backend/internal/di/providers.go:195
-      - backend/internal/di/providers.go:198
-      - backend/internal/job/service.go:548
+      - backend/internal/di/providers.go:192
+      - backend/internal/di/providers.go:194
+      - backend/internal/di/providers.go:197
+      - backend/internal/job/service.go:543
       - backend/internal/updater/children/execution/service.go:93
       - backend/internal/updater/children/execution/service.go:96
       - backend/internal/updater/children/execution/service.go:129
@@ -791,7 +804,7 @@ reviewed:
       read (containers:read, in the environment or on the container or its
       project): the field narrows, the call needs nothing more.
   - sources:
-      - backend/internal/user/service.go:1065
+      - backend/internal/user/service.go:1061
     reason: >-
       Fills the isGlobalAdmin field of a user in a response: data, no check.
   - sources:
@@ -808,9 +821,9 @@ reviewed:
       on the server: no API route.
   - sources:
       - backend/api/ws/container_stats.go:28
-      - backend/api/ws/exec.go:40
-      - backend/api/ws/log_streams.go:161
-      - backend/api/ws/log_streams.go:355
+      - backend/api/ws/exec.go:61
+      - backend/api/ws/log_streams.go:164
+      - backend/api/ws/log_streams.go:358
       - backend/internal/container/handler.go:347
       - backend/internal/container/handler.go:381
       - backend/internal/container/handler.go:399
@@ -821,8 +834,8 @@ reviewed:
       - backend/internal/container/handler.go:712
       - backend/internal/container/handler.go:759
       - backend/internal/container/handler.go:801
-      - backend/internal/container/service.go:1575
-      - backend/internal/container/service.go:1607
+      - backend/internal/container/service.go:1599
+      - backend/internal/container/service.go:1631
       - backend/internal/gitops/handler.go:249
       - backend/internal/gitops/handler.go:271
       - backend/internal/gitops/handler.go:311
@@ -875,20 +888,20 @@ reviewed:
   - sources:
       - backend/api/ws/containers.go:66
       - backend/api/ws/containers.go:69
-      - backend/internal/container/service.go:2066
-      - backend/internal/container/service.go:2071
+      - backend/internal/container/service.go:2090
+      - backend/internal/container/service.go:2095
       - backend/internal/gitops/service.go:425
       - backend/internal/gitops/service.go:426
       - backend/internal/gitops/service.go:427
       - backend/internal/image/service.go:1328
       - backend/internal/image/service.go:1333
-      - backend/internal/network/service.go:379
-      - backend/internal/network/service.go:384
-      - backend/internal/project/service.go:3179
-      - backend/internal/project/service.go:5094
-      - backend/internal/project/service.go:5108
-      - backend/internal/project/service.go:5190
-      - backend/internal/project/service.go:5212
+      - backend/internal/network/service.go:386
+      - backend/internal/network/service.go:391
+      - backend/internal/project/service.go:3254
+      - backend/internal/project/service.go:5169
+      - backend/internal/project/service.go:5183
+      - backend/internal/project/service.go:5265
+      - backend/internal/project/service.go:5287
       - backend/internal/volume/service.go:1001
       - backend/internal/volume/service.go:1006
     reason: >-

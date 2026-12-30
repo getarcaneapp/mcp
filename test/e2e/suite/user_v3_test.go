@@ -182,6 +182,12 @@ func usrLifeUpdate(t *T, alpha identityUser, bravoID string) identityUser {
 	if Str(upd, "username") != renamed || Str(upd, "email") != "" || Str(upd, "displayName") != "Alpha "+t.Surface {
 		t.Fatalf("user.update username and empty email = %s", coreJSON(upd))
 	}
+	// Since Arcane v3.5.1 null clears the three optional texts.
+	t.Must("user.update", map[string]any{"userId": alpha.ID, "email": renamed + "@example.com"})
+	upd = t.Must("user.update", map[string]any{"userId": alpha.ID, "displayName": nil, "email": nil, "locale": nil})
+	if Str(upd, "username") != renamed || upd["displayName"] != nil || upd["email"] != nil || upd["locale"] != nil || Str(upd, "timeFormat") != "12h" {
+		t.Fatalf("user.update with null texts = %s", coreJSON(upd))
+	}
 	alpha.Username = renamed
 	usrWant(t, "rename to a taken username", t.MustFail("user.update", map[string]any{
 		"userId": bravoID, "username": renamed,

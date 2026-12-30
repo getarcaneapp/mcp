@@ -181,7 +181,8 @@ type ppFixture struct {
 // environment: create (labels, hostname, ports, the duplicate and invalid
 // names), list (search, sort, status), get, top and stats (two pods, names
 // comma-joined), every lifecycle action with its effect on the pod's state
-// (stop on a Paused pod a no-op, kill refused without confirm), delete
+// (stop of a Paused pod refused, stop of a Degraded one, kill refused
+// without confirm), delete
 // (refused without confirm, without force on a running app container, with
 // force, and without force on an infra-only pod) and prune (bounded: only
 // when every stopped pod of the engine is this surface's).
@@ -316,15 +317,28 @@ func ppTopAndStats(t *T, f *ppFixture) {
 	}
 }
 
-// ppLifecycleRun drives the kube pod through pause, a stop on the Paused
-// pod that changes nothing (Podman's 304, reported as completed), unpause,
-// a stop past the timeout that kills the app (137), restart and kill
-// (refused without confirm), and starts the created pod.
-func ppLifecycleRun(t *T, f *ppFixture) {
+// ppDegrade leaves pod with its infra container ended and its app running,
+// the state Degraded: SIGTERM, sent with kill to every container, ends the
+// infra container and the app, a sleep that is process 1, ignores it.
+func ppDegrade(t *T, pod string) {
+	t.Helper()
+	t.MustConfirm("podman_pod.lifecycle", map[string]any{"podId": pod, "action": "kill", "signal": "SIGTERM"})
+	ppWaitState(t, pod, "Degraded")
+}
+
+// ppStops drives the kube pod through pause, a stop of the Paused pod
+// (refused with 409 since Arcane v3.5.1), unpause, a stop past the timeout
+// that kills the app (137), a stop of the pod already Exited (a no-op),
+// restart, a stop while Degraded (which Arcane sends to Podman since
+// v3.5.1) and restart again.
+func ppStops(t *T, f *ppFixture) {
 	t.Helper()
 	ppLifecycle(t, f.kube, "pause", nil)
 	ppWaitState(t, f.kube, "Paused")
-	ppLifecycle(t, f.kube, "stop", map[string]any{"timeout": 2})
+	paused := t.MustFail("podman_pod.lifecycle", map[string]any{"podId": f.kube, "action": "stop", "timeout": 2}, false)
+	if !strings.Contains(paused, "409") || !strings.Contains(paused, "pod "+f.kube+" is paused; unpause it before you stop it") {
+		t.Fatalf("podman_pod.lifecycle stop of a Paused pod = %q, want a 409 that names it", paused)
+	}
 	if g := ppGet(t, f.kube); Str(g, "state") != "Paused" || Str(ppMember(t, g, "-main"), "state") != "paused" {
 		t.Fatalf("stop on a Paused pod changed it: %s", coreJSON(g))
 	}
@@ -334,8 +348,26 @@ func ppLifecycleRun(t *T, f *ppFixture) {
 	if app := ppMember(t, ppWaitState(t, f.kube, "Exited"), "-main"); Str(app, "state") != "exited" || Str(app, "exitCode") != "137" {
 		t.Fatalf("app container after stop past the timeout = %v, want exited 137", app)
 	}
+	ppLifecycle(t, f.kube, "stop", map[string]any{"timeout": 2})
+	if st := Str(ppGet(t, f.kube), "state"); st != "Exited" {
+		t.Fatalf("a stop of the Exited pod changed it: state %q", st)
+	}
 	ppLifecycle(t, f.kube, "restart", nil)
 	ppWaitState(t, f.kube, "Running")
+	ppDegrade(t, f.kube)
+	ppLifecycle(t, f.kube, "stop", map[string]any{"timeout": 2})
+	if app := ppMember(t, ppWaitState(t, f.kube, "Exited"), "-main"); Str(app, "state") != "exited" || Str(app, "exitCode") != "137" {
+		t.Fatalf("app container after the stop of the Degraded pod = %v, want exited 137", app)
+	}
+	ppLifecycle(t, f.kube, "restart", nil)
+	ppWaitState(t, f.kube, "Running")
+}
+
+// ppLifecycleRun drives the kube pod through ppStops and kill (refused
+// without confirm), and starts the created pod.
+func ppLifecycleRun(t *T, f *ppFixture) {
+	t.Helper()
+	ppStops(t, f)
 	ppLifecycle(t, f.web, "start", nil)
 	if g := ppWaitState(t, f.web, "Running"); Str(ppMember(t, g, ""), "state") != "running" {
 		t.Fatalf("infra container after start = %s", coreJSON(g))

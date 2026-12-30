@@ -1,6 +1,6 @@
 # arcane-mcp end-to-end estate
 
-A disposable Docker Compose estate of real Arcane **v3.5.0** instances that
+A disposable Docker Compose estate of real Arcane **v3.5.1** instances that
 the e2e suite runs against, and the Go provisioner that sets it up. Nothing
 in it touches the host's Docker daemon: every Arcane instance manages a
 Docker-in-Docker daemon of its own estate.
@@ -15,14 +15,14 @@ provisioner with `GOTOOLCHAIN=go1.27.5` (override by exporting `GOTOOLCHAIN`).
 The first run also builds the Podman leg's image (about 2.5 minutes: Fedora
 and `dnf install podman systemd`); later runs reuse it.
 
-Images (digests checked against the registry, the Arcane images on 2026-12-25
+Images (digests checked against the registry, the Arcane images on 2026-12-30
 and the others on 2026-12-27; the tags are what the compose file names, and
 the Podman leg's Dockerfile pins its base by this digest):
 
 | Image | Index digest |
 |-------|--------------|
-| `ghcr.io/getarcaneapp/manager:v3.5.0` | `sha256:9774ca6c132ef1fbf327dac68ff9801605017a4fd20e7a8ae0e24dd047d43e63` |
-| `ghcr.io/getarcaneapp/agent:v3.5.0`   | `sha256:7cbbc527f375cc85f09f609efd740096d6e64bc896ccb35750282b7f0d46c760` |
+| `ghcr.io/getarcaneapp/manager:v3.5.1` | `sha256:94f04120be27ade4df7897c34aa90f125b8330956c0a3d415140fe49bf971131` |
+| `ghcr.io/getarcaneapp/agent:v3.5.1`   | `sha256:91778d6d9c3ff1c2c7b820e10132c7d5b2d32e25daacaf6a272eac6527ae6a70` |
 | `docker:28-dind`                      | `sha256:2a232a42256f70d78e3cc5d2b5d6b3276710a0de0596c145f627ecfae90282ac` |
 | `fedora:42` (Podman leg base)         | `sha256:99e203b80b1c3d8f7e161ec10a68fd02b081ef83a3963553e513c82846b97814` |
 
@@ -33,12 +33,12 @@ the Podman leg's Dockerfile pins its base by this digest):
 | `docker`         | `docker:28-dind`                        | none                   | Primary Docker daemon (tcp 2375 on the compose network only). |
 | `docker-swarm`   | `docker:28-dind`                        | none                   | Second daemon; `up.sh` runs `docker swarm init` in it (single-node manager). |
 | `init-projects`  | `docker:28-dind` (one-shot)             | none                   | Creates the per-process project directories owned by uid 65532. |
-| `arcane-a`       | `ghcr.io/getarcaneapp/manager:v3.5.0`   | `127.0.0.1:13552`      | Primary manager. Owns every agent environment. |
-| `arcane-b`       | `ghcr.io/getarcaneapp/manager:v3.5.0`   | `127.0.0.1:13553`      | Independent second manager (own DB, users, keys); local environment only. |
-| `arcane-agent`   | `ghcr.io/getarcaneapp/agent:v3.5.0`     | none                   | Agent on `docker`, tunnel forced to WebSocket (`ARCANE_AGENT_TRANSPORT=websocket`). |
-| `arcane-edge`    | `ghcr.io/getarcaneapp/agent:v3.5.0`     | none                   | Agent on `docker`, default transport (`auto`, connects over gRPC). |
-| `swarm-agent`    | `ghcr.io/getarcaneapp/agent:v3.5.0`     | none                   | Agent on `docker-swarm` (gRPC). |
-| `podman-agent`   | `arcane-mcp-e2e-podman:v3.5.0` (built from `podman/`) | none | Podman 5.8 engine with systemd as PID 1 and the v3.5.0 agent binary as a systemd unit beside it (gRPC). |
+| `arcane-a`       | `ghcr.io/getarcaneapp/manager:v3.5.1`   | `127.0.0.1:13552`      | Primary manager. Owns every agent environment. |
+| `arcane-b`       | `ghcr.io/getarcaneapp/manager:v3.5.1`   | `127.0.0.1:13553`      | Independent second manager (own DB, users, keys); local environment only. |
+| `arcane-agent`   | `ghcr.io/getarcaneapp/agent:v3.5.1`     | none                   | Agent on `docker`, tunnel forced to WebSocket (`ARCANE_AGENT_TRANSPORT=websocket`). |
+| `arcane-edge`    | `ghcr.io/getarcaneapp/agent:v3.5.1`     | none                   | Agent on `docker`, default transport (`auto`, connects over gRPC). |
+| `swarm-agent`    | `ghcr.io/getarcaneapp/agent:v3.5.1`     | none                   | Agent on `docker-swarm` (gRPC). |
+| `podman-agent`   | `arcane-mcp-e2e-podman:v3.5.1` (built from `podman/`) | none | Podman 5.8 engine with systemd as PID 1 and the v3.5.1 agent binary as a systemd unit beside it (gRPC). |
 
 Every agent dials `http://arcane-a:3552` (`ARCANE_MANAGER_API_URL`) and keeps
 a tunnel open; nothing dials an agent, and no agent listens on a port.
@@ -67,7 +67,7 @@ all of them. Tests that count or delete resources must scope themselves by
 name or label. `swarm` and `podman` see engines of their own; only `swarm`
 has Swarm enabled, and only `podman` serves the Podman routes
 (`/api/agents/{id}/podman/*`; elsewhere they answer 400 "Failed to list pods:
-Podman was not detected on this environment"). Swarm mode shows in
+Podman was not detected on this agent"). Swarm mode shows in
 `GET /api/agents/{id}/swarm/status` (`enabled: true` on `swarm`, `false`
 elsewhere).
 
@@ -144,7 +144,7 @@ git-ignored. Load it with `harness.LoadEstate(harness.DefaultEstatePath("test/e2
 ```json
 {
   "version": 1,
-  "arcaneVersion": "v3.5.0",
+  "arcaneVersion": "v3.5.1",
   "managers": {
     "a": {
       "baseUrl": "http://127.0.0.1:13552",
@@ -242,7 +242,7 @@ git-ignored and removed by `down.sh`:
   supporting Arcane on Podman (upstream ships rootful and rootless compose
   files and quadlets for the manager, with the Podman socket and the system
   bus), and an agent is the same binary with `ARCANE_AGENT=true`, so the leg
-  keeps its shape: systemd as PID 1 and `/app/arcane-agent` of the v3.5.0
+  keeps its shape: systemd as PID 1 and `/app/arcane-agent` of the v3.5.1
   agent image as a systemd unit on `unix:///run/podman/podman.sock`, as root.
   What changed: `entrypoint.sh` hands the unit every `ARCANE_*` variable
   compose sets (a fixed list of v2 names before), the unit dials arcane-a
@@ -275,8 +275,8 @@ on 2026-11-16.
 - **A remote error is the agent's own.** Arcane's errors are RFC 9457,
   `{"title","status","detail"}`, and an agent's comes through the manager with
   the agent's status, title, detail and errors. Only a body that is no such
-  document, or has no `detail`, arrives as "environment returned error: "
-  followed by the body. `estate.ParseAPIError` keeps the raw body for both.
+  document, or has no `detail`, arrives as "agent returned error: "
+  ("environment returned error: " before v3.5.1) followed by the body. `estate.ParseAPIError` keeps the raw body for both.
 - **Request bodies reject unknown fields** (`additionalProperties: false`
   throughout the OpenAPI document). v3 request bodies reuse the entity
   types, whose server-owned fields are `readOnly` (`POST /api/agents` takes
@@ -372,6 +372,8 @@ on 2026-11-16.
   auto-patch job act on a whole environment. Only the auto-patch job proposes
   deployments, so it scans `alpine:3.10` once, starts the workloads of the three
   surfaces and runs the job once for all of them (about six minutes in all).
+  It is also the only node with a stored scan, so `patchRemoved` of
+  `image.patch_targets` is asserted there.
   Trivy runs with `trivyNetwork=host` and takes the agent's `DOCKER_HOST`, so the
   node's daemon listens on the very port it is published under.
 - **Image references with a slash on remote environments need Arcane v3.1.0
@@ -478,7 +480,7 @@ v3.2.1. A later version is named where the behaviour changed.
   dind's own `lo` and `docker0` keep it), `network.create` with enableIPv6=true creates a network with an IPv4 and a
   ULA IPv6 subnet (checked on Docker 28.5.2, 2026-12-09), and a port published without a host IP is bound on 0.0.0.0
   and on `::` (see the port.list notes). GitHub's Ubuntu runners very likely behave the same, but one may be
-  single-stack: assert nothing that only one of the two gives. Arcane answers Docker's 403 refusals (a network with active endpoints, a pre-defined network, a container already connected or not connected) with 500 and Docker's message: assert on the text.
+  single-stack: assert nothing that only one of the two gives. Arcane passes on Docker's 403 with its message for a network with active endpoints and a pre-defined network, and since v3.5.1 answers 409 for a container already connected or not connected (403 and 500 before).
 - **container.create starts the container at once**, so a stopped fixture needs a `container.lifecycle` stop after it; a container joined to a network at creation has a live endpoint until then.
 - **A daemon-wide action on a daemon of the test's own**: `TestNetwork_V3Prune` runs `network.prune` on a docker:28-dind container on the Swarm daemon (the image is already there, no Docker Hub pull), enrolled as an agent environment with `pv3Agent` (DOCKER_HOST=tcp://127.0.0.1:<published port>); counts on it are exact (bridge, host, none). The helper startSwarmNode is stale for v3 (environment.create with apiUrl and useApiKey is refused: it accepts enabled and name).
 - **Volume export needs free disk on the environment's temporary directory**
@@ -674,10 +676,10 @@ v3.2.1. A later version is named where the behaviour changed.
   node joins, leaves or joins again with a new ID, wait out the TTL or poll swarm_node.get for up to 45 s. Since
   v3.4.0 Arcane's own swarm.init, swarm.join and swarm.leave of a remote environment drop its entry
   (nodes.RemoteAction), so a node that leaves through Arcane can join again at once; one that leaves with the docker
-  CLI cannot (Easy Join answers "environment is active in another swarm cluster"). That is why swv3Fixture.reset
+  CLI cannot (Easy Join answers "agent is active in another swarm cluster"). That is why swv3Fixture.reset
   leaves through Arcane and uses the CLI only for a locked or pending node.
 - **A removed node's binding stays**: after swarm_node.delete and a new join (a new node ID) agents_reconcile skips the
-  environment and agent_binding_set answers 400 "environment is already bound to another swarm node" until
+  environment and agent_binding_set answers 400 "agent is already bound to another swarm node" until
   body.rebind is true. agent_binding_delete succeeds for any nodeId on a manager: one that nothing is bound to is looked
   up in the swarm, so a hostname or an ID prefix finds its node. agent_deployment_delete never asks Docker.
 - Docker refuses the last manager's demotion with "can't remove member from the raft: this would result in a loss of
@@ -694,9 +696,9 @@ v3.2.1. A later version is named where the behaviour changed.
   "Failed to leave swarm" or "Failed to unlock swarm" in place of the reason, and answered the leave without force
   and the worker's unlock 500.
 - An autolocked dind comes back locked after container.lifecycle restart (its swarm state is in the container's
-  anonymous /var/lib/docker volume); while locked swarm.info answers 409 "Swarm mode is not enabled", swarm.leave
-  (force true too) the same 409 since v3.4.2 (v3.4.1: 409 "Failed to leave swarm"), and swarm.status (read from the
-  engine since v3.4.0) enabled false alone. A join
+  anonymous /var/lib/docker volume). While it is locked, since v3.5.1 swarm.info and swarm.leave without force answer
+  409 "the swarm on this node is locked", swarm.status answers enabled false and locked true, and swarm.leave with
+  force takes the node out of the swarm, which cannot be undone (swv3LeaveLocked runs it last). A join
   with a rotated-out token fails at once with 400 and leaves the engine inactive. swarm.spec_update resets what the
   spec leaves out (Labels {}, Dispatcher HeartbeatPeriod 0, AutoLockManagers false). swarm.status answers clusterId
   and managerNodeId only on a manager.
@@ -794,8 +796,9 @@ v3.2.1. A later version is named where the behaviour changed.
   prunes only when every such pod is its own, waiting up to two minutes, else skips that step (declared in
   cmd/audit_e2e_coverage/skips.go, shared-engine, intermittent): remove your pods, do not just stop them. A
   podman.kube_play with start=false leaves a Created pod, which prune does not take.
-- **A pod stop is a no-op unless the pod is Running**: Podman answers 304 for a Degraded or Paused pod and Arcane
-  still reports completed; kill with SIGTERM leaves busybox sleep running while the infra container exits (Degraded).
+- **A pod stop works on a Running or Degraded pod** since v3.5.1, and answers 409 while a container of the pod is
+  paused. Before, both were reported as completed and nothing stopped. ppDegrade makes a Degraded pod: kill with
+  SIGTERM leaves busybox sleep running while the infra container exits.
   podman_pod.delete without force removes a pod whose only running container is the infra one, and takes the
   anonymous volumes (a kube emptyDir included) but not named volumes. podman_pod.stats of a stopped container reads
   0.00% and -- and gives 12-character IDs.
@@ -803,6 +806,10 @@ v3.2.1. A later version is named where the behaviour changed.
   updates every io.containers.autoupdate container of the host and then runs podman image prune -f. Only podman
   scenarios call it; no other scenario may rely on a dangling image there or label a container for auto-update. Its
   REST options (dryRun and the rest) answer 400 "requires Podman 6.2 or later".
+- **A build cache prune on Podman removes untagged images** since v3.5.1, even when `images` is left out:
+  TestPodman_V3BuildCachePrune takes those of the whole shared leg that no container uses (modes unused and all). An
+  image a scenario keeps there needs a tag or a container. It builds with the leg's own podman CLI, through a helper
+  container with the host's root mounted.
 - podman.status on a Docker environment answers 200 with detected false and podman.info 400 "Podman was not
   detected"; podman.kube_generate of an unknown name relays Podman's 500 (assert the message); a Deployment plays as
   one pod named <deployment>-pod; kube_down removes the pods and the manifest's Secrets, and with force its
@@ -810,8 +817,9 @@ v3.2.1. A later version is named where the behaviour changed.
 
 ### Notes: podman_secret, registry, template, git_repository, app_image
 
-- **Podman secrets are host-wide on the shared leg**: always pass search to podman_secret.list. Podman's create
-  refuses with 500 (not 409) a name in use, a bad name, an unknown driver and a value of 512000 bytes or more.
+- **Podman secrets are host-wide on the shared leg**: always pass search to podman_secret.list. A create answers 409
+  for a name in use since v3.5.1 (500 before), and Podman's 500 for a bad name, an unknown driver and a value of
+  512000 bytes or more.
   podman_secret.update is a replace by name: an unknown name creates the secret, a full ID replaces it but answers
   404 (Arcane re-reads by the old ID), an ID prefix would create a secret named after it; it keeps the name and
   createdAt under a new id. podman.kube_play replaces a secret with the name of a manifest's Secret even without
@@ -823,7 +831,9 @@ v3.2.1. A later version is named where the behaviour changed.
   in-estate registries (platformStartRegistries) pull mirror.gcr.io/library/registry:2 and seed from the mirror's
   busybox; the daemon pulls plain HTTP only through 127.0.0.1:<published port>. Arcane cannot browse the TLS
   registry (it does not trust the throw-away CA, only the daemon does), so the browse refusals use a third,
-  authenticated plain registry with deletes disabled (regStartLocked). Browsing caches names for 30 seconds: push
+  authenticated plain registry with deletes disabled (regStartLocked). It holds 111 repositories, for a
+  registry.repositories limit over 100, and TestImageUpdate_V3 uses it on the Podman agent, where Arcane itself asks
+  the registry. Browsing caches names for 30 seconds: push
   before the first registry.repositories of a registry id. registry.pull_usage counts pulls per host on manager a's
   own daemon. "Registry saved (no credentials to test)" is reachable only through registry.sync (manager b).
 - **Templates and template registries are manager-wide**; the estate seeds none. template.download names the local
@@ -888,12 +898,16 @@ v3.2.1. A later version is named where the behaviour changed.
   backup ones. Never send a destination body without endpoint but with a region: that is AWS S3 and Arcane contacts
   the real cloud. platformStartS3 returns only once versitygw answers HTTP at the endpoint Arcane is given
   (platformAwaitS3): an open published port is not enough, since Docker's proxy accepts connections before the gateway
-  listens, and a connection test sent then answers "connection refused". Sync stores the call's time as updatedAt. A disabled per-volume policy with s3Enabled marks a destination in use without running a backup.
-- **upload.chunk_get and upload.session_download read project-archive sessions only** since Arcane v3.4.0 (#5341): both
-  need projects:export on the session's project, work on an agent environment, and answer another kind with 403. A chunk
-  reads only from a complete session (409 while any chunk is missing). Image and build-workspace sessions carry no
-  disk budget; project-archive and volume-backup sessions need 5% of their disk, so TestUploadV3_Download and
-  TestUploadV3_Copy (a project bundle copied chunk by chunk from one agent to another) enroll agents of their own
+  listens, and a connection test sent then answers "connection refused". A destination that cannot be reached is
+  saved with s3_destination.sync, which does not test the connection (vbUntested); vbUnreachable is port 1 of the
+  gateway's address, where nothing listens. Sync stores the call's time as updatedAt. A disabled per-volume policy with s3Enabled marks a destination in use without running a backup.
+- **upload.chunk_get and upload.session_download read two kinds of session**: project-archive (projects:export on the
+  session's project) and, since v3.5.1, the volume-backup session of volume.export, which has `source` (volumes:backup).
+  A volume-backup session made with upload.session_create, and any other kind, still answers 403. Both work on an agent
+  environment. A chunk reads only from a complete session (409 while any chunk is missing). Image and build-workspace
+  sessions carry no disk budget; project-archive and volume-backup sessions need 5% of their disk, so
+  TestUploadV3_Download and TestUploadV3_Copy (a project bundle and a volume export copied chunk by chunk from one agent
+  to another) enroll agents of their own
   with /tmp and /app/data on tmpfs (upAgent: its own ports and backup volume, no project at the start).
 - **Keep text downloads in scenarios well under 8 MiB**: the harness runs the server with ARCANE_MCP_MAX_DOWNLOAD_BYTES
   at 8 MiB, and a text download cut there is sent twice (text and structured content), past the Go SDK client's 16 MiB
@@ -909,7 +923,7 @@ v3.2.1. A later version is named where the behaviour changed.
 
 - **Identity is manager-wide, and the suite is one of its users**: the estate authenticates with a personal API key of
   the administrator named `arcane-mcp-e2e` on each manager (`apiKeyId` in the estate file), and manager a also lists
-  its agent environments' pairing keys (`isBootstrap`, `Environment Bootstrap Key - <id prefix>`). Scenarios never
+  its agent environments' pairing keys (`isBootstrap`, `Agent Bootstrap Key - <id prefix>`). Scenarios never
   update or delete either, never touch the administrator, its password or its sessions, and name every user, role,
   group and key mcpe2e-<domain>-<run>-<surface>-...; `_` is a LIKE wildcard in Arcane's search, so a scenario filters
   its own by `search` plus a name prefix. Deleting a user takes its keys, sessions and memberships; deleting a group
@@ -997,7 +1011,9 @@ v3.2.1. A later version is named where the behaviour changed.
   clears it). notification.dispatch needs an enrolled environment's agent token (ev3MustEnroll); each attempt is an
   event written before the answer. While the generic provider is on, other activity on manager a reaches its receiver
   too: assert the scenario's own markers. notification.test always speaks for environment "0", sends even when the
-  provider is disabled, writes no event and answers 500 on a delivery error. gitStack deploys a swarm stack from a
+  provider is disabled, writes no event and answers 502 on a delivery error (500 before v3.5.1). A delete of a
+  provider that is not saved answers 404 since v3.5.1, so the scenario's own cleanups log four harmless 404 lines per
+  surface. gitStack deploys a swarm stack from a
   Git sync on the estate's swarm, to hold that it raises deployment_successful. Its repository is saved before the
   scenario's pending environment, so that it is deleted after it: Arcane refuses to delete a repository (409) while
   an environment it cannot reach exists.
@@ -1071,6 +1087,26 @@ v3.2.1. A later version is named where the behaviour changed.
   least one). The arcane-upgrade channel sends nothing on the estate, and an unknown channel gives an empty window. A
   user with no role is not refused: it gets version and empty snapshots.
 
+### New in v3.5.1: a program in a container, and "agent" for "environment"
+
+- **Arcane says "agent" where v3.5.0 said "environment"** in most answers ("Agent not found", "agent not found",
+  "The local agent has no mTLS assets"). A scenario asserts v3.5.1's words alone.
+- **container.exec_command needs a program that writes more than 64 times** to show that the output messages are
+  acknowledged: Arcane sends no more than 64 without it, and gives no error. ctrProgramLongOutput writes 150 lines
+  apart, on the manager and on an agent. The estate runs one version, so the 502 of an agent older than v3.5.1 has a
+  unit test only.
+- **A result over 8 MiB closes the suite's connection**, since it holds a text twice and the client takes messages of
+  up to 16 MiB. ctrWithLimit starts a server with a limit of 1 MiB for the output that is cut.
+- **A program goes on after the time limit of container.exec_command.** A scenario that reaches it uses a program that
+  ends by itself, or deletes the container.
+- **An enum that Arcane's document gained is refused by this server**, as invalid params, before Arcane's own 400 is
+  reached: the provider of `notification.settings_upsert`, `selectionMode` of the backup policies, the mode of
+  `gitops.create` and the restart policy of `container.create`.
+- **project.deploy looks at the containers half a second after the start**, and again only while one is starting. A
+  service that fails later passes as a completed deploy, so TestProjects_OneShot keeps the other service starting.
+- **registry.test and the login over plain HTTP**: Arcane sends a saved login over plain HTTP only with `insecure`
+  true. On a Docker host the daemon asks the registry for an update check, so the 400 shows only on Podman.
+
 ### New in v3.5.0: plugins, SCIM and the changed answers
 
 - **Plugins are this project's own.** `suite/plugin_v350_test.go` builds `testdata/plugin` for the estate daemon's
@@ -1092,8 +1128,8 @@ v3.2.1. A later version is named where the behaviour changed.
   one, a blank host becomes `ntfy.sh`.
 - **An upload that is no archive** answers `volume_backup.upload` with 400 "invalid archive" before any container
   stops, and uses its session up.
-- **A system backup that matches no environment** ends its activity `success` with "No environment matched the backup
-  selection" (`suite/platform_backup_v321_test.go`).
+- **A system backup that matches no environment** ends its activity `success` with "No agent matched the backup
+  selection" ("No environment matched" before v3.5.1) (`suite/platform_backup_v321_test.go`).
 - **`image.prune` relies on a daemon with Docker's classic image store**, for `olderThan` (it compares build dates) and
   for the base image that loses its tags. A dind image that defaults to the containerd store would fail both.
 
@@ -1405,9 +1441,11 @@ no fixture and take about 4 seconds in all.
   login) and reach the manager through a counting reverse proxy in the test:
   any request other than GET or HEAD fails the test, and so does any request
   on the route of a mutating action, built from the catalog's
-  `ActionSpec.Method` and `Path` (three mutating actions send a GET:
+  `ActionSpec.Method` and `Path` (a few mutating actions send a GET:
   `image_update.check_by_id` and `image_update.check_ref`, which store their
-  result, and `container.exec`, a WebSocket upgrade to the terminal). Arcane
+  result, `upload.session_download`, which deletes the session, and the
+  WebSocket upgrades of `container.exec`, `container.exec_command` and
+  `container.attach`). Arcane
   keeps no access log, so its event log is the second witness: an event of
   the sweep's user (the estate's administrator, whose API key the sweep
   uses) that appeared during the sweep fails it too. Arcane writes the
@@ -1557,8 +1595,9 @@ null), `got` (the JSON type found), `count`,
 the `surfaces` it was seen on and a `sample` of the value (cut at 160
 bytes; it is real estate data). A divergence Arcane really has goes in the
 override table (`internal/openapi/output_overrides.go`) with its evidence;
-one known case is compose byte sizes such as `mem_limit`, documented as
-integers and sent as strings.
+the known cases are the compose-go types that write themselves to JSON, such
+as byte sizes, documented as integers and sent as strings
+(TestProjects_OneShot has one of each).
 
 ## Coverage record
 

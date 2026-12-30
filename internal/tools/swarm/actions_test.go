@@ -82,7 +82,7 @@ func TestDestructiveClassification(t *testing.T) {
 		note string
 	}{
 		swarm.ActionJoinEnvironments: {map[string]any{"environmentId": managerEnv, "remoteAddrs": []any{}, "targets": []any{}}, "Each target is bound to its node with rebind: a target bound to another node is moved, and another visible environment of this manager bound to the same node (such as a second environment on the same engine) loses its binding."},
-		swarm.ActionLeave:            {map[string]any{"environmentId": managerEnv}, "Docker force-removes the containers of this node's swarm tasks and forgets the swarm on this engine. Forcing out the last manager loses the whole swarm: its services, secrets and configs."},
+		swarm.ActionLeave:            {map[string]any{"environmentId": managerEnv}, "Docker force-removes the containers of this node's swarm tasks and forgets the swarm on this engine. Forcing out the last manager loses the whole swarm: its services, secrets and configs. force also takes out a locked manager, whose copy of the swarm's state is then gone even with the unlock key."},
 		swarm.ActionSpecUpdate:       {map[string]any{"environmentId": managerEnv, "spec": map[string]any{}}, "The whole swarm spec is replaced by the one sent: a field left out is reset (Labels emptied, durations zeroed), and autolock is turned off unless EncryptionConfig.AutoLockManagers is true. A rotate flag also replaces that join token or the unlock key."},
 		swarm.ActionJoinTokensRotate: {map[string]any{"environmentId": managerEnv}, "The replaced join tokens stop admitting nodes at once, so a join still holding them fails. Nodes already in the swarm are not affected."},
 		swarm.ActionUnlock:           {map[string]any{"environmentId": managerEnv, "key": "SWMKEY-1-k"}, "With the right key the manager decrypts its swarm state, the cluster's secrets included, and rejoins the swarm as a manager, so the protection autolock gave it is gone until its next restart. If it restores the managers' quorum, orchestration resumes and Docker may start, stop or move tasks to bring services back to their desired state. Nothing is deleted, and a wrong key leaves the node locked."},
@@ -151,10 +151,13 @@ func TestUsage_V341Notes(t *testing.T) {
 			"since Arcane v3.4.0 read from the engine on every call, so it also sees a swarm joined or left with the docker CLI",
 			"on a manager clusterId, the swarm's ID (the id of swarm.info), and managerNodeId (since Arcane v3.4.0)",
 			"is a manager locked after a restart",
-			"it answers the last state it stored, with enabled alone",
+			"it answers the last state it stored, with enabled alone (locked is then false whatever the engine's state)",
+			// SwarmRuntimeStatus.Locked (#6020).
+			"Since Arcane v3.5.1 locked is true for that last one, which needs swarm.unlock",
 		},
 		swarm.ActionInfo: {
-			"409 Swarm mode is not enabled outside a swarm (a locked manager included), 403 Swarm manager access required on a worker",
+			"409 Swarm mode is not enabled outside a swarm, 403 Swarm manager access required on a worker",
+			"A manager locked after a restart answers 409 the swarm on this node is locked (Arcane older than v3.5.1 says Swarm mode is not enabled there too)",
 			"nor is the version index",
 		},
 		swarm.ActionInit: {
@@ -175,6 +178,7 @@ func TestUsage_V341Notes(t *testing.T) {
 		swarm.ActionLeave: {
 			"Docker force-removes the containers of the swarm tasks that ran on it", "which Arcane answers since Arcane v3.4.2 with 503 and Docker's reason (it names --force)", "swarmOperationTimeout",
 			"It answers 409 Swarm mode is not enabled when it is not in a swarm",
+			"A locked manager answers 409 the swarm on this node is locked without force and, since Arcane v3.5.1, leaves with it. An older Arcane or agent refuses it with 409 either way",
 			"a refusal keeps the agent's status code and, since Arcane v3.4.2, its reason",
 		},
 		swarm.ActionJoinCandidates: {
@@ -201,8 +205,29 @@ func TestUsage_V341Notes(t *testing.T) {
 			}
 		}
 	}
-	if got := spec(t, swarm.ActionSpecUpdate).ParamNotes["spec"].Description; !strings.Contains(got, "Name may be left out or default, Docker refuses any other with 400") {
-		t.Errorf("spec_update spec note = %q", got)
+	for _, tc := range []struct{ id, param, want string }{
+		{swarm.ActionSpecUpdate, "spec", "Name may be left out or default, Docker refuses any other with 400"},
+		// InitSwarm and LeaveSwarm (#6020).
+		{swarm.ActionInit, "autoLockManagers", "With Arcane older than v3.5.1 use that one, because this parameter may leave autolock off there"},
+		{swarm.ActionLeave, "force", "A locked manager needs it too, since Arcane v3.5.1 (an older Arcane or agent answers 409 whatever force says)"},
+	} {
+		if got := spec(t, tc.id).ParamNotes[tc.param].Description; !strings.Contains(got, tc.want) {
+			t.Errorf("%s %s note = %q, want %q", tc.id, tc.param, got, tc.want)
+		}
+	}
+}
+
+// The next steps of swarm.status say what to do with a locked manager, which
+// Arcane reports since v3.5.1.
+func TestStatus_NextSteps_Locked(t *testing.T) {
+	next := strings.Join(spec(t, swarm.ActionStatus).NextSteps, " ")
+	for _, want := range []string{
+		"When locked is true, unlock the manager with `swarm.unlock` and the key `swarm.unlock_key` gave before the restart.",
+		"the engine is still joining or locked (an Arcane older than v3.5.1 does not return locked)",
+	} {
+		if !strings.Contains(next, want) {
+			t.Errorf("next steps lack %q: %s", want, next)
+		}
 	}
 }
 
@@ -212,6 +237,7 @@ func TestUsage_NoStaleClaims(t *testing.T) {
 	for _, stale := range []string{
 		"returns only enabled", "stored flag", "so it can lag", "Arcane's swarm flag", "(swarm spec is required)", "direct or edge", "A wrong key is refused by Docker", "several environments separated by commas", "from any other environment", "an unlocked node answers",
 		// Arcane v3.4.1's fixed texts in place of the reason (#5576).
+		"a locked manager included", "a locked node included",
 		"but not its reason", "Failed to initialize swarm", "Failed to leave swarm", "Failed to unlock swarm", "without Docker's reason",
 	} {
 		for _, s := range swarm.Specs() {

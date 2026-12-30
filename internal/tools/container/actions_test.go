@@ -418,6 +418,49 @@ func TestUsage_V321Notes(t *testing.T) {
 	}
 }
 
+// TestUsage_V351Notes: what Arcane v3.5.1 changed for the domain, and which
+// of the two actions that run a command to use.
+func TestUsage_V351Notes(t *testing.T) {
+	for id, wants := range map[string][]string{
+		container.ActionExec: {
+			"an image without a shell fails: container.exec_command runs a program of it directly", "needs Arcane v3.5.1 or later, on the agent too",
+			"output (standard output and error together)",
+		},
+		container.ActionExecCommand: {
+			"Use container.exec for a shell command line, for a command that needs a terminal, or with an Arcane or an agent older than v3.5.1",
+			"is an error naming exit code 127 or 126. On a Podman host that comes as an answer with the exit code and the reason in stderr",
+			"is left out with truncated=true, and exitCode still comes", "the program is not stopped: it goes on in the container",
+			"an older agent is refused with 502 before anything runs",
+		},
+		container.ActionRedeploy: {"Its static addresses are kept since Arcane v3.5.1", "An older Arcane or agent drops them"},
+		container.ActionEdit:     {"Its static addresses are kept since Arcane v3.5.1", "When the call sends networkingConfig, only the static addresses named in it are set"},
+		container.ActionGenerateCompose: {
+			"declares its networks and volumes external under their real names", "A custom seccomp profile is left out", "An older Arcane leaves many options out",
+		},
+	} {
+		u := spec(t, id).Usage
+		for _, want := range wants {
+			if !strings.Contains(u, want) {
+				t.Errorf("%s usage lacks %q: %s", id, want, u)
+			}
+		}
+		if i := strings.IndexFunc(u, func(r rune) bool { return r < 0x20 || r > 0x7e || r == ';' }); i >= 0 {
+			t.Errorf("%s usage is outside D47 text from %q", id, u[i:])
+		}
+	}
+	for id, other := range map[string]string{container.ActionExec: container.ActionExecCommand, container.ActionExecCommand: container.ActionExec} {
+		if related := spec(t, id).RelatedActions; len(related) == 0 || related[0] != other {
+			t.Errorf("%s is related to %v, want %s first", id, related, other)
+		}
+	}
+	if note := spec(t, container.ActionEdit).ParamNotes["networkingConfig"].Description; !strings.Contains(note, "one listed without its aliases or its static address loses them") {
+		t.Errorf("container.edit networkingConfig note = %q", note)
+	}
+	if next := strings.Join(spec(t, container.ActionGenerateCompose).NextSteps, " "); !strings.Contains(next, "while they run they hold the host ports and static addresses the project asks for") {
+		t.Errorf("container.generate_compose next steps = %q", next)
+	}
+}
+
 // A redeploy and an edit remove the old image when pruneAfterUpdating is on
 // (container/service.go:1200 at Arcane v3.4.1), so both say it, and what
 // keeps the image.

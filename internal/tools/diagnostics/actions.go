@@ -27,6 +27,8 @@ var snapshot = livestream.SamplesSpec{PathTemplate: streamPath, Global: true}
 
 var actors = livestream.SamplesSpec{PathTemplate: "/diagnostics/actors/stream", Global: true}
 
+var database = livestream.SamplesSpec{PathTemplate: "/diagnostics/database/stream", Global: true}
+
 // CommandInput is the input of diagnostics.run_command.
 type CommandInput struct {
 	Command string `json:"command" jsonschema:"leakScan scans the goroutines for leaks. It is the only command this action runs."`
@@ -289,6 +291,26 @@ var overlay = toolutil.Overlay{
 		},
 		InputSchema: actors.Schema(),
 		Handler:     actors.Handler(),
+		Idempotent:  new(true),
+	},
+	ActionDatabaseStream: {
+		// backend/api/ws/diagnostics.go DatabaseDiagnosticsStream and
+		// backend/internal/diagnostics/database.go CollectDatabase (Arcane
+		// v3.5.1). A failed read sets error on the snapshot, which
+		// livestream.SamplesResult turns into an error when no sample is
+		// without one.
+		Title:          "Sample database diagnostics",
+		Description:    "Sample the diagnostics of the Arcane server's own database, as pushed by Arcane's database diagnostics stream: its size, tables, connection pools and schema version",
+		Usage:          "Server-wide (no environmentId): the database of the manager this server talks to, never an agent's or one that runs in a container. Each sample has provider (sqlite or postgres), version, schemaVersion, pools (open, in use and idle connections, waits) and databases with name, sizeBytes and tables, largest first, each with rows, dataBytes, indexBytes and indexes. With sqlite there are two databases, Arcane's own and the one of its background jobs, name is the path of the file (empty for one kept in memory), and freeBytes, walBytes and journalMode are filled in. With postgres cacheHitRatio, serverConnections, maxServerConnections and each table's deadRows are, and they stay 0 with sqlite. Every sample counts the rows of every table, so keep samples=1 unless you want to watch changes. A database Arcane could not read is an error. Needs Arcane v3.5.1 or later." + needsRead,
+		RelatedActions: []string{ActionSnapshot, ActionServerLogs, "backup.create"},
+		Aliases:        []string{"database size", "table sizes", "sqlite", "postgres"},
+		Params: map[string]toolutil.ParamNote{
+			"samples": {Description: "Samples to collect, default 1, capped at 60. Arcane pushes one on connect and then every 10 seconds, counting the rows of every table each time, so each sample after the first adds 10 seconds that seconds must cover, or the call returns the samples that arrived in time."},
+		},
+		Example:     map[string]any{"samples": 1},
+		NoNextSteps: "The answer is the state of the database, for information: no catalog action changes a table or a pool.",
+		InputSchema: database.Schema(),
+		Handler:     database.Handler(),
 		Idempotent:  new(true),
 	},
 	ActionServerLogs: {

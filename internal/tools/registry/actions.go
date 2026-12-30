@@ -47,8 +47,17 @@ const (
 	browseSearch = "Case-insensitive substring matched against the names before paging. Empty lists them all."
 	browseSort   = "Ignored in practice: the names are always sorted by name, in the direction order sets."
 	// handlerutil.PaginationParams turns a limit below -1 into 20, then
-	// paginateNames turns 0, -1 or above 100 into 100.
-	browseLimit = "Page size, default 20 and at most 100. A value above 100, 0 or -1 gives 100, and one below -1 gives 20."
+	// paginateNames turns 0, -1 or above 100 into 100 for the tags and,
+	// since Arcane v3.5.1 (#6021), passes it on as it is for the
+	// repositories (browse/service.go ListRepositories).
+	tagsLimit         = "Page size, default 20 and at most 100. A value above 100, 0 or -1 gives 100, and one below -1 gives 20."
+	repositoriesLimit = "Page size, default 20 (also for a value below -1). Since Arcane v3.5.1 there is no maximum, and 0 or -1 returns every name. An Arcane older than v3.5.1 returns at most 100."
+
+	// insecureNote: GuardedTransport (pkg/registry/plainhttp.go at Arcane
+	// v3.5.1, #6025) stops an http request with an Authorization header or
+	// a body unless the registry is insecure. A loopback address and an
+	// anonymous request pass.
+	insecureNote = "true lets Arcane browse the registry over plain HTTP (repositories, tags, tag deletes) and, since Arcane v3.5.1, send its login over plain HTTP in `registry.test`, attestation reads, image patches and the update checks it makes itself, as on Podman (a registry on localhost or a loopback address needs no true). Pulls, and update checks on Docker, go through the daemon, which follows its own insecure-registries setting."
 
 	// fanOutNote: handler.go:208-211 queues QueueRemoteSync, which pushes
 	// the whole set to every remote environment with an access token and
@@ -57,8 +66,9 @@ const (
 
 	// browseErrorsNote: browse/service.go:251-273 classifyBrowseError,
 	// mapped by common.ToAPIError (rejected credentials are 400, not 401,
-	// since v3.2.0), and the lookup timeout of service.go:298-300.
-	browseErrorsNote = " A registry that refuses the stored credentials answers 400 (the registry denied access with the configured credentials), a missing repository or tag 404, and an unreachable registry 503. The lookup is bounded by the registryTagTimeout setting (120 seconds by default)."
+	// since v3.2.0), ErrPlainHTTPPassword (pkg/registry/plainhttp.go at
+	// v3.5.1), and the lookup timeout of service.go:298-300.
+	browseErrorsNote = " A registry that refuses the stored credentials answers 400 (the registry denied access with the configured credentials), and so does, since Arcane v3.5.1, one whose login would go over plain HTTP while its insecure is false (Arcane did not send the saved password: registry.update with insecure true allows it, and a registry on localhost or a loopback address is exempt). A missing repository or tag answers 404, and an unreachable registry 503. The lookup is bounded by the registryTagTimeout setting (120 seconds by default)."
 
 	// usedForNote: enabled registries only (loadEnabledRegistryEntries,
 	// service.go:555). Pulls (image/service.go:835-855, PullImage callers
@@ -117,7 +127,7 @@ var overlay = toolutil.Overlay{
 			`For registryType "generic" pass a non-empty username and token. For "ecr" pass awsRegion plus awsAccessKeyId and awsSecretAccessKey together, ` +
 			"or both empty to use the default AWS credential chain of the Arcane host. An ecr url must be a private ECR endpoint over HTTPS (see url) with insecure: false. " +
 			"Arcane does not refuse a second registry for the same url. A refused field answers 400 naming it. " +
-			"insecure: true lets Arcane browse a plain-HTTP registry, while pulls follow the Docker daemon's own insecure-registries setting. repositoryNames are the namespaces offered as push targets for builds. " +
+			"insecure: true lets Arcane browse a plain-HTTP registry and, since Arcane v3.5.1, send its login there, while pulls follow the Docker daemon's own insecure-registries setting. repositoryNames are the namespaces offered as push targets for builds. " +
 			"Returns the stored registry with its id, without the token." + fanOutNote + " Needs registries:create.",
 		Aliases:        []string{"add registry", "add registry credentials"},
 		RelatedActions: []string{ActionTest, ActionRepositories, ActionList, "image.pull"},
@@ -132,7 +142,7 @@ var overlay = toolutil.Overlay{
 				Description: "Free text shown with the registry, trimmed. Left out stores none.",
 				Example:     exampleDescription,
 			},
-			"insecure": {Description: "true lets Arcane browse the registry over plain HTTP (repositories, tags, tag deletes). Pulls and `registry.test` go through the Docker daemon, which follows its own insecure-registries setting. Left out means false. An ecr registry refuses true."},
+			"insecure": {Description: insecureNote + " Left out means false. An ecr registry refuses true."},
 			"enabled":  {Description: "Whether Arcane uses the credentials for pulls, update checks and the Docker Hub rate-limit check. Left out means true."},
 			"registryType": {
 				Description: "generic (user name and token) or ecr (Amazon ECR, logged in with AWS credentials), case-insensitive. Left out or an empty string means generic, another value answers 400. It cannot change after creation.",
@@ -200,7 +210,7 @@ var overlay = toolutil.Overlay{
 				Description: "Free text shown with the registry, trimmed. Left out keeps the stored text, an empty string clears it.",
 				Example:     exampleDescription,
 			},
-			"insecure":     {Description: "true lets Arcane browse the registry over plain HTTP. Left out keeps the stored value. An ecr registry refuses true."},
+			"insecure":     {Description: insecureNote + " Left out keeps the stored value. An ecr registry refuses true."},
 			"enabled":      {Description: "false stops Arcane using the credentials for pulls and update checks without deleting them. Left out keeps the stored value."},
 			"registryType": {Description: "Must match the stored type (generic or ecr, case-insensitive), which cannot change: another value answers 400. Left out skips the check, an empty string means generic."},
 			"repositoryNames": {
@@ -235,10 +245,14 @@ var overlay = toolutil.Overlay{
 		NoNextSteps: "The answer is only a confirmation message: the credentials are gone and nothing carries over.",
 	},
 	ActionTest: {
-		// handler.go:168-197, service.go:845-877 (RegistryLogin on the
-		// manager's own daemon, username and token trimmed).
+		// handler.go:168-197, service.go TestRegistry and
+		// testInsecureRegistry at v3.5.1 (#6021): RegistryLogin on the
+		// manager's own daemon, username and token trimmed, then Arcane's
+		// own login over HTTP when the daemon's error says that the
+		// registry answered plain HTTP or refused the connection.
 		Usage: "Logs in through the Arcane manager's local Docker daemon (not a remote environment's) with the stored credentials (id from registry.list), so the registry must be reachable " +
 			"from that daemon, over TLS the daemon trusts (Docker uses plain HTTP only for 127.0.0.0/8 and its configured insecure registries). The daemon keeps no login. " +
+			"Since Arcane v3.5.1 Arcane itself logs in to a registry with insecure true that the daemon finds on plain HTTP, and one with insecure false there answers 400 the registry only answers over plain HTTP, so Arcane did not send the saved password. An Arcane older than v3.5.1 needs such a registry in the daemon's insecure registries. " +
 			`ECR registries first obtain a token from AWS, which Arcane stores encrypted in the registry for reuse. Success returns "Authentication succeeded" ("ECR authentication succeeded" for ECR). A registry without a user name and token (only possible through registry.sync) answers "Registry saved (no credentials to test)" without a login. ` +
 			`A refused login or an unreachable registry answers 400 Registry test failed: registry login failed, a failed AWS token 400 failed to obtain ECR token, an unknown id 404. Needs registries:test.`,
 		Aliases:        []string{"docker login", "check registry credentials"},
@@ -294,7 +308,7 @@ var overlay = toolutil.Overlay{
 			"id":     {Description: "ID of the stored registry to browse, from `registry.list`.", Example: exampleRegistryID},
 			"search": {Description: browseSearch},
 			"sort":   {Description: browseSort},
-			"limit":  {Description: browseLimit},
+			"limit":  {Description: repositoriesLimit},
 		},
 		Example:   map[string]any{"id": exampleRegistryID, "search": "acme/", "limit": 100},
 		NextSteps: []string{"Pass a returned name as repository to `registry.tags` to see its tags and digests."},
@@ -312,7 +326,7 @@ var overlay = toolutil.Overlay{
 			"repository": {Description: repositoryNote, Example: exampleRepository},
 			"search":     {Description: browseSearch},
 			"sort":       {Description: browseSort},
-			"limit":      {Description: browseLimit},
+			"limit":      {Description: tagsLimit},
 		},
 		Example:   map[string]any{"id": exampleRegistryID, "repository": exampleRepository},
 		NextSteps: []string{"To remove an image from the registry, pass its tag to `registry.tag_delete`. Every tag with the same digest goes with it, so compare the digests first."},
@@ -362,7 +376,7 @@ var overlay = toolutil.Overlay{
 			"registries[].username":    {Description: "Login user name for generic, stored as sent. Ignored and stored empty for ecr."},
 			"registries[].token":       {Description: "Plain-text password or token for generic, stored encrypted. An empty string clears the stored token. Ignored for ecr."},
 			"registries[].description": {Description: "Free text shown with the registry, trimmed. null or leaving it out stores none.", Example: exampleDescription},
-			"registries[].insecure":    {Description: "true lets Arcane browse the registry over plain HTTP. Stored as sent."},
+			"registries[].insecure":    {Description: insecureNote + " Stored as sent."},
 			"registries[].enabled":     {Description: "Whether this instance uses the credentials for pulls. Stored as sent."},
 			"registries[].registryType": {
 				Description: "generic or ecr, case-insensitive. An empty string means generic, another value answers 400. Unlike `registry.update`, a sync may change it.",

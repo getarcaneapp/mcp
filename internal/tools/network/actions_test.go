@@ -52,7 +52,7 @@ func TestUsage_ArcaneV321(t *testing.T) {
 		{network.ActionDelete, []string{"running or paused containers", "fail to start", "For both refusals Arcane answers 403 with Docker's message, which is not about this credential's permissions", "unique ID prefix"}, nil},
 		{network.ActionGet, []string{"running or paused", "endpointId", "prefix length"}, nil},
 		{network.ActionPrune, []string{"running or paused", "only stopped containers use", "takes no filter"}, nil},
-		{network.ActionContainerAttachment, []string{"needs confirm=true", "static address and aliases", "For a container already connected Arcane answers 403 with Docker's message", "one not connected on disconnect it answers 500 with Docker's message"}, nil},
+		{network.ActionContainerAttachment, []string{"needs confirm=true", "static address and aliases", "A connect of a container already connected and a disconnect of one that is not connected answer 409 since Arcane v3.5.1", "older than v3.5.1 the first answers 403 and the second 500, both with Docker's message (that 403 is not about this credential's permissions)"}, nil},
 		{network.ActionTopology, []string{"built from Docker on every call", "running or paused", "prefix length"}, []string{"Only running containers"}},
 	}
 	for _, c := range cases {

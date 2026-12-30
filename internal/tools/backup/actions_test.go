@@ -241,6 +241,9 @@ func TestUsage_V321Facts(t *testing.T) {
 		{backup.ActionDiscover, "remote-<s3DestinationId>-<snapshot>"},
 		// a backup without project files cannot be browsed (errArcaneOnlyBackup).
 		{backup.ActionBrowseFiles, "covers Arcane only"},
+		// ListSnapshotFiles (internal/backup/service.go:516-570 at v3.5.1).
+		{backup.ActionBrowseFiles, "A path that is not in the backup or is a file fails with 404 (400 on an Arcane older than v3.5.1)"},
+		{backup.ActionUploadToS3, "Since Arcane v3.5.1 a destination that cannot be reached fails with 502, and one that does not answer within 30 seconds with 504"},
 		{backup.ActionRestore, "replaces its data directory"},
 		// a v3.2.x backup's staged swap preserves the project roots
 		// (stagedRestoreStages, children/snapshots/service.go:1204-1250).
@@ -298,7 +301,7 @@ func TestV350Facts(t *testing.T) {
 	for _, want := range []string{
 		"when the selection includes environment 0, poll backup.list",
 		"That activity ends failed when an agent could not be asked (since Arcane v3.5.0 also when the selection includes environment 0 and this manager's own run in backup.list is succeeded)",
-		"ends success (since Arcane v3.5.0 with the message No environment matched the backup selection)",
+		"A selection that matches no environment backs up nothing and ends success (its message says so since Arcane v3.5.0)",
 	} {
 		if !strings.Contains(create.Usage, want) {
 			t.Errorf("backup.create usage lacks %q:\n%s", want, create.Usage)

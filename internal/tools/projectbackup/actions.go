@@ -70,7 +70,7 @@ var overlay = toolutil.Overlay{
 	},
 	ActionGet: {
 		Usage: "One backup of the project as Arcane stores it: status (running, succeeded or failed), error, trigger, destination, policyId, the snapshot IDs, the volumes it lists (included true for those whose data it holds, kind bind for a host directory), " +
-			"files, size, stoppedContainers, createdAt and completedAt. Unlike `project_backup.list` it leaves out s3DestinationName and remoteAvailable, and unlike `project_backup.create` the activityId." +
+			"files, size, stoppedContainers, createdAt, completedAt and, since Arcane v3.5.1, s3DestinationName and remoteAvailable of a backup on S3, as `project_backup.list` gives them. Unlike `project_backup.create` it leaves out the activityId." +
 			notFoundNote + remoteEnvNote + needsReadNote,
 		RelatedActions: []string{ActionList, ActionRestore, ActionDelete},
 		Params:         map[string]toolutil.ParamNote{"projectId": {Description: projectIDNote, Example: exampleProjectID}, "backupId": {Description: backupIDNote, Example: exampleBackupID}},
@@ -86,6 +86,7 @@ var overlay = toolutil.Overlay{
 			"With false the backup is taken live, and data a running container writes meanwhile may be captured inconsistently. " +
 			"destination is local by default, s3 or local_s3 with s3DestinationId (400 without it, and for any other destination). " +
 			"A local_s3 backup whose S3 copy fails still ends succeeded, with destination local and the error kept. " +
+			"Since Arcane v3.5.1 an S3 destination that does not answer within 30 seconds fails the copy, or the whole s3 backup, instead of being retried for minutes. " +
 			"The files are read through the project folder as Arcane's own container mounts it: an Arcane that runs in a container the Docker daemon it manages does not hold (DOCKER_HOST pointing at another daemon) " +
 			"finds no container of its own, and every backup it starts ends failed with failed to inspect Arcane container mounts. " +
 			"Refused with 400 when the project's compose files cannot be loaded, and with " + busyNote + "." + repositoryNote + remoteEnvNote + needsBackupNote,
