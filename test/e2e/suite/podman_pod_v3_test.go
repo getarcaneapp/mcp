@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jmrplens/arcane-mcp/v3/internal/surfacecall"
 )
 
 // Scenarios of the podman_pod domain on Arcane v3.2.1 (list, get, create,
@@ -24,6 +26,11 @@ import (
 // ppBusybox is the image of the pods' app container (already on the
 // Podman engine: the Podman scenarios run it).
 const ppBusybox = "docker.io/library/busybox:1.37"
+
+// ppCgroupLoaded is how systemd refuses the cgroup slice of a pod that starts
+// again before systemd has let go of the slice its stop removed. Arcane
+// passes Podman's error on, and the same call works once the slice is gone.
+const ppCgroupLoaded = ".slice was already loaded or has a fragment file"
 
 // ppPrefix is the name prefix of this run and surface's pods,
 // mcpe2e-podman_pod-<run>-<surface>-: a search for it scopes
@@ -134,8 +141,16 @@ func ppLifecycle(t *T, pod, action string, extra map[string]any) {
 	t.Helper()
 	params := map[string]any{"podId": pod, "action": action}
 	maps.Copy(params, extra)
-	if res := t.Must("podman_pod.lifecycle", params); Str(res, "message") != "Pod "+action+" completed" {
-		t.Fatalf("podman_pod.lifecycle %s on %s = %v", action, pod, res)
+	var res *surfacecall.Result
+	t.Eventually(time.Minute, "podman_pod.lifecycle "+action+" on "+pod+" with its cgroup free", func() bool {
+		res = t.Attempt("podman_pod.lifecycle", params, false)
+		return !res.IsError || !strings.Contains(res.Text, ppCgroupLoaded)
+	})
+	if res.IsError {
+		t.Fatalf("podman_pod.lifecycle %s on %s failed: %s", action, pod, res.Text)
+	}
+	if Str(res.Data, "message") != "Pod "+action+" completed" {
+		t.Fatalf("podman_pod.lifecycle %s on %s = %v", action, pod, res.Data)
 	}
 }
 
