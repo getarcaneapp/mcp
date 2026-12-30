@@ -2,8 +2,12 @@
 #
 # Advanced rather than default setup so the Go job builds with the toolchain
 # go.mod requires (default setup pins the runner's Go). Languages: go,
-# javascript-typescript (site/ and cmd/gen_brand/rasterize.mjs) and actions
-# (these workflows).
+# javascript-typescript (site/, scripts/ and cmd/gen_brand/rasterize.mjs),
+# python (the release scripts of scripts/) and actions (these workflows).
+#
+# The suite is security-and-quality: the security queries and CodeQL's
+# maintainability and reliability ones. GitHub's own Code Quality, which runs
+# the latter, is only for repositories an organization owns.
 #
 # The job runs only when the repository variable CODEQL_ENABLED is "true", and
 # is skipped otherwise: where code scanning is not available (a private copy
@@ -37,6 +41,10 @@ jobs:
       packages: read
       actions: read
       contents: read
+    env:
+      # On a pull request CodeQL would report only what lies on a changed line,
+      # and a change can cause a finding elsewhere. Report everything.
+      CODEQL_ACTION_DIFF_INFORMED_QUERIES: "false"
     strategy:
       fail-fast: false
       matrix:
@@ -46,6 +54,8 @@ jobs:
           - language: go
             build-mode: manual
           - language: javascript-typescript
+            build-mode: none
+          - language: python
             build-mode: none
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -62,6 +72,7 @@ jobs:
         with:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build-mode }}
+          queries: security-and-quality
       # Manual build keeps the extractor on the setup-go toolchain instead of
       # autobuild's environment probing.
       - name: Build Go

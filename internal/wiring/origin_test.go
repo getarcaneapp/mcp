@@ -117,6 +117,9 @@ func TestTruncate(t *testing.T) {
 	if got := truncate(strings.Repeat("é", 10), 5); got != "éé…" {
 		t.Fatalf("truncate cut a rune: %q", got)
 	}
+	if got := truncate("a\nb\rc\n", 6); got != "a b c " {
+		t.Fatalf("truncate left a line break: %q", got)
+	}
 }
 
 func TestProtectHost(t *testing.T) {

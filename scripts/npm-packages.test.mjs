@@ -570,12 +570,17 @@ test("npm's report of a pack is read as npm 11 and npm 12 print it", () => {
   assert.deepEqual(reportOf('{"@jmrp.io/arcane-mcp":{"filename":"a"}}'), { filename: "a" });
 });
 
-test("on Windows npm is a script that a shell runs", posix, () => {
-  const dir = fresh();
-  mkdirSync(dir);
-  writeFileSync(join(dir, "tool.cmd"), '#!/bin/sh\nprintf "%s|" "$@"\n', { mode: 0o755 });
-  const options = { env: { PATH: `${dir}:${process.env.PATH}` } };
-  assert.equal(npmTool("tool", ["pack", "a b"], options, "win32"), "pack|a b|");
+test("on Windows npm runs without a shell, from beside its script on PATH", posix, () => {
+  const [empty, dir] = [fresh(), fresh()];
+  mkdirSync(empty);
+  mkdirSync(join(dir, "node_modules", "npm", "bin"), { recursive: true });
+  writeFileSync(join(dir, "tool.cmd"), "");
+  writeFileSync(join(dir, "node_modules", "npm", "bin", "tool-cli.js"), 'console.log(process.argv.slice(2).join("|"));\n');
+  const run = (PATH, tool = "tool") => npmTool(tool, ["pack", 'a "b" & c'], { env: { PATH } }, "win32");
+  assert.equal(run(`:${empty}:${dir}`), 'pack|a "b" & c\n');
+  assert.throws(() => run(empty), /tool\.cmd is not on PATH/);
+  assert.throws(() => run(undefined), /tool\.cmd is not on PATH/);
+  assert.throws(() => npmTool("no-such-tool", [], undefined, "win32"), /no-such-tool\.cmd is not on PATH/);
 });
 
 test("a server that does not answer is stopped", posix, async () => {

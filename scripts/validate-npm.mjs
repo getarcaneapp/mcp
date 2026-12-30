@@ -27,11 +27,11 @@
 //     tools/list over stdio with a dummy Arcane URL and key.
 // Exit 1 with every problem listed.
 
-import { execFileSync, execSync, spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join, resolve } from "node:path";
+import { basename, delimiter, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { BOOTSTRAP_VERSION, BUGS, FUNDING, PLATFORMS } from "./build-npm.mjs";
@@ -43,14 +43,16 @@ const MCP_NAME = "io.github.jmrplens/arcane-mcp";
 
 // npmTool runs npm or npx. On Windows both are .cmd scripts, which Node
 // starts only through a shell (since the fix for CVE-2024-27980), so there
-// the arguments are quoted for cmd.exe (none holds a quote). The script's
-// name stays unquoted: cmd.exe resolves %~dp0 of a quoted batch name found
-// on PATH to the working directory, and npm.cmd would look for npm there. It
-// returns what the tool prints; what it says on stderr is only in the error.
+// Node runs the program the script itself starts, in the npm installed beside
+// it: no shell reads the arguments. It returns what the tool prints; what it
+// says on stderr is only in the error.
 export function npmTool(tool, args, options, platform = process.platform) {
   const piped = { encoding: "utf8", stdio: "pipe", ...options };
   if (platform !== "win32") return execFileSync(tool, args, piped);
-  return execSync([`${tool}.cmd`, ...args.map((a) => `"${a}"`)].join(" "), piped);
+  const path = (piped.env ?? process.env).PATH ?? "";
+  const home = path.split(delimiter).find((dir) => dir !== "" && existsSync(join(dir, `${tool}.cmd`)));
+  if (home === undefined) throw new Error(`${tool}.cmd is not on PATH`);
+  return execFileSync(process.execPath, [join(home, "node_modules", "npm", "bin", `${tool}-cli.js`), ...args], piped);
 }
 
 const sha256 = (path) => createHash("sha256").update(readFileSync(path)).digest("hex");

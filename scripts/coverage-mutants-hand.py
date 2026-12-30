@@ -192,7 +192,7 @@ def kill_running():
         try:
             os.killpg(pid, signal.SIGKILL)
         except ProcessLookupError:
-            pass
+            pass  # It ended on its own, which is all this wants.
 
 
 def transport_run(copy, timeout):

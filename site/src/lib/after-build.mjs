@@ -19,7 +19,7 @@
 // an inline script, try the search, the theme, the language list, the tabs, a
 // copy button and the menu in a real browser.
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { filesUnder, routeOf } from "./files.mjs";
@@ -133,8 +133,10 @@ export function finish(dist, root) {
 		const html = readFileSync(join(dist, name), "utf8");
 		days.set(root + routeOf(name), dayOf(html));
 		writeFileSync(join(dist, name), withPolicy(html, name));
-		const twin = join(dist, `${name.slice(0, -"html".length)}md`);
-		if (existsSync(twin)) writeFileSync(twin, withUpdated(readFileSync(twin, "utf8"), dayOf(html)));
+		const twin = `${name.slice(0, -"html".length)}md`;
+		if (!files.includes(twin)) continue;
+		const file = join(dist, twin);
+		writeFileSync(file, withUpdated(readFileSync(file, "utf8"), dayOf(html)));
 	}
 	for (const name of files.filter((file) => /^sitemap-\d+\.xml$/.test(file))) {
 		const file = join(dist, name);

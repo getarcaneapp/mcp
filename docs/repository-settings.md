@@ -176,7 +176,9 @@ with a "Bypassed rule violations" notice, which is expected.
   a known kind of secret.
 - Dependabot alerts and security updates are on. Version updates are set in
   `.github/dependabot.yml`.
-- `codeql.yml` scans the code when the variable `CODEQL_ENABLED` is `true`.
+- `codeql.yml` scans the Go, JavaScript, TypeScript and Python code and the
+  workflows, with the security and the quality queries, when the variable
+  `CODEQL_ENABLED` is `true`.
   CodeQL's default setup stays off, because it conflicts with that workflow.
 - `scorecard.yml` waits for the same variable. It publishes the OpenSSF
   Scorecard result that the README's badge shows, and uploads its findings to

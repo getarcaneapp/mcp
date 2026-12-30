@@ -120,8 +120,10 @@ func unsafeMethod(r *http.Request) *http.Request {
 	return &c
 }
 
-// truncate bounds a client-supplied value on its way to the log.
+// truncate bounds a client-supplied value on its way to the log, and keeps
+// it on one line.
 func truncate(s string, n int) string {
+	s = strings.ReplaceAll(strings.ReplaceAll(s, "\n", " "), "\r", " ")
 	if len(s) <= n {
 		return s
 	}

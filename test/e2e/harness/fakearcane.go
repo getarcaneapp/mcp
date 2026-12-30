@@ -208,13 +208,14 @@ func (f *FakeArcane) renew(w http.ResponseWriter, r *http.Request) int {
 
 // containers serves /api/agents/{id}/containers[/{cid}].
 func (f *FakeArcane) containers(w http.ResponseWriter, r *http.Request) int {
-	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
-	if len(parts) < 4 || len(parts) > 5 || parts[0] != "api" || parts[1] != "agents" || parts[3] != "containers" {
+	rest, isAgent := strings.CutPrefix(strings.Trim(r.URL.Path, "/"), "api/agents/")
+	env, collection, _ := strings.Cut(rest, "/")
+	collection, id, one := strings.Cut(collection, "/")
+	if !isAgent || collection != "containers" || strings.Contains(id, "/") {
 		return fakeProblem(w, http.StatusNotFound, "no route "+r.Method+" "+r.URL.Path)
 	}
-	env := parts[2]
 	switch {
-	case len(parts) == 4 && r.Method == http.MethodGet:
+	case !one && r.Method == http.MethodGet:
 		return fakeWrite(w, http.StatusOK, "application/json", map[string]any{
 			"success": true,
 			"data": []map[string]any{
@@ -223,13 +224,13 @@ func (f *FakeArcane) containers(w http.ResponseWriter, r *http.Request) int {
 			},
 			"pagination": map[string]any{"totalItems": 2, "currentPage": 1, "itemsPerPage": 20, "totalPages": 1},
 		})
-	case len(parts) == 5 && r.Method == http.MethodGet:
-		if parts[4] == "slow" && !f.hold(r) {
+	case one && r.Method == http.MethodGet:
+		if id == "slow" && !f.hold(r) {
 			return 499 // the client went away
 		}
-		return fakeOK(w, map[string]any{"id": parts[4], "name": "web", "state": map[string]any{"status": "running"}, "environmentId": env})
-	case len(parts) == 5 && r.Method == http.MethodDelete:
-		return fakeOK(w, map[string]any{"message": "Container " + parts[4] + " deleted"})
+		return fakeOK(w, map[string]any{"id": id, "name": "web", "state": map[string]any{"status": "running"}, "environmentId": env})
+	case one && r.Method == http.MethodDelete:
+		return fakeOK(w, map[string]any{"message": "Container " + id + " deleted"})
 	default:
 		return fakeProblem(w, http.StatusMethodNotAllowed, "method not allowed")
 	}
