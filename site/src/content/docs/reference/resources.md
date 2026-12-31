@@ -3,7 +3,7 @@ title: Resources
 description: The MCP resources arcane-mcp publishes (Docker state as JSON, workflow guides as Markdown, the action catalog), how a read reaches Arcane, and the errors it can return.
 ---
 
-Besides its tools, arcane-mcp publishes MCP **resources**: documents a client can attach to a conversation as context (Claude's and VS Code's "add context" menus) or a model can read with `resources/read`. They are the same on every [tool surface](/arcane-mcp/tool-surfaces/). `resources/list` returns the fixed URIs and `resources/templates/list` the templates.
+Besides its tools, arcane-mcp publishes MCP **resources**: documents a client can attach to a conversation as context (Claude's and VS Code's "add context" menus) or a model can read with `resources/read`. They are the same on every [tool surface](/mcp/tool-surfaces/). `resources/list` returns the fixed URIs and `resources/templates/list` the templates.
 
 There are three kinds:
 
@@ -26,21 +26,21 @@ Each data resource is a view of one catalog action. Reading it runs that action,
 | `arcane://environment/{environmentId}/project/{projectId}` | `project.get` | One project's summary: status, service counts, configuration errors |
 | `arcane://environment/{environmentId}/images` | `image.list` | Every local image, with stored update and vulnerability results |
 
-Clients that support completions suggest the template variables (`environmentId`, `containerId`, `projectId`) as you type (see [Completions](/arcane-mcp/reference/completions/)). The results of `environment.get`, `container.get` and `project.get` end with a `resource_link` to the object's template, filled in (see [Output format](/arcane-mcp/reference/output-format/#a-link-to-the-objects-resource)).
+Clients that support completions suggest the template variables (`environmentId`, `containerId`, `projectId`) as you type (see [Completions](/mcp/reference/completions/)). The results of `environment.get`, `container.get` and `project.get` end with a `resource_link` to the object's template, filled in (see [Output format](/mcp/reference/output-format/#a-link-to-the-objects-resource)).
 
 What a read does:
 
 - **Whole lists.** A list resource asks Arcane for every item (`limit=-1`), since a resource cannot be paged. The list actions keep their pages of 20 by default; use them to filter or sort.
 - **Your credential.** The read uses the server's Arcane client: over stdio the configured API key or login; over HTTP the key the client sent in `X-Arcane-API-Key` (each key has its own server), so a read never sees more than the same key would through a tool. `arcane://version` sends no credential, as `server.app_version` never does.
-- **Every mode.** Reads do not change anything, so read-only and safe mode keep the resources. An action removed with `ARCANE_MCP_EXCLUDE_TOOLS` takes its resource with it: excluding `container.get` also removes the container template (see [Configuration](/arcane-mcp/configuration/)).
+- **Every mode.** Reads do not change anything, so read-only and safe mode keep the resources. An action removed with `ARCANE_MCP_EXCLUDE_TOOLS` takes its resource with it: excluding `container.get` also removes the container template (see [Configuration](/mcp/configuration/)).
 - **The action deadline** (`ARCANE_MCP_ACTION_TIMEOUT`) and the per-request timeout apply as they do to tool calls.
 - **Audit log.** Each read leaves one audit record, with message `resource read`, `surface=resource`, `tool=resources/read`, the action and the outcome (and in HTTP mode the key fingerprint): the fields of a tool call's record.
 - **Not cached.** Results carry `cacheScope: private` and `ttlMs: 0`: the data belongs to one credential and Docker state can change at any time.
-- **JSON only.** The contents are the indented JSON value with MIME type `application/json`. There is no Markdown rendering; call the action instead when you want the [rendered text](/arcane-mcp/reference/output-format/).
+- **JSON only.** The contents are the indented JSON value with MIME type `application/json`. There is no Markdown rendering; call the action instead when you want the [rendered text](/mcp/reference/output-format/).
 
 ### Redaction
 
-A client can attach a resource to the conversation, show it or cache it without anyone asking for a particular field, so the data resources leave out the secrets Docker and Compose keep next to the state they show. Tool calls are not redacted this way: the action named in each resource returns everything to whoever holds the key. `container.get` alone asks for one thing more, `includeSecretValues: true`, before it returns the values of the variables Arcane marks as secret (`secretEnvKeys`; see [What tool calls hide](/arcane-mcp/operations/security/#what-tool-calls-hide)).
+A client can attach a resource to the conversation, show it or cache it without anyone asking for a particular field, so the data resources leave out the secrets Docker and Compose keep next to the state they show. Tool calls are not redacted this way: the action named in each resource returns everything to whoever holds the key. `container.get` alone asks for one thing more, `includeSecretValues: true`, before it returns the values of the variables Arcane marks as secret (`secretEnvKeys`; see [What tool calls hide](/mcp/operations/security/#what-tool-calls-hide)).
 
 | Resource | Redacted |
 | --- | --- |
@@ -83,8 +83,8 @@ The guides are static Markdown (`text/markdown`) written from the actions' usage
 
 A unit test fails when a guide names an action the catalog does not have.
 
-Three of the guides also come attached to the matching [prompt](/arcane-mcp/reference/prompts/) (`diagnose_container`, `update_project_images`, `backup_volume`), which gives the order of the steps for one container, project or volume.
+Three of the guides also come attached to the matching [prompt](/mcp/reference/prompts/) (`diagnose_container`, `update_project_images`, `backup_volume`), which gives the order of the steps for one container, project or volume.
 
 ## The action catalog
 
-`arcane://tools` lists every action this server offers, with the tool and call shape of the active surface; `arcane://tools/{id}` returns one action's description, route, required parameters, full input schema, [output schema](/arcane-mcp/reference/output-schemas/), its example call and next steps where they are written, and what Arcane requires of the credential (`requires`, see [What an action needs in Arcane](/arcane-mcp/tool-surfaces/#what-an-action-needs-in-arcane)). In read-only mode, or for an excluded action, the entry says why the action is withheld.
+`arcane://tools` lists every action this server offers, with the tool and call shape of the active surface; `arcane://tools/{id}` returns one action's description, route, required parameters, full input schema, [output schema](/mcp/reference/output-schemas/), its example call and next steps where they are written, and what Arcane requires of the credential (`requires`, see [What an action needs in Arcane](/mcp/tool-surfaces/#what-an-action-needs-in-arcane)). In read-only mode, or for an excluded action, the entry says why the action is withheld.

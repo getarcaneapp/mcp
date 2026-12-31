@@ -24,7 +24,7 @@ Closes #
 - [ ] User-facing change documented in the site in English and Spanish; `make gen-tool-reference` and `make inventory` rerun when the catalog changed
 - [ ] Every new source file opens with the copyright and license header: `make check-file-headers` (`make fix-file-headers` writes it)
 - [ ] Conventional Commits, no AI attribution, no secrets
-- [ ] Every commit is signed off by its author (`git commit -s`), which certifies the [Developer Certificate of Origin](https://github.com/jmrplens/arcane-mcp/blob/main/CONTRIBUTING.md#developer-certificate-of-origin); `make check-dco` says which are not
+- [ ] Every commit is signed off by its author (`git commit -s`), which certifies the [Developer Certificate of Origin](https://github.com/getarcaneapp/mcp/blob/main/CONTRIBUTING.md#developer-certificate-of-origin); `make check-dco` says which are not
 
 ## How to test
 

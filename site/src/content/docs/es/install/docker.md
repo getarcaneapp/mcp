@@ -3,7 +3,7 @@ title: Docker
 description: Ejecuta arcane-mcp desde su imagen de contenedor —etiquetas y plataformas, una entrada stdio para un cliente MCP, el modo HTTP, la comprobación de estado integrada, fijar la versión, verificarla y actualizarla.
 ---
 
-La imagen es `ghcr.io/jmrplens/arcane-mcp`, que el flujo de publicación publica para cada versión, y también `docker.io/jmrplens/arcane-mcp`, con el mismo digest. Es el binario estático sobre `gcr.io/distroless/static-debian13:nonroot`: sin shell ni gestor de paquetes, con el usuario sin privilegios `65532`. [Instalación](/arcane-mcp/es/install/overview/) compara los canales.
+La imagen es `ghcr.io/jmrplens/arcane-mcp`, que el flujo de publicación publica para cada versión, y también `docker.io/jmrplens/arcane-mcp`, con el mismo digest. Es el binario estático sobre `gcr.io/distroless/static-debian13:nonroot`: sin shell ni gestor de paquetes, con el usuario sin privilegios `65532`. [Instalación](/mcp/es/install/overview/) compara los canales.
 
 ## Requisitos
 
@@ -50,7 +50,7 @@ El cliente arranca el contenedor en cada sesión y habla con él por la entrada 
 - `ARCANE_URL` tiene que ser alcanzable desde dentro del contenedor: allí `localhost` es el propio contenedor. Usa el nombre del host, `host.docker.internal` (Docker Desktop) o `--network host` (Linux).
 - El contenedor no ve tu `~/.arcane-mcp.env`; la opción `--env-file` del propio Docker puede pasar un fichero así, pero su formato es más estricto que el de arcane-mcp (conserva las comillas y no acepta el prefijo `export` ni espacios alrededor de `=`), así que escribe líneas `CLAVE=valor` simples.
 
-La entrada Docker de cada cliente está en [Configuración de clientes](/arcane-mcp/es/install/clients/).
+La entrada Docker de cada cliente está en [Configuración de clientes](/mcp/es/install/clients/).
 
 ## Un Arcane con un certificado privado
 
@@ -82,7 +82,7 @@ Un servicio HTTP lleva los mismos `-v` y `-e`, y un servicio de Compose lo mismo
 - El contenedor se ejecuta como el usuario `65532`, así que cualquiera tiene que poder leer el fichero (`chmod 644`). Un certificado no es un secreto. No montes nunca su clave privada: el servidor no arranca con un fichero que contenga una.
 - Si la ruta del anfitrión está mal, `docker run -v` crea ahí un directorio vacío en lugar de fallar, y el servidor se detiene con `ARCANE_CA_CERT: … cannot be read: is a directory`. Borra ese directorio y corrige la ruta.
 
-Lo que puede contener el fichero está en [Un certificado privado o autofirmado](/arcane-mcp/es/configuration/#un-certificado-privado-o-autofirmado).
+Lo que puede contener el fichero está en [Un certificado privado o autofirmado](/mcp/es/configuration/#un-certificado-privado-o-autofirmado).
 
 ## Ejecutarlo como servicio HTTP
 
@@ -98,13 +98,13 @@ docker run -d --name arcane-mcp -p 127.0.0.1:8080:8080 \
   ghcr.io/jmrplens/arcane-mcp:X.Y.Z
 ```
 
-`ARCANE_MCP_HTTP_ALLOW_PLAINTEXT=true` dice que el HTTP sin cifrar en el `:8080` del contenedor es intencionado: dentro del contenedor el servidor escucha en todas las interfaces, pero el puerto se publica solo en el loopback del anfitrión. Sin él, el servidor registra un aviso al arrancar; consulta [HTTP sin cifrar y el modo endurecido](/arcane-mcp/es/operations/http-deployment/#http-sin-cifrar-y-el-modo-endurecido).
+`ARCANE_MCP_HTTP_ALLOW_PLAINTEXT=true` dice que el HTTP sin cifrar en el `:8080` del contenedor es intencionado: dentro del contenedor el servidor escucha en todas las interfaces, pero el puerto se publica solo en el loopback del anfitrión. Sin él, el servidor registra un aviso al arrancar; consulta [HTTP sin cifrar y el modo endurecido](/mcp/es/operations/http-deployment/#http-sin-cifrar-y-el-modo-endurecido).
 
-Los ficheros de Compose junto a Arcane, los proxies inversos, TLS y los sockets unix están en [Despliegue HTTP](/arcane-mcp/es/operations/http-deployment/).
+Los ficheros de Compose junto a Arcane, los proxies inversos, TLS y los sockets unix están en [Despliegue HTTP](/mcp/es/operations/http-deployment/).
 
 ## Comprobación de estado
 
-La imagen tiene un `HEALTHCHECK` que ejecuta `arcane-mcp --probe` cada 30 segundos: un contenedor HTTP pasa a `healthy` en cuanto responde `/healthz`, y un contenedor stdio cuenta como sano mientras se ejecuta (no tiene servidor al que preguntar). No hay nada que configurar; consulta [Escucha, sondas y parada](/arcane-mcp/es/configuration/#escucha-sondas-y-parada).
+La imagen tiene un `HEALTHCHECK` que ejecuta `arcane-mcp --probe` cada 30 segundos: un contenedor HTTP pasa a `healthy` en cuanto responde `/healthz`, y un contenedor stdio cuenta como sano mientras se ejecuta (no tiene servidor al que preguntar). No hay nada que configurar; consulta [Escucha, sondas y parada](/mcp/es/configuration/#escucha-sondas-y-parada).
 
 ## Fijar una versión
 
@@ -112,7 +112,7 @@ Usa una etiqueta `X.Y.Z` en todo aquello de lo que dependas, o fija el digest qu
 
 ## Verificarla
 
-El índice y las imágenes de las dos plataformas están firmados sin claves con cosign y llevan atestaciones de procedencia SLSA y de SBOM SPDX. Las órdenes están en [Verificar una versión](/arcane-mcp/es/operations/security/#verificar-una-versión).
+El índice y las imágenes de las dos plataformas están firmados sin claves con cosign y llevan atestaciones de procedencia SLSA y de SBOM SPDX. Las órdenes están en [Verificar una versión](/mcp/es/operations/security/#verificar-una-versión).
 
 ## Actualizar y eliminar
 

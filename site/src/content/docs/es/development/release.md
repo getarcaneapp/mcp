@@ -33,9 +33,9 @@ make winget                                 # los manifiestos de winget de la in
 
 | Trabajo | Qué hace |
 | --- | --- |
-| `preflight` | Determina la versión: la etiqueta subida o, al lanzarlo a mano, el fichero `VERSION` (la entrada opcional `tag` debe coincidir con él). `scripts/release-order.sh` rechaza todo lo que no sea un `vMAYOR.MENOR.PARCHE` simple, un `VERSION` que no coincida y una etiqueta cuya versión no tenga sección en la página del [registro de cambios](/arcane-mcp/es/changelog/) en inglés o en español (un encabezado `## vX.Y.Z`, seguido opcionalmente de la fecha: `## v3.0.0 (2026-11-20)`; en un ensayo, la falta de sección es un aviso y la ejecución sigue), y decide si la etiqueta es la versión estable más reciente (una inferior es una corrección de una rama anterior). Una etiqueta subida debe apuntar a un commit de `main`. |
+| `preflight` | Determina la versión: la etiqueta subida o, al lanzarlo a mano, el fichero `VERSION` (la entrada opcional `tag` debe coincidir con él). `scripts/release-order.sh` rechaza todo lo que no sea un `vMAYOR.MENOR.PARCHE` simple, un `VERSION` que no coincida y una etiqueta cuya versión no tenga sección en la página del [registro de cambios](/mcp/es/changelog/) en inglés o en español (un encabezado `## vX.Y.Z`, seguido opcionalmente de la fecha: `## v3.0.0 (2026-11-20)`; en un ensayo, la falta de sección es un aviso y la ejecución sigue), y decide si la etiqueta es la versión estable más reciente (una inferior es una corrección de una rama anterior). Una etiqueta subida debe apuntar a un commit de `main`, y el nombre de `server.json` debe ser uno que el MCP Registry permita publicar al dueño del repositorio (en un ensayo, un aviso): el registro va el último, cuando los demás canales ya son públicos. |
 | `gate` | Llama a `ci.yml` sobre el commit etiquetado: tests y cobertura, e2e de transporte, código generado y paridad, compilación cruzada, lint, govulncheck, la instalación de las herramientas de la subida a PyPI fijadas con hashes (`pypi-upload-tools`) y el análisis de dependencias con OSV-Scanner (`dependency-vulns`), así que un aviso recién publicado o una caída de OSV.dev retienen la etiqueta hasta que se corrige, se aparta en `osv-scanner.toml` o OSV.dev vuelve a responder. |
-| `e2e` | Llama a `e2e.yml` sobre el commit etiquetado, junto a `gate`: el entorno Docker-in-Docker de instancias reales de Arcane y la batería en vivo, cada escenario en las tres superficies de herramientas a través del binario compilado, en dos ramas paralelas, por stdio y por Streamable HTTP ([Pruebas](/arcane-mcp/es/testing/#la-batería-de-extremo-a-extremo)). `build` espera a las dos, así que nunca se construye una versión de un árbol que la batería en vivo no haya pasado. Eso incluye los esquemas de salida: un resultado que no encaja con el esquema de su acción hace fallar la pata stdio, donde el servidor lo ajusta, o la pata http, que valida los valores de Arcane, y así bloquea la versión hasta que se corrija el esquema o su excepción ([Pruebas](/arcane-mcp/es/testing/#solo-lectura-modo-seguro-y-esquemas-de-salida)). Bastante más de una hora por rama, en paralelo con `gate`, dentro de los límites de `e2e.yml` (`go test -timeout 150m`, un trabajo de 180 minutos). El registro de cobertura de cada rama es un artefacto de la ejecución (`e2e-coverage-stdio`, `e2e-coverage-http`). También se ejecuta en un ensayo. |
+| `e2e` | Llama a `e2e.yml` sobre el commit etiquetado, junto a `gate`: el entorno Docker-in-Docker de instancias reales de Arcane y la batería en vivo, cada escenario en las tres superficies de herramientas a través del binario compilado, en dos ramas paralelas, por stdio y por Streamable HTTP ([Pruebas](/mcp/es/testing/#la-batería-de-extremo-a-extremo)). `build` espera a las dos, así que nunca se construye una versión de un árbol que la batería en vivo no haya pasado. Eso incluye los esquemas de salida: un resultado que no encaja con el esquema de su acción hace fallar la pata stdio, donde el servidor lo ajusta, o la pata http, que valida los valores de Arcane, y así bloquea la versión hasta que se corrija el esquema o su excepción ([Pruebas](/mcp/es/testing/#solo-lectura-modo-seguro-y-esquemas-de-salida)). Bastante más de una hora por rama, en paralelo con `gate`, dentro de los límites de `e2e.yml` (`go test -timeout 150m`, un trabajo de 180 minutos). El registro de cobertura de cada rama es un artefacto de la ejecución (`e2e-coverage-stdio`, `e2e-coverage-http`). También se ejecuta en un ensayo. |
 | `build` | GoReleaser (`.goreleaser.yml`) construye todos los artefactos en una versión en **borrador** y firma `checksums.txt`; después el trabajo verifica esa firma, comprueba que el binario informa de la versión publicada, atestigua la procedencia de cada artefacto y los guarda como el artefacto de flujo `release-dist`. También empaqueta las extensiones de Claude Desktop a partir de los binarios sueltos, las adjunta al borrador y atestigua su procedencia; después escribe las dos atestaciones en `arcane-mcp.intoto.jsonl`, comprueba que nombra exactamente los ficheros que publica la versión, verifica cada fichero contra él y lo adjunta al borrador (ver [Verificar una versión](#verificar-una-versión)). |
 | `reproduce` | Recompila cada binario desde una descarga limpia del commit que compiló `build` (historial completo, la cadena de herramientas de `go.mod`, sin caché de Actions, los artefactos descargados fuera de la copia) con la receta que declara `.goreleaser.yml`, monta el binario universal de macOS con las dos recompilaciones de darwin en el orden de las porciones publicado, y compara los siete byte a byte con `checksums.txt` (`cmd/reproduce_release`). Se ejecuta también en un ensayo; `publish` lo espera. |
 | `publish` | El último paso: convierte el borrador en la versión publicada, marcada como **Latest** solo cuando preflight dice que es la estable más reciente. |
@@ -78,6 +78,8 @@ Los binarios son estáticos (`CGO_ENABLED=0`), se compilan con `-trimpath` y lle
 
 ## Verificar una versión
 
+Las órdenes de esta página son para las versiones hasta la 3.2.0, cuyo firmante es la dirección anterior del repositorio, `jmrplens/arcane-mcp`. Una versión posterior se firma como `getarcaneapp/mcp`, que va en su lugar. [Seguridad](/mcp/es/operations/security/#verificar-una-versión) explica por qué y tiene las órdenes de todos los canales.
+
 ```bash
 cosign verify-blob \
   --bundle checksums.txt.sigstore.json \
@@ -85,14 +87,12 @@ cosign verify-blob \
   --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
   checksums.txt
 sha256sum --check --ignore-missing checksums.txt
-
-gh attestation verify arcane-mcp-linux-amd64 --repo jmrplens/arcane-mcp \
-  --signer-workflow jmrplens/arcane-mcp/.github/workflows/release.yml
 ```
 
-La procedencia es además un artefacto de la versión, `arcane-mcp.intoto.jsonl`, así que una descarga se puede verificar contra el propio fichero de la versión en lugar del almacén de atestaciones de GitHub (sin `gh auth login`; la raíz de confianza pública de Sigstore se sigue descargando):
+La procedencia es además un artefacto de la versión, `arcane-mcp.intoto.jsonl`, así que una descarga se puede verificar contra el propio fichero de la versión en lugar del almacén de atestaciones de GitHub (sin `gh auth login`; la raíz de confianza pública de Sigstore se sigue descargando). Para las versiones hasta la 3.2.0 es la forma que hay que usar, porque el almacén responde `HTTP 404` a `--repo` desde el traslado del repositorio:
 
 ```bash
+curl -fLO https://github.com/getarcaneapp/mcp/releases/download/vX.Y.Z/arcane-mcp.intoto.jsonl
 gh attestation verify arcane-mcp-linux-amd64 --bundle arcane-mcp.intoto.jsonl --repo jmrplens/arcane-mcp \
   --cert-identity "https://github.com/jmrplens/arcane-mcp/.github/workflows/release.yml@refs/tags/vX.Y.Z"
 ```
@@ -115,7 +115,7 @@ El MCP Registry, el tap de Homebrew y winget esperan a este trabajo, así que un
 
 Un registro que aún no ha terminado de publicar responde 404 (nuget.org solo lista una versión tras validar su subida), así que las descargas se reintentan, con 30 segundos entre intentos, contra plazos de reloj contados desde el inicio del paso: GitHub, npm y PyPI hasta los 15 minutos, NuGet hasta los 40. A un servidor que no envía nada durante un minuto se le deja, y a los 45 la ejecución termina, también con una descarga en curso, de modo que incluso un servidor que no responde acaba en la lista de problemas dentro de los 50 minutos que puede durar el trabajo. Un digest que no coincide nunca se reintenta: el trabajo falla en el acto y nombra el canal, el fichero y los dos digests.
 
-**Un fallo** significa que un canal sirve algo distinto de lo que firmó la versión, o que nunca lo sirvió. Nada anuncia la versión (el registro, el tap y winget se omiten), pero lo ya publicado se queda: una versión equivocada de npm, PyPI o NuGet no se puede sustituir, solo marcar como obsoleta, retirar u ocultar, y el arreglo es una versión nueva. Un fallo que solo dice que una descarga nunca volvió (la espera agotada) es retraso o una caída: **vuelve a ejecutar los trabajos fallidos** desde la página de la ejecución, lo que repite `verify-published` y después los trabajos que esperan a él. La orden también se ejecuta a mano cuando se quiera, contra cualquier versión publicada: `go run ./cmd/release_packages verify-published X.Y.Z checksums.txt --retry-budget 0` (el paso de la imagen es del flujo).
+**Un fallo** significa que un canal sirve algo distinto de lo que firmó la versión, o que nunca lo sirvió. Nada anuncia la versión (el registro, el tap y winget se omiten), pero lo ya publicado se queda: una versión equivocada de npm, PyPI o NuGet no se puede sustituir, solo marcar como obsoleta, retirar u ocultar, y el arreglo es una versión nueva. Un fallo que solo dice que una descarga nunca volvió (la espera agotada) es retraso o una caída: **vuelve a ejecutar los trabajos fallidos** desde la página de la ejecución, lo que repite `verify-published` y después los trabajos que esperan a él. La orden también se ejecuta a mano cuando se quiera, contra cualquier versión publicada: `go run ./cmd/release_packages verify-published X.Y.Z checksums.txt --retry-budget 0` (el paso de la imagen es del flujo). Para una versión hasta la v3.2.0, ejecútala desde la etiqueta de esa versión: la procedencia de PyPI nombra la dirección anterior del repositorio, que el código posterior rechaza.
 
 **En un ensayo** no se publica nada, así que el trabajo sirve los paquetes de la propia ejecución (los artefactos `release-dist`, `npm-packages`, `pypi-wheels` y `nuget-packages`) desde sustitutos locales de los registros (`scripts/fake_registries.py`, que añade una firma de repositorio a cada paquete de NuGet como hace nuget.org) y ejecuta la misma comparación contra el `checksums.txt` de la instantánea; la imagen, la firma de las sumas y quién subió las wheels no se comprueban, y lo dice. En local, `make verify-published` hace lo mismo tras `make release-snapshot`, `make npm`, `make pypi`, `make nuget` y `make mcpb`; `make check-verify-published` ejecuta la orden contra paquetes sustitutos construidos con las órdenes de construcción reales (parte de `go test ./...`).
 
@@ -151,13 +151,13 @@ La prueba de humo no necesita Arcane ni credenciales. Para cada imagen comprueba
 cosign verify ghcr.io/jmrplens/arcane-mcp:X.Y.Z \
   --certificate-identity "https://github.com/jmrplens/arcane-mcp/.github/workflows/publish-image.yml@refs/tags/vX.Y.Z" \
   --certificate-oidc-issuer "https://token.actions.githubusercontent.com"
-gh attestation verify oci://ghcr.io/jmrplens/arcane-mcp:X.Y.Z --repo jmrplens/arcane-mcp \
-  --signer-workflow jmrplens/arcane-mcp/.github/workflows/publish-image.yml
+gh attestation verify oci://ghcr.io/jmrplens/arcane-mcp:X.Y.Z --bundle-from-oci \
+  --repo jmrplens/arcane-mcp --signer-workflow jmrplens/arcane-mcp/.github/workflows/publish-image.yml
 ```
 
 El certificado nombra `publish-image.yml`, no `release.yml`: un flujo reutilizable firma con su propia identidad.
 
-Distroless no tiene shell ni cliente HTTP, así que el `HEALTHCHECK` de la imagen ejecuta el propio binario: `arcane-mcp --probe` pide `/healthz` al servidor que describe el entorno del contenedor, y un contenedor stdio se da por sano (consulta [Escucha, sondas y parada](/arcane-mcp/es/configuration/#escucha-sondas-y-parada)).
+Distroless no tiene shell ni cliente HTTP, así que el `HEALTHCHECK` de la imagen ejecuta el propio binario: `arcane-mcp --probe` pide `/healthz` al servidor que describe el entorno del contenedor, y un contenedor stdio se da por sano (consulta [Escucha, sondas y parada](/mcp/es/configuration/#escucha-sondas-y-parada)).
 
 ## Extensión de Claude Desktop
 
@@ -206,7 +206,7 @@ bash scripts/publish-npm.sh /tmp/arcane-mcp-npm-bootstrap 0.0.0-bootstrap.0 --ta
 
 Después, para cada uno de los siete paquetes (`@jmrp.io/arcane-mcp` y `@jmrp.io/arcane-mcp-{linux-x64,linux-arm64,darwin-x64,darwin-arm64,win32-x64,win32-arm64}`), en npmjs.com → el paquete → Settings:
 
-1. **Trusted publisher → GitHub Actions:** organización o usuario `jmrplens`, repositorio `arcane-mcp`, nombre del flujo `release.yml`, entorno `release`, acción permitida **npm publish**. Un publicador de confianza nuevo caduca si no ha publicado nada en dos días, y uno caducado ya no se puede usar ni editar, así que configura los siete el mismo día de la etiqueta, tras un ensayo en verde; si una versión se reintenta después de ese plazo, borra cada uno caducado y vuelve a crearlo.
+1. **Trusted publisher → GitHub Actions:** organización o usuario `getarcaneapp`, repositorio `mcp`, nombre del flujo `release.yml`, entorno `release`, acción permitida **npm publish**. Un publicador de confianza nuevo caduca si no ha publicado nada en dos días, y uno caducado ya no se puede usar ni editar, así que configura los siete el mismo día de la etiqueta, tras un ensayo en verde; si una versión se reintenta después de ese plazo, borra cada uno caducado y vuelve a crearlo.
 2. **Publishing access:** exigir autenticación en dos pasos y no admitir tokens, de modo que el flujo sea la única forma de publicar.
 
 npm puede apuntar `latest` al paquete provisional hasta que la primera versión lo mueva. Tras esa versión, retira los provisionales:
@@ -245,7 +245,9 @@ La publicación de confianza de PyPI no acepta un token emitido dentro de un flu
 
 ### Publicador de confianza (una vez, a mano)
 
-El proyecto no existía antes de la primera versión, así que su publicador de confianza se crea como publicador *pendiente*, que crea el proyecto en la primera subida: sin token y sin primera subida a mano. En pypi.org, con la sesión del propietario (PyPI exige autenticación en dos pasos): Account → Publishing → Add a new pending publisher → GitHub, con nombre del proyecto en PyPI `jmrplens-arcane-mcp`, propietario `jmrplens`, repositorio `arcane-mcp`, nombre del flujo `release.yml` y entorno `release`. Un publicador pendiente no reserva el nombre: si alguien registra `jmrplens-arcane-mcp` antes, el publicador pendiente deja de valer y el canal necesitará otro nombre. No crees nunca un publicador para `arcane-mcp`, que es de otro proyecto. Tras la primera versión, la página Publishing del proyecto muestra el publicador como activo; no crees tokens de API para el proyecto.
+En pypi.org, con la sesión del propietario (PyPI exige autenticación en dos pasos), abre la página Publishing del proyecto `jmrplens-arcane-mcp` y añade un publicador de GitHub con propietario `getarcaneapp`, repositorio `mcp`, nombre del flujo `release.yml` y entorno `release`. La página lo muestra entonces como activo. Un publicador nombra un solo repositorio, así que el de la dirección anterior del repositorio no permite publicar a este. No crees nunca un publicador para `arcane-mcp`, que es de otro proyecto, ni tokens de API para el proyecto.
+
+Antes de la primera versión el proyecto no existía, y su publicador se creó como publicador *pendiente* (Account → Publishing), que crea el proyecto en la primera subida: sin token y sin primera subida a mano. Un nombre de paquete nuevo necesitaría lo mismo. Un publicador pendiente no reserva el nombre: si alguien lo registra antes, el publicador pendiente deja de valer y el canal necesitará otro nombre.
 
 ## NuGet
 
@@ -273,7 +275,7 @@ La publicación de confianza de nuget.org no funciona desde un flujo reutilizabl
 
 ### Política de publicación de confianza (una vez, a mano)
 
-Las políticas de nuget.org pertenecen a una cuenta, no a un paquete, así que no hace falta que exista nada antes ni hay primera subida a mano. En nuget.org, con la sesión de `jmrplens`: tu nombre de usuario → Trusted Publishing → Create, con propietario del paquete `jmrplens`, propietario del repositorio `jmrplens`, repositorio `arcane-mcp`, fichero del flujo `release.yml` (solo el nombre) y entorno `release`. La política permite a ese flujo subir cualquier paquete de la cuenta, y por eso nombra el entorno. No crees claves de API para estos paquetes; los identificadores `jmrplens-arcane-mcp` y `jmrplens-arcane-mcp.<rid>` estaban libres el 2026-12-22, y nada los reservó hasta que la primera versión los subió.
+Las políticas de nuget.org pertenecen a una cuenta, no a un paquete, así que no hace falta que exista nada antes ni hay primera subida a mano. En nuget.org, con la sesión de `jmrplens`: tu nombre de usuario → Trusted Publishing → Create, con propietario del paquete `jmrplens`, propietario del repositorio `getarcaneapp`, repositorio `mcp`, fichero del flujo `release.yml` (solo el nombre) y entorno `release`. La política permite a ese flujo subir cualquier paquete de la cuenta, y por eso nombra el entorno. No crees claves de API para estos paquetes; los identificadores `jmrplens-arcane-mcp` y `jmrplens-arcane-mcp.<rid>` estaban libres el 2026-12-22, y nada los reservó hasta que la primera versión los subió.
 
 ## Homebrew
 
@@ -308,17 +310,17 @@ Cuando Microsoft haya fusionado la primera versión, ya enviada ([microsoft/wing
 
    ```bash
    V=3.0.0   # la primera versión, con la licencia MIT
-   BASE=https://github.com/jmrplens/arcane-mcp/releases/download/v$V
+   BASE=https://github.com/getarcaneapp/mcp/releases/download/v$V
    komac new jmrplens.arcane-mcp --version "$V" \
      --urls "$BASE/arcane-mcp-windows-amd64.exe" "$BASE/arcane-mcp-windows-arm64.exe" \
      --package-locale en-US --publisher "José M. Requena Plens" --publisher-url https://github.com/jmrplens \
-     --publisher-support-url https://github.com/jmrplens/arcane-mcp/issues --author "José M. Requena Plens" \
-     --package-name arcane-mcp --package-url https://docs.jmrp.io/arcane-mcp/ --moniker arcane-mcp \
-     --license MIT --license-url "https://github.com/jmrplens/arcane-mcp/blob/v$V/LICENSE" \
+     --publisher-support-url https://github.com/getarcaneapp/mcp/issues --author "José M. Requena Plens" \
+     --package-name arcane-mcp --package-url https://getarcaneapp.github.io/mcp/ --moniker arcane-mcp \
+     --license MIT --license-url "https://github.com/getarcaneapp/mcp/blob/v$V/LICENSE" \
      --copyright "Copyright (c) 2026 José M. Requena Plens" \
      --short-description "MCP server exposing every Arcane (Docker management) capability as tools" \
      --description "A Model Context Protocol server for Arcane, the Docker management UI: containers, images, Compose projects, volumes, networks, Swarm, environments, registries and templates as tools for MCP clients, over stdio or Streamable HTTP. A single static binary; configure it with ARCANE_URL and ARCANE_API_KEY." \
-     --release-notes-url "https://github.com/jmrplens/arcane-mcp/releases/tag/v$V" \
+     --release-notes-url "https://github.com/getarcaneapp/mcp/releases/tag/v$V" \
      --submit
    ```
 
@@ -388,9 +390,9 @@ Las herramientas que descargan los trabajos de publicación se fijan así: GoRel
 
 ## Antes de la primera versión
 
-La primera versión fue la **v3.0.0**, alineada con la versión mayor de Arcane (no se publica ninguna 2.x de arcane-mcp; la [política de seguridad](https://github.com/jmrplens/arcane-mcp/blob/main/SECURITY.md#supported-versions) indica qué versiones reciben correcciones). `VERSION` y los ficheros de versión (`server.json`, `mcpb/manifest.json`, `npm/arcane-mcp/package.template.json` y sus versiones fijadas, `plugin.json`, `.plugin/plugin.json`, `.claude-plugin/plugin.json`, `lhm.plugin.json`) tienen todos la misma versión; el registro de cambios describe cada versión bajo `## vX.Y.Z` y su fecha, el encabezado que el flujo de publicación exige (corrige la fecha, en inglés y en español, si la etiqueta se sube otro día). La ruta del módulo de Go es `github.com/jmrplens/arcane-mcp/v3`, como Go exige para una etiqueta `v3`, así que `go install github.com/jmrplens/arcane-mcp/v3/cmd/arcane-mcp@latest` encuentra la versión más reciente.
+La primera versión fue la **v3.0.0**, alineada con la versión mayor de Arcane (no se publica ninguna 2.x de arcane-mcp; la [política de seguridad](https://github.com/getarcaneapp/mcp/blob/main/SECURITY.md#supported-versions) indica qué versiones reciben correcciones). `VERSION` y los ficheros de versión (`server.json`, `mcpb/manifest.json`, `npm/arcane-mcp/package.template.json` y sus versiones fijadas, `plugin.json`, `.plugin/plugin.json`, `.claude-plugin/plugin.json`, `lhm.plugin.json`) tienen todos la misma versión; el registro de cambios describe cada versión bajo `## vX.Y.Z` y su fecha, el encabezado que el flujo de publicación exige (corrige la fecha, en inglés y en español, si la etiqueta se sube otro día). La ruta del módulo de Go es `github.com/jmrplens/arcane-mcp/v3`, como Go exige para una etiqueta `v3`, así que `go install github.com/jmrplens/arcane-mcp/v3/cmd/arcane-mcp@latest` encuentra la versión más reciente.
 
-Lo que configura cada paso solo está en vigor cuando se ha hecho y comprobado. Los ajustes que no dependen de una versión, con las órdenes que los aplican y los comprueban, están en [Repository settings](https://github.com/jmrplens/arcane-mcp/blob/main/docs/repository-settings.md) (en inglés).
+Lo que configura cada paso solo está en vigor cuando se ha hecho y comprobado. Los ajustes que no dependen de una versión, con las órdenes que los aplican y los comprueban, están en [Repository settings](https://github.com/getarcaneapp/mcp/blob/main/docs/repository-settings.md) (en inglés).
 
 La v3.0.0 está publicada. La lista se conserva porque cada versión posterior se apoya en lo que preparan los pasos 1 a 13 y repite los pasos 14 y 15. No indica qué pasos se han hecho.
 
@@ -398,17 +400,17 @@ En GitHub:
 
 1. **Entornos.** `release`, con una regla de despliegue que solo admita etiquetas `v*`; `release-rehearsal`, sin secretos. Los canales posteriores añaden sus secretos y publicadores de confianza solo a `release`.
 2. **Settings → General → Releases:** activar las versiones inmutables.
-3. **Rulesets:** solo el administrador puede crear etiquetas `v*`, y nadie puede borrar ni forzar una etiqueta ([los cuatro rulesets](https://github.com/jmrplens/arcane-mcp/blob/main/docs/repository-settings.md#rulesets)).
+3. **Rulesets:** solo un administrador puede crear etiquetas `v*`, y nadie puede borrar ni forzar una etiqueta ([los cuatro rulesets](https://github.com/getarcaneapp/mcp/blob/main/docs/repository-settings.md#rulesets)).
 4. **Actions → General:** los permisos de los flujos siguen siendo de solo lectura por defecto (cada trabajo pide lo que necesita).
-5. **Settings → General → Pull Requests:** exige que los colaboradores firmen (sign-off) los commits hechos en la web (`gh api -X PATCH repos/jmrplens/arcane-mcp -F web_commit_signoff_required=true`), para que GitHub firme con la identidad de su autor un commit hecho en su interfaz web, como una sugerencia de revisión aplicada. El trabajo `DCO sign-off` de la CI hace fallar una pull request con un commit sin el `Signed-off-by` de su autor ([CONTRIBUTING.md](https://github.com/jmrplens/arcane-mcp/blob/main/CONTRIBUTING.md#developer-certificate-of-origin)), y un commit web no se puede hacer con `git commit --signoff`.
+5. **Settings → General → Pull Requests:** exige que los colaboradores firmen (sign-off) los commits hechos en la web (`gh api -X PATCH repos/getarcaneapp/mcp -F web_commit_signoff_required=true`), para que GitHub firme con la identidad de su autor un commit hecho en su interfaz web, como una sugerencia de revisión aplicada. El trabajo `DCO sign-off` de la CI hace fallar una pull request con un commit sin el `Signed-off-by` de su autor ([CONTRIBUTING.md](https://github.com/getarcaneapp/mcp/blob/main/CONTRIBUTING.md#developer-certificate-of-origin)), y un commit web no se puede hacer con `git commit --signoff`.
 6. **Docker Hub** (opcional): crea el repositorio `jmrplens/arcane-mcp` y un token de acceso con permisos de lectura, escritura y borrado, y guárdalos como `DOCKERHUB_USERNAME` y `DOCKERHUB_TOKEN` en el entorno `release`. Hazlo antes de la etiqueta: una versión que se publica sin los dos secretos omite Docker Hub con solo un aviso, y su entrada en el MCP Registry no incluye entonces la imagen de Docker Hub. Tras la primera subida, haz público el paquete `arcane-mcp` de ghcr.io y vincúlalo al repositorio.
-7. **MCP Registry y la extensión de Claude Desktop:** no hay que crear nada (el espacio de nombres lo demuestra el token OIDC del flujo), pero ambos necesitan que el paquete de ghcr.io sea público. Que la extensión aparezca en el directorio de Claude Desktop es un formulario aparte (pide una política de privacidad, que es [Privacidad](/arcane-mcp/es/privacy/), y credenciales de prueba para un Arcane accesible).
+7. **MCP Registry y la extensión de Claude Desktop:** no hay que crear nada (el espacio de nombres lo demuestra el token OIDC del flujo), pero ambos necesitan que el paquete de ghcr.io sea público. Que la extensión aparezca en el directorio de Claude Desktop es un formulario aparte (pide una política de privacidad, que es [Privacidad](/mcp/es/privacy/), y credenciales de prueba para un Arcane accesible).
 8. **npm:** la primera publicación, una sola vez, y el publicador de confianza de cada paquete (ver [Primera publicación](#primera-publicación-una-vez-a-mano)). Ambos van antes de la etiqueta: `verify-published` y, tras él, los trabajos del MCP Registry, Homebrew y winget solo se ejecutan cuando el de npm ha terminado bien.
-9. **PyPI:** el publicador de confianza pendiente de `jmrplens-arcane-mcp` (ver [Publicador de confianza](#publicador-de-confianza-una-vez-a-mano)). En la primera versión, la API JSON de PyPI aún puede responder 404 para el proyecto recién creado cuando se ejecuta `publish-registry`; el trabajo reintenta esa respuesta durante unos minutos y, si aun así falla, vuelve a ejecutar `publish-registry`.
+9. **PyPI:** el publicador de confianza de `jmrplens-arcane-mcp` (ver [Publicador de confianza](#publicador-de-confianza-una-vez-a-mano)). En la primera versión, la API JSON de PyPI aún puede responder 404 para el proyecto recién creado cuando se ejecuta `publish-registry`; el trabajo reintenta esa respuesta durante unos minutos y, si aun así falla, vuelve a ejecutar `publish-registry`.
 10. **NuGet:** la política de publicación de confianza de la cuenta `jmrplens` (ver [Política de publicación de confianza](#política-de-publicación-de-confianza-una-vez-a-mano)).
 11. **Homebrew:** la clave de despliegue del tap y la entrada del README (ver [La clave de despliegue del tap](#la-clave-de-despliegue-del-tap-una-vez-a-mano)).
 12. **winget:** `WINGET_TOKEN` y la primera versión a mano, cuando ya esté publicada en GitHub (ver [La primera versión de winget y el token](#la-primera-versión-de-winget-y-el-token-una-vez-a-mano)). Hasta que Microsoft la fusione, el README, `llms-install.md`, la sección de instalación que escribe `cmd/gen_llms`, el registro de cambios, esta página, Puesta en marcha y las páginas de instalación (Instalación, winget, Homebrew y la extensión de Claude Desktop) dicen que winget aún no está disponible: cámbialos, en inglés y en español, cuando se fusione.
-13. **Directorios:** los listados que se envían a mano, cuando haya una versión publicada (ver [Directorios y botones de instalación](/arcane-mcp/es/development/directories/)).
+13. **Directorios:** los listados que se envían a mano, cuando haya una versión publicada (ver [Directorios y botones de instalación](/mcp/es/development/directories/)).
 14. **La etiqueta.** Los README de los paquetes (npm, PyPI, NuGet y `docker/README.md`) no deben decir «Not published yet», porque npm, PyPI, nuget.org y Docker Hub muestran el README del commit etiquetado; `test/release` rechaza esa línea. Ensaya una vez desde `main` y revisa el artefacto; después sube `VERSION` en un commit de `main` (con los ficheros que llevan la versión: `server.json`, `mcpb/manifest.json`, `npm/arcane-mcp/package.template.json`, `plugin.json`, `.plugin/plugin.json`, `.claude-plugin/plugin.json` y `lhm.plugin.json`; `make check` nombra cualquiera que se quede atrás) que además renombre **Sin publicar** en la página del registro de cambios, en inglés y en español, a `## vX.Y.Z (AAAA-MM-DD)` bajo una nueva sección **Sin publicar** vacía (preflight rechaza la etiqueta si no; `make release-preflight` lo muestra antes de subirla), etiqueta ese commit como `vX.Y.Z` y sube la etiqueta.
 15. **Después de la publicación.** Comprueba que `verify-published` ha pasado. Cuando una versión añade un canal o un nombre de paquete, el README, estas páginas, `llms-install.md` y `cmd/gen_llms` dan su orden de instalación solo después de que ese trabajo haya pasado: mientras un nombre no está registrado, quien lo registre antes recibiría las claves de API de los lectores que lo instalen.
 

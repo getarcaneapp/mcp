@@ -51,7 +51,7 @@ func TestRun_WriteThenCheck_Current(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(index), "| [`container`](/arcane-mcp/es/reference/tools/container/) |") {
+	if !strings.Contains(string(index), "| [`container`](/mcp/es/reference/tools/container/) |") {
 		t.Errorf("Spanish index does not link to the Spanish container page:\n%s", index)
 	}
 	for _, loc := range locales {
@@ -60,7 +60,7 @@ func TestRun_WriteThenCheck_Current(t *testing.T) {
 }
 
 // checkLinkLocale fails when a page of loc links to a page of the other
-// locale: Spanish pages must link to /arcane-mcp/es/..., English ones must not.
+// locale: Spanish pages must link to /mcp/es/..., English ones must not.
 func checkLinkLocale(t *testing.T, docs string, loc locale) {
 	t.Helper()
 	spanish := strings.HasPrefix(loc.dir, "es/")
@@ -73,9 +73,9 @@ func checkLinkLocale(t *testing.T, docs string, loc locale) {
 		if readErr != nil {
 			t.Fatal(readErr)
 		}
-		for _, l := range strings.Split(string(page), "](/arcane-mcp/")[1:] {
+		for _, l := range strings.Split(string(page), "](/mcp/")[1:] {
 			if strings.HasPrefix(l, "es/") != spanish {
-				t.Errorf("%s/%s: link /arcane-mcp/%s is in the wrong locale", loc.dir, e.Name(), strings.SplitN(l, ")", 2)[0])
+				t.Errorf("%s/%s: link /mcp/%s is in the wrong locale", loc.dir, e.Name(), strings.SplitN(l, ")", 2)[0])
 			}
 		}
 	}

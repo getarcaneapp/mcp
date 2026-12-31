@@ -5,19 +5,19 @@ in it. No commit can apply them and no check in CI can read them, except for
 one [environment](#pages-and-environments), because the token of a workflow
 cannot have the Administration permission. This page
 lists the settings the repository is meant to have, why, and the commands that
-set and check them. It is a list for the maintainer: a setting is in place
-only when its check says so.
+set and check them. It is a list for the repository's administrators: a setting
+is in place only when its check says so.
 
-The commands need [`gh`](https://cli.github.com/), signed in as the
+The commands need [`gh`](https://cli.github.com/), signed in as an
 administrator, and this variable:
 
 ```bash
-R=jmrplens/arcane-mcp
+R=getarcaneapp/mcp
 ```
 
 The settings only a release needs (secrets, trusted publishers, the accounts
 of each channel) are in
-[Before the first release](https://docs.jmrp.io/arcane-mcp/development/release/#before-the-first-release).
+[Before the first release](https://getarcaneapp.github.io/mcp/development/release/#before-the-first-release).
 
 ## Pull requests and merges
 
@@ -44,14 +44,14 @@ gh api "repos/$R" --jq '{allow_squash_merge, allow_merge_commit, allow_rebase_me
 
 There are four. They are created after the first push to `main`, once every
 required check has run there. Two rulesets cover `main`, because a bypass
-covers every rule of its ruleset: with one ruleset, the administrator's bypass
+covers every rule of its ruleset: with one ruleset, the administrators' bypass
 of the pull request rule would also allow rewriting `main`.
 
 | Ruleset | Covers | Rules | Who may bypass it |
 | --- | --- | --- | --- |
 | Protect main | `main` | no deletion, no force-push, signed commits only | nobody |
-| Review main | `main` | a pull request with every conversation resolved, squash only, the required checks, a branch up to date with `main` | the administrator |
-| Create release tags | tags `v*` | no creation | the administrator |
+| Review main | `main` | a pull request with every conversation resolved, squash only, the required checks, a branch up to date with `main` | the administrators |
+| Create release tags | tags `v*` | no creation | the administrators |
 | Protect tags | every tag | no deletion, no force-push | nobody |
 
 The required checks are:
@@ -155,15 +155,18 @@ Set, once for each file:
 gh api -X POST "repos/$R/rulesets" --input protect-main.json
 ```
 
-Check:
+Check, with who may bypass each. GitHub shows `bypass_actors` only to an
+administrator:
 
 ```bash
-gh api "repos/$R/rulesets" --jq '.[] | {id, name, target, enforcement}'
+for id in $(gh api "repos/$R/rulesets" --jq '.[].id'); do
+  gh api "repos/$R/rulesets/$id" --jq '{name, target, enforcement, bypass_actors, current_user_can_bypass}'
+done
 ```
 
 [GOVERNANCE.md](../GOVERNANCE.md#how-a-change-reaches-main) says how a change
 reaches `main` under these rules. The bypass of `Review main` does not stop a
-landing whose checks failed, so the maintainer waits for the required checks
+landing whose checks failed, so whoever lands it waits for the required checks
 of the exact commit before pushing it
 (`gh pr checks <number> --required --watch`). GitHub then answers the push
 with a "Bypassed rule violations" notice, which is expected.
@@ -275,12 +278,14 @@ gh api -X PUT "repos/$R/environments/release-rehearsal"
 gh variable set PAGES_ENABLED -R "$R" --body true
 ```
 
-`sonar-forks` waits for the maintainer. They may approve a run they started
-themselves (`prevent_self_review` is false), because nobody else can:
+`sonar-forks` waits for the maintainer, by user name, because an organization
+cannot be a reviewer. They may approve a run they started themselves
+(`prevent_self_review` is false), because nobody else can:
 
 ```bash
+MAINTAINER=jmrplens    # the name scripts/sonar-fork.sh asks for
 printf '{"reviewers":[{"type":"User","id":%s}],"prevent_self_review":false,"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}' \
-  "$(gh api "users/${R%%/*}" --jq .id)" \
+  "$(gh api "users/$MAINTAINER" --jq .id)" \
   | gh api -X PUT "repos/$R/environments/sonar-forks" --input -
 gh api -X POST "repos/$R/environments/sonar-forks/deployment-branch-policies" -f name=main -f type=branch
 ```
@@ -291,7 +296,37 @@ If the variable was set after the first push to `main`, publish the site with
 After a deploy, `pages.yml` tells IndexNow which pages changed when the
 repository has the secret `INDEXNOW_KEY`
 ([GOVERNANCE.md](../GOVERNANCE.md#secrets-and-credentials)); without it that
-step is skipped. `gh secret set INDEXNOW_KEY -R "$R"` asks for the value.
+step is skipped. The site has to serve the same key in a file, or IndexNow
+refuses the pages. The key is 8 to 128 letters, digits or hyphens. Make one for
+this site and do not use another site's:
+
+```bash
+KEY=$(openssl rand -hex 16)
+printf '%s' "$KEY" > "site/public/$KEY.txt"    # commit it: the key is public
+```
+
+Once that file is on `main` and deployed, set the secret with the same value
+and send every page:
+
+```bash
+gh secret set INDEXNOW_KEY -R "$R" --body "$KEY"
+gh workflow run pages.yml -R "$R" -f indexnow_all=true
+```
+
+The `headers` job of `pages.yml` checks the site's security headers. GitHub
+Pages sends none at `github.io`, so the job is skipped until the site has a
+domain with a response header rule in front of it. The
+[testing page](https://getarcaneapp.github.io/mcp/testing/#the-documentation-sites-headers)
+has the value of each header. When Pages serves the site at that domain and the
+rule is in place, name the domain:
+
+```bash
+gh variable set SITE_HEADERS_DOMAIN -R "$R" --body docs.example.com
+```
+
+The value is a note for people: any value turns the job on, and what it checks
+is the address the deploy reports. Set while the site is still at `github.io`,
+it makes the job fail after every deploy.
 
 Check:
 

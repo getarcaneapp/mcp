@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -327,6 +328,50 @@ type step struct {
 	WorkingDirectory string            `yaml:"working-directory"`
 	With             map[string]string `yaml:"with"`
 	Env              map[string]string `yaml:"env"`
+}
+
+// TestReleaseWorkflow_RegistryName_IsTheOwners runs preflight's step on
+// server.json's own name, for the repository of that owner and of another.
+func TestReleaseWorkflow_RegistryName_IsTheOwners(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the step runs on Linux, and jq ends its lines otherwise here")
+	}
+	for _, tool := range []string{"bash", "jq"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s is not on PATH", tool)
+		}
+	}
+	var wf workflow
+	load(t, ".github/workflows/release.yml", &wf)
+	steps := wf.Jobs["preflight"].Steps
+	at := slices.IndexFunc(steps, func(s step) bool { return s.Name == "The MCP Registry name is the repository owner's" })
+	if at < 0 || steps[at].If != "" {
+		t.Fatal("preflight does not check the MCP Registry name in every run")
+	}
+	var server struct {
+		Name string `json:"name"`
+	}
+	readJSON(t, "server.json", &server)
+	namespace, _, _ := strings.Cut(server.Name, "/")
+	owner := strings.TrimPrefix(namespace, "io.github.")
+	for _, tt := range []struct {
+		owner, rehearsal string
+		ok               bool
+		says             string
+	}{
+		{owner, "false", true, server.Name + " is " + owner + "'s"},
+		{owner + "-other", "false", false, "::error::"},
+		{owner[:len(owner)-1], "false", false, "::error::"},
+		{owner + "-other", "true", true, "::warning::"},
+	} {
+		cmd := exec.CommandContext(t.Context(), "bash", "-e", "-c", steps[at].Run)
+		cmd.Dir = root
+		cmd.Env = append(os.Environ(), "GITHUB_REPOSITORY_OWNER="+tt.owner, "REHEARSAL="+tt.rehearsal)
+		out, err := cmd.CombinedOutput()
+		if (err == nil) != tt.ok || !strings.HasPrefix(string(out), tt.says) {
+			t.Errorf("owner %s, rehearsal %s: %v, %q; want ok %v and %q", tt.owner, tt.rehearsal, err, out, tt.ok, tt.says)
+		}
+	}
 }
 
 func TestReleaseWorkflow_Build_GatedAndRehearsable(t *testing.T) {

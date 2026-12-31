@@ -214,31 +214,31 @@ test("a twin opens with its page, and its links work away from the site", () => 
 		title: "T",
 		description: "%%actions%% actions",
 		route: "es/faq/",
-		body: '[a](/arcane-mcp/es/x/#y) `[b](/arcane-mcp/c/)` <a href="/arcane-mcp/d/">\n\n[e]: /arcane-mcp/f/\n[g]: /arcane-mcp/h/',
+		body: '[a](/mcp/es/x/#y) `[b](/mcp/c/)` <a href="/mcp/d/">\n\n[e]: /mcp/f/\n[g]: /mcp/h/',
 		locale: "es",
 	});
 	assert.equal(
 		text,
-		`# T\n\n${actions} actions\n\nSource: https://docs.jmrp.io/arcane-mcp/es/faq/\n\n---\n\n` +
-			'[a](https://docs.jmrp.io/arcane-mcp/es/x/#y) `[b](/arcane-mcp/c/)` <a href="https://docs.jmrp.io/arcane-mcp/d/">\n\n[e]: https://docs.jmrp.io/arcane-mcp/f/\n[g]: https://docs.jmrp.io/arcane-mcp/h/\n',
+		`# T\n\n${actions} actions\n\nSource: https://getarcaneapp.github.io/mcp/es/faq/\n\n---\n\n` +
+			'[a](https://getarcaneapp.github.io/mcp/es/x/#y) `[b](/mcp/c/)` <a href="https://getarcaneapp.github.io/mcp/d/">\n\n[e]: https://getarcaneapp.github.io/mcp/f/\n[g]: https://getarcaneapp.github.io/mcp/h/\n',
 	);
 });
 
 test("a link's definition is one at the start of its line, however it is spaced", () => {
 	const body = (text) => twin({ title: "T", description: "D", route: "", body: text, locale: "en" }).split("---\n\n")[1];
-	const there = "https://docs.jmrp.io/arcane-mcp/a/";
+	const there = "https://getarcaneapp.github.io/mcp/a/";
 	for (const start of ["[e]: ", "[the e]: ", "  [e]: ", "[e]:", "[e]:  "]) {
-		assert.equal(body(`${start}/arcane-mcp/a/`), `${start}${there}\n`);
+		assert.equal(body(`${start}/mcp/a/`), `${start}${there}\n`);
 	}
-	assert.equal(body("See [e]: /arcane-mcp/a/"), "See [e]: /arcane-mcp/a/\n");
+	assert.equal(body("See [e]: /mcp/a/"), "See [e]: /mcp/a/\n");
 });
 
 test("the home page's twin is each of its parts, in the page's order", () => {
 	const home = {
 		figures: {
 			label: "Figures",
-			items: [{ value: "5", label: "actions", href: "/arcane-mcp/actions/" }, { value: "~2", label: "surfaces" }],
-			note: 'Counted by <a href="/arcane-mcp/tests/">tests</a>.',
+			items: [{ value: "5", label: "actions", href: "/mcp/actions/" }, { value: "~2", label: "surfaces" }],
+			note: 'Counted by <a href="/mcp/tests/">tests</a>.',
 		},
 		what: {
 			title: "What",
@@ -265,7 +265,7 @@ test("the home page's twin is each of its parts, in the page's order", () => {
 		safety: {
 			title: "Safety",
 			lead: "By <code>k</code>.",
-			kinds: [{ value: "3", label: "read" }, { value: "2", label: "delete", href: "/arcane-mcp/safety/" }],
+			kinds: [{ value: "3", label: "read" }, { value: "2", label: "delete", href: "/mcp/safety/" }],
 			items: ["asks", "<code>confirm</code>"],
 		},
 		checked: {
@@ -277,8 +277,8 @@ test("the home page's twin is each of its parts, in the page's order", () => {
 			title: "Start",
 			lead: "In <code>n</code>.",
 			steps: [
-				{ title: "Key", body: "Make <code>o</code>.", href: "/arcane-mcp/key/", link: "Keys" },
-				{ title: "Client", body: "Add it.", code: "claude mcp add", href: "/arcane-mcp/clients/", link: "Clients" },
+				{ title: "Key", body: "Make <code>o</code>.", href: "/mcp/key/", link: "Keys" },
+				{ title: "Client", body: "Add it.", code: "claude mcp add", href: "/mcp/clients/", link: "Clients" },
 			],
 			more: "And <code>p</code>.",
 		},
@@ -287,10 +287,10 @@ test("the home page's twin is each of its parts, in the page's order", () => {
 		homeMarkdown(home),
 		`## Figures
 
-- 5 [actions](/arcane-mcp/actions/)
+- 5 [actions](/mcp/actions/)
 - ~2 surfaces
 
-Counted by [tests](/arcane-mcp/tests/).
+Counted by [tests](/mcp/tests/).
 
 ## What
 
@@ -346,7 +346,7 @@ See \`j\`.
 By \`k\`.
 
 - 3 read
-- 2 [delete](/arcane-mcp/safety/)
+- 2 [delete](/mcp/safety/)
 
 - asks
 - \`confirm\`
@@ -371,7 +371,7 @@ In \`n\`.
 
 Make \`o\`.
 
-[Keys](/arcane-mcp/key/)
+[Keys](/mcp/key/)
 
 ### Client
 
@@ -381,7 +381,7 @@ Add it.
 claude mcp add
 \`\`\`
 
-[Clients](/arcane-mcp/clients/)
+[Clients](/mcp/clients/)
 
 And \`p\`.`,
 	);

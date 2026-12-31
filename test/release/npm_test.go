@@ -59,7 +59,7 @@ func TestNPMLauncher_Template_PublishableAsCommitted(t *testing.T) {
 		t.Errorf("license %q bin %v", pkg.License, pkg.Bin)
 	}
 	// npm's trusted publishing requires repository.url to name this repository exactly.
-	if pkg.Repository.URL != "git+https://github.com/jmrplens/arcane-mcp.git" || pkg.Repository.Directory != "npm/arcane-mcp" {
+	if pkg.Repository.URL != "git+https://github.com/getarcaneapp/mcp.git" || pkg.Repository.Directory != "npm/arcane-mcp" {
 		t.Errorf("repository %+v", pkg.Repository)
 	}
 	if !same(pkg.Files, []string{"cli.js", "README.md", "LICENSE", "THIRD_PARTY_NOTICES"}) {

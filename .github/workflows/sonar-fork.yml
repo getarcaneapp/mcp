@@ -1,8 +1,8 @@
-# SonarCloud analysis of a pull request from a fork, once the owner approves it.
+# SonarCloud analysis of a pull request from a fork, once the maintainer approves it.
 #
 # GitHub gives such a pull request no OIDC token, so sonar.yml measures its
 # coverage and stops there. When that run ends, this workflow, which GitHub
-# always takes from main, checks the pull request, waits for the owner's
+# always takes from main, checks the pull request, waits for the maintainer's
 # approval of its commit, and analyses it with this repository's identity. No
 # SonarCloud token is stored here either.
 #
@@ -12,10 +12,10 @@
 #   prepare     has a token that only reads. scripts/sonar-fork.sh, from main,
 #               asks GitHub's API for the pull request, refuses a tree with
 #               symbolic links or submodules, and checks the coverage files. Its
-#               summary is what the owner reads before approving: the pull
+#               summary is what the maintainer reads before approving: the pull
 #               request, its exact head commit and all that commit changes.
 #   sonarcloud  can ask for the OIDC token, so it is behind the environment
-#               sonar-forks: GitHub starts it only when the owner approves. It
+#               sonar-forks: GitHub starts it only when the maintainer approves. It
 #               first asks again whether the pull request is open and still at
 #               the approved commit. From the checkout of the fork's tree on,
 #               it runs pinned actions and no command, reads the scanner's
@@ -23,7 +23,7 @@
 #               the scanner reads.
 #
 # GitHub creates an environment that a job names and nobody set up, with no
-# protection. So `prepare` fails unless sonar-forks waits for the owner:
+# protection. So `prepare` fails unless sonar-forks waits for the maintainer:
 # docs/repository-settings.md has the commands that create it.
 #
 # The question that opens the second job refuses an approval once the pull
@@ -70,7 +70,7 @@ permissions: {}
 jobs:
   prepare:
     name: Check the fork's pull request
-    if: github.repository == 'jmrplens/arcane-mcp' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name != github.repository
+    if: github.repository == 'getarcaneapp/mcp' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name != github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -107,10 +107,10 @@ jobs:
   sonarcloud:
     name: SonarCloud (fork)
     needs: [prepare]
-    if: github.repository == 'jmrplens/arcane-mcp' && needs.prepare.outputs.number != ''
+    if: github.repository == 'getarcaneapp/mcp' && needs.prepare.outputs.number != ''
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    environment: sonar-forks # waits for the owner's approval
+    environment: sonar-forks # waits for the maintainer's approval
     permissions:
       contents: read
       id-token: write # the OIDC token SonarCloud exchanges for its own

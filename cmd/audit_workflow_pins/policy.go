@@ -35,7 +35,7 @@ var repoPolicy = policy{
 	// and releases through gh/GoReleaser with GITHUB_TOKEN passed in env.
 	checkoutCredentials: map[string]string{},
 	forkCheckouts: map[string]string{
-		"sonar-fork.yml/sonarcloud": "SonarCloud reads the tree of a fork's pull request as data, once the owner has approved its commit; test/release/sonar_fork_test.go holds the job step by step (D44)",
+		"sonar-fork.yml/sonarcloud": "SonarCloud reads the tree of a fork's pull request as data, once the maintainer has approved its commit; test/release/sonar_fork_test.go holds the job step by step (D44)",
 	},
 	readOnlySecrets: map[string]string{
 		"GITHUB_TOKEN":       "what it may do is the job's permissions block, which the write-permission half of the rule judges",

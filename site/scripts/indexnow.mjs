@@ -21,7 +21,7 @@ import { join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
-const SITE = "https://docs.jmrp.io/arcane-mcp/";
+const SITE = "https://getarcaneapp.github.io/mcp/";
 const MANIFEST = "indexnow.json";
 const API = "https://api.indexnow.org/IndexNow";
 
@@ -84,9 +84,10 @@ export const changed = (built, before, all = false) =>
 export async function submit(urls, key, { post = fetch, wait = sleep } = {}) {
 	const urlList = urls.filter(ours);
 	if (!urlList.length) return undefined;
-	const { host, origin } = new URL(SITE);
-	// The key's file is at the root of the domain, served by another repository.
-	const body = JSON.stringify({ host, key, keyLocation: `${origin}/${key}.txt`, urlList });
+	const { host } = new URL(SITE);
+	// The site serves the key's file (public/<key>.txt). The root of the domain
+	// is not the project's, and a key in a folder is good for what is below it.
+	const body = JSON.stringify({ host, key, keyLocation: `${SITE}${key}.txt`, urlList });
 	const headers = { "content-type": "application/json; charset=utf-8" };
 	let problem;
 	for (const pause of [0, 10_000, 30_000]) {

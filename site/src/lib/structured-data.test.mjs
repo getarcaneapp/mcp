@@ -115,16 +115,17 @@ const nodeOf = (page, type) => pageOf(page)["@graph"].find((node) => node["@type
 
 test("a home page has the whole nodes, with their texts in both languages", () => {
 	const software = nodeOf({ route: "", home }, "SoftwareApplication");
+	// The one the maintainer's own document says, which is no link.
 	assert.equal(software["@id"], "https://github.com/jmrplens/arcane-mcp#software");
 	assert.equal(software.softwareVersion, "3.1.0");
 	assert.equal(software.datePublished, "2026-12-24");
 	assert.equal(software.dateModified, "2027-02-01");
 	assert.equal(software.programmingLanguage, "Go");
-	assert.equal(software.codeRepository, "https://github.com/jmrplens/arcane-mcp");
+	assert.equal(software.codeRepository, "https://github.com/getarcaneapp/mcp");
 	assert.equal(software.identifier.value, "io.github.jmrplens/arcane-mcp");
 	assert.ok(software.sameAs.includes("https://registry.modelcontextprotocol.io/v0/servers/io.github.jmrplens%2Farcane-mcp/versions"));
 	assert.equal(software.offers.priceCurrency, "USD");
-	assert.equal(software.installUrl, "https://docs.jmrp.io/arcane-mcp/install/overview/");
+	assert.equal(software.installUrl, "https://getarcaneapp.github.io/mcp/install/overview/");
 	assert.deepEqual(software.featureList, [
 		{ "@value": "536 actions", "@language": "en" },
 		{ "@value": "7 prompts", "@language": "en" },
@@ -144,7 +145,7 @@ test("a home page has the whole nodes, with their texts in both languages", () =
 			["Docker", "http://www.wikidata.org/entity/Q15206305"],
 		],
 	);
-	const image = { "@type": "ImageObject", url: "https://docs.jmrp.io/arcane-mcp/og-image.png", width: 1200, height: 630 };
+	const image = { "@type": "ImageObject", url: "https://getarcaneapp.github.io/mcp/og-image.png", width: 1200, height: 630 };
 	assert.deepEqual(software.image, image);
 	for (const node of [software, nodeOf({ route: "", home }, "SoftwareSourceCode")]) {
 		assert.deepEqual([node.author, node.creator, node.maintainer], Array(3).fill({ "@id": person["@id"] }));
@@ -188,13 +189,13 @@ test("the two home pages write each node they share the same, to the byte", () =
 test("an inner page is an article with its trail and short nodes of the rest", () => {
 	const article = nodeOf({ route: "safety/", updated: "2026-12-24T00:00:00.000Z" }, "TechArticle");
 	assert.equal(article.dateModified, "2026-12-24T00:00:00.000Z");
-	assert.equal(article.encoding.contentUrl, "https://docs.jmrp.io/arcane-mcp/safety/index.md");
+	assert.equal(article.encoding.contentUrl, "https://getarcaneapp.github.io/mcp/safety/index.md");
 	assert.equal(nodeOf({ route: "safety/" }, "TechArticle").dateModified, undefined);
 	assert.deepEqual(
 		nodeOf({ route: "safety/" }, "BreadcrumbList").itemListElement.map(({ position, name, item }) => [position, name, item]),
 		[
-			[1, "Home", "https://docs.jmrp.io/arcane-mcp/"],
-			[2, "T", "https://docs.jmrp.io/arcane-mcp/safety/"],
+			[1, "Home", "https://getarcaneapp.github.io/mcp/"],
+			[2, "T", "https://getarcaneapp.github.io/mcp/safety/"],
 		],
 	);
 	assert.deepEqual(Object.keys(nodeOf({ route: "safety/" }, "Person")), ["@type", "@id", "name", "url"]);
@@ -266,11 +267,11 @@ test("the check finds what is missing, wrong or left over", () => {
 	}
 	assert.match(after((graph) => delete graph[0]["@type"]), /^a node has no @id or no @type$/m);
 	assert.match(after((graph) => delete graph.at(-1).sameAs, spanishHome, { lang: "es" }), /^the maintainer's node is not whole$/);
-	assert.equal(after((graph) => (graph[0].url += "x/"), { route: "reference/tools/" }), "it describes https://docs.jmrp.io/arcane-mcp/reference/tools/x/");
+	assert.equal(after((graph) => (graph[0].url += "x/"), { route: "reference/tools/" }), "it describes https://getarcaneapp.github.io/mcp/reference/tools/x/");
 });
 
 test("an empty value and an unfinished text are found in any node, with its name", () => {
-	const article = "https://docs.jmrp.io/arcane-mcp/safety/#article";
+	const article = "https://getarcaneapp.github.io/mcp/safety/#article";
 	/** The problems of the page when its article says this. */
 	const saying = (value) => {
 		const data = pageOf({ route: "safety/" });
@@ -348,9 +349,9 @@ test("the check across pages holds them to one description of each thing", () =>
 	);
 	assert.match(after("es/", (graph) => graph.splice(graph.indexOf(software(graph)), 1)), new RegExp(`^/es/ has no node ${id}$`));
 	const four = [
-		"https://docs.jmrp.io/arcane-mcp/#website",
+		"https://getarcaneapp.github.io/mcp/#website",
 		"https://github.com/jmrplens/arcane-mcp#software",
-		"https://github.com/jmrplens/arcane-mcp#source-code",
+		"https://github.com/getarcaneapp/mcp#source-code",
 		person["@id"],
 	];
 	assert.equal(after("", (_, graphs) => graphs.delete("")), four.map((node) => `/ has no node ${node}`).join("\n"));

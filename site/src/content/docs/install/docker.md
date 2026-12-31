@@ -3,7 +3,7 @@ title: Docker
 description: Run arcane-mcp from its container image — tags and platforms, a stdio entry for an MCP client, HTTP mode, the built-in health check, pinning, verifying and updating.
 ---
 
-The image is `ghcr.io/jmrplens/arcane-mcp`, published by the release workflow for every version, and also `docker.io/jmrplens/arcane-mcp` with the same digest. It is the static binary on `gcr.io/distroless/static-debian13:nonroot`: no shell, no package manager, running as the non-root user `65532`. [Installation](/arcane-mcp/install/overview/) compares the channels.
+The image is `ghcr.io/jmrplens/arcane-mcp`, published by the release workflow for every version, and also `docker.io/jmrplens/arcane-mcp` with the same digest. It is the static binary on `gcr.io/distroless/static-debian13:nonroot`: no shell, no package manager, running as the non-root user `65532`. [Installation](/mcp/install/overview/) compares the channels.
 
 ## Requirements
 
@@ -50,7 +50,7 @@ The client starts the container for each session and talks to it over standard i
 - `ARCANE_URL` must be reachable from inside the container: `localhost` there is the container itself. Use the host's name, `host.docker.internal` (Docker Desktop) or `--network host` (Linux).
 - The container does not see your `~/.arcane-mcp.env`; Docker's own `--env-file` can pass such a file, but its format is stricter than arcane-mcp's (quotes are kept, and an `export` prefix or spaces around `=` are not accepted), so write plain `KEY=value` lines.
 
-Every client's Docker entry is on [Client setup](/arcane-mcp/install/clients/).
+Every client's Docker entry is on [Client setup](/mcp/install/clients/).
 
 ## An Arcane with a private certificate
 
@@ -82,7 +82,7 @@ An HTTP service takes the same `-v` and `-e`, and a Compose service the same und
 - The container runs as user `65532`, so the file must be readable by everyone (`chmod 644`). A certificate is not a secret. Never mount its private key: the server refuses to start with a file that holds one.
 - If the path on the host is wrong, `docker run -v` creates an empty directory there instead of failing, and the server stops with `ARCANE_CA_CERT: … cannot be read: is a directory`. Remove that directory and correct the path.
 
-What the file may hold is in [A private or self-signed certificate](/arcane-mcp/configuration/#a-private-or-self-signed-certificate).
+What the file may hold is in [A private or self-signed certificate](/mcp/configuration/#a-private-or-self-signed-certificate).
 
 ## Run it as an HTTP service
 
@@ -98,13 +98,13 @@ docker run -d --name arcane-mcp -p 127.0.0.1:8080:8080 \
   ghcr.io/jmrplens/arcane-mcp:X.Y.Z
 ```
 
-`ARCANE_MCP_HTTP_ALLOW_PLAINTEXT=true` says that plain HTTP on the container's `:8080` is intended: inside the container the server binds every interface, but the port is published on the host's loopback only. Without it the server logs a warning at startup; see [Plain HTTP and the hardened mode](/arcane-mcp/operations/http-deployment/#plain-http-and-the-hardened-mode).
+`ARCANE_MCP_HTTP_ALLOW_PLAINTEXT=true` says that plain HTTP on the container's `:8080` is intended: inside the container the server binds every interface, but the port is published on the host's loopback only. Without it the server logs a warning at startup; see [Plain HTTP and the hardened mode](/mcp/operations/http-deployment/#plain-http-and-the-hardened-mode).
 
-Compose files next to Arcane, reverse proxies, TLS and unix sockets are on [HTTP deployment](/arcane-mcp/operations/http-deployment/).
+Compose files next to Arcane, reverse proxies, TLS and unix sockets are on [HTTP deployment](/mcp/operations/http-deployment/).
 
 ## Health check
 
-The image has a `HEALTHCHECK` that runs `arcane-mcp --probe` every 30 seconds: an HTTP container turns `healthy` once `/healthz` answers, and a stdio container counts as healthy while it runs (it has no listener to ask). Nothing needs configuring; see [Listener, probes and shutdown](/arcane-mcp/configuration/#listener-probes-and-shutdown).
+The image has a `HEALTHCHECK` that runs `arcane-mcp --probe` every 30 seconds: an HTTP container turns `healthy` once `/healthz` answers, and a stdio container counts as healthy while it runs (it has no listener to ask). Nothing needs configuring; see [Listener, probes and shutdown](/mcp/configuration/#listener-probes-and-shutdown).
 
 ## Pin a version
 
@@ -112,7 +112,7 @@ Use an `X.Y.Z` tag in anything you depend on, or pin the digest the release publ
 
 ## Verify it
 
-The index and both platform images are signed keyless with cosign and carry SLSA provenance and SPDX SBOM attestations. The commands are under [Verifying a release](/arcane-mcp/operations/security/#verifying-a-release).
+The index and both platform images are signed keyless with cosign and carry SLSA provenance and SPDX SBOM attestations. The commands are under [Verifying a release](/mcp/operations/security/#verifying-a-release).
 
 ## Update and remove
 

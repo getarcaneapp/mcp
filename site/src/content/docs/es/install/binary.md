@@ -3,7 +3,7 @@ title: Binario publicado
 description: Descarga el binario de arcane-mcp de una versión de GitHub para Linux, macOS o Windows, compruébalo, ponlo en tu PATH, apunta tu cliente MCP a él y sustitúyelo por una versión más nueva.
 ---
 
-Cada versión de GitHub lleva el binario estático para cada sistema compatible, suelto y en archivos. Es el binario que instalan todos los demás canales salvo Docker, así que esta página es también lo que Homebrew, winget, npm, PyPI y NuGet hacen por ti. [Instalación](/arcane-mcp/es/install/overview/) compara los canales.
+Cada versión de GitHub lleva el binario estático para cada sistema compatible, suelto y en archivos. Es el binario que instalan todos los demás canales salvo Docker, así que esta página es también lo que Homebrew, winget, npm, PyPI y NuGet hacen por ti. [Instalación](/mcp/es/install/overview/) compara los canales.
 
 ## Requisitos
 
@@ -27,8 +27,8 @@ En Linux o macOS, descarga el binario suelto, compruébalo y ponlo en un directo
 
 ```bash
 ASSET=arcane-mcp-linux-amd64   # elige el tuyo en la tabla
-curl -fLO "https://github.com/jmrplens/arcane-mcp/releases/latest/download/$ASSET"
-curl -fLO https://github.com/jmrplens/arcane-mcp/releases/latest/download/checksums.txt
+curl -fLO "https://github.com/getarcaneapp/mcp/releases/latest/download/$ASSET"
+curl -fLO https://github.com/getarcaneapp/mcp/releases/latest/download/checksums.txt
 grep " $ASSET$" checksums.txt | sha256sum --check   # macOS: … | shasum -a 256 --check
 install -m 0755 "$ASSET" ~/.local/bin/arcane-mcp
 arcane-mcp --version
@@ -44,12 +44,12 @@ En Windows, descarga `arcane-mcp-windows-amd64.exe` (o el de arm64) desde la pá
 `releases/latest/download/` sigue a la versión más reciente. Para una versión concreta, usa su etiqueta:
 
 ```bash
-curl -fLO "https://github.com/jmrplens/arcane-mcp/releases/download/vX.Y.Z/$ASSET"
+curl -fLO "https://github.com/getarcaneapp/mcp/releases/download/vX.Y.Z/$ASSET"
 ```
 
 ## Verificarlo
 
-La suma de comprobación de arriba demuestra que el fichero coincide con `checksums.txt`; la firma de `checksums.txt` y la procedencia de compilación de cada artefacto demuestran que ambos salieron del flujo de publicación de este repositorio. Las órdenes están en [Verificar una versión](/arcane-mcp/es/operations/security/#verificar-una-versión).
+La suma de comprobación de arriba demuestra que el fichero coincide con `checksums.txt`; la firma de `checksums.txt` y la procedencia de compilación de cada artefacto demuestran que ambos salieron del flujo de publicación de este repositorio. Las órdenes están en [Verificar una versión](/mcp/es/operations/security/#verificar-una-versión).
 
 ## Configurar tu cliente
 
@@ -69,7 +69,7 @@ Usa la ruta absoluta del binario: un cliente arrancado desde el escritorio no ve
 }
 ```
 
-En Windows la orden es la ruta del `.exe`, con las barras invertidas escapadas en JSON (`"C:\\Users\\you\\AppData\\Local\\Programs\\arcane-mcp\\arcane-mcp.exe"`). La entrada de cada cliente está en [Configuración de clientes](/arcane-mcp/es/install/clients/).
+En Windows la orden es la ruta del `.exe`, con las barras invertidas escapadas en JSON (`"C:\\Users\\you\\AppData\\Local\\Programs\\arcane-mcp\\arcane-mcp.exe"`). La entrada de cada cliente está en [Configuración de clientes](/mcp/es/install/clients/).
 
 ## Actualizar y desinstalar
 

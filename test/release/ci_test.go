@@ -219,7 +219,7 @@ var (
 	variableSet = regexp.MustCompile(`^vars\.[A-Z_]+ == 'true'$`)
 	// The repository and only conjunctions after it: an "||" outside
 	// parentheses could make the condition true in a copy.
-	onlyHere = regexp.MustCompile(`^github\.repository == 'jmrplens/arcane-mcp'(?: && (?:[^()|]+|\([^()]*\)))*$`)
+	onlyHere = regexp.MustCompile(`^github\.repository == 'getarcaneapp/mcp'(?: && (?:[^()|]+|\([^()]*\)))*$`)
 )
 
 // onlyIdentity reports whether id-token is the only write a permissions block
@@ -516,10 +516,10 @@ func TestSetupProblems_UnguardedJobs_Named(t *testing.T) {
 		{"write-all", "without waiting for a repository variable", ciJob{Permissions: "write-all"}},
 		{"an environment", "without waiting for a repository variable", ciJob{Environment: "release", If: "github.ref == 'refs/heads/main'"}},
 		{"an identity in any repository", "in any repository", ciJob{Permissions: map[string]any{"id-token": "write"}, If: "github.event_name == 'push'"}},
-		{"an identity with a way round the repository", "in any repository", ciJob{Permissions: map[string]any{"id-token": "write"}, If: "github.repository == 'jmrplens/arcane-mcp' && github.event_name == 'push' || github.event_name == 'pull_request'"}},
-		{"an identity with a way round after a group", "in any repository", ciJob{Permissions: map[string]any{"id-token": "write"}, If: "github.repository == 'jmrplens/arcane-mcp' && (github.event_name == 'push') || github.event_name == 'pull_request'"}},
-		{"an identity beside a write", "without waiting for a repository variable", ciJob{Permissions: map[string]any{"id-token": "write", "pages": "write"}, If: "github.repository == 'jmrplens/arcane-mcp'"}},
-		{"an identity in an environment", "without waiting for a repository variable", ciJob{Permissions: map[string]any{"id-token": "write"}, Environment: "release", If: "github.repository == 'jmrplens/arcane-mcp'"}},
+		{"an identity with a way round the repository", "in any repository", ciJob{Permissions: map[string]any{"id-token": "write"}, If: "github.repository == 'getarcaneapp/mcp' && github.event_name == 'push' || github.event_name == 'pull_request'"}},
+		{"an identity with a way round after a group", "in any repository", ciJob{Permissions: map[string]any{"id-token": "write"}, If: "github.repository == 'getarcaneapp/mcp' && (github.event_name == 'push') || github.event_name == 'pull_request'"}},
+		{"an identity beside a write", "without waiting for a repository variable", ciJob{Permissions: map[string]any{"id-token": "write", "pages": "write"}, If: "github.repository == 'getarcaneapp/mcp'"}},
+		{"an identity in an environment", "without waiting for a repository variable", ciJob{Permissions: map[string]any{"id-token": "write"}, Environment: "release", If: "github.repository == 'getarcaneapp/mcp'"}},
 		{"another name", "under another name", ciJob{Env: map[string]string{"T": token}}},
 		{"a step without the condition", "step 0 runs without the secret TOKEN", ciJob{Env: map[string]string{"TOKEN": token}, Steps: []ciStep{{Run: "true"}}}},
 		{"a secret in a step", "which no condition can test", ciJob{Steps: []ciStep{{Env: map[string]string{"TOKEN": token}}}}},
@@ -537,7 +537,7 @@ func TestSetupProblems_UnguardedJobs_Named(t *testing.T) {
 			Steps: []ciStep{{Uses: "actions/checkout@x"}, {If: "env.TOKEN != ''", Env: map[string]string{"G": "${{ secrets.GITHUB_TOKEN }}"}}},
 		},
 		{If: "vars.CODEQL_ENABLED == 'true'", Permissions: map[string]any{"id-token": "write"}},
-		{If: "github.repository == 'jmrplens/arcane-mcp' && (github.event_name == 'push' || github.ref == 'x')", Permissions: map[string]any{"id-token": "write"}},
+		{If: "github.repository == 'getarcaneapp/mcp' && (github.event_name == 'push' || github.ref == 'x')", Permissions: map[string]any{"id-token": "write"}},
 	} {
 		if got := setupProblems(job); len(got) != 0 {
 			t.Errorf("a job guarded by %q has problems: %q", job.If, got)

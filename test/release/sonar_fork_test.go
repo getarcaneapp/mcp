@@ -89,7 +89,7 @@ func forkJobs(pins map[string]string) map[string]forkJob {
 		// Handles what the fork wrote, with a token that only reads.
 		"prepare": {
 			Name: "Check the fork's pull request",
-			If: "github.repository == 'jmrplens/arcane-mcp' && github.event.workflow_run.event == 'pull_request' && " +
+			If: "github.repository == 'getarcaneapp/mcp' && github.event.workflow_run.event == 'pull_request' && " +
 				"github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name != github.repository",
 			RunsOn:      "ubuntu-latest",
 			Timeout:     10,
@@ -113,14 +113,14 @@ func forkJobs(pins map[string]string) map[string]forkJob {
 				}},
 			},
 		},
-		// Can ask for the OIDC token, so it waits for the owner's approval.
+		// Can ask for the OIDC token, so it waits for the maintainer's approval.
 		// Its one command is main's and runs before the fork's tree is there;
 		// from then on, published actions, settings from main, and the tree in
 		// a directory of its own.
 		"sonarcloud": {
 			Name:        "SonarCloud (fork)",
 			Needs:       []string{"prepare"},
-			If:          "github.repository == 'jmrplens/arcane-mcp' && needs.prepare.outputs.number != ''",
+			If:          "github.repository == 'getarcaneapp/mcp' && needs.prepare.outputs.number != ''",
 			RunsOn:      "ubuntu-latest",
 			Timeout:     20,
 			Environment: "sonar-forks",
@@ -291,7 +291,7 @@ func TestSonarForkProblems_EachRuleBroken_Named(t *testing.T) {
 		scanEnv  = "          SONAR_HOST_URL: https://sonarcloud.io\n"
 		settings = "            -Dproject.settings=${{ github.workspace }}/sonar-project.properties\n"
 		forkRef  = "          ref: ${{ needs.prepare.outputs.sha }}\n"
-		gate     = "    environment: sonar-forks # waits for the owner's approval\n"
+		gate     = "    environment: sonar-forks # waits for the maintainer's approval\n"
 		confirm  = "      - name: Refuse an approval that came too late\n        env:\n          GH_TOKEN: ${{ github.token }}\n" +
 			"          NUMBER: ${{ needs.prepare.outputs.number }}\n        run: scripts/sonar-fork.sh confirm \"$NUMBER\"\n"
 	)
@@ -302,7 +302,7 @@ func TestSonarForkProblems_EachRuleBroken_Named(t *testing.T) {
 		{"a wider default", "permissions: {}\n", "permissions:\n  id-token: write\n", "default permissions"},
 		{"no default", "permissions: {}\n", "", "default permissions"},
 		{"a third job", "jobs:\n", "jobs:\n  other: {}\n", "jobs"},
-		{"any repository", "    if: github.repository == 'jmrplens/arcane-mcp' && github.event.workflow_run", "    if: github.event.workflow_run", "prepare condition"},
+		{"any repository", "    if: github.repository == 'getarcaneapp/mcp' && github.event.workflow_run", "    if: github.event.workflow_run", "prepare condition"},
 		{"a push", " && github.event.workflow_run.event == 'pull_request'", "", "prepare condition"},
 		{"a failed run", " && github.event.workflow_run.conclusion == 'success'", "", "prepare condition"},
 		{"this repository's branches", " && github.event.workflow_run.head_repository.full_name != github.repository", "", "prepare condition"},
@@ -382,7 +382,7 @@ func TestSonarForkProblems_EachRuleBroken_Named(t *testing.T) {
 // still says that nothing is missing: the stub refuses that call.
 const stubGH = `#!/usr/bin/env bash
 echo "$*" >> "$STUB_DIR/calls"
-repo=repos/jmrplens/arcane-mcp
+repo=repos/getarcaneapp/mcp
 case "$*" in
   "api --paginate $repo/pulls?state=open&per_page=100") cat "$STUB_DIR/pulls.json" ;;
   "api $repo/pulls?state=open&per_page=100") head -n 1 "$STUB_DIR/pulls.json" ;;
@@ -396,7 +396,7 @@ esac
 `
 
 // askedPulls is the call that lists every open pull request, whatever its base.
-const askedPulls = "api --paginate repos/jmrplens/arcane-mcp/pulls?state=open&per_page=100\n"
+const askedPulls = "api --paginate repos/getarcaneapp/mcp/pulls?state=open&per_page=100\n"
 
 const (
 	forkSHA   = "0123456789abcdef0123456789abcdef01234567"
@@ -408,9 +408,9 @@ const (
 		`"reviewers": [{"type": "User", "reviewer": {"login": "jmrplens", "id": 28966312}}]}, {"type": "branch_policy"}], ` +
 		`"deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}`
 	forkSummary = "### SonarCloud waits for an approval: pull request #7\n\n" +
-		"- Pull request: [#7](https://github.com/jmrplens/arcane-mcp/pull/7)\n" +
-		"- Head commit: [`" + forkSHA + "`](https://github.com/jmrplens/arcane-mcp/pull/7/commits/" + forkSHA + ")\n" +
-		"- Everything it changes, at that commit: [main...0123456789ab](https://github.com/jmrplens/arcane-mcp/compare/main..." + forkSHA + ")"
+		"- Pull request: [#7](https://github.com/getarcaneapp/mcp/pull/7)\n" +
+		"- Head commit: [`" + forkSHA + "`](https://github.com/getarcaneapp/mcp/pull/7/commits/" + forkSHA + ")\n" +
+		"- Everything it changes, at that commit: [main...0123456789ab](https://github.com/getarcaneapp/mcp/compare/main..." + forkSHA + ")"
 	forkBranches = `{"total_count": 1, "branch_policies": [{"id": 1, "name": "main", "type": "branch"}]}`
 	forkTree     = `{"truncated": false, "tree": [{"path": "go.mod", "mode": "100644"}, {"path": "cmd", "mode": "040000"}]}`
 	forkProfile  = "mode: set\ngithub.com/jmrplens/arcane-mcp/v3/cmd/arcane-mcp/main.go:10.13,12.2 1 0\ngithub.com/jmrplens/arcane-mcp/v3/internal/x/y_z.go:1.1,2.3 14 1\n"
@@ -566,7 +566,7 @@ func runSonarFork(t *testing.T, others map[string]string, args ...string) forkRu
 	cmd := exec.CommandContext(t.Context(), "bash", append([]string{filepath.Join(dir, "sonar-fork.sh")}, args...)...)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "PATH="+filepath.Join(dir, "bin")+string(os.PathListSeparator)+os.Getenv("PATH"),
-		"STUB_DIR="+dir, "TMPDIR="+filepath.Join(dir, "tmp"), "GITHUB_REPOSITORY=jmrplens/arcane-mcp",
+		"STUB_DIR="+dir, "TMPDIR="+filepath.Join(dir, "tmp"), "GITHUB_REPOSITORY=getarcaneapp/mcp",
 		"GITHUB_EVENT_PATH="+filepath.Join(dir, "event.json"), "GITHUB_OUTPUT="+filepath.Join(dir, "outputs"),
 		"GITHUB_STEP_SUMMARY="+filepath.Join(dir, "summary"))
 	out, runErr := cmd.CombinedOutput()
@@ -619,7 +619,7 @@ func TestSonarForkScript_GoodRun_Resolved(t *testing.T) {
 			if !got.passed || got.outputs != "number=7\nsha="+forkSHA+"\n" || got.profile != forkProfile || got.lcov != forkLcov || got.python != forkPython {
 				t.Errorf("passed %v, outputs %q, coverage %q, %q and %q:\n%s", got.passed, got.outputs, got.profile, got.lcov, got.python, got.output)
 			}
-			// What the owner approves: the pull request, the exact commit and
+			// What the maintainer approves: the pull request, the exact commit and
 			// its diff at that commit, and not a word of the fork's.
 			facts, advice, _ := strings.Cut(got.summary, "\n\nApproving ")
 			if facts != forkSummary || strings.Contains(advice, "pwned") {
@@ -704,7 +704,7 @@ func TestSonarForkScript_CommitOfThisRepository_NotAnalysedAgain(t *testing.T) {
 // TestSonarForkScript_UnprotectedEnvironment_Refused: GitHub creates an
 // environment that a job names and nobody set up, without protection, and the
 // job behind it would then start by itself. So the job before it fails, with
-// nothing of the fork's read, unless the owner alone approves and only main
+// nothing of the fork's read, unless the maintainer alone approves and only main
 // can enter.
 func TestSonarForkScript_UnprotectedEnvironment_Refused(t *testing.T) {
 	gate := func(old, changed string) map[string]string {
@@ -731,7 +731,7 @@ func TestSonarForkScript_UnprotectedEnvironment_Refused(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			got := checkFork(t, others)
-			if got.passed || got.outputs+got.summary != "" || len(got.left) != 0 || !strings.Contains(got.output, "::error::the environment sonar-forks does not wait for the owner's approval") {
+			if got.passed || got.outputs+got.summary != "" || len(got.left) != 0 || !strings.Contains(got.output, "::error::the environment sonar-forks does not wait for the maintainer's approval") {
 				t.Errorf("passed %v, outputs %q, left %q:\n%s", got.passed, got.outputs, got.left, got.output)
 			}
 			if strings.Contains(got.calls, "/git/trees/") || strings.Contains(got.calls, "/artifacts") {

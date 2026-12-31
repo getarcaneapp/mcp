@@ -3,7 +3,7 @@ title: Completions
 description: How arcane-mcp suggests values while you fill a prompt argument or a resource-template variable (MCP completion/complete), where the values come from, and how they follow the credential, exclusions and the cache.
 ---
 
-Clients that support MCP **completions** (VS Code, Claude) can suggest values while you fill a [prompt](/arcane-mcp/reference/prompts/) argument or a variable of a [resource template](/arcane-mcp/reference/resources/): type `we` in `containerId` and the client offers `web` and `db-web`. The client sends `completion/complete` with what you typed and the values you already chose; arcane-mcp answers with matching values from Arcane.
+Clients that support MCP **completions** (VS Code, Claude) can suggest values while you fill a [prompt](/mcp/reference/prompts/) argument or a variable of a [resource template](/mcp/reference/resources/): type `we` in `containerId` and the client offers `web` and `db-web`. The client sends `completion/complete` with what you typed and the values you already chose; arcane-mcp answers with matching values from Arcane.
 
 The server advertises the `completions` capability only when something can be completed (see [Exclusions](#exclusions)).
 
@@ -35,7 +35,7 @@ When the client sends the values you already chose (the request's context argume
 
 ## Same path, same credential
 
-Completions run the catalog's read actions the way [resources](/arcane-mcp/reference/resources/) do, with the server's Arcane client: in HTTP mode each Arcane key has its own server, so you are offered what **your** key can see. There is no second HTTP path to Arcane. They are reads, so read-only and safe mode keep them, and they behave the same on the three [tool surfaces](/arcane-mcp/tool-surfaces/).
+Completions run the catalog's read actions the way [resources](/mcp/reference/resources/) do, with the server's Arcane client: in HTTP mode each Arcane key has its own server, so you are offered what **your** key can see. There is no second HTTP path to Arcane. They are reads, so read-only and safe mode keep them, and they behave the same on the three [tool surfaces](/mcp/tool-surfaces/).
 
 ## Exclusions
 
@@ -53,4 +53,4 @@ A suggestion is a hint, so a failing Arcane never breaks the client's form:
 - A prompt name the server does not offer: JSON-RPC error `-32602` (invalid params), as `prompts/get` answers it.
 - An argument nothing completes, or a URI that is not one of the offered templates: an empty list.
 
-Each call to Arcane leaves one [audit log](/arcane-mcp/safety/) record, `msg=completion` with `surface=completion`, `tool=completion/complete`, the action and its outcome (`ok` or `error`); what you typed is never logged. Answers from the cache leave none.
+Each call to Arcane leaves one [audit log](/mcp/safety/) record, `msg=completion` with `surface=completion`, `tool=completion/complete`, the action and its outcome (`ok` or `error`); what you typed is never logged. Answers from the cache leave none.

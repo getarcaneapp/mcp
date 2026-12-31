@@ -11,7 +11,7 @@ sidebar:
 
 Los puertos publicados y expuestos de los contenedores en marcha de un entorno de Arcane. `port.list` da una fila por cada puerto de cada contenedor en marcha (nombre e ID del contenedor, IP del host, puerto del host, puerto del contenedor, protocolo, publicado o no), para saber qué puertos del host están ocupados o qué contenedor publica un puerto antes de crear uno. Busca por nombre de contenedor, IP del host, número de puerto o protocolo, ordena por cualquiera de esos campos y necesita containers:list concedido en todo el entorno.
 
-El dominio solo lee, así que nada en él es destructivo. Los contenedores parados no tienen filas: sus enlaces configurados se leen con `container.edit_config`, y liberar un puerto significa parar o cambiar su contenedor en [Contenedores](/arcane-mcp/es/reference/tools/container/). En un entorno Swarm, un puerto de servicio publicado en modo ingress no tiene fila, así que se consulta en [Servicios de Swarm](/arcane-mcp/es/reference/tools/swarm_service/).
+El dominio solo lee, así que nada en él es destructivo. Los contenedores parados no tienen filas: sus enlaces configurados se leen con `container.edit_config`, y liberar un puerto significa parar o cambiar su contenedor en [Contenedores](/mcp/es/reference/tools/container/). En un entorno Swarm, un puerto de servicio publicado en modo ingress no tiene fila, así que se consulta en [Servicios de Swarm](/mcp/es/reference/tools/swarm_service/).
 
 El dominio `port` tiene 1 acción. En la superficie meta se alcanzan todas a través de `arcane_port`; en la individual, cada una es una herramienta propia; en la dinámica se ejecutan con `arcane_execute_action` y el ID canónico.
 

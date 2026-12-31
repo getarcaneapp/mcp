@@ -7,7 +7,7 @@ body:
     attributes:
       value: |
         Thanks for reporting! For **security vulnerabilities** use
-        [private reporting](https://github.com/jmrplens/arcane-mcp/security/advisories/new) instead.
+        [private reporting](https://github.com/getarcaneapp/mcp/security/advisories/new) instead.
         Never paste API keys, passwords or tokens.
 
   - type: textarea

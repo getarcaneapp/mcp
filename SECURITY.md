@@ -5,9 +5,10 @@
 **Do not open a public issue for a security vulnerability.**
 
 Report it privately through GitHub's private vulnerability reporting:
-[Security → Report a vulnerability](https://github.com/jmrplens/arcane-mcp/security/advisories/new).
-It opens a draft security advisory that only you and the maintainer can read,
-and the report stays private until a fix is published.
+[Security → Report a vulnerability](https://github.com/getarcaneapp/mcp/security/advisories/new).
+It opens a draft security advisory that only you, the administrators of the
+repository and the owners and security managers of the Arcane organization on
+GitHub can read, and the report stays private until a fix is published.
 
 If you cannot use it, for instance because you have no GitHub account, email
 the same information to the maintainer at
@@ -19,7 +20,7 @@ carries that address. A report by email goes through the same process as one
 through GitHub. Do not send details over any public channel.
 
 The same contacts are published in machine-readable form, in the RFC 9116
-format, at <https://docs.jmrp.io/arcane-mcp/.well-known/security.txt>.
+format, at <https://getarcaneapp.github.io/mcp/.well-known/security.txt>.
 
 Please include:
 
@@ -163,7 +164,7 @@ Out of scope:
   HTTP listener on an untrusted network, operator credentials on a shared HTTP
   server, or `ARCANE_SKIP_TLS_VERIFY` on an untrusted network.
 - What endpoint mode leaves by design, as the
-  [Security](https://docs.jmrp.io/arcane-mcp/operations/security/#endpoint-mode)
+  [Security](https://getarcaneapp.github.io/mcp/operations/security/#endpoint-mode)
   page lists it: the one-request relay to the allowed networks, the network
   position that listing private networks gives clients, the shared pool and
   check slots, the open endpoint a lost `ARCANE_URL` starts, and guessing a
@@ -393,7 +394,7 @@ before its own Arcane has accepted its key (D56,
   the servers one address holds. Behind a reverse proxy, these limits see the
   proxy's address unless `ARCANE_MCP_HTTP_TRUSTED_PROXIES` names it, so one
   client could spend them for all: see the
-  [Security](https://docs.jmrp.io/arcane-mcp/operations/security/#endpoint-mode)
+  [Security](https://getarcaneapp.github.io/mcp/operations/security/#endpoint-mode)
   page.
 - **Isolation.** Each (URL, key) pair has its own server, session binding,
   rate-limit bucket, version check and audit identity. Logs name a client's
@@ -451,7 +452,7 @@ before its own Arcane has accepted its key (D56,
   API-key requests, so a short static key on an allowed network can be
   guessed at the budget's rate. And a deployment that loses `ARCANE_URL`
   starts an open endpoint, which only its startup warning announces. The
-  [Security](https://docs.jmrp.io/arcane-mcp/operations/security/#endpoint-mode)
+  [Security](https://getarcaneapp.github.io/mcp/operations/security/#endpoint-mode)
   page gives each with what to do about it (D56).
 - **Clear text towards Arcane.** An `http://` `ARCANE_URL` sends the key in
   the clear, and nothing warns about it (D52 left that line out).
@@ -471,7 +472,7 @@ since then are not covered. The review itself is not published. What it changed
 is in the code and in this document, and each decision this document cites
 (`D5`, `D7`, ...) is in [docs/decisions.md](docs/decisions.md).
 The operator's view of the same model is the
-[Security](https://docs.jmrp.io/arcane-mcp/operations/security/) page of the
+[Security](https://getarcaneapp.github.io/mcp/operations/security/) page of the
 documentation.
 
 ## Policies
@@ -539,8 +540,7 @@ documentation.
   (`test/e2e/.estate.json`, `test/e2e/.edge.env`) are git-ignored, and test
   fixtures carry invented values. The only fixed logins are the throwaway
   defaults of local test containers.
-- The workflows read five GitHub Actions secrets, the same ones
-  gitlab-mcp-server uses for the same purposes: `DOCKERHUB_USERNAME` and
+- The workflows read five GitHub Actions secrets: `DOCKERHUB_USERNAME` and
   `DOCKERHUB_TOKEN` (the image on Docker Hub), `TAP_DEPLOY_KEY_B64` (the
   Homebrew tap), `WINGET_TOKEN` (winget pull requests) and `INDEXNOW_KEY`
   (telling search engines which pages of the site changed). While one is not
@@ -637,7 +637,7 @@ the list only when a release binary starts linking them.
 - **OpenSSF Scorecard** rates the repository's settings, workflows and
   releases on every push to `main` and once a week, under the same variable
   (`.github/workflows/scorecard.yml`). The result is public on
-  [scorecard.dev](https://scorecard.dev/viewer/?uri=github.com/jmrplens/arcane-mcp).
+  [scorecard.dev](https://scorecard.dev/viewer/?uri=github.com/getarcaneapp/mcp).
   Its container image is named by a tag, so its job holds no secret, no cache
   and no write permission but its OIDC identity (D44).
 - **Fuzzing.** Every fuzz target runs for 30 seconds on every pull request and

@@ -13,11 +13,11 @@
     "swarm",
     "stdio"
   ],
-  "homepage": "https://docs.jmrp.io/arcane-mcp/",
-  "bugs": "https://github.com/jmrplens/arcane-mcp/issues",
+  "homepage": "https://getarcaneapp.github.io/mcp/",
+  "bugs": "https://github.com/getarcaneapp/mcp/issues",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/jmrplens/arcane-mcp.git",
+    "url": "git+https://github.com/getarcaneapp/mcp.git",
     "directory": "npm/arcane-mcp"
   },
   "license": "BSD-3-Clause",

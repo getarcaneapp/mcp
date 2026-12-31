@@ -14,7 +14,7 @@
 #
 # On a pull request from a fork only `coverage` runs. sonar-fork.yml, which
 # this workflow's end starts, takes the coverage from here and analyses it
-# once the owner approves.
+# once the maintainer approves.
 #
 # The exchange needs the SonarCloud project bound to this repository and
 # secretless analysis enabled in its organization; without them it fails.
@@ -115,7 +115,7 @@ jobs:
     # the run still passes, which is what starts sonar-fork.yml for a fork. A
     # Dependabot pull request comes from a branch of this repository, so it is
     # analysed like any other.
-    if: github.repository == 'jmrplens/arcane-mcp' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    if: github.repository == 'getarcaneapp/mcp' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     # A hung scanner must not hold a runner for the six-hour default.
     timeout-minutes: 20

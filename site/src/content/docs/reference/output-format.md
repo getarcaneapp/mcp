@@ -3,9 +3,9 @@ title: Output format
 description: What the text of an arcane-mcp tool result contains, what it leaves out, the next steps it suggests, and how values from Arcane are escaped.
 ---
 
-Every successful call returns the same two things, on every [tool surface](/arcane-mcp/tool-surfaces/):
+Every successful call returns the same two things, on every [tool surface](/mcp/tool-surfaces/):
 
-- **`structuredContent`**: the complete value Arcane returned, unchanged (arrays under `items`, with `pagination` alongside when Arcane pages the list). Clients and scripts that need every field read this. There are two exceptions. `container.get`, `container.edit` and `container.redeploy` hide the values of `config.env` that Arcane marks as secret and add `secretEnvNote`, unless `container.get` is called with `includeSecretValues: true` (see [What tool calls hide](/arcane-mcp/operations/security/#what-tool-calls-hide)). The other comes from the [output schemas](/arcane-mcp/reference/output-schemas/), which every tool declares by default: a part of Arcane's answer that does not match the schema the tool declares is sent as `null`, and the text then lists each such part with Arcane's original value (`ARCANE_MCP_OUTPUT_SCHEMAS=off` leaves such a part as it is and declares no schema on any tool).
+- **`structuredContent`**: the complete value Arcane returned, unchanged (arrays under `items`, with `pagination` alongside when Arcane pages the list). Clients and scripts that need every field read this. There are two exceptions. `container.get`, `container.edit` and `container.redeploy` hide the values of `config.env` that Arcane marks as secret and add `secretEnvNote`, unless `container.get` is called with `includeSecretValues: true` (see [What tool calls hide](/mcp/operations/security/#what-tool-calls-hide)). The other comes from the [output schemas](/mcp/reference/output-schemas/), which every tool declares by default: a part of Arcane's answer that does not match the schema the tool declares is sent as `null`, and the text then lists each such part with Arcane's original value (`ARCANE_MCP_OUTPUT_SCHEMAS=off` leaves such a part as it is and declares no schema on any tool).
 - **A text block**: a Markdown rendering of that value, sized for a model to read. It is annotated with audience `assistant`.
 
 The text does not repeat the JSON. It says instead what it leaves out, so a model that reads only the text knows where to look.
@@ -34,7 +34,7 @@ Byte counts are also shown in human units (`1500000000 (1.5 GB)`), and long tabl
 
 ## A link to the object's resource
 
-The results of `environment.get`, `container.get` and `project.get` end with one more content block, a `resource_link` to the [resource](/arcane-mcp/reference/resources/) that serves the same object: `arcane://environment/{environmentId}`, `…/container/{containerId}` or `…/project/{projectId}`, filled in with the call's arguments (the default environment when `environmentId` was left out). It carries the resource's name, title and `application/json`; a client can attach it to the conversation or read it again later with `resources/read`. The resource is the redacted view described on that page, so the link adds nothing the call did not already return. The text and `structuredContent` are unchanged, a failed call has no link, and it is the same on every surface.
+The results of `environment.get`, `container.get` and `project.get` end with one more content block, a `resource_link` to the [resource](/mcp/reference/resources/) that serves the same object: `arcane://environment/{environmentId}`, `…/container/{containerId}` or `…/project/{projectId}`, filled in with the call's arguments (the default environment when `environmentId` was left out). It carries the resource's name, title and `application/json`; a client can attach it to the conversation or read it again later with `resources/read`. The resource is the redacted view described on that page, so the link adds nothing the call did not already return. The text and `structuredContent` are unchanged, a failed call has no link, and it is the same on every surface.
 
 ## Next steps
 
@@ -68,4 +68,4 @@ Arcane stores what Docker, compose files, image labels, registries and users put
 - **Table cells and headings** also escape `|` (cells) and a closing run of `#` (headings). A list item that would start a block of its own (a heading, a quote, a nested list, a rule, a fence, a task box) is kept literal.
 - **Fenced blocks are verbatim.** Multi-line text and JSON blocks keep their contents as they are (normalized as above), inside a fence longer than any run of backticks in them, so nothing in the content can close the block early.
 
-None of this touches `structuredContent`: it carries the original value, byte for byte as Arcane returned it (except the parts adjusted to fit an [output schema](/arcane-mcp/reference/output-schemas/), when those are on).
+None of this touches `structuredContent`: it carries the original value, byte for byte as Arcane returned it (except the parts adjusted to fit an [output schema](/mcp/reference/output-schemas/), when those are on).

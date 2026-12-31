@@ -2,10 +2,10 @@
 
 An [MCP](https://modelcontextprotocol.io/) server that exposes every capability of [Arcane](https://github.com/getarcaneapp/arcane), the Docker management UI, as Model Context Protocol tools: containers, images, Compose projects, volumes, networks, Swarm, environments, registries, templates and more, each Arcane API operation reachable as one catalog action.
 
-An independent community project, not affiliated with or endorsed by the Arcane project.
+The project is in the Arcane organization on GitHub. José M. Requena Plens maintains it, and it has its own releases, apart from Arcane's.
 
-- Source, issues and releases: <https://github.com/jmrplens/arcane-mcp>
-- Documentation: <https://docs.jmrp.io/arcane-mcp/>
+- Source, issues and releases: <https://github.com/getarcaneapp/mcp>
+- Documentation: <https://getarcaneapp.github.io/mcp/>
 - The same image is published as `ghcr.io/jmrplens/arcane-mcp` and `docker.io/jmrplens/arcane-mcp`.
 
 ## Tags
@@ -52,18 +52,18 @@ Clients connect to `http://127.0.0.1:8080/mcp` with `Authorization: Bearer <toke
 
 ## Safety
 
-Destructive actions need an explicit confirmation; `ARCANE_MCP_READ_ONLY=true` exposes only read-only actions and `ARCANE_MCP_SAFE_MODE=true` previews changes instead of making them. Every setting: <https://docs.jmrp.io/arcane-mcp/configuration/>
+Destructive actions need an explicit confirmation; `ARCANE_MCP_READ_ONLY=true` exposes only read-only actions and `ARCANE_MCP_SAFE_MODE=true` previews changes instead of making them. Every setting: <https://getarcaneapp.github.io/mcp/configuration/>
 
 ## Verify the image
 
-Images are signed keyless with cosign by the release workflow and carry SLSA build provenance and SPDX SBOM attestations:
+Images are signed keyless with cosign by the release workflow and carry SLSA build provenance and SPDX SBOM attestations. Those up to 3.2.0 are signed as `jmrplens/arcane-mcp`, the repository's address before it moved:
 
 ```bash
 cosign verify jmrplens/arcane-mcp:X.Y.Z \
   --certificate-identity "https://github.com/jmrplens/arcane-mcp/.github/workflows/publish-image.yml@refs/tags/vX.Y.Z" \
   --certificate-oidc-issuer "https://token.actions.githubusercontent.com"
-gh attestation verify oci://ghcr.io/jmrplens/arcane-mcp:X.Y.Z --repo jmrplens/arcane-mcp \
-  --signer-workflow jmrplens/arcane-mcp/.github/workflows/publish-image.yml
+gh attestation verify oci://ghcr.io/jmrplens/arcane-mcp:X.Y.Z --bundle-from-oci \
+  --repo jmrplens/arcane-mcp --signer-workflow jmrplens/arcane-mcp/.github/workflows/publish-image.yml
 ```
 
 The license and the third-party notices are in `/usr/share/licenses/arcane-mcp/` inside the image. BSD-3-Clause licensed.

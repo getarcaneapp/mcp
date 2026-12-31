@@ -3,7 +3,7 @@ title: HTTP deployment
 description: Running arcane-mcp as a shared Streamable HTTP server — next to Arcane with Docker Compose, behind Traefik, Caddy or nginx, with TLS on the listener or a unix socket, token or API-key authentication, several Arcane instances, health checks and shutdown.
 ---
 
-Over stdio, each MCP client starts its own arcane-mcp and nothing listens on the network. Run it over HTTP when the client cannot start a local process (remote connectors, web clients), when several people should share one server, or when the server should live next to Arcane rather than on every laptop. Every setting named here is described in [Configuration](/arcane-mcp/configuration/#http-mode); the threat model is in [Security](/arcane-mcp/operations/security/), and the errors you may meet are in [Troubleshooting](/arcane-mcp/operations/troubleshooting/#http-refusals).
+Over stdio, each MCP client starts its own arcane-mcp and nothing listens on the network. Run it over HTTP when the client cannot start a local process (remote connectors, web clients), when several people should share one server, or when the server should live next to Arcane rather than on every laptop. Every setting named here is described in [Configuration](/mcp/configuration/#http-mode); the threat model is in [Security](/mcp/operations/security/), and the errors you may meet are in [Troubleshooting](/mcp/operations/troubleshooting/#http-refusals).
 
 ## Before you expose it
 
@@ -18,11 +18,11 @@ Over stdio, each MCP client starts its own arcane-mcp and nothing listens on the
 | | `token` (default) | `apikey` |
 | --- | --- | --- |
 | The client sends | `Authorization: Bearer <ARCANE_MCP_HTTP_TOKEN>` and its Arcane key in `X-Arcane-API-Key` | `Authorization: Bearer <its Arcane API key>` |
-| Suits | Clients that can set custom headers (Claude Code, VS Code, Cursor and others; see [Client setup](/arcane-mcp/install/clients/)) | Clients that can only set `Authorization`: remote connectors, `mcp-remote` |
+| Suits | Clients that can set custom headers (Claude Code, VS Code, Cursor and others; see [Client setup](/mcp/install/clients/)) | Clients that can only set `Authorization`: remote connectors, `mcp-remote` |
 | Server credential (`ARCANE_API_KEY`, login) | Allowed: a client without `X-Arcane-API-Key`, or with the server's own key in it, runs as that key and the login. A client with another key runs as that key alone and never gets the login | Refused at startup |
 | Each request costs Arcane | Nothing extra | One `GET /api/auth/me` per key every `ARCANE_MCP_HTTP_AUTH_CACHE_TTL` (5 minutes) |
 
-Both count failed authentications per client address and can rate-limit each key (`ARCANE_MCP_HTTP_RATE_LIMIT_RPS`). See [HTTP authentication](/arcane-mcp/configuration/#http-authentication).
+Both count failed authentications per client address and can rate-limit each key (`ARCANE_MCP_HTTP_RATE_LIMIT_RPS`). See [HTTP authentication](/mcp/configuration/#http-authentication).
 
 ## Next to Arcane with Docker Compose
 
@@ -354,11 +354,11 @@ One server can front several Arcane managers:
       ARCANE_MCP_HTTP_AUTH: apikey
 ```
 
-Each request names its instance in `X-Arcane-URL` (`home` or `lab`); a request without it is refused with `400`, an unlisted name with `403`. Keys belong to one Arcane, so in token mode `ARCANE_API_KEY`, when set, is a `name=key` list, and a login (`ARCANE_USERNAME`, `ARCANE_PASSWORD`) stops the server, since it would serve one instance only. A user who works with both configures two client entries with different `X-Arcane-URL` headers. `/readyz` checks every instance and answers `degraded` while some are down. See [Several instances](/arcane-mcp/configuration/#several-instances).
+Each request names its instance in `X-Arcane-URL` (`home` or `lab`); a request without it is refused with `400`, an unlisted name with `403`. Keys belong to one Arcane, so in token mode `ARCANE_API_KEY`, when set, is a `name=key` list, and a login (`ARCANE_USERNAME`, `ARCANE_PASSWORD`) stops the server, since it would serve one instance only. A user who works with both configures two client entries with different `X-Arcane-URL` headers. `/readyz` checks every instance and answers `degraded` while some are down. See [Several instances](/mcp/configuration/#several-instances).
 
 ## A shared endpoint for everyone's own Arcane
 
-Leave `ARCANE_URL` unset and the server is an endpoint anyone who reaches it can use with their own Arcane ([endpoint mode](/arcane-mcp/configuration/#endpoint-mode)). It needs no Arcane credential and no token, and refuses to start with either:
+Leave `ARCANE_URL` unset and the server is an endpoint anyone who reaches it can use with their own Arcane ([endpoint mode](/mcp/configuration/#endpoint-mode)). It needs no Arcane credential and no token, and refuses to start with either:
 
 ```yaml
 services:
@@ -391,7 +391,7 @@ Put it behind a reverse proxy that terminates TLS, as in the [Traefik](#traefik)
 }
 ```
 
-The startup log says the server runs as an endpoint and which networks it reaches. Read [Security](/arcane-mcp/operations/security/#endpoint-mode) before you open it to people you do not know: with a private range listed, they gain this server's place on that network.
+The startup log says the server runs as an endpoint and which networks it reaches. Read [Security](/mcp/operations/security/#endpoint-mode) before you open it to people you do not know: with a private range listed, they gain this server's place on that network.
 
 ## Stateful or stateless
 
@@ -400,7 +400,7 @@ Keep the default, stateful transport unless you have a reason to change it:
 - **Stateful (default)**: sessions with `Mcp-Session-Id`, bound to the key that opened them; destructive calls can ask the user through elicitation on every protocol revision. Clients that speak protocol 2026-07-28 are told to fall back to 2025-11-25 and keep working.
 - **Stateless** (`ARCANE_MCP_HTTP_STATELESS=on`): no sessions, every POST stands alone, so any replica behind a load balancer can answer any request. Clients on revisions before 2026-07-28 lose elicitation and get the `confirm: true` refusal instead. With several replicas, use an API key that Arcane generated, the same on all of them: with a login (`ARCANE_USERNAME`, `ARCANE_PASSWORD`) or a static key an administrator chose, only the replica that asked for a confirmation accepts the answer, and not after a restart. Another one refuses it and runs nothing.
 
-With the stateful transport and more than one replica, the load balancer must send all requests of a session to the replica that opened it; a replica that does not know the session answers `404` and the client starts a new one. See [Stateless HTTP](/arcane-mcp/configuration/#stateless-http).
+With the stateful transport and more than one replica, the load balancer must send all requests of a session to the replica that opened it; a replica that does not know the session answers `404` and the client starts a new one. See [Stateless HTTP](/mcp/configuration/#stateless-http).
 
 ## Health, readiness and shutdown
 
@@ -422,7 +422,7 @@ Neither asks for the token or touches `/mcp`, and the readiness check is cached 
 {"status":"ready","versionMatch":false,"catalogVersion":"v3.5.1"}
 ```
 
-The exact Arcane version is not in the answer: `/readyz` asks for no credential, and the version would let anyone who reaches the server fingerprint the Arcane behind it. It is in the server's log, in the warning and info lines described in [Arcane's version differs from the catalog's](/arcane-mcp/operations/troubleshooting/#arcanes-version-differs-from-the-catalogs). A version that differs from the catalog's is logged as a warning and shows here as `versionMatch: false`, but never makes `/readyz` fail. The plain form never asks Arcane for its version; the JSON form reads it again when the one it has is older than 10 minutes.
+The exact Arcane version is not in the answer: `/readyz` asks for no credential, and the version would let anyone who reaches the server fingerprint the Arcane behind it. It is in the server's log, in the warning and info lines described in [Arcane's version differs from the catalog's](/mcp/operations/troubleshooting/#arcanes-version-differs-from-the-catalogs). A version that differs from the catalog's is logged as a warning and shows here as `versionMatch: false`, but never makes `/readyz` fail. The plain form never asks Arcane for its version; the JSON form reads it again when the one it has is older than 10 minutes.
 
 - **`arcane-mcp --probe`** asks the local listener for `/healthz` (`--ready` for `/readyz`) and exits `0` on `200`, `1` otherwise, within 3 seconds (`--timeout`). It reads the address and the certificate the way the server does, so it finds a TCP port, a TLS listener or a unix socket without arguments. The image's `HEALTHCHECK` runs it every 30 seconds; a stdio container probes healthy, since it has no listener. A server on port `0` cannot be found this way: pass the port it logged with `--http`.
 - **Shutdown.** On `SIGTERM` the server stops accepting connections, ends open event streams, and gives requests in flight up to 10 seconds to finish.
@@ -430,7 +430,7 @@ The exact Arcane version is not in the answer: `/readyz` asks for no credential,
 
 ## Logs and the audit trail
 
-Everything goes to standard error: `docker logs` or `docker compose logs arcane-mcp` for a container, `journalctl -u arcane-mcp` for the service above. Each tool call leaves one audit record with the key's fingerprint and, with several instances, the instance name; refusals at the HTTP layer are logged at `warn` and failed authentications at `info`, with the client address. Ship standard error wherever you keep logs if you need a trail. See [Logs and audit trail](/arcane-mcp/safety/#logs-and-audit-trail).
+Everything goes to standard error: `docker logs` or `docker compose logs arcane-mcp` for a container, `journalctl -u arcane-mcp` for the service above. Each tool call leaves one audit record with the key's fingerprint and, with several instances, the instance name; refusals at the HTTP layer are logged at `warn` and failed authentications at `info`, with the client address. Ship standard error wherever you keep logs if you need a trail. See [Logs and audit trail](/mcp/safety/#logs-and-audit-trail).
 
 ## Checklist
 

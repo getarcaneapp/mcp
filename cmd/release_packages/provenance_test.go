@@ -185,10 +185,10 @@ func TestCheckAttested_Provenance_OursAndAboutTheWheel(t *testing.T) {
 	}{
 		{"ours", attestedBy(t, ourPublisher, good), ""},
 		{"ours after another", attestedBy(t, ourPublisher, statement(statementType, slsaPredicate, aboutIt), good), ""},
-		{"another kind", attestedBy(t, by("GitLab", "jmrplens/arcane-mcp", "release.yml", "release"), good), none},
+		{"another kind", attestedBy(t, by("GitLab", "getarcaneapp/mcp", "release.yml", "release"), good), none},
 		{"another repository", attestedBy(t, by("GitHub", "x/arcane-mcp", "release.yml", "release"), good), none},
-		{"another workflow", attestedBy(t, by("GitHub", "jmrplens/arcane-mcp", "ci.yml", "release"), good), none},
-		{"another environment", attestedBy(t, by("GitHub", "jmrplens/arcane-mcp", "release.yml", ""), good), none},
+		{"another workflow", attestedBy(t, by("GitHub", "getarcaneapp/mcp", "ci.yml", "release"), good), none},
+		{"another environment", attestedBy(t, by("GitHub", "getarcaneapp/mcp", "release.yml", ""), good), none},
 		{"another type", attestedBy(t, ourPublisher, statement("x", pypiPredicateType, aboutIt)), none},
 		{"another predicate", attestedBy(t, ourPublisher, statement(statementType, slsaPredicate, aboutIt)), none},
 		{"another file", attestedBy(t, ourPublisher, statement(statementType, pypiPredicateType, strings.Replace(aboutIt, "a.whl", "b.whl", 1))), none},
@@ -208,7 +208,7 @@ func TestCheckAttested_Provenance_OursAndAboutTheWheel(t *testing.T) {
 	}
 	err := checkAttested(attestedBy(t, by("GitHub", "x/y", "z.yml", ""), good), wheel)
 	const said = `"https://in-toto.io/Statement/v1" of "https://docs.pypi.org/attestations/publish/v1" about [{"a.whl" "` + digestA + `"}]`
-	if want := none + said + ` from GitHub jmrplens/arcane-mcp release.yml (environment "release"); it has [GitHub x/y z.yml (environment ""): ` + said + "]"; err == nil || err.Error() != want {
+	if want := none + said + ` from GitHub getarcaneapp/mcp release.yml (environment "release"); it has [GitHub x/y z.yml (environment ""): ` + said + "]"; err == nil || err.Error() != want {
 		t.Errorf("%v\nwant\n%s", err, want)
 	}
 }

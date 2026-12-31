@@ -44,7 +44,7 @@ function find({ platform, arch }, resolve) {
       `unsupported platform ${platform}/${arch}. ` +
         "Prebuilt binaries exist for Linux, macOS and Windows on x64 and arm64; " +
         "elsewhere use the container image (ghcr.io/jmrplens/arcane-mcp) or build from source " +
-        "(https://github.com/jmrplens/arcane-mcp).",
+        "(https://github.com/getarcaneapp/mcp).",
     );
   }
   const pkg = `${SCOPE}/${NAME}-${key}`;

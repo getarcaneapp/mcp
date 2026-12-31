@@ -25,16 +25,12 @@ func ownTexts(texts map[string]string) {
 		{".dist-info/METADATA", "\nLicense-Expression: MIT\n", "\nLicense-Expression: BSD-3-Clause\n"},
 		{".py", "\n# SPDX-License-Identifier: MIT\n", "\n# " + fileheader.LicenseStatement + "\n"},
 	}
-	row := func(name, text string) string {
-		sum := sha256.Sum256([]byte(text))
-		return fmt.Sprintf("%s,sha256=%s,%d\n", name, strings.TrimRight(base64.URLEncoding.EncodeToString(sum[:]), "="), len(text))
-	}
 	var rows []string
 	for name, before := range texts {
 		for _, change := range changes {
 			if strings.HasSuffix(name, change.suffix) {
 				texts[name] = strings.Replace(before, change.theirs, change.ours, 1)
-				rows = append(rows, row(name, before), row(name, texts[name]))
+				rows = append(rows, wheelRow(name, before), wheelRow(name, texts[name]))
 			}
 		}
 	}
@@ -43,6 +39,12 @@ func ownTexts(texts map[string]string) {
 			texts[name] = strings.NewReplacer(rows...).Replace(text)
 		}
 	}
+}
+
+// wheelRow is the line of a wheel's RECORD for the entry name.
+func wheelRow(name, text string) string {
+	sum := sha256.Sum256([]byte(text))
+	return fmt.Sprintf("%s,sha256=%s,%d\n", name, strings.TrimRight(base64.URLEncoding.EncodeToString(sum[:]), "="), len(text))
 }
 
 func TestBuildPyPI_Record_SameAsTheScript(t *testing.T) {
@@ -55,7 +57,7 @@ func TestBuildPyPI_Record_SameAsTheScript(t *testing.T) {
 func TestBuildPyPI_WheelThatCannotBeWritten_Refused(t *testing.T) {
 	c, stdout, _ := newTestCall(t)
 	var record packagesRecord
-	readRecord(t, "build_packages.json", &record)
+	readRecord(t, &record)
 	record.layOut(t, c.checkout, nil)
 	for digits, reason := range map[int]string{300: "", 1 << 16: ": zip: FileHeader.Name too long"} {
 		err := runBuildPyPI(t.Context(), c, []string{"--binaries", "dist", "--out", "out", "--version", "1.2." + strings.Repeat("3", digits)})
@@ -110,7 +112,7 @@ func TestWheelEntries_Names_OfTheProject(t *testing.T) {
 func TestBuildPyPI_Paths_InsideOnly(t *testing.T) {
 	c, stdout, _ := newTestCall(t)
 	var record packagesRecord
-	readRecord(t, "build_packages.json", &record)
+	readRecord(t, &record)
 	record.layOut(t, c.checkout, nil)
 	outside := resolvedDir(t)
 	for _, args := range [][]string{{"--binaries", outside, "--out", "out"}, {"--binaries", "dist", "--out", outside}} {

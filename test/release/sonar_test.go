@@ -42,7 +42,7 @@ func makeRecipe(t *testing.T, target string) []string {
 // sonarScanCondition is when the job that can ask for an OIDC token runs:
 // only in this repository, and not on a pull request from a fork, which GitHub
 // gives no such token.
-const sonarScanCondition = "github.repository == 'jmrplens/arcane-mcp' && " +
+const sonarScanCondition = "github.repository == 'getarcaneapp/mcp' && " +
 	"(github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)"
 
 // secretExpression matches an expression that reads the secrets context.

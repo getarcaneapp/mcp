@@ -11,7 +11,7 @@ sidebar:
 
 Published and exposed ports of the containers running in one Arcane environment. `port.list` gives one row per port of each running container (container name and ID, host IP, host port, container port, protocol, published or not), to find which host ports are taken or which container publishes a port before you create one. It searches by container name, host IP, port number or protocol, sorts by any of those fields, and needs containers:list granted in the whole environment.
 
-The domain only reads, so nothing in it is destructive. Stopped containers have no rows: their configured bindings are read with `container.edit_config`, and releasing a port means stopping or changing its container on [Containers](/arcane-mcp/reference/tools/container/). In a Swarm environment a service port published in ingress mode has no row, so read it on [Swarm services](/arcane-mcp/reference/tools/swarm_service/).
+The domain only reads, so nothing in it is destructive. Stopped containers have no rows: their configured bindings are read with `container.edit_config`, and releasing a port means stopping or changing its container on [Containers](/mcp/reference/tools/container/). In a Swarm environment a service port published in ingress mode has no row, so read it on [Swarm services](/mcp/reference/tools/swarm_service/).
 
 The `port` domain has 1 action. On the meta surface they are all reached through `arcane_port`; on the individual surface each one is its own tool; on the dynamic surface run them with `arcane_execute_action` and the canonical ID.
 

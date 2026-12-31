@@ -14,7 +14,7 @@ import { withoutTags } from "./html.mjs";
 import { outsideCode } from "./markdown.mjs";
 import { dataProblems, graphOf, sharedProblems } from "./structured-data.mjs";
 
-const SITE = "https://docs.jmrp.io/arcane-mcp/";
+const SITE = "https://getarcaneapp.github.io/mcp/";
 const POLICY = /<meta charset="utf-8"\/?><meta http-equiv="Content-Security-Policy" content="([^"]*)"/;
 
 /** The text of the first element a CSS selector finds. It parses the page, so only the pages that ask pay. */
@@ -54,7 +54,7 @@ function twinProblems(dist, html, route) {
 	const file = join(dist, route, "index.md");
 	if (!existsSync(file)) return ["no Markdown twin (index.md)"];
 	const problems = [];
-	if (!html.includes(`type="text/markdown" href="/arcane-mcp/${route}index.md"`)) problems.push("its twin is not linked");
+	if (!html.includes(`type="text/markdown" href="/mcp/${route}index.md"`)) problems.push("its twin is not linked");
 	const text = readFileSync(file, "utf8");
 	const day = dayOf(html);
 	const updated = day ? `Updated: ${day}\n` : "";

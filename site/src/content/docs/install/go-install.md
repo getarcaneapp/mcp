@@ -3,7 +3,7 @@ title: go install
 description: "Build arcane-mcp from its Go module with go install: requirements, the module path, where the binary lands, a client entry, pinning, what it does not carry, and updating."
 ---
 
-`go install` downloads the module and builds the server on your machine. The result is the same program as the release binary, but built by your toolchain rather than the release workflow, so it carries no signature or attestation, and the version it reports comes from the Go module rather than the release build. `@latest` resolves to the newest release tag. [Installation](/arcane-mcp/install/overview/) compares the channels.
+`go install` downloads the module and builds the server on your machine. The result is the same program as the release binary, but built by your toolchain rather than the release workflow, so it carries no signature or attestation, and the version it reports comes from the Go module rather than the release build. `@latest` resolves to the newest release tag. [Installation](/mcp/install/overview/) compares the channels.
 
 ## Requirements
 
@@ -40,7 +40,7 @@ Use the absolute path: a client started from the desktop does not see your shell
 }
 ```
 
-Every client's entry is on [Client setup](/arcane-mcp/install/clients/).
+Every client's entry is on [Client setup](/mcp/install/clients/).
 
 ## Pin a version
 
@@ -48,8 +48,8 @@ Name a release tag instead of `latest`: `go install github.com/jmrplens/arcane-m
 
 ## Verify it
 
-The Go toolchain checks the module's source against the Go checksum database (`sum.golang.org`), so you build what every other user of that version builds. The binary itself is yours: the release signatures and attestations under [Verifying a release](/arcane-mcp/operations/security/#verifying-a-release) cover the release workflow's binaries, not a local build. For the signed binary, use the [release binary](/arcane-mcp/install/binary/) or a package manager.
+The Go toolchain checks the module's source against the Go checksum database (`sum.golang.org`), so you build what every other user of that version builds. The binary itself is yours: the release signatures and attestations under [Verifying a release](/mcp/operations/security/#verifying-a-release) cover the release workflow's binaries, not a local build. For the signed binary, use the [release binary](/mcp/install/binary/) or a package manager.
 
 ## Update and uninstall
 
-Run the same `go install …@latest` again to update; delete `$(go env GOPATH)/bin/arcane-mcp` (or the one in `GOBIN`) to uninstall. To build from a clone instead, see [Getting started](/arcane-mcp/getting-started/#build-from-source).
+Run the same `go install …@latest` again to update; delete `$(go env GOPATH)/bin/arcane-mcp` (or the one in `GOBIN`) to uninstall. To build from a clone instead, see [Getting started](/mcp/getting-started/#build-from-source).

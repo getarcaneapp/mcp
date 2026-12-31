@@ -25,22 +25,22 @@ Las mismas claves pueden crearse por la API: una personal con `POST /api/auth/me
 	y renueva la sesión por su cuenta. Las pocas operaciones de cuenta que
 	Arcane solo acepta desde una sesión iniciada (passkeys, MFA) usan la sesión
 	cuando ambas credenciales están configuradas. Consulta
-	[Configuración](/arcane-mcp/es/configuration/).
+	[Configuración](/mcp/es/configuration/).
 </Aside>
 
 ## 2. Instala el servidor
 
-arcane-mcp es un único binario estático que se publica por varios canales; [Instalación](/arcane-mcp/es/install/overview/) los compara y tiene una página para cada uno. Los caminos más cortos:
+arcane-mcp es un único binario estático que se publica por varios canales; [Instalación](/mcp/es/install/overview/) los compara y tiene una página para cada uno. Los caminos más cortos:
 
 | Si tienes | Ejecuta o instala |
 | --- | --- |
-| Node.js | `npx -y @jmrp.io/arcane-mcp` ([npm](/arcane-mcp/es/install/npm/)) |
-| uv | `uvx --from jmrplens-arcane-mcp arcane-mcp` ([PyPI](/arcane-mcp/es/install/pypi/)) |
-| El SDK de .NET 10 o posterior | `dnx jmrplens-arcane-mcp --yes` ([NuGet](/arcane-mcp/es/install/nuget/)) |
-| Homebrew | `brew install jmrplens/tap/arcane-mcp` ([Homebrew](/arcane-mcp/es/install/homebrew/)) |
-| Windows | el [binario publicado](/arcane-mcp/es/install/binary/); [winget](/arcane-mcp/es/install/winget/) aún no está disponible, Microsoft tiene que fusionar su primera versión |
-| Docker | `ghcr.io/jmrplens/arcane-mcp` ([Docker](/arcane-mcp/es/install/docker/)) |
-| Claude Desktop | la extensión `.mcpb` ([Extensión de Claude Desktop](/arcane-mcp/es/install/mcpb/)) |
+| Node.js | `npx -y @jmrp.io/arcane-mcp` ([npm](/mcp/es/install/npm/)) |
+| uv | `uvx --from jmrplens-arcane-mcp arcane-mcp` ([PyPI](/mcp/es/install/pypi/)) |
+| El SDK de .NET 10 o posterior | `dnx jmrplens-arcane-mcp --yes` ([NuGet](/mcp/es/install/nuget/)) |
+| Homebrew | `brew install jmrplens/tap/arcane-mcp` ([Homebrew](/mcp/es/install/homebrew/)) |
+| Windows | el [binario publicado](/mcp/es/install/binary/); [winget](/mcp/es/install/winget/) aún no está disponible, Microsoft tiene que fusionar su primera versión |
+| Docker | `ghcr.io/jmrplens/arcane-mcp` ([Docker](/mcp/es/install/docker/)) |
+| Claude Desktop | la extensión `.mcpb` ([Extensión de Claude Desktop](/mcp/es/install/mcpb/)) |
 
 <Aside type="caution" title="En PyPI, usa el nombre completo">
 	El proyecto de PyPI llamado `arcane-mcp` es otro, ajeno: una orden que lo
@@ -53,17 +53,17 @@ arcane-mcp es un único binario estático que se publica por varios canales; [In
 arcane-mcp necesita Go 1.27.5. Si tienes instalada una versión anterior, `GOTOOLCHAIN=go1.27.5` descarga la adecuada.
 
 ```bash
-git clone https://github.com/jmrplens/arcane-mcp.git
+git clone https://github.com/getarcaneapp/mcp.git
 cd arcane-mcp
 make build            # genera dist/arcane-mcp
 ./dist/arcane-mcp --version
 ```
 
-Sin `make`: `CGO_ENABLED=0 go build -trimpath -o dist/arcane-mcp ./cmd/arcane-mcp`. El binario no tiene dependencias en tiempo de ejecución; cópialo donde tu cliente MCP pueda arrancarlo. [go install](/arcane-mcp/es/install/go-install/) lo compila sin clonar el repositorio.
+Sin `make`: `CGO_ENABLED=0 go build -trimpath -o dist/arcane-mcp ./cmd/arcane-mcp`. El binario no tiene dependencias en tiempo de ejecución; cópialo donde tu cliente MCP pueda arrancarlo. [go install](/mcp/es/install/go-install/) lo compila sin clonar el repositorio.
 
 ## 3. Añádelo a tu cliente MCP
 
-Todas las entradas stdio de abajo arrancan el binario con `ARCANE_URL` y `ARCANE_API_KEY` en su entorno. Sustituye `/path/to/arcane-mcp` por la ruta absoluta del binario y la URL por la de tu servidor Arcane. Con `npx`, `uvx`, `dnx` o Docker, la orden y sus argumentos están en la [página de instalación](/arcane-mcp/es/install/overview/) de ese canal; el entorno es el mismo.
+Todas las entradas stdio de abajo arrancan el binario con `ARCANE_URL` y `ARCANE_API_KEY` en su entorno. Sustituye `/path/to/arcane-mcp` por la ruta absoluta del binario y la URL por la de tu servidor Arcane. Con `npx`, `uvx`, `dnx` o Docker, la orden y sus argumentos están en la [página de instalación](/mcp/es/install/overview/) de ese canal; el entorno es el mismo.
 
 <Tabs syncKey="client">
 <TabItem label="Claude Desktop">
@@ -140,12 +140,12 @@ Cualquier cliente que arranque servidores MCP como procesos necesita lo mismo: e
 }
 ```
 
-El servidor también lee `~/.arcane-mcp.env`, con un `CLAVE=valor` por línea, para lo que su entorno no defina, así que la clave puede quedar fuera de la configuración del cliente; un `.env` en su directorio de trabajo nunca se lee (consulta [Ficheros de configuración](/arcane-mcp/es/configuration/#ficheros-de-configuración)). Los logs van solo a la salida de error; la salida estándar transporta el protocolo.
+El servidor también lee `~/.arcane-mcp.env`, con un `CLAVE=valor` por línea, para lo que su entorno no defina, así que la clave puede quedar fuera de la configuración del cliente; un `.env` en su directorio de trabajo nunca se lee (consulta [Ficheros de configuración](/mcp/es/configuration/#ficheros-de-configuración)). Los logs van solo a la salida de error; la salida estándar transporta el protocolo.
 
 </TabItem>
 </Tabs>
 
-Para el resto de clientes (Cursor, Windsurf, Zed, Cline, Continue, LM Studio, Kiro, Gemini CLI, Codex, JetBrains, Goose) y para la imagen Docker, consulta [Configuración de clientes](/arcane-mcp/es/install/clients/).
+Para el resto de clientes (Cursor, Windsurf, Zed, Cline, Continue, LM Studio, Kiro, Gemini CLI, Codex, JetBrains, Goose) y para la imagen Docker, consulta [Configuración de clientes](/mcp/es/install/clients/).
 
 ## Streamable HTTP
 
@@ -158,8 +158,8 @@ ARCANE_MCP_HTTP_TOKEN=change-me \
 ```
 
 - `ARCANE_MCP_HTTP_TOKEN` obliga a que cada petición a `/mcp` presente `Authorization: Bearer <token>`. Defínelo siempre que el puerto sea accesible para alguien más que tú.
-- `:8080` escucha en todas las interfaces, así que sin TLS el servidor avisa al arrancar de que sirve HTTP sin cifrar a la red. Usa `--http 127.0.0.1:8080` cuando solo se conecta esta máquina, o consulta [HTTP sin cifrar y el modo endurecido](/arcane-mcp/es/operations/http-deployment/#http-sin-cifrar-y-el-modo-endurecido).
-- Cada cliente puede enviar su propia clave de Arcane en la cabecera `X-Arcane-API-Key` y actúa entonces con los permisos de esa clave. Sin la cabecera, el servidor recurre a `ARCANE_API_KEY` (o al usuario y la contraseña configurados) y rechaza la petición si no hay ninguno. Consulta [Seguridad](/arcane-mcp/es/safety/#claves-de-api-por-cliente-en-modo-http).
+- `:8080` escucha en todas las interfaces, así que sin TLS el servidor avisa al arrancar de que sirve HTTP sin cifrar a la red. Usa `--http 127.0.0.1:8080` cuando solo se conecta esta máquina, o consulta [HTTP sin cifrar y el modo endurecido](/mcp/es/operations/http-deployment/#http-sin-cifrar-y-el-modo-endurecido).
+- Cada cliente puede enviar su propia clave de Arcane en la cabecera `X-Arcane-API-Key` y actúa entonces con los permisos de esa clave. Sin la cabecera, el servidor recurre a `ARCANE_API_KEY` (o al usuario y la contraseña configurados) y rechaza la petición si no hay ninguno. Consulta [Seguridad](/mcp/es/safety/#claves-de-api-por-cliente-en-modo-http).
 
 <Tabs syncKey="client">
 <TabItem label="Claude Code">
@@ -208,7 +208,7 @@ X-Arcane-API-Key: arc_...
 	El token bearer y las claves de Arcane viajan en las cabeceras de las
 	peticiones. Antes de exponer el servidor más allá de localhost o de una red
 	de confianza, ponlo detrás de un proxy inverso que termine TLS o dale un
-	certificado; [Despliegue HTTP](/arcane-mcp/es/operations/http-deployment/)
+	certificado; [Despliegue HTTP](/mcp/es/operations/http-deployment/)
 	tiene las recetas.
 </Aside>
 
@@ -221,4 +221,4 @@ Pide a tu asistente algo como:
 - _«Enséñame las últimas 50 líneas de log del contenedor `db`.»_
 - _«Descarga nginx:1.27 y vuelve a desplegar el proyecto `web`.»_
 
-En la superficie dinámica, la predeterminada, el asistente llama primero a `arcane_find_action` para encontrar la acción y sus parámetros, y después a `arcane_execute_action` para ejecutarla. Las acciones destructivas vuelven pidiendo confirmación; consulta [Seguridad](/arcane-mcp/es/safety/). La mayoría de las acciones admiten un `environmentId` opcional, que por defecto es `ARCANE_ENVIRONMENT_ID` (`0`, el entorno Docker local de Arcane).
+En la superficie dinámica, la predeterminada, el asistente llama primero a `arcane_find_action` para encontrar la acción y sus parámetros, y después a `arcane_execute_action` para ejecutarla. Las acciones destructivas vuelven pidiendo confirmación; consulta [Seguridad](/mcp/es/safety/). La mayoría de las acciones admiten un `environmentId` opcional, que por defecto es `ARCANE_ENVIRONMENT_ID` (`0`, el entorno Docker local de Arcane).

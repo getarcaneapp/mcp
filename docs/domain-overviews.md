@@ -58,7 +58,7 @@ check-llms` and `make check`, and fails on:
 - an action named in backticks that does not exist, or English and Spanish
   texts that name different actions;
 - a link into the site in the other language's pages (a Spanish text links
-  `/arcane-mcp/es/...`), or to the reference page of no domain.
+  `/mcp/es/...`), or to the reference page of no domain.
 
 ## How to write one
 
@@ -68,7 +68,7 @@ check-llms` and `make check`, and fails on:
   in backticks, and say which actions are destructive and why.
 - Two short paragraphs are usually enough: what the domain covers, then
   what is destructive and which other domain handles the neighbouring
-  task, linked (`[Projects](/arcane-mcp/reference/tools/project/)`).
+  task, linked (`[Projects](/mcp/reference/tools/project/)`).
 - Questions are what a user types, not action names: "Which containers are
   stopped?", "Redeploy the monitoring stack with the latest images". Three to
   six, covering reading and changing.

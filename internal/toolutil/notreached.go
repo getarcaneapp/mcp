@@ -15,8 +15,8 @@ import (
 // operations/troubleshooting/). Each is written out whole so that
 // test/sitelinks finds it in this file and checks that the section exists.
 const (
-	notReachedDoc  = "https://docs.jmrp.io/arcane-mcp/operations/troubleshooting/#arcane-cannot-be-reached"
-	certificateDoc = "https://docs.jmrp.io/arcane-mcp/operations/troubleshooting/#certificate-errors"
+	notReachedDoc  = "https://getarcaneapp.github.io/mcp/operations/troubleshooting/#arcane-cannot-be-reached"
+	certificateDoc = "https://getarcaneapp.github.io/mcp/operations/troubleshooting/#certificate-errors"
 )
 
 // notReached is why a request never reached Arcane, by the error the HTTP

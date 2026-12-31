@@ -8,7 +8,7 @@
 #   make gen-site-stats    # site/src/data/stats.json, the site's figures, counted from the code
 #   make check-site-stats  # fail when it is stale (part of make check)
 #   make lint-md           # markdownlint over every .md/.mdx (needs Node; docs-ci.yml runs it)
-#   make audit-site-headers  # the published site's security headers (network; pages.yml runs it after each deploy, not part of make check)
+#   make audit-site-headers  # the published site's security headers (network; not part of make check). It fails at github.io, which sends none
 
 MARKDOWNLINT_CLI2_VERSION := 0.25.0
 

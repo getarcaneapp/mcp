@@ -3,7 +3,7 @@ title: Prompts
 description: Los prompts MCP que publica arcane-mcp (flujos de trabajo de Docker paso a paso que un cliente ofrece como comandos de barra), sus argumentos y cómo siguen a la superficie, el modo de solo lectura, el modo seguro y las exclusiones.
 ---
 
-Además de sus herramientas y [recursos](/arcane-mcp/es/reference/resources/), arcane-mcp publica **prompts** MCP: plantillas de flujos de trabajo que un cliente ofrece como comandos de barra (el menú `/` de Claude, los comandos `/mcp.arcane...` de VS Code). Eliges uno, rellenas unos pocos argumentos y el cliente pone el mensaje resultante en la conversación. El mensaje le dice al modelo qué acciones llamar, en qué orden, qué buscar en cada resultado y qué informar al final.
+Además de sus herramientas y [recursos](/mcp/es/reference/resources/), arcane-mcp publica **prompts** MCP: plantillas de flujos de trabajo que un cliente ofrece como comandos de barra (el menú `/` de Claude, los comandos `/mcp.arcane...` de VS Code). Eliges uno, rellenas unos pocos argumentos y el cliente pone el mensaje resultante en la conversación. El mensaje le dice al modelo qué acciones llamar, en qué orden, qué buscar en cada resultado y qué informar al final.
 
 `prompts/list` los enumera; `prompts/get` devuelve uno.
 
@@ -21,7 +21,7 @@ Los argumentos marcados como **obligatorios** se tienen que dar; los demás son 
 | `rollback_service` | Inspecciona la actualización fallida de un servicio de Swarm, muestra qué cambia volver a su especificación anterior, lo revierte con tu aprobación y lo verifica | `serviceId` (obligatorio: ID o nombre), `environmentId` |
 | `backup_volume` | Hace una copia de seguridad de un volumen, espera a que termine, comprueba los ficheros que contiene y sugiere una programación; nunca restaura | `volumeName` (obligatorio), `environmentId` |
 
-Los nombres de los prompts y de sus argumentos son estables: renombrar uno es un cambio incompatible. Los clientes que admiten autocompletado sugieren valores para los argumentos de identificador y para `severity` mientras escribes (consulta [Autocompletado](/arcane-mcp/es/reference/completions/)).
+Los nombres de los prompts y de sus argumentos son estables: renombrar uno es un cambio incompatible. Los clientes que admiten autocompletado sugieren valores para los argumentos de identificador y para `severity` mientras escribes (consulta [Autocompletado](/mcp/es/reference/completions/)).
 
 ## Qué devuelve un prompt
 
@@ -32,7 +32,7 @@ Construir un prompt solo lee el catálogo: `prompts/get` nunca llama a Arcane, n
 
 ## El mismo flujo en todas las superficies
 
-Los pasos nombran cada acción como la llama la [superficie de herramientas](/arcane-mcp/es/tool-surfaces/) activa, igual que los siguientes pasos del resultado de una herramienta: `container.get` en `dynamic` (se ejecuta con `arcane_execute_action`), `arcane_container` con la acción `get` en `meta`, `arcane_container_get` en `individual`. Las reglas repiten cómo se llama una acción en esa superficie.
+Los pasos nombran cada acción como la llama la [superficie de herramientas](/mcp/es/tool-surfaces/) activa, igual que los siguientes pasos del resultado de una herramienta: `container.get` en `dynamic` (se ejecuta con `arcane_execute_action`), `arcane_container` con la acción `get` en `meta`, `arcane_container_get` en `individual`. Las reglas repiten cómo se llama una acción en esa superficie.
 
 ## Seguridad
 

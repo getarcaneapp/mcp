@@ -319,9 +319,9 @@ var requiredMetadata = [][2]string{
 
 // requiredURLs are the project's pages METADATA must name.
 var requiredURLs = [][2]string{
-	{"Issues", "https://github.com/jmrplens/arcane-mcp/issues"},
-	{"Security", "https://github.com/jmrplens/arcane-mcp/security/policy"},
-	{"Repository", "https://github.com/jmrplens/arcane-mcp"},
+	{"Issues", "https://github.com/getarcaneapp/mcp/issues"},
+	{"Security", "https://github.com/getarcaneapp/mcp/security/policy"},
+	{"Repository", "https://github.com/getarcaneapp/mcp"},
 }
 
 // checkMetadata holds METADATA to core metadata 2.4, to this project, and to

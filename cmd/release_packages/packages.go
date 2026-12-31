@@ -26,8 +26,8 @@ const (
 	commandName   = "arcane-mcp" // the binary, in every package
 	packageName   = "jmrplens-arcane-mcp"
 	serverName    = "io.github.jmrplens/arcane-mcp" // in the MCP Registry
-	repositoryURL = "https://github.com/jmrplens/arcane-mcp"
-	docsURL       = "https://docs.jmrp.io/arcane-mcp/"
+	repositoryURL = "https://github.com/getarcaneapp/mcp"
+	docsURL       = "https://getarcaneapp.github.io/mcp/"
 
 	checksumsName = "checksums.txt"
 	noticesName   = "THIRD_PARTY_NOTICES"

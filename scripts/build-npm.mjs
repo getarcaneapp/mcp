@@ -40,8 +40,8 @@ import { fileURLToPath } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SCOPE = "@jmrp.io";
 const NAME = "arcane-mcp";
-const REPOSITORY = { type: "git", url: "git+https://github.com/jmrplens/arcane-mcp.git" };
-export const BUGS = "https://github.com/jmrplens/arcane-mcp/issues";
+const REPOSITORY = { type: "git", url: "git+https://github.com/getarcaneapp/mcp.git" };
+export const BUGS = "https://github.com/getarcaneapp/mcp/issues";
 // The links of .github/FUNDING.yml (`npm fund`); the committed launcher
 // carries the same two (validate-npm.mjs holds every package to them).
 export const FUNDING = [
@@ -131,7 +131,7 @@ function platformPackage(p, version, dir, binary, notices) {
     description: binary
       ? `The arcane-mcp binary for ${p.os} ${p.cpu}, installed as an optional dependency of ${SCOPE}/${NAME}.`
       : `Placeholder that reserves the name; install ${SCOPE}/${NAME} instead.`,
-    homepage: "https://docs.jmrp.io/arcane-mcp/",
+    homepage: "https://getarcaneapp.github.io/mcp/",
     bugs: BUGS,
     repository: REPOSITORY,
     license: "BSD-3-Clause",

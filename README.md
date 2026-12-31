@@ -11,32 +11,32 @@
      row would break in two. -->
 <div align="center">
 
-[![GitHub Release](https://img.shields.io/github/v/release/jmrplens/arcane-mcp?style=flat&logo=github&label=Release)](https://github.com/jmrplens/arcane-mcp/releases/latest)
-[![CI](https://img.shields.io/github/actions/workflow/status/jmrplens/arcane-mcp/ci.yml?branch=main&style=flat&logo=githubactions&logoColor=white&label=CI)](https://github.com/jmrplens/arcane-mcp/actions/workflows/ci.yml)
+[![GitHub Release](https://img.shields.io/github/v/release/getarcaneapp/mcp?style=flat&logo=github&label=Release)](https://github.com/getarcaneapp/mcp/releases/latest)
+[![CI](https://img.shields.io/github/actions/workflow/status/getarcaneapp/mcp/ci.yml?branch=main&style=flat&logo=githubactions&logoColor=white&label=CI)](https://github.com/getarcaneapp/mcp/actions/workflows/ci.yml)
 [![Coverage](https://img.shields.io/sonar/coverage/jmrplens_arcane-mcp?server=https%3A%2F%2Fsonarcloud.io&style=flat&logo=sonarcloud&logoColor=white&label=coverage)](https://sonarcloud.io/component_measures?id=jmrplens_arcane-mcp&metric=coverage)
 [![Quality Gate](https://sonarcloud.io/api/project_badges/measure?project=jmrplens_arcane-mcp&metric=alert_status)](https://sonarcloud.io/summary/overall?id=jmrplens_arcane-mcp)
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/jmrplens/arcane-mcp/badge)](https://scorecard.dev/viewer/?uri=github.com/jmrplens/arcane-mcp)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/getarcaneapp/mcp/badge)](https://scorecard.dev/viewer/?uri=github.com/getarcaneapp/mcp)
 
 </div>
 
 **All of [Arcane](https://github.com/getarcaneapp/arcane) for your AI assistant.** Every capability of the Docker management platform's API, as 551 actions in 55 domains: containers, images, Compose projects, volumes, networks, Swarm, Podman pods and quadlets, environments and agents, registries, GitOps, templates, backups, vulnerability scanning, users, roles, settings and diagnostics. One self-contained binary that works with Claude, Cursor, VS Code, Codex and any other [MCP](https://modelcontextprotocol.io) client. You ask in plain language; it does the Arcane work.
 
-It is an independent community project, not affiliated with or endorsed by the Arcane project.
+The project is in the Arcane organization on GitHub. José M. Requena Plens maintains it, and it has its own releases, apart from Arcane's.
 
 > "Which containers are unhealthy on my NAS environment?" · "Pull nginx:1.27 and redeploy the web project" · "Show the last 50 log lines of the database container"
 
-**[Install it](#install)**, with one click in several clients, or [read the documentation](https://docs.jmrp.io/arcane-mcp/).
+**[Install it](#install)**, with one click in several clients, or [read the documentation](https://getarcaneapp.github.io/mcp/).
 
 ## Why this server
 
 - **1:1 parity.** Every Arcane API operation (557 in Arcane v3.5.1) and every other route it serves maps to [one action](docs/capabilities.md) or is [left out with a reason](api/coverage-allowlist.yaml). CI enforces it.
-- **Validated live.** The [latest recorded e2e run](https://docs.jmrp.io/arcane-mcp/testing/e2e-coverage/) covers all 551 actions against Arcane v3.5.1, on every tool surface, with a Swarm node and a Podman host among its machines.
-- **Three tool surfaces.** `dynamic`, the default: 2 tools, ~900 tokens of context. `meta`: 55 tools, ~41 k tokens. `individual`: 551 tools, ~662 k tokens. [How to choose](https://docs.jmrp.io/arcane-mcp/tool-surfaces/).
+- **Validated live.** The [latest recorded e2e run](https://getarcaneapp.github.io/mcp/testing/e2e-coverage/) covers all 551 actions against Arcane v3.5.1, on every tool surface, with a Swarm node and a Podman host among its machines.
+- **Three tool surfaces.** `dynamic`, the default: 2 tools, ~900 tokens of context. `meta`: 55 tools, ~41 k tokens. `individual`: 551 tools, ~662 k tokens. [How to choose](https://getarcaneapp.github.io/mcp/tool-surfaces/).
 - **Two transports.** Stdio for a desktop client, or HTTP for a shared server that keeps each user's key apart.
 - **Guard rails.** Deletes, prunes, redeploys and other destructive actions need `confirm: true`. Without it the server asks you, if the client supports MCP elicitation, or refuses. With it the server does not ask: it relies on the model having asked you.
-- **Limits you set.** Read-only mode, safe mode (previews, no changes) and [exclusions by name](https://docs.jmrp.io/arcane-mcp/safety/).
+- **Limits you set.** Read-only mode, safe mode (previews, no changes) and [exclusions by name](https://getarcaneapp.github.io/mcp/safety/).
 - **Private by design.** No telemetry and nothing stored: data goes only between your client, the server and your Arcane ([PRIVACY.md](PRIVACY.md)).
-- **Releases you can verify.** Signed checksums, an SBOM per binary and build provenance ([how to check](https://docs.jmrp.io/arcane-mcp/operations/security/#verifying-a-release)).
+- **Releases you can verify.** Signed checksums, an SBOM per binary and build provenance ([how to check](https://getarcaneapp.github.io/mcp/operations/security/#verifying-a-release)).
 
 ## Install
 
@@ -76,7 +76,7 @@ row downloads a native extension instead.
   </tr>
   <tr>
     <td><b>Claude Desktop</b></td>
-    <td><a href="https://github.com/jmrplens/arcane-mcp/releases/latest/download/arcane-mcp-darwin.mcpb"><img alt="Download the .mcpb extension for macOS" src="https://img.shields.io/badge/.mcpb-macOS-d97757?style=flat-square&amp;logo=claude&amp;logoColor=white" /></a> <a href="https://github.com/jmrplens/arcane-mcp/releases/latest/download/arcane-mcp-windows.mcpb"><img alt="Download the .mcpb extension for Windows" src="https://img.shields.io/badge/.mcpb-Windows-d97757?style=flat-square&amp;logo=claude&amp;logoColor=white" /></a> <a href="https://github.com/jmrplens/arcane-mcp/releases/latest/download/arcane-mcp-linux.mcpb"><img alt="Download the .mcpb extension for Linux" src="https://img.shields.io/badge/.mcpb-Linux-d97757?style=flat-square&amp;logo=claude&amp;logoColor=white" /></a></td>
+    <td><a href="https://github.com/getarcaneapp/mcp/releases/latest/download/arcane-mcp-darwin.mcpb"><img alt="Download the .mcpb extension for macOS" src="https://img.shields.io/badge/.mcpb-macOS-d97757?style=flat-square&amp;logo=claude&amp;logoColor=white" /></a> <a href="https://github.com/getarcaneapp/mcp/releases/latest/download/arcane-mcp-windows.mcpb"><img alt="Download the .mcpb extension for Windows" src="https://img.shields.io/badge/.mcpb-Windows-d97757?style=flat-square&amp;logo=claude&amp;logoColor=white" /></a> <a href="https://github.com/getarcaneapp/mcp/releases/latest/download/arcane-mcp-linux.mcpb"><img alt="Download the .mcpb extension for Linux" src="https://img.shields.io/badge/.mcpb-Linux-d97757?style=flat-square&amp;logo=claude&amp;logoColor=white" /></a></td>
     <td>settings UI</td>
   </tr>
 </table>
@@ -120,16 +120,16 @@ Every release also ships the raw binaries for Linux, macOS and Windows on
 amd64 and arm64, and the newest one is listed in the
 [MCP Registry](https://registry.modelcontextprotocol.io/) as
 `io.github.jmrplens/arcane-mcp`. Every channel is in the
-[installation guide](https://docs.jmrp.io/arcane-mcp/install/overview/), every
+[installation guide](https://getarcaneapp.github.io/mcp/install/overview/), every
 client's configuration in
-[Client setup](https://docs.jmrp.io/arcane-mcp/install/clients/), and building
+[Client setup](https://getarcaneapp.github.io/mcp/install/clients/), and building
 from source, which needs Go 1.27.5, in
-[Getting started](https://docs.jmrp.io/arcane-mcp/getting-started/#build-from-source).
+[Getting started](https://getarcaneapp.github.io/mcp/getting-started/#build-from-source).
 An assistant installing it for you will find the steps in
 [`llms-install.md`](llms-install.md) and an index in [`llms.txt`](llms.txt).
 
 **To serve it over HTTP**, `arcane-mcp --http :8080` answers at `/mcp`. Read
-[HTTP deployment](https://docs.jmrp.io/arcane-mcp/operations/http-deployment/)
+[HTTP deployment](https://getarcaneapp.github.io/mcp/operations/http-deployment/)
 first.
 
 > **By default HTTP is for trusted networks only:** without
@@ -138,11 +138,11 @@ first.
 > network, set a token (behind TLS), or use `--http-auth apikey`, where every
 > request needs a key Arcane accepts. A server started without `ARCANE_URL` is
 > an open endpoint to which each client names its own Arcane: see
-> [its risks and controls](https://docs.jmrp.io/arcane-mcp/operations/security/#endpoint-mode).
+> [its risks and controls](https://getarcaneapp.github.io/mcp/operations/security/#endpoint-mode).
 
 ## Documentation
 
-Everything else is at **[docs.jmrp.io/arcane-mcp](https://docs.jmrp.io/arcane-mcp/)**, in English and Spanish: [getting started](https://docs.jmrp.io/arcane-mcp/getting-started/), [every variable and flag](https://docs.jmrp.io/arcane-mcp/configuration/), [tool surfaces](https://docs.jmrp.io/arcane-mcp/tool-surfaces/), [tool reference](https://docs.jmrp.io/arcane-mcp/reference/tools/), [HTTP deployment](https://docs.jmrp.io/arcane-mcp/operations/http-deployment/), [security](https://docs.jmrp.io/arcane-mcp/operations/security/), [privacy](https://docs.jmrp.io/arcane-mcp/privacy/), [troubleshooting](https://docs.jmrp.io/arcane-mcp/operations/troubleshooting/) and [how it works](https://docs.jmrp.io/arcane-mcp/architecture/).
+Everything else is at **[getarcaneapp.github.io/mcp](https://getarcaneapp.github.io/mcp/)**, in English and Spanish: [getting started](https://getarcaneapp.github.io/mcp/getting-started/), [every variable and flag](https://getarcaneapp.github.io/mcp/configuration/), [tool surfaces](https://getarcaneapp.github.io/mcp/tool-surfaces/), [tool reference](https://getarcaneapp.github.io/mcp/reference/tools/), [HTTP deployment](https://getarcaneapp.github.io/mcp/operations/http-deployment/), [security](https://getarcaneapp.github.io/mcp/operations/security/), [privacy](https://getarcaneapp.github.io/mcp/privacy/), [troubleshooting](https://getarcaneapp.github.io/mcp/operations/troubleshooting/) and [how it works](https://getarcaneapp.github.io/mcp/architecture/).
 
 ## Packages and listings
 
@@ -158,14 +158,14 @@ Everything else is at **[docs.jmrp.io/arcane-mcp](https://docs.jmrp.io/arcane-mc
 [![PyPI](https://img.shields.io/pypi/v/jmrplens-arcane-mcp?style=flat&logo=pypi&label=PyPI)](https://pypi.org/project/jmrplens-arcane-mcp/)
 [![PyPI downloads](https://img.shields.io/pypi/dm/jmrplens-arcane-mcp?style=flat&logo=pypi&label=PyPI%20downloads)](https://pypistats.org/packages/jmrplens-arcane-mcp)
 [![NuGet](https://img.shields.io/nuget/v/jmrplens-arcane-mcp?style=flat&logo=nuget&label=NuGet)](https://www.nuget.org/packages/jmrplens-arcane-mcp)
-[![GitHub Container Registry](https://img.shields.io/badge/ghcr.io-jmrplens%2Farcane--mcp-2496ED?style=flat&logo=github&logoColor=white)](https://github.com/jmrplens/arcane-mcp/pkgs/container/arcane-mcp)
+[![GitHub Container Registry](https://img.shields.io/badge/ghcr.io-jmrplens%2Farcane--mcp-2496ED?style=flat&logo=github&logoColor=white)](https://github.com/users/jmrplens/packages/container/package/arcane-mcp)
 [![Docker Hub](https://img.shields.io/docker/v/jmrplens/arcane-mcp?sort=semver&style=flat&logo=docker&logoColor=white&label=Docker%20Hub)](https://hub.docker.com/r/jmrplens/arcane-mcp)
 [![Docker pulls](https://img.shields.io/docker/pulls/jmrplens/arcane-mcp?style=flat&logo=docker&logoColor=white&label=Docker%20pulls)](https://hub.docker.com/r/jmrplens/arcane-mcp)
 [![Go Reference](https://pkg.go.dev/badge/github.com/jmrplens/arcane-mcp/v3.svg)](https://pkg.go.dev/github.com/jmrplens/arcane-mcp/v3)
 [![License: BSD-3-Clause](https://img.shields.io/badge/License-BSD--3--Clause-blue.svg)](LICENSE)
 
 **Directories**<br>
-[![Glama MCP Score](https://glama.ai/mcp/servers/jmrplens/arcane-mcp/badges/score.svg)](https://glama.ai/mcp/servers/jmrplens/arcane-mcp)
+[![Glama MCP Score](https://glama.ai/mcp/servers/getarcaneapp/mcp/badges/score.svg)](https://glama.ai/mcp/servers/getarcaneapp/mcp)
 [![LobeHub](https://lobehub.com/badge/mcp/jmrplens-arcane-mcp)](https://lobehub.com/mcp/jmrplens-arcane-mcp)
 [![Grok Build Directory](https://img.shields.io/badge/Grok_Build-Directory-000000?style=flat)](https://grok-build.directory/plugins/arcane-mcp)
 [![MCP Toplist](https://mcptoplist.com/badge/io.github.jmrplens%2Farcane-mcp.svg)](https://mcptoplist.com/server/io.github.jmrplens%2Farcane-mcp)

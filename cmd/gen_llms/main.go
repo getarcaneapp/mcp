@@ -47,8 +47,8 @@ import (
 
 const (
 	outFile = "llms.txt"
-	docs    = "https://docs.jmrp.io/arcane-mcp/"
-	repo    = "https://github.com/jmrplens/arcane-mcp"
+	docs    = "https://getarcaneapp.github.io/mcp/"
+	repo    = "https://github.com/getarcaneapp/mcp"
 )
 
 // overviewFiles holds the domains' overviews: domaindocs.Files, or a
@@ -209,7 +209,7 @@ func render(root string, cat *actioncatalog.Catalog, sizes map[string]int) ([]by
 	w("- winget (Windows), not available yet: `winget install --id jmrplens.arcane-mcp -e`, then `arcane-mcp`, works only once Microsoft's reviewers have merged the first version. Use another channel until then\n")
 	w("- Claude Desktop: the extension `arcane-mcp-<darwin|windows|linux>.mcpb` from [the latest release](%s/releases/latest)\n", repo)
 	w("- Binaries for Linux, macOS and Windows (amd64, arm64): [the latest release](%s/releases/latest), verified by its signed `checksums.txt`\n", repo)
-	w("- From source: `git clone https://github.com/jmrplens/arcane-mcp`, then `make build` in it (needs Go 1.27.5), and use the absolute path of `dist/arcane-mcp`\n\n")
+	w("- From source: `git clone https://github.com/getarcaneapp/mcp`, then `make build` in it (needs Go 1.27.5), and use the absolute path of `dist/arcane-mcp`\n\n")
 
 	w("## Documentation\n\n")
 	w("Every page below, and every page of the tool reference, is also served as Markdown: add `index.md` to its address.\n\n")

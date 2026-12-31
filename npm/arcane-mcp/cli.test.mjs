@@ -57,7 +57,7 @@ test("a platform without a binary is refused, with what to use instead", () => {
   assert.deepEqual([proc.ended, started], [[1], []]);
   const told =
     "arcane-mcp: unsupported platform freebsd/x64. Prebuilt binaries exist for Linux, macOS and Windows on x64 and arm64; " +
-    "elsewhere use the container image (ghcr.io/jmrplens/arcane-mcp) or build from source (https://github.com/jmrplens/arcane-mcp).\n";
+    "elsewhere use the container image (ghcr.io/jmrplens/arcane-mcp) or build from source (https://github.com/getarcaneapp/mcp).\n";
   assert.deepEqual(written, [[2, told]]);
 });
 

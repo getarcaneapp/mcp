@@ -81,7 +81,7 @@ The catalog is the only place tools come from (catalog-first):
 Every Arcane operation must stay mapped to an action or be allowlisted with
 a reason in `api/coverage-allowlist.yaml`; `make audit-1to1` enforces this
 in CI. For a new Arcane release, follow
-[Upgrading to a new Arcane release](https://docs.jmrp.io/arcane-mcp/architecture/#upgrading-to-a-new-arcane-release)
+[Upgrading to a new Arcane release](https://getarcaneapp.github.io/mcp/architecture/#upgrading-to-a-new-arcane-release)
 (`ARCANE_URL=... make update-spec`, then `make generate`), with the URL of a
 disposable Arcane of that release, never a production one.
 
@@ -147,7 +147,7 @@ kind carries the lines.
 ## Reporting an issue
 
 Choose the template that fits when you open an
-[issue](https://github.com/jmrplens/arcane-mcp/issues/new/choose):
+[issue](https://github.com/getarcaneapp/mcp/issues/new/choose):
 
 - **Bug report**, when arcane-mcp does something wrong.
 - **Feature request**, for something it does not do yet.

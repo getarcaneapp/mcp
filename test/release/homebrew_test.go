@@ -94,7 +94,7 @@ func TestHomebrewFormula_Rendered_PinsEveryBinaryAndTheLicenceTexts(t *testing.T
 	if out, rubyErr := exec.CommandContext(t.Context(), "ruby", probe).CombinedOutput(); rubyErr != nil || string(out) != "true" {
 		t.Errorf("ruby on the formula's leading comments: %v, %q; want the literal frozen", rubyErr, out)
 	}
-	base := "https://github.com/jmrplens/arcane-mcp/releases/download/v1.2.3/"
+	base := "https://github.com/getarcaneapp/mcp/releases/download/v1.2.3/"
 	for _, block := range []struct{ os, cpu, asset string }{
 		{"macos", "arm", "arcane-mcp-darwin-arm64"},
 		{"macos", "intel", "arcane-mcp-darwin-amd64"},
@@ -113,7 +113,7 @@ func TestHomebrewFormula_Rendered_PinsEveryBinaryAndTheLicenceTexts(t *testing.T
 	digest := sha256.Sum256(license)
 	for _, want := range []string{
 		`class ArcaneMcp < Formula`, `license "BSD-3-Clause"`, `strategy :github_latest`,
-		`url "https://raw.githubusercontent.com/jmrplens/arcane-mcp/v1.2.3/LICENSE"` + "\n    sha256 \"" + hex.EncodeToString(digest[:]) + `"`,
+		`url "https://raw.githubusercontent.com/getarcaneapp/mcp/v1.2.3/LICENSE"` + "\n    sha256 \"" + hex.EncodeToString(digest[:]) + `"`,
 		`url "` + base + `THIRD_PARTY_NOTICES"` + "\n    sha256 \"" + sums["THIRD_PARTY_NOTICES"] + `"`,
 		`bin.install Dir["arcane-mcp-*"].first => "arcane-mcp"`,
 		"\n  on_macos do\n    depends_on macos: :" + macOSName(t) + "\n",
@@ -237,6 +237,41 @@ func TestHomebrewTap_DryRun_CommitsLocallyAndNeverMovesBack(t *testing.T) {
 	}
 	if out, err = homebrewScript(t, checksums, "1.2.4", tap, "--dry-run"); err == nil || !strings.Contains(out, "no release URL in the tap's formula") {
 		t.Errorf("a formula without a readable version: %v\n%s", err, out)
+	}
+}
+
+// TestHomebrewTap_FormerAddress_VersionIsRead: the formula of a release up to
+// v3.2.0 has the repository's former address. Its version is read too, so an
+// older release stays out and a newer one goes in with the present address.
+func TestHomebrewTap_FormerAddress_VersionIsRead(t *testing.T) {
+	gitfixture.OwnRepository(t)
+	const former, present = "https://github.com/jmrplens/arcane-mcp/releases/", "https://github.com/getarcaneapp/mcp/releases/"
+	checksums, _ := standInChecksums(t)
+	work := t.TempDir()
+	tap := filepath.Join(work, "tap")
+	formula := filepath.Join(tap, "Formula", "arcane-mcp.rb")
+	gitIn(t, work, "init", "-q", "-b", "main", tap)
+	if err := os.MkdirAll(filepath.Dir(formula), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	old := "class ArcaneMcp < Formula\n  url \"" + former + "download/v1.2.3/arcane-mcp-linux-amd64\"\nend\n"
+	if err := os.WriteFile(formula, []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, tap, "add", "Formula")
+	gitIn(t, tap, "commit", "-q", "-m", "arcane-mcp 1.2.3")
+
+	if out, err := homebrewScript(t, checksums, "1.2.0", tap, "--dry-run"); err != nil || !strings.Contains(out, "already holds arcane-mcp 1.2.3") {
+		t.Errorf("an older version: %v\n%s", err, out)
+	}
+	if b, err := os.ReadFile(formula); err != nil || string(b) != old {
+		t.Errorf("an older version changed the formula: %v\n%s", err, b)
+	}
+	if out, err := homebrewScript(t, checksums, "1.2.4", tap, "--dry-run"); err != nil || !strings.Contains(out, "nothing was pushed") {
+		t.Errorf("a newer version: %v\n%s", err, out)
+	}
+	if b, err := os.ReadFile(formula); err != nil || strings.Contains(string(b), former) || !strings.Contains(string(b), present+"download/v1.2.4/") {
+		t.Errorf("the newer formula does not have the present address: %v\n%s", err, b)
 	}
 }
 

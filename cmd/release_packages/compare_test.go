@@ -8,7 +8,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"hash/crc32"
 	"maps"
 	"path/filepath"
 	"slices"
@@ -46,7 +45,7 @@ type comparison struct {
 func (c comparison) check(t *testing.T) {
 	t.Helper()
 	var record packagesRecord
-	readRecord(t, "build_packages.json", &record)
+	readRecord(t, &record)
 	unused := maps.Clone(c.changed)
 	compared := 0
 	for _, run := range record.Runs {
@@ -169,8 +168,7 @@ func (c comparison) expected(record *packagesRecord, recorded []recordedEntry) (
 	want = slices.Clone(recorded)
 	for i, e := range want {
 		if text, isText := texts[e.Name]; isText {
-			data := []byte(text)
-			want[i].CRC32, want[i].Size, want[i].SHA256 = fmt.Sprintf("0x%08x", crc32.ChecksumIEEE(data)), uint64(len(data)), digestOf(data)
+			want[i].setContent([]byte(text))
 		}
 	}
 	return want, texts
@@ -299,7 +297,7 @@ func (r *packagesRecord) replay(t *testing.T, b build, files map[string]recorded
 // and the writer of the packages, to every recorded run.
 func TestSharedSteps_Record_SameAsTheScripts(t *testing.T) {
 	var record packagesRecord
-	readRecord(t, "build_packages.json", &record)
+	readRecord(t, &record)
 	for _, c := range []struct{ command, readme string }{{"build-pypi", "pypi/README.md"}, {"build-nuget", "nuget/README.md"}} {
 		t.Run(c.command, func(t *testing.T) {
 			comparison{

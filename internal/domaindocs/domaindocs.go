@@ -44,7 +44,7 @@ var Files embed.FS
 
 // BasePath is the documentation site's base, which every link into the
 // site starts with.
-const BasePath = "/arcane-mcp"
+const BasePath = "/mcp"
 
 // Overview is one domain's hand-written overview and sample questions, by
 // language ("en", "es").

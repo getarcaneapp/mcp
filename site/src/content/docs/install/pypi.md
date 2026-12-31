@@ -55,7 +55,7 @@ arcane-mcp --version
 }
 ```
 
-After `uv tool install` or `pipx install`, the command can be `arcane-mcp`, by its absolute path (`uv tool dir --bin` or `pipx environment --value PIPX_BIN_DIR` shows the directory) if the client does not see your shell's `PATH`. Every client's entry is on [Client setup](/arcane-mcp/install/clients/).
+After `uv tool install` or `pipx install`, the command can be `arcane-mcp`, by its absolute path (`uv tool dir --bin` or `pipx environment --value PIPX_BIN_DIR` shows the directory) if the client does not see your shell's `PATH`. Every client's entry is on [Client setup](/mcp/install/clients/).
 
 ## Pin a version
 
@@ -66,16 +66,20 @@ Name the version, `jmrplens-arcane-mcp==X.Y.Z`, as the entry above does (`uv too
 The command a wheel installs is the release binary listed in the signed `checksums.txt`, so GitHub's build provenance for that asset verifies it:
 
 ```bash
-# uv tool install, pipx or pip: the command on your PATH is the binary
-gh attestation verify "$(command -v arcane-mcp)" -R jmrplens/arcane-mcp \
-  --signer-workflow jmrplens/arcane-mcp/.github/workflows/release.yml
+# the provenance of the version you installed (X.Y.Z, here and below)
+curl -fLO https://github.com/getarcaneapp/mcp/releases/download/vX.Y.Z/arcane-mcp.intoto.jsonl
 
-# uvx: the binary sits in uv's cache, and the package says where (X.Y.Z: your client entry's version)
+# uv tool install, pipx or pip: the command on your PATH is the binary
+gh attestation verify "$(command -v arcane-mcp)" --bundle arcane-mcp.intoto.jsonl \
+  -R jmrplens/arcane-mcp --signer-workflow jmrplens/arcane-mcp/.github/workflows/release.yml
+
+# uvx: the binary sits in uv's cache, and the package says where
 gh attestation verify "$(uvx --from jmrplens-arcane-mcp==X.Y.Z python -c 'import arcane_mcp; print(arcane_mcp.find_binary())')" \
+  --bundle arcane-mcp.intoto.jsonl \
   -R jmrplens/arcane-mcp --signer-workflow jmrplens/arcane-mcp/.github/workflows/release.yml
 ```
 
-Each file on PyPI also carries PyPI's own publish attestation (PEP 740), shown on its page. The rest is under [Verifying a release](/arcane-mcp/operations/security/#verifying-a-release).
+`jmrplens/arcane-mcp` signed the versions up to 3.2.0; for a later one, write `getarcaneapp/mcp`. Each file on PyPI also carries PyPI's own publish attestation (PEP 740), shown on its page. The rest is under [Verifying a release](/mcp/operations/security/#verifying-a-release).
 
 ## Update and uninstall
 

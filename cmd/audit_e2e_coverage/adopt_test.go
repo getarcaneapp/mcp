@@ -122,7 +122,7 @@ func (f *fakeGitHub) serveRuns(w http.ResponseWriter, r *http.Request) {
 // when the fake ignores the name.
 func (f *fakeGitHub) serveArtifacts(w http.ResponseWriter, r *http.Request) {
 	var id int64
-	_, _ = fmt.Sscanf(r.URL.Path, "/repos/jmrplens/arcane-mcp/actions/runs/%d/artifacts", &id)
+	_, _ = fmt.Sscanf(r.URL.Path, "/repos/getarcaneapp/mcp/actions/runs/%d/artifacts", &id)
 	var out []ghArtifact
 	for _, a := range f.artifacts[id] {
 		if f.allNames || a.Name == r.URL.Query().Get("name") {
@@ -135,7 +135,7 @@ func (f *fakeGitHub) serveArtifacts(w http.ResponseWriter, r *http.Request) {
 // serveRun answers GET /repos/{repo}/actions/runs/{id}.
 // It answers GET /repos/{repo}/commits/{ref} too.
 func (f *fakeGitHub) serveRun(w http.ResponseWriter, r *http.Request) {
-	if ref, ok := strings.CutPrefix(r.URL.Path, "/repos/jmrplens/arcane-mcp/commits/"); ok {
+	if ref, ok := strings.CutPrefix(r.URL.Path, "/repos/getarcaneapp/mcp/commits/"); ok {
 		sha, known := f.commits[ref]
 		if !known {
 			http.Error(w, `{"message":"No commit found for SHA"}`, http.StatusUnprocessableEntity)
@@ -149,7 +149,7 @@ func (f *fakeGitHub) serveRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var id int64
-	if _, err := fmt.Sscanf(r.URL.Path, "/repos/jmrplens/arcane-mcp/actions/runs/%d", &id); err == nil {
+	if _, err := fmt.Sscanf(r.URL.Path, "/repos/getarcaneapp/mcp/actions/runs/%d", &id); err == nil {
 		for _, run := range f.runs {
 			if run.ID == id {
 				writeJSON(w, run)
@@ -174,10 +174,10 @@ func writeJSON(w http.ResponseWriter, v any) {
 // (nil: an archive without the record).
 func (f *fakeGitHub) addRun(t *testing.T, id int64, commit string, rec *record, artifact string) {
 	t.Helper()
-	run := ghRun{ID: id, HeadSHA: commit, Status: "completed", Conclusion: "success", RunAttempt: 1, Path: ".github/workflows/e2e.yml", HTMLURL: fmt.Sprintf("https://github.com/jmrplens/arcane-mcp/actions/runs/%d", id)}
-	run.Repository.FullName = "jmrplens/arcane-mcp"
+	run := ghRun{ID: id, HeadSHA: commit, Status: "completed", Conclusion: "success", RunAttempt: 1, Path: ".github/workflows/e2e.yml", HTMLURL: fmt.Sprintf("https://github.com/getarcaneapp/mcp/actions/runs/%d", id)}
+	run.Repository.FullName = "getarcaneapp/mcp"
 	run.Repository.Private = new(false)
-	run.HeadRepository.FullName = "jmrplens/arcane-mcp"
+	run.HeadRepository.FullName = "getarcaneapp/mcp"
 	f.runs = append(f.runs, run)
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
@@ -242,7 +242,7 @@ func TestUnit_Adopt_ByCommitWritesRecordAndPages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rec.Run.CI == nil || *rec.Run.CI != (ledger.CIRun{Repository: "jmrplens/arcane-mcp", RunID: "12", RunAttempt: "1", Workflow: ".github/workflows/e2e.yml", Public: true}) {
+	if rec.Run.CI == nil || *rec.Run.CI != (ledger.CIRun{Repository: "getarcaneapp/mcp", RunID: "12", RunAttempt: "1", Workflow: ".github/workflows/e2e.yml", Public: true}) {
 		t.Fatalf("CI = %+v", rec.Run.CI)
 	}
 	for _, loc := range pageLocales {
@@ -274,7 +274,7 @@ func TestUnit_Adopt_Refusals(t *testing.T) {
 	ciElsewhere := func(t *testing.T, c string) *record {
 		t.Helper()
 		r := ciRecord(t, c)
-		r.Run.CI = &ledger.CIRun{Repository: "jmrplens/arcane-mcp", RunID: "999"}
+		r.Run.CI = &ledger.CIRun{Repository: "getarcaneapp/mcp", RunID: "999"}
 		return r
 	}
 	tests := []struct {
@@ -297,7 +297,7 @@ func TestUnit_Adopt_Refusals(t *testing.T) {
 			t.Helper()
 			f.addRun(t, 43, shaABC, ciRecord(t, shaABC), defaultArtifact)
 			f.runs[0].Conclusion = "failure"
-		}, func(o *options) { o.adoptOpts.runID = 43 }, exitUsage, "run 43 (https://github.com/jmrplens/arcane-mcp/actions/runs/43) of commit abc000000000 ended failure, not success: only a fully green run is adopted"},
+		}, func(o *options) { o.adoptOpts.runID = 43 }, exitUsage, "run 43 (https://github.com/getarcaneapp/mcp/actions/runs/43) of commit abc000000000 ended failure, not success: only a fully green run is adopted"},
 		{"a run without a conclusion", func(t *testing.T, f *fakeGitHub) {
 			t.Helper()
 			f.addRun(t, 44, shaABC, ciRecord(t, shaABC), defaultArtifact)
@@ -309,7 +309,7 @@ func TestUnit_Adopt_Refusals(t *testing.T) {
 			f.addRun(t, 45, shaABC, ciRecord(t, shaABC), defaultArtifact)
 			f.addRun(t, 46, shaABC, ciRecord(t, shaABC), defaultArtifact)
 			f.runs[1].Conclusion = "cancelled"
-		}, func(o *options) { o.adoptOpts.commit = shaABC }, exitUsage, "run 46 (https://github.com/jmrplens/arcane-mcp/actions/runs/46) of commit abc000000000 ended cancelled, not success"},
+		}, func(o *options) { o.adoptOpts.commit = shaABC }, exitUsage, "run 46 (https://github.com/getarcaneapp/mcp/actions/runs/46) of commit abc000000000 ended cancelled, not success"},
 		{"no green run of the commit has the artifact", func(t *testing.T, f *fakeGitHub) {
 			t.Helper()
 			f.addRun(t, 47, shaABC, ciRecord(t, shaABC), defaultArtifact)
@@ -403,11 +403,11 @@ func TestUnit_Adopt_Helpers(t *testing.T) {
 	}
 	f := newFakeGitHub(t)
 	a := adoptOptions{api: f.api.URL, token: "tok-SECRET-1", client: http.DefaultClient}
-	if _, err := a.get(f.api.URL+"/repos/jmrplens/arcane-mcp/actions/runs/1", "application/vnd.github+json", 4); err == nil || !strings.Contains(err.Error(), "404") {
+	if _, err := a.get(f.api.URL+"/repos/getarcaneapp/mcp/actions/runs/1", "application/vnd.github+json", 4); err == nil || !strings.Contains(err.Error(), "404") {
 		t.Errorf("a 404: %v", err)
 	}
 	f.addRun(t, 1, shaABC, ciRecord(t, shaABC), defaultArtifact)
-	if _, err := a.get(f.api.URL+"/repos/jmrplens/arcane-mcp/actions/runs/1", "application/vnd.github+json", 4); err == nil || !strings.Contains(err.Error(), "more than 4 bytes") {
+	if _, err := a.get(f.api.URL+"/repos/getarcaneapp/mcp/actions/runs/1", "application/vnd.github+json", 4); err == nil || !strings.Contains(err.Error(), "more than 4 bytes") {
 		t.Errorf("an oversized answer: %v", err)
 	}
 	var v struct{}
@@ -459,7 +459,7 @@ func TestUnit_CheckCanonical(t *testing.T) {
 func TestUnit_Fold_MixedCIRuns(t *testing.T) {
 	l := mostlyCoveredLedger()
 	second := l.Runs[0]
-	second.ID, second.CI = "r2", &ledger.CIRun{Repository: "jmrplens/arcane-mcp", RunID: "43"}
+	second.ID, second.CI = "r2", &ledger.CIRun{Repository: "getarcaneapp/mcp", RunID: "43"}
 	l.AddRun(second)
 	if _, _, err := fold(l, *testdataCatalog("alpha.nope"), foldOptions{}); err == nil || !strings.Contains(err.Error(), "mixes runs of different CI runs") {
 		t.Fatalf("err = %v", err)
@@ -527,11 +527,11 @@ func TestUnit_RenderPage_CIRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec.Run.CI.Public = true
-	if page := string(renderPage(pageLocales[0], rec, *testdataCatalog())); !strings.Contains(page, "| CI run | [42](https://github.com/jmrplens/arcane-mcp/actions/runs/42), attempt 1 |") {
+	if page := string(renderPage(pageLocales[0], rec, *testdataCatalog())); !strings.Contains(page, "| CI run | [42](https://github.com/getarcaneapp/mcp/actions/runs/42), attempt 1 |") {
 		t.Errorf("EN page:\n%s", page)
 	}
 	rec.Run.CI.RunAttempt = "3"
-	if page := string(renderPage(pageLocales[1], rec, *testdataCatalog())); !strings.Contains(page, "| Ejecución de CI | [42](https://github.com/jmrplens/arcane-mcp/actions/runs/42), intento 3 |") {
+	if page := string(renderPage(pageLocales[1], rec, *testdataCatalog())); !strings.Contains(page, "| Ejecución de CI | [42](https://github.com/getarcaneapp/mcp/actions/runs/42), intento 3 |") {
 		t.Errorf("ES page:\n%s", page)
 	}
 	rec.Run.CI = nil
@@ -737,7 +737,7 @@ func TestUnit_Adopt_Variants(t *testing.T) {
 func TestUnit_Adopt_Edges(t *testing.T) {
 	f := newFakeGitHub(t)
 	own := ciRecord(t, shaABC)
-	own.Run.CI = &ledger.CIRun{Repository: "jmrplens/arcane-mcp", RunID: "1"}
+	own.Run.CI = &ledger.CIRun{Repository: "getarcaneapp/mcp", RunID: "1"}
 	f.addRun(t, 1, shaABC, own, defaultArtifact)
 	a := adoptOptions{api: f.api.URL, repo: defaultRepo, artifact: defaultArtifact, token: "tok-SECRET-1", runID: 1}
 	if _, _, err := fetchCIRecord(a); err != nil {
@@ -825,10 +825,10 @@ func TestUnit_Adopt_AbbreviatedCommit(t *testing.T) {
 		{"local, unique", "abc0000", []string{shaABC}, nil, nil, exitOK, []string{"e2e adopt: commit abc0000 is " + shaABC + " (the local repository)", "e2e adopt: run 12"}},
 		{"local, upper case", "ABC0000", []string{shaABC}, nil, nil, exitOK, []string{"is " + shaABC + " (the local repository)"}},
 		{"full SHA, upper case", strings.ToUpper(shaABC), nil, nil, nil, exitOK, []string{"e2e adopt: run 12"}},
-		{"on GitHub", "abc0000", nil, nil, map[string]string{"abc0000": shaABC}, exitOK, []string{"e2e adopt: commit abc0000 is " + shaABC + " (jmrplens/arcane-mcp on GitHub)"}},
-		{"on GitHub, local repository unreadable", "abc0000", nil, errors.New("not a git repository"), map[string]string{"abc0000": shaABC}, exitOK, []string{"(jmrplens/arcane-mcp on GitHub)"}},
+		{"on GitHub", "abc0000", nil, nil, map[string]string{"abc0000": shaABC}, exitOK, []string{"e2e adopt: commit abc0000 is " + shaABC + " (getarcaneapp/mcp on GitHub)"}},
+		{"on GitHub, local repository unreadable", "abc0000", nil, errors.New("not a git repository"), map[string]string{"abc0000": shaABC}, exitOK, []string{"(getarcaneapp/mcp on GitHub)"}},
 		{"ambiguous locally", "abc0000", []string{shaABC, other}, nil, map[string]string{"abc0000": shaABC}, exitUsage, []string{"-adopt-commit abc0000 is ambiguous: 2 commits of the local repository start with it (" + shaABC + ", " + other + ")"}},
-		{"unknown", "abcdef0", nil, nil, nil, exitUsage, []string{"-adopt-commit abcdef0 names no single commit: no commit of the local repository starts with it, and jmrplens/arcane-mcp did not resolve it", "422", "give the full SHA"}},
+		{"unknown", "abcdef0", nil, nil, nil, exitUsage, []string{"-adopt-commit abcdef0 names no single commit: no commit of the local repository starts with it, and getarcaneapp/mcp did not resolve it", "422", "give the full SHA"}},
 		{"unknown, local repository unreadable", "abcdef0", nil, errors.New("not a git repository"), nil, exitUsage, []string{"the local repository could not be read (not a git repository)"}},
 		{"GitHub resolves to another commit", "abc0000", nil, nil, map[string]string{"abc0000": "def0000000000000000000000000000000000003"}, exitUsage, []string{"which is not a commit starting with abc0000"}},
 		{"GitHub answers no SHA", "abc0000", nil, nil, map[string]string{"abc0000": "cafe"}, exitUsage, []string{`answered "cafe"`}},
@@ -963,7 +963,7 @@ func TestUnit_Adopt_AbbreviatedCommit_DefaultLookup(t *testing.T) {
 	f.commits = map[string]string{"abc0000": shaABC}
 	f.addRun(t, 12, shaABC, ciRecord(t, shaABC), defaultArtifact)
 	code, out, errOut, _ := adoptFixture(t, f, func(o *options) { o.adoptOpts.commit = "abc0000" })
-	if code != exitOK || !strings.Contains(out, "e2e adopt: commit abc0000 is "+shaABC+" (jmrplens/arcane-mcp on GitHub)") {
+	if code != exitOK || !strings.Contains(out, "e2e adopt: commit abc0000 is "+shaABC+" (getarcaneapp/mcp on GitHub)") {
 		t.Fatalf("code %d\n%s%s", code, out, errOut)
 	}
 }

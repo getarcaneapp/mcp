@@ -36,4 +36,4 @@ None are involved by arcane-mcp itself. Downloading it involves the host you dow
 
 ## Changes and contact
 
-Changes to this policy are made in this file, and its history is the repository's commit log. Questions and requests: open an issue at <https://github.com/jmrplens/arcane-mcp/issues> or write to <mail@jmrp.eu>.
+Changes to this policy are made in this file, and its history is the repository's commit log. Questions and requests: open an issue at <https://github.com/getarcaneapp/mcp/issues> or write to <mail@jmrp.eu>.

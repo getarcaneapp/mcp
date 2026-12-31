@@ -80,7 +80,7 @@ func (tc runCase) check(t *testing.T) {
 // a flag it does not define, an argument, a URL that is not https, no attempt
 // and a negative delay are usage errors; with no -url the published site is
 // judged; a site serving every header passes; a site missing the two headers
-// the Cloudflare rule adds, or either one of them, fails and says what to set,
+// a rule is most likely to lack, or either one of them, fails and says what to set,
 // as an error annotation when annotations are asked for; either of them sent
 // with a value its judge refuses fails and says why; any other header
 // missing, a page that answered 404 and a page that could not be fetched each
@@ -135,7 +135,7 @@ func TestRunMain_Arguments_JudgeEachPageOrRefuse(t *testing.T) {
 			},
 		},
 		{
-			name: "without the Cloudflare rule", args: []string{"-url", "https://site.example/"}, responses: []response{{status: 200, header: withoutRule}}, wantCode: 1,
+			name: "without the two", args: []string{"-url", "https://site.example/"}, responses: []response{{status: 200, header: withoutRule}}, wantCode: 1,
 			wantAsked: []string{"https://site.example/"},
 			wantStdout: []string{
 				"  FAIL     Content-Security-Policy is not sent. Set: " + recommendedPolicy + "\n",
@@ -289,6 +289,7 @@ func TestMain_UnknownFlag_ExitsWithTheUsageStatus(t *testing.T) {
 type pagesWorkflow struct {
 	Jobs map[string]struct {
 		Needs       any               `yaml:"needs"`
+		If          string            `yaml:"if"`
 		Permissions map[string]string `yaml:"permissions"`
 		Outputs     map[string]string `yaml:"outputs"`
 		Steps       []struct {
@@ -304,7 +305,9 @@ type pagesWorkflow struct {
 // Pages workflow to this command: a job after the deploy, holding no
 // permission of its own beyond the workflow's read token, runs it on the URL
 // the deploy published and on the deep page defaultDeepURL names, with
-// annotations and the job summary.
+// annotations and the job summary. It waits for the variable that names a
+// domain with a header rule: github.io has none, so there it would fail after
+// every deploy.
 func TestPagesWorkflow_AfterTheDeploy_RunsThisCheckOnThePublishedURL(t *testing.T) {
 	t.Parallel()
 	data, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "pages.yml"))
@@ -325,6 +328,9 @@ func TestPagesWorkflow_AfterTheDeploy_RunsThisCheckOnThePublishedURL(t *testing.
 	if job.Needs != "deploy" || job.Permissions != nil {
 		t.Errorf("the headers job needs %v and sets permissions %v, want deploy and none of its own", job.Needs, job.Permissions)
 	}
+	if want := "vars.SITE_HEADERS_DOMAIN != ''"; job.If != want {
+		t.Errorf("the headers job runs if %q, want %q", job.If, want)
+	}
 	var runs []string
 	for _, step := range job.Steps {
 		if strings.Contains(step.Run, "./cmd/audit_site_headers") {
@@ -344,10 +350,10 @@ func TestPagesWorkflow_AfterTheDeploy_RunsThisCheckOnThePublishedURL(t *testing.
 }
 
 // TestTestingPage_HeadersSection_ShowsEveryValueThisCheckAsksFor holds the
-// owner's checklist to the declarations: the section of the testing page, in
-// English and Spanish, shows every header with the value this check tells
-// Cloudflare to set, verbatim, so the page and the check cannot disagree on
-// what to paste.
+// checklist of whoever writes the rule to the declarations: the section of the
+// testing page, in English and Spanish, shows every header with the value this
+// check asks for, verbatim, so the page and the check cannot disagree on what
+// to paste.
 func TestTestingPage_HeadersSection_ShowsEveryValueThisCheckAsksFor(t *testing.T) {
 	t.Parallel()
 	for page, heading := range map[string]string{

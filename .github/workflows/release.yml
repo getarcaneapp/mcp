@@ -16,8 +16,10 @@
 # preflight   the tag (or, on a dispatch, the version VERSION holds) is a plain
 #             vX.Y.Z, VERSION holds it, the changelog page has a "## vX.Y.Z"
 #             section in English and Spanish (a warning in a rehearsal), a
-#             pushed tag points at a commit on main, and whether it is the
-#             newest stable release (scripts/release-order.sh).
+#             pushed tag points at a commit on main, server.json's name is one
+#             the repository's owner may publish (a warning in a rehearsal),
+#             and whether it is the newest stable release
+#             (scripts/release-order.sh).
 # gate        the whole CI workflow on the tagged commit, called rather than
 #             copied, so a release never ships a tree CI has not passed.
 # e2e         the live suite (e2e.yml) on the tagged commit, beside the gate:
@@ -178,6 +180,21 @@ jobs:
             exit 1
           fi
 
+      # The registry lets this workflow publish only names of the repository's
+      # owner. It comes last, when every other channel is public for good.
+      - name: The MCP Registry name is the repository owner's
+        run: |
+          set -euo pipefail
+          name="$(jq -r .name server.json)"
+          if [[ "$name" == "io.github.${GITHUB_REPOSITORY_OWNER}/"* ]]; then
+            echo "$name is ${GITHUB_REPOSITORY_OWNER}'s"
+          elif [ "$REHEARSAL" = "true" ]; then
+            echo "::warning::server.json says ${name}, which the MCP Registry does not let ${GITHUB_REPOSITORY_OWNER} publish; a release tag would be refused"
+          else
+            echo "::error::server.json says ${name}, which the MCP Registry does not let ${GITHUB_REPOSITORY_OWNER} publish: rename it, with everything compared with it, before tagging"
+            exit 1
+          fi
+
   gate:
     name: Gate (CI)
     needs: [preflight]
@@ -325,8 +342,8 @@ jobs:
       # the extensions, kept in GitHub's attestation store and, through the
       # step after these two, attached to the release as
       # arcane-mcp.intoto.jsonl.
-      # Verify: gh attestation verify <file> --repo jmrplens/arcane-mcp
-      #   --signer-workflow jmrplens/arcane-mcp/.github/workflows/release.yml
+      # Verify: gh attestation verify <file> --repo getarcaneapp/mcp
+      #   --signer-workflow getarcaneapp/mcp/.github/workflows/release.yml
       #   (or offline: --bundle arcane-mcp.intoto.jsonl)
       - name: Attest build provenance
         id: attest-assets
@@ -654,8 +671,8 @@ jobs:
           test "$(find . -type f | wc -l)" -eq 7
 
       # Verify: remove .signature.p7s from the package nuget.org serves, then
-      # gh attestation verify <file> -R jmrplens/arcane-mcp
-      #   --signer-workflow jmrplens/arcane-mcp/.github/workflows/release.yml
+      # gh attestation verify <file> -R getarcaneapp/mcp
+      #   --signer-workflow getarcaneapp/mcp/.github/workflows/release.yml
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: dist/nuget/*.nupkg

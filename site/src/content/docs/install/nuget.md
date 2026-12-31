@@ -51,7 +51,7 @@ arcane-mcp --version
 }
 ```
 
-`--yes` lets `dnx` download the package without asking for a confirmation, which a client cannot give; without it, some .NET 10 SDKs refuse to start a package they have not downloaded yet. After a global install, the command can be `arcane-mcp`, by its absolute path (`~/.dotnet/tools/arcane-mcp`, `%USERPROFILE%\.dotnet\tools\arcane-mcp.exe` on Windows) if the client does not see your shell's `PATH`. Every client's entry is on [Client setup](/arcane-mcp/install/clients/).
+`--yes` lets `dnx` download the package without asking for a confirmation, which a client cannot give; without it, some .NET 10 SDKs refuse to start a package they have not downloaded yet. After a global install, the command can be `arcane-mcp`, by its absolute path (`~/.dotnet/tools/arcane-mcp`, `%USERPROFILE%\.dotnet\tools\arcane-mcp.exe` on Windows) if the client does not see your shell's `PATH`. Every client's entry is on [Client setup](/mcp/install/clients/).
 
 ## Pin a version
 
@@ -62,11 +62,13 @@ Name the version, `jmrplens-arcane-mcp@X.Y.Z`, as the entry above does (`dotnet 
 The binary in each runtime package is the release asset listed in the signed `checksums.txt`, so GitHub's build provenance verifies it. `dnx` runs it from the NuGet cache:
 
 ```bash
+curl -fLO https://github.com/getarcaneapp/mcp/releases/download/vX.Y.Z/arcane-mcp.intoto.jsonl
 gh attestation verify ~/.nuget/packages/jmrplens-arcane-mcp.linux-x64/X.Y.Z/tools/any/linux-x64/arcane-mcp \
+  --bundle arcane-mcp.intoto.jsonl \
   -R jmrplens/arcane-mcp --signer-workflow jmrplens/arcane-mcp/.github/workflows/release.yml
 ```
 
-A `dotnet tool install -g` keeps its copy under `~/.dotnet/tools/.store/` instead (`find ~/.dotnet/tools/.store -type f -name arcane-mcp` finds it); verify that file the same way. The packages themselves are attested by the release workflow as packed (nuget.org adds its repository signature on top). The rest is under [Verifying a release](/arcane-mcp/operations/security/#verifying-a-release).
+`jmrplens/arcane-mcp` signed the versions up to 3.2.0; for a later one, write `getarcaneapp/mcp`. A `dotnet tool install -g` keeps its copy under `~/.dotnet/tools/.store/` instead (`find ~/.dotnet/tools/.store -type f -name arcane-mcp` finds it); verify that file the same way. The packages themselves are attested by the release workflow as packed (nuget.org adds its repository signature on top). The rest is under [Verifying a release](/mcp/operations/security/#verifying-a-release).
 
 ## Update and uninstall
 

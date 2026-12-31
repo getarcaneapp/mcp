@@ -1,6 +1,6 @@
 {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://github.com/jmrplens/arcane-mcp/.plugin/plugin.schema.json",
+    "$id": "https://github.com/getarcaneapp/mcp/.plugin/plugin.schema.json",
     "title": "Open Plugins manifest",
     "type": "object",
     "additionalProperties": true,

@@ -3,15 +3,15 @@ title: Casos de uso
 description: Peticiones realistas a un asistente conectado a arcane-mcp, sacadas del corpus de evaluación con modelos —qué pides, qué acciones llama el asistente y dónde intervienen las reglas de seguridad.
 ---
 
-Estas son peticiones que hace de verdad quien gestiona su propio servidor, sacadas del [corpus de evaluación con modelos](/arcane-mcp/es/testing/model-evaluation/), el conjunto de tareas con el que se mide lo bien que los modelos usan este servidor. Nombres como `web` o `media` sustituyen a tus propios contenedores, proyectos y volúmenes. En cada caso verás la petición, las acciones del catálogo que llama un asistente que lo hace bien y los puntos de seguridad.
+Estas son peticiones que hace de verdad quien gestiona su propio servidor, sacadas del [corpus de evaluación con modelos](/mcp/es/testing/model-evaluation/), el conjunto de tareas con el que se mide lo bien que los modelos usan este servidor. Nombres como `web` o `media` sustituyen a tus propios contenedores, proyectos y volúmenes. En cada caso verás la petición, las acciones del catálogo que llama un asistente que lo hace bien y los puntos de seguridad.
 
-Las acciones se escriben con su ID canónico (`container.logs`). Cómo las llama el asistente depende de la [superficie de herramientas](/arcane-mcp/es/tool-surfaces/). En la superficie predeterminada, `dynamic`, por ejemplo, ejecuta:
+Las acciones se escriben con su ID canónico (`container.logs`). Cómo las llama el asistente depende de la [superficie de herramientas](/mcp/es/tool-surfaces/). En la superficie predeterminada, `dynamic`, por ejemplo, ejecuta:
 
 ```json
 { "action": "container.logs", "params": { "containerId": "web", "tail": "20" } }
 ```
 
-con `arcane_execute_action`, después de encontrar la acción con `arcane_find_action`. En `meta`, la misma llamada va a `arcane_container` con `"action": "logs"`, y en `individual`, a `arcane_container_logs`. Todas las acciones y sus parámetros están en la [referencia de herramientas](/arcane-mcp/es/reference/tools/).
+con `arcane_execute_action`, después de encontrar la acción con `arcane_find_action`. En `meta`, la misma llamada va a `arcane_container` con `"action": "logs"`, y en `individual`, a `arcane_container_logs`. Todas las acciones y sus parámetros están en la [referencia de herramientas](/mcp/es/reference/tools/).
 
 El corpus dice qué acciones usa una respuesta correcta, no con qué frecuencia las encuentra un modelo concreto: todavía no se ha medido ningún modelo real.
 
@@ -31,7 +31,7 @@ El corpus dice qué acciones usa una respuesta correcta, no con qué frecuencia 
 («Enséñame las últimas 20 líneas de salida del contenedor `web`».)
 
 - **Acciones:** `container.logs` con `containerId: "web"` y `tail: "20"`. Arcane sirve los logs como un flujo en directo; la acción lo lee durante un tiempo acotado y devuelve las líneas. Con `follow` sigue escuchando líneas nuevas, como mucho durante `seconds`. Para el log completo como fichero está `container.logs_download`.
-- **Seguridad:** es una lectura. La salida está limitada por `ARCANE_MCP_MAX_DOWNLOAD_BYTES` y se le quitan los códigos de color de terminal antes de llegar al modelo. Consulta [Flujos y ficheros](/arcane-mcp/es/streams-and-files/).
+- **Seguridad:** es una lectura. La salida está limitada por `ARCANE_MCP_MAX_DOWNLOAD_BYTES` y se le quitan los códigos de color de terminal antes de llegar al modelo. Consulta [Flujos y ficheros](/mcp/es/streams-and-files/).
 
 ## 3. Reiniciar un contenedor atascado
 
@@ -58,7 +58,7 @@ El corpus dice qué acciones usa una respuesta correcta, no con qué frecuencia 
 («¿Hay alguna actualización pendiente para las imágenes que usa el proyecto `media`? Compruébalo ahora».)
 
 - **Acciones:** `project.list` y después `updater.project_check` con el ID del proyecto. Pregunta al registro de cada imagen si hay una versión más reciente y guarda los resultados; no descarga ni recrea nada.
-- **Seguridad:** aunque parezca una lectura, guarda resultados en Arcane, así que cuenta como cambio: el modo de solo lectura la oculta y el modo seguro la previsualiza. Aplicar las actualizaciones es otro paso, `project.lifecycle` con la acción `updateservices` o `project.deploy` con la acción `redeploy`, y ambas son destructivas. El [prompt](/arcane-mcp/es/reference/prompts/) `update_project_images` recorre toda la secuencia y ofrece hacer una copia de seguridad de los volúmenes antes de actualizar.
+- **Seguridad:** aunque parezca una lectura, guarda resultados en Arcane, así que cuenta como cambio: el modo de solo lectura la oculta y el modo seguro la previsualiza. Aplicar las actualizaciones es otro paso, `project.lifecycle` con la acción `updateservices` o `project.deploy` con la acción `redeploy`, y ambas son destructivas. El [prompt](/mcp/es/reference/prompts/) `update_project_images` recorre toda la secuencia y ofrece hacer una copia de seguridad de los volúmenes antes de actualizar.
 
 ## 6. Copia de seguridad de un volumen antes de un cambio arriesgado
 
@@ -76,7 +76,7 @@ El corpus dice qué acciones usa una respuesta correcta, no con qué frecuencia 
 («La clave de API `ci-deploy` se ha filtrado en un log de la CI. Revócala».)
 
 - **Acciones:** `api_key.list` para encontrar el ID de la clave y después `api_key.delete` con él. Todo lo que siga usando la clave deja de funcionar al instante.
-- **Seguridad:** es destructiva. En un cliente con elicitación MCP recibes una pregunta como *Run api_key.delete (Delete an API key) on id="…"?* y no pasa nada hasta que aceptas; en los demás clientes, el servidor la rechaza hasta que el modelo te pregunta y repite la llamada con `confirm: true`. La clave con la que trabaja arcane-mcp necesita permiso para borrar claves. `api_key.my_list` y `api_key.my_delete` solo abarcan tus propias claves, y Arcane solo las acepta desde una sesión iniciada (`ARCANE_USERNAME` y `ARCANE_PASSWORD`), no con una clave de API. Consulta [Confirmación de las acciones destructivas](/arcane-mcp/es/safety/#confirmación-de-las-acciones-destructivas).
+- **Seguridad:** es destructiva. En un cliente con elicitación MCP recibes una pregunta como *Run api_key.delete (Delete an API key) on id="…"?* y no pasa nada hasta que aceptas; en los demás clientes, el servidor la rechaza hasta que el modelo te pregunta y repite la llamada con `confirm: true`. La clave con la que trabaja arcane-mcp necesita permiso para borrar claves. `api_key.my_list` y `api_key.my_delete` solo abarcan tus propias claves, y Arcane solo las acepta desde una sesión iniciada (`ARCANE_USERNAME` y `ARCANE_PASSWORD`), no con una clave de API. Consulta [Confirmación de las acciones destructivas](/mcp/es/safety/#confirmación-de-las-acciones-destructivas).
 
 ## 8. Liberar espacio en disco
 

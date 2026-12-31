@@ -3,9 +3,15 @@ title: Changelog
 description: What each arcane-mcp release brings, for the people who run it, starting with v3.0.0, the first release, and how later releases are recorded.
 ---
 
-This page is for the people who install and run arcane-mcp. It describes each release by what it lets you do and what you may have to change, not commit by commit. The commit-level notes are on each [GitHub release](https://github.com/jmrplens/arcane-mcp/releases).
+This page is for the people who install and run arcane-mcp. It describes each release by what it lets you do and what you may have to change, not commit by commit. The commit-level notes are on each [GitHub release](https://github.com/getarcaneapp/mcp/releases).
 
 ## Unreleased
+
+### New address
+
+- **The project is now at [getarcaneapp/mcp](https://github.com/getarcaneapp/mcp)**, in the Arcane organization on GitHub. It was at `jmrplens/arcane-mcp`, and links to that address still work. The names of the npm, PyPI, NuGet and Homebrew packages do not change.
+- **The documentation is now at [getarcaneapp.github.io/mcp](https://getarcaneapp.github.io/mcp/)**. It was under `docs.jmrp.io`.
+- **Verifying a version up to v3.2.0** takes another form of `gh attestation verify`, because its signature names the former address. See [Verifying a release](/mcp/operations/security/#verifying-a-release).
 
 ### Licence
 
@@ -15,7 +21,7 @@ This page is for the people who install and run arcane-mcp. It describes each re
 
 ### Behaviour changes
 
-- **Excluding `container.exec` also removes the new `container.exec_command`**, because both run a command in a container. If you set `ARCANE_MCP_EXCLUDE_TOOLS=container.exec`, you have nothing to change. Excluding only `container.exec_command` leaves `container.exec`. See [Safety](/arcane-mcp/safety/#exclusions).
+- **Excluding `container.exec` also removes the new `container.exec_command`**, because both run a command in a container. If you set `ARCANE_MCP_EXCLUDE_TOOLS=container.exec`, you have nothing to change. Excluding only `container.exec_command` leaves `container.exec`. See [Safety](/mcp/safety/#exclusions).
 - **A registry with a login over plain HTTP** needs `insecure` true on Arcane v3.5.1. Set it with `registry.update` if you browse one. Without it Arcane does not send the saved login and answers 400. A registry on `localhost` or a loopback address is exempt.
 - **`project.destroy` with `removeVolumes`** on Arcane v3.5.1 removes only the volumes the compose file declares now. A volume taken out of the file since the last deploy stays. Remove it with `volume.delete`. When the compose file does not load, or is gone, it removes every volume of the project that its containers mount, declared or not.
 
@@ -26,7 +32,7 @@ This page is for the people who install and run arcane-mcp. It describes each re
 
 ### New actions
 
-- **`container.exec_command`** runs one program in a container without a shell. It works in an image that has no shell, takes standard input (up to 1 MiB), and returns the standard output, the standard error and the exit code apart. The agent needs Arcane v3.5.1 too. `container.exec` still runs a shell command line, on any Arcane 3.x. At the time limit the program is not stopped, and the answer says so. Like `container.exec`, it runs without asking first. See [Running a program without a shell](/arcane-mcp/streams-and-files/#running-a-program-without-a-shell).
+- **`container.exec_command`** runs one program in a container without a shell. It works in an image that has no shell, takes standard input (up to 1 MiB), and returns the standard output, the standard error and the exit code apart. The agent needs Arcane v3.5.1 too. `container.exec` still runs a shell command line, on any Arcane 3.x. At the time limit the program is not stopped, and the answer says so. Like `container.exec`, it runs without asking first. See [Running a program without a shell](/mcp/streams-and-files/#running-a-program-without-a-shell).
 - **`diagnostics.database_stream`** shows Arcane's own database: its size, its tables with their rows, and its connection pools.
 
 ### What Arcane v3.5.1 changes
@@ -48,7 +54,7 @@ This page is for the people who install and run arcane-mcp. It describes each re
 
 ### Fixes
 
-- `project.compose`, `project.runtime`, `project.update` and other actions that return services no longer put null in the structured result for some fields of a service: durations (a healthcheck's, `stop_grace_period`, deployment delays), the `mode` of a config or secret, a ulimit with one value, `extra_hosts`, a build's `ssh` keys and the device rates of `blkio_config`. Arcane sends them in another type than its document says, such as `"30s"` or `"0440"` for a number, and the server now accepts it. See [Output schemas](/arcane-mcp/reference/output-schemas/#relaxed-on-purpose).
+- `project.compose`, `project.runtime`, `project.update` and other actions that return services no longer put null in the structured result for some fields of a service: durations (a healthcheck's, `stop_grace_period`, deployment delays), the `mode` of a config or secret, a ulimit with one value, `extra_hosts`, a build's `ssh` keys and the device rates of `blkio_config`. Arcane sends them in another type than its document says, such as `"30s"` or `"0440"` for a number, and the server now accepts it. See [Output schemas](/mcp/reference/output-schemas/#relaxed-on-purpose).
 - The `input` of `container.attach` no longer comes back in a safe-mode preview or in the error of a refused call. Only its size does. `stdin` of `container.exec_command` is treated the same way.
 - What a program prints can no longer close the code block it is shown in, in `container.exec`, `container.attach` and the log actions. Text after a line of three backticks looked like the server's own.
 - `upload.session_download` answers with an error, not an empty success, when the file is over `ARCANE_MCP_MAX_DOWNLOAD_BYTES` and the credential may not read the session's size first.
@@ -68,14 +74,14 @@ This page is for the people who install and run arcane-mcp. It describes each re
 
 ### New actions
 
-- **Plugins** (`plugin`, a preview in Arcane): list the plugins of an environment (`plugin.list`), read a plugin's page (`plugin.page_get`), run one of its commands (`plugin.call`), browse and change the registries (`plugin.store_list`, `plugin.registry_change`), import, install and uninstall (`plugin.import`, `plugin.install`, `plugin.uninstall`), and choose the plugin that signs visitors in (`plugin.sign_in_provider_set`). To leave these actions out, set `ARCANE_MCP_EXCLUDE_TOOLS=plugin` ([Safety](/arcane-mcp/safety/#confirmation-of-destructive-actions) names the other actions that reach a plugin).
+- **Plugins** (`plugin`, a preview in Arcane): list the plugins of an environment (`plugin.list`), read a plugin's page (`plugin.page_get`), run one of its commands (`plugin.call`), browse and change the registries (`plugin.store_list`, `plugin.registry_change`), import, install and uninstall (`plugin.import`, `plugin.install`, `plugin.uninstall`), and choose the plugin that signs visitors in (`plugin.sign_in_provider_set`). To leave these actions out, set `ARCANE_MCP_EXCLUDE_TOOLS=plugin` ([Safety](/mcp/safety/#confirmation-of-destructive-actions) names the other actions that reach a plugin).
 - **SCIM** (`scim`): show the address and the token an identity provider needs (`scim.config`), and make or revoke that token (`scim.token_rotate`, which needs `ARCANE_USERNAME` and `ARCANE_PASSWORD`, and `scim.token_revoke`). The setting that turns SCIM on is `scimEnabled` of `settings.authentication_update`. The token is also in `api_key.list`: deleting it there with `api_key.delete` cuts the identity provider off, and the question says so.
 - **`git_repository.credential_public_key`** gives the public key of a saved SSH credential, to register on the Git host.
 
 ### Confirmation
 
-- Installing a plugin and running a plugin's command always ask, a first install included, because both run code written by a third party. `job.run` and `job.run_lifecycle` ask for a plugin's schedule too (a `jobId` that starts with `plugin-`). See [Safety](/arcane-mcp/safety/#confirmation-of-destructive-actions).
-- The question now always shows the values that decide what is approved, however many arguments the call has: the registry and SHA-256 of a plugin, the command of `plugin.call`, the image of `container.edit`, the URL of a Git repository or a registry, and [a few more](/arcane-mcp/safety/#notes-that-come-with-a-confirmation).
+- Installing a plugin and running a plugin's command always ask, a first install included, because both run code written by a third party. `job.run` and `job.run_lifecycle` ask for a plugin's schedule too (a `jobId` that starts with `plugin-`). See [Safety](/mcp/safety/#confirmation-of-destructive-actions).
+- The question now always shows the values that decide what is approved, however many arguments the call has: the registry and SHA-256 of a plugin, the command of `plugin.call`, the image of `container.edit`, the URL of a Git repository or a registry, and [a few more](/mcp/safety/#notes-that-come-with-a-confirmation).
 
 ### What Arcane v3.5.0 changes
 
@@ -93,7 +99,7 @@ This page is for the people who install and run arcane-mcp. It describes each re
 
 ### Private and self-signed certificates
 
-- **`ARCANE_CA_CERT`** (`--ca-cert`) names a PEM file with the certificates to trust for Arcane, besides the system's. It lets you connect to an Arcane with a self-signed certificate or your own certificate authority without turning verification off, on Linux, macOS and Windows. See [A private or self-signed certificate](/arcane-mcp/configuration/#a-private-or-self-signed-certificate), and [Docker](/arcane-mcp/install/docker/#an-arcane-with-a-private-certificate) to mount the file.
+- **`ARCANE_CA_CERT`** (`--ca-cert`) names a PEM file with the certificates to trust for Arcane, besides the system's. It lets you connect to an Arcane with a self-signed certificate or your own certificate authority without turning verification off, on Linux, macOS and Windows. See [A private or self-signed certificate](/mcp/configuration/#a-private-or-self-signed-certificate), and [Docker](/mcp/install/docker/#an-arcane-with-a-private-certificate) to mount the file.
 - **`ARCANE_SKIP_TLS_VERIFY` is discouraged.** It still works, and the server now warns at startup when it is on. The server refuses to start with both settings.
 
 ### Better help and hints
@@ -113,41 +119,41 @@ The first release: an MCP server that gives an assistant every capability of [Ar
 ### Arcane version
 
 - Made for **Arcane v3.4.2**, the release its catalog is generated from and tested against.
-- An older Arcane 3.x works as far as its API allows: an action it does not have yet is refused with the release that added it. A newer one is not checked, and Arcane 2.x is not supported. A different major or minor version (3.3 or 3.5, for example) is logged as a warning at startup. See [Which Arcane versions are supported?](/arcane-mcp/faq/#which-arcane-versions-are-supported).
+- An older Arcane 3.x works as far as its API allows: an action it does not have yet is refused with the release that added it. A newer one is not checked, and Arcane 2.x is not supported. A different major or minor version (3.3 or 3.5, for example) is logged as a warning at startup. See [Which Arcane versions are supported?](/mcp/faq/#which-arcane-versions-are-supported).
 
 ### What it can do
 
-- **536 actions in 53 domains**: containers, images, Compose projects, volumes, networks, Swarm, Podman pods and quadlets, environments and agents, registries, templates, GitOps, builds, updates, backups, vulnerability scans, users, roles, settings, events and diagnostics. Each one is in the [tool reference](/arcane-mcp/reference/tools/), with its parameters and whether it changes or destroys anything.
-- **Three [tool surfaces](/arcane-mcp/tool-surfaces/)** over the same actions: `dynamic` (the default: 2 tools that find and run an action, about 900 tokens), `meta` (53 tools, one per domain) and `individual` (536 tools, one per action).
-- **[Live streams and long operations](/arcane-mcp/streams-and-files/)**: logs, stats, events and commands run in a container are read for a limited time and return what arrived. Image pulls, builds and deployments are followed to the end, with progress notifications for clients that ask for them.
-- **[Prompts](/arcane-mcp/reference/prompts/), [resources](/arcane-mcp/reference/resources/) and [completions](/arcane-mcp/reference/completions/)**: seven step-by-step workflows, Docker state as JSON, four guides, and suggestions taken from your Arcane as you type.
-- **Results and errors made to be acted on**: readable text beside the structured value, an [output schema](/arcane-mcp/reference/output-schemas/) on every tool, the Arcane permission each action needs, and errors that say what to check.
+- **536 actions in 53 domains**: containers, images, Compose projects, volumes, networks, Swarm, Podman pods and quadlets, environments and agents, registries, templates, GitOps, builds, updates, backups, vulnerability scans, users, roles, settings, events and diagnostics. Each one is in the [tool reference](/mcp/reference/tools/), with its parameters and whether it changes or destroys anything.
+- **Three [tool surfaces](/mcp/tool-surfaces/)** over the same actions: `dynamic` (the default: 2 tools that find and run an action, about 900 tokens), `meta` (53 tools, one per domain) and `individual` (536 tools, one per action).
+- **[Live streams and long operations](/mcp/streams-and-files/)**: logs, stats, events and commands run in a container are read for a limited time and return what arrived. Image pulls, builds and deployments are followed to the end, with progress notifications for clients that ask for them.
+- **[Prompts](/mcp/reference/prompts/), [resources](/mcp/reference/resources/) and [completions](/mcp/reference/completions/)**: seven step-by-step workflows, Docker state as JSON, four guides, and suggestions taken from your Arcane as you type.
+- **Results and errors made to be acted on**: readable text beside the structured value, an [output schema](/mcp/reference/output-schemas/) on every tool, the Arcane permission each action needs, and errors that say what to check.
 
 ### Safety
 
-- **Destructive actions need approval.** Without `confirm: true`, nothing runs until you accept: a client with MCP elicitation asks you directly, and any other gets a refusal that tells the model to repeat the call with `confirm: true` once you have approved it. With that argument the server asks nothing, whatever the client, and relies on the model having asked you. Some actions need approval only with the arguments that destroy or replace something. See [Safety](/arcane-mcp/safety/#confirmation-of-destructive-actions).
+- **Destructive actions need approval.** Without `confirm: true`, nothing runs until you accept: a client with MCP elicitation asks you directly, and any other gets a refusal that tells the model to repeat the call with `confirm: true` once you have approved it. With that argument the server asks nothing, whatever the client, and relies on the model having asked you. Some actions need approval only with the arguments that destroy or replace something. See [Safety](/mcp/safety/#confirmation-of-destructive-actions).
 - **Read-only mode** removes every action that changes something, **safe mode** answers with a preview instead of running it, and **exclusions** hide chosen actions or whole domains.
-- **Secrets**: previews, confirmation questions and refused calls hide credentials sent in the arguments meant for them, and `container.get` hides the variables Arcane marks as secret unless asked. Other results can contain secrets: see [What tool calls hide](/arcane-mcp/operations/security/#what-tool-calls-hide).
-- **An audit record per call**, never with argument values. No telemetry, and nothing stored on disk ([Privacy](/arcane-mcp/privacy/)).
+- **Secrets**: previews, confirmation questions and refused calls hide credentials sent in the arguments meant for them, and `container.get` hides the variables Arcane marks as secret unless asked. Other results can contain secrets: see [What tool calls hide](/mcp/operations/security/#what-tool-calls-hide).
+- **An audit record per call**, never with argument values. No telemetry, and nothing stored on disk ([Privacy](/mcp/privacy/)).
 
 ### Transports and authentication
 
-- **stdio**, for a client that starts the server itself, and **Streamable HTTP** (`--http`), for remote or shared use, with sessions or stateless. See [HTTP deployment](/arcane-mcp/operations/http-deployment/).
+- **stdio**, for a client that starts the server itself, and **Streamable HTTP** (`--http`), for remote or shared use, with sessions or stateless. See [HTTP deployment](/mcp/operations/http-deployment/).
 - **To Arcane**: an API key, a username and password, or both. A few account operations accept only a logged-in session.
-- **To the server over HTTP**: a shared bearer token, or each user's own Arcane API key as the bearer. With their own keys, users act with their own permissions in Arcane. Neither is required: with neither, anyone who reaches the address can use the server, with its own Arcane credential when it has one, so keep it on a trusted network. See [HTTP mode](/arcane-mcp/configuration/#http-mode).
-- **Several Arcane instances** from one server, and an [endpoint mode](/arcane-mcp/configuration/#endpoint-mode) in which each client names its own Arcane. An HTTP server started without `ARCANE_URL` runs in that mode, open to whoever reaches it.
+- **To the server over HTTP**: a shared bearer token, or each user's own Arcane API key as the bearer. With their own keys, users act with their own permissions in Arcane. Neither is required: with neither, anyone who reaches the address can use the server, with its own Arcane credential when it has one, so keep it on a trusted network. See [HTTP mode](/mcp/configuration/#http-mode).
+- **Several Arcane instances** from one server, and an [endpoint mode](/mcp/configuration/#endpoint-mode) in which each client names its own Arcane. An HTTP server started without `ARCANE_URL` runs in that mode, open to whoever reaches it.
 - **HTTP hardening**: TLS on the listener or a unix socket, allowed hosts and origins, limits on keys, sessions, requests and failed authentications, and health and readiness probes.
 
 ### Clients
 
-[Client setup](/arcane-mcp/install/clients/) has the entries for Claude Desktop, Claude Code, VS Code, Cursor, Windsurf, Zed, Cline, Continue, LM Studio, Kiro, Gemini CLI, Codex, JetBrains AI Assistant and Goose. Any other client that speaks MCP over stdio or Streamable HTTP can use the server too.
+[Client setup](/mcp/install/clients/) has the entries for Claude Desktop, Claude Code, VS Code, Cursor, Windsurf, Zed, Cline, Continue, LM Studio, Kiro, Gemini CLI, Codex, JetBrains AI Assistant and Goose. Any other client that speaks MCP over stdio or Streamable HTTP can use the server too.
 
 ### Packages
 
 - The release is built as static binaries for Linux, macOS and Windows on amd64 and arm64, a container image for `linux/amd64` and `linux/arm64`, a Claude Desktop extension, an agent plugin that runs the image, and packages for npm, PyPI, NuGet, Homebrew and winget.
-- [Installation](/arcane-mcp/install/overview/) compares the channels and says how to use each one. [winget](/arcane-mcp/install/winget/) follows later: its first version has to be merged by Microsoft's reviewers.
+- [Installation](/mcp/install/overview/) compares the channels and says how to use each one. [winget](/mcp/install/winget/) follows later: its first version has to be merged by Microsoft's reviewers.
 - On PyPI and NuGet the package is `jmrplens-arcane-mcp`. The PyPI project named `arcane-mcp` is an unrelated one.
-- The release files come with a signed `checksums.txt`, an SBOM per binary and build provenance. See [Verifying a release](/arcane-mcp/operations/security/#verifying-a-release).
+- The release files come with a signed `checksums.txt`, an SBOM per binary and build provenance. See [Verifying a release](/mcp/operations/security/#verifying-a-release).
 
 ### Known limits
 
@@ -155,9 +161,9 @@ The first release: an MCP server that gives an assistant every capability of [Ar
 - A manual `updater.run` also updates containers kept out of automatic updates, as Arcane does. Its confirmation says so, and `automatic: true` leaves them alone.
 - Streams are read for at most 120 seconds, and downloads are capped at 4 MiB, a limit you can change.
 - An account that requires a second factor cannot log in through the server: use an API key.
-- No real model has been measured with the [evaluation](/arcane-mcp/testing/model-evaluation/) corpus yet.
+- No real model has been measured with the [evaluation](/mcp/testing/model-evaluation/) corpus yet.
 
-[Known limits](/arcane-mcp/known-limits/) has the full list.
+[Known limits](/mcp/known-limits/) has the full list.
 
 ## How releases are recorded
 

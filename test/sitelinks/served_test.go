@@ -14,7 +14,7 @@ import (
 )
 
 // siteURL is the documentation site's address, as the server's texts write it.
-const siteURL = "https://docs.jmrp.io/arcane-mcp/"
+const siteURL = "https://getarcaneapp.github.io/mcp/"
 
 // servedDocLink matches a link to a site page in Go source: a path that ends
 // in "/" (or none, the home page), and an optional #fragment. Links to
@@ -148,11 +148,11 @@ func TestServedDocLink_Pattern(t *testing.T) {
 		text string
 		want []string // page and fragment of each match
 	}{
-		{`const x = "https://docs.jmrp.io/arcane-mcp/operations/troubleshooting/#certificate-errors"`, []string{"operations/troubleshooting/", "certificate-errors"}},
-		{`"See https://docs.jmrp.io/arcane-mcp/getting-started/ first"`, []string{"getting-started/", ""}},
-		{`WebsiteURL = "https://docs.jmrp.io/arcane-mcp/"`, []string{"", ""}},
-		{"`https://docs.jmrp.io/arcane-mcp/reference/tools/project/`", []string{"reference/tools/project/", ""}},
-		{`"https://docs.jmrp.io/arcane-mcp/llms-full.txt" and "https://docs.jmrp.io/arcane-mcp/logo-512.png"`, nil},
+		{`const x = "https://getarcaneapp.github.io/mcp/operations/troubleshooting/#certificate-errors"`, []string{"operations/troubleshooting/", "certificate-errors"}},
+		{`"See https://getarcaneapp.github.io/mcp/getting-started/ first"`, []string{"getting-started/", ""}},
+		{`WebsiteURL = "https://getarcaneapp.github.io/mcp/"`, []string{"", ""}},
+		{"`https://getarcaneapp.github.io/mcp/reference/tools/project/`", []string{"reference/tools/project/", ""}},
+		{`"https://getarcaneapp.github.io/mcp/llms-full.txt" and "https://getarcaneapp.github.io/mcp/logo-512.png"`, nil},
 	}
 	for _, tt := range tests {
 		var got []string

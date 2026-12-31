@@ -11,7 +11,7 @@ sidebar:
 
 Resource search (since Arcane v3.3.0) finds resources of every type by text in one call, as Arcane's search box does: `search.resources` looks the text up in containers, projects, images, volumes, networks, backups, GitOps syncs, webhooks, Swarm and Podman resources of the environments it is given, and in the manager-wide templates, registries, Git repositories, variables, environments, S3 destinations, users, groups, roles and API keys. Each type is searched with its own list route as the caller, so a type the caller may not list is left out without an error.
 
-It only reads, and each row carries the type, id and environmentId that the type's own get action takes, such as `container.get` or `volume.get`. To read every match of one type, or to filter by more than text, use that domain's list action instead. Arcane limits the search to 60 calls a minute per client address, and the settings themselves are searched with [Settings](/arcane-mcp/reference/tools/settings/).
+It only reads, and each row carries the type, id and environmentId that the type's own get action takes, such as `container.get` or `volume.get`. To read every match of one type, or to filter by more than text, use that domain's list action instead. Arcane limits the search to 60 calls a minute per client address, and the settings themselves are searched with [Settings](/mcp/reference/tools/settings/).
 
 The `search` domain has 1 action. On the meta surface they are all reached through `arcane_search`; on the individual surface each one is its own tool; on the dynamic surface run them with `arcane_execute_action` and the canonical ID.
 

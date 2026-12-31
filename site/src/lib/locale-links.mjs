@@ -1,15 +1,15 @@
 // Copyright (c) 2026 José M. Requena Plens
 // SPDX-License-Identifier: BSD-3-Clause
 
-// Pages under es/ spell /arcane-mcp/es/... themselves (test/sitelinks checks
-// it); this remark plugin is a safety net that rewrites any /arcane-mcp/path/
-// link left in a Spanish page to /arcane-mcp/es/path/ at build time.
+// Pages under es/ spell /mcp/es/... themselves (test/sitelinks checks
+// it); this remark plugin is a safety net that rewrites any /mcp/path/
+// link left in a Spanish page to /mcp/es/path/ at build time.
 import { isSpanish } from "./files.mjs";
 
 const COMPONENTS = new Set(["mdxJsxFlowElement", "mdxJsxTextElement"]);
 
 /**
- * @param {string} base the site's path, without the last slash: "/arcane-mcp"
+ * @param {string} base the site's path, without the last slash: "/mcp"
  */
 export function remarkLocaleLinks(base) {
 	const prefix = `${base}/`;

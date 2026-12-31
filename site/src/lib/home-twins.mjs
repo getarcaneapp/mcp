@@ -7,7 +7,7 @@
 // page links, and the same code samples.
 import { typedFigures } from "./typed-figures.mjs";
 
-const BASE = "/arcane-mcp/";
+const BASE = "/mcp/";
 
 /** A list as one text, whatever its order. */
 const inOrder = (names) => names.toSorted((a, b) => a.localeCompare(b)).join(" ");

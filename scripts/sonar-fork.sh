@@ -21,7 +21,7 @@
 #      when an open pull request from this repository has that commit:
 #      SonarCloud's check belongs to the commit, and a fork that copies one
 #      must not replace the result sonar.yml gave it.
-#   2. The environment sonar-forks waits for the owner's approval, and only
+#   2. The environment sonar-forks waits for the maintainer's approval, and only
 #      main can enter it. GitHub creates an environment that a job names and
 #      nobody set up, without protection, and the analysis would then start by
 #      itself: docs/repository-settings.md has the commands that create it.
@@ -36,7 +36,7 @@
 #      are held to the same.
 #
 # Any other answer fails. Only then does it write the three files, the job's
-# summary, which is what the owner reads before approving, and, to
+# summary, which is what the maintainer reads before approving, and, to
 # GITHUB_OUTPUT, `number` and `sha`.
 #
 # `confirm` runs after the approval, which can come up to 30 days later. It
@@ -117,12 +117,13 @@ fi
 
 # Before anything of the fork's is read, and in the job before the one that
 # waits: without the protection that one would start by itself.
-unprotected="the environment sonar-forks does not wait for the owner's approval, or a branch other than main can enter it: docs/repository-settings.md has the commands that set it up"
+unprotected="the environment sonar-forks does not wait for the maintainer's approval, or a branch other than main can enter it: docs/repository-settings.md has the commands that set it up"
 environment="$repo/environments/sonar-forks"
 gh api "$environment" > "$work/environment.json" || fail "$unprotected"
 gh api "$environment/deployment-branch-policies" > "$work/branches.json" || fail "$unprotected"
-jq -e --arg owner "${GITHUB_REPOSITORY%%/*}" --slurpfile branches "$work/branches.json" '
-  [.protection_rules[] | select(.type == "required_reviewers") | .reviewers[].reviewer.login] == [$owner]
+# By name: the repository belongs to an organization, which cannot review.
+jq -e --arg maintainer jmrplens --slurpfile branches "$work/branches.json" '
+  [.protection_rules[] | select(.type == "required_reviewers") | .reviewers[].reviewer.login] == [$maintainer]
   and .deployment_branch_policy.custom_branch_policies == true
   and [$branches[0].branch_policies[] | [.type, .name]] == [["branch", "main"]]
 ' "$work/environment.json" > /dev/null || fail "$unprotected"
@@ -185,7 +186,7 @@ others=$(sed '1d;$d' "$work/coverage-python.xml" | grep -acvxE "[[:blank:]]*($re
 mkdir -p "$2"
 mv "$work/coverage.out" "$work/lcov.info" "$work/coverage-python.xml" "$2"
 
-# What the owner approves. A number and a commit, both checked above: nothing
+# What the maintainer approves. A number and a commit, both checked above: nothing
 # the fork wrote, such as the title, enters the text.
 url="https://github.com/$GITHUB_REPOSITORY"
 cat >> "$GITHUB_STEP_SUMMARY" << EOF

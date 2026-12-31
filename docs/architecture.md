@@ -75,13 +75,13 @@ source names a page, and its `#fragment` a heading, that exist).
 run through its ActionSpec with the server's client, with secrets redacted by
 schema position; tool calls stay complete, but for the values
 `container.get` hides) and the workflow guides
-(see the [resources reference](https://docs.jmrp.io/arcane-mcp/reference/resources/));
+(see the [resources reference](https://getarcaneapp.github.io/mcp/reference/resources/));
 `internal/prompts` adds the workflow prompts, templates that name catalog
 actions spelled for the surface (`toolutil.RenderOptions.Ref`, as next steps
 do), attach the matching guide and run nothing. A prompt is registered only
 when the catalog serves its essential actions; steps naming withheld actions
 are dropped, and arguments are checked and quoted as untrusted data (see the
-[prompts reference](https://docs.jmrp.io/arcane-mcp/reference/prompts/));
+[prompts reference](https://getarcaneapp.github.io/mcp/reference/prompts/));
 `internal/completions` answers `completion/complete` for the prompt arguments
 and resource-template variables: it runs the catalog's list actions the way a
 data resource runs its action (same client, so the caller's key in HTTP mode),
@@ -89,7 +89,7 @@ skips arguments whose action is excluded, filters and ranks the values itself
 (at most 100) and keeps each list for a few seconds per server. Arcane
 failures give an empty list, and the capability is advertised only when
 something can be completed (see the
-[completions reference](https://docs.jmrp.io/arcane-mcp/reference/completions/)).
+[completions reference](https://getarcaneapp.github.io/mcp/reference/completions/)).
 
 ## Where the catalog comes from
 
@@ -304,7 +304,7 @@ identifier (`<none>:<none>`, `…/_data`, `app_`, cron expressions, digests,
 `my_container`) that does not appear in the text exactly as it is. `ValidateRendering` fails
 on a renderer registered, or a `NextSteps` sentence naming an action, that
 the catalog does not declare. The user-facing description is the site's
-[output format](https://docs.jmrp.io/arcane-mcp/reference/output-format/)
+[output format](https://getarcaneapp.github.io/mcp/reference/output-format/)
 page.
 
 Hand-written handlers (`internal/tools/livestream` and domain overlays)

@@ -239,9 +239,9 @@ jobs:
           annotations: |
             index:org.opencontainers.image.title=arcane-mcp
             index:org.opencontainers.image.description=MCP server that exposes every Arcane (Docker management) capability as Model Context Protocol tools
-            index:org.opencontainers.image.source=https://github.com/jmrplens/arcane-mcp
-            index:org.opencontainers.image.url=https://github.com/jmrplens/arcane-mcp
-            index:org.opencontainers.image.documentation=https://docs.jmrp.io/arcane-mcp/
+            index:org.opencontainers.image.source=https://github.com/getarcaneapp/mcp
+            index:org.opencontainers.image.url=https://github.com/getarcaneapp/mcp
+            index:org.opencontainers.image.documentation=https://getarcaneapp.github.io/mcp/
             index:org.opencontainers.image.version=${{ env.VERSION }}
             index:org.opencontainers.image.revision=${{ steps.stamp.outputs.commit }}
             index:org.opencontainers.image.created=${{ steps.stamp.outputs.date }}
@@ -433,8 +433,8 @@ jobs:
       # Provenance and SBOM attestations for the index and both platform
       # manifests. The store keeps them by digest (verifiable for either
       # registry); push-to-registry also attaches them to ghcr.io as referrers.
-      # Verify: gh attestation verify oci://ghcr.io/jmrplens/arcane-mcp:<version> --repo jmrplens/arcane-mcp
-      #   --signer-workflow jmrplens/arcane-mcp/.github/workflows/publish-image.yml
+      # Verify: gh attestation verify oci://ghcr.io/jmrplens/arcane-mcp:<version> --repo getarcaneapp/mcp
+      #   --signer-workflow getarcaneapp/mcp/.github/workflows/publish-image.yml
       - name: Provenance (index)
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:

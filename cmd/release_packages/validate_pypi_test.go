@@ -190,7 +190,7 @@ func newWheelTree(t *testing.T, changes map[string][]byte) *wheelTree {
 	toolPath(t)
 	tree := &wheelTree{}
 	tree.call, tree.stdout, _ = newTestCall(t)
-	readRecord(t, "build_packages.json", &tree.record)
+	readRecord(t, &tree.record)
 	maps.Copy(tree.record.Assets, changes)
 	tree.record.layOut(t, tree.checkout, []change{{Path: "THIRD_PARTY_NOTICES", Data: tree.record.Assets["THIRD_PARTY_NOTICES"]}})
 	if err := runBuildPyPI(t.Context(), tree.call, []string{"--binaries", "dist", "--version", "1.2.3", "--out", "out"}); err != nil {
@@ -536,7 +536,7 @@ func TestValidatePyPI_Binaries_HeldToThem(t *testing.T) {
 // binaries that checksums.txt lists and that are wrong for their tags.
 func TestValidatePyPI_BinaryOfAnotherTarget_Refused(t *testing.T) {
 	var record packagesRecord
-	readRecord(t, "build_packages.json", &record)
+	readRecord(t, &record)
 	dynamic := binaryFor(t, &record, "arcane-mcp-linux-amd64")
 	binary.LittleEndian.PutUint32(dynamic[64:], 3) // PT_INTERP
 	newer := binaryFor(t, &record, "arcane-mcp-darwin-arm64")

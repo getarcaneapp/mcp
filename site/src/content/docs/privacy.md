@@ -3,7 +3,7 @@ title: Privacy
 description: arcane-mcp collects nothing, sends data only between your MCP client, the server and your Arcane, stores nothing and never logs argument values.
 ---
 
-This page is the privacy policy of arcane-mcp, the same text as [`PRIVACY.md`](https://github.com/jmrplens/arcane-mcp/blob/main/PRIVACY.md) in the repository, which the Claude Desktop extension links to.
+This page is the privacy policy of arcane-mcp, the same text as [`PRIVACY.md`](https://github.com/getarcaneapp/mcp/blob/main/PRIVACY.md) in the repository, which the Claude Desktop extension links to.
 
 arcane-mcp is an open-source [Model Context Protocol](https://modelcontextprotocol.io/) server that runs on your own machine or server and connects an MCP client (Claude Desktop, an IDE, an agent) to an [Arcane](https://github.com/getarcaneapp/arcane) server you choose. It is published by José M. Requena Plens and distributed as release binaries, container images and a Claude Desktop extension built from this repository.
 
@@ -41,4 +41,4 @@ None are involved by arcane-mcp itself. Downloading it involves the host you dow
 
 ## Changes and contact
 
-Changes to this policy are made in this file, and its history is the repository's commit log. Questions and requests: open an issue at <https://github.com/jmrplens/arcane-mcp/issues> or write to <mail@jmrp.eu>.
+Changes to this policy are made in this file, and its history is the repository's commit log. Questions and requests: open an issue at <https://github.com/getarcaneapp/mcp/issues> or write to <mail@jmrp.eu>.

@@ -1,14 +1,14 @@
 # arcane-mcp documentation site
 
 The bilingual (English and Spanish) documentation published at
-<https://docs.jmrp.io/arcane-mcp/>, built with
+<https://getarcaneapp.github.io/mcp/>, built with
 [Astro Starlight](https://starlight.astro.build/) and deployed to GitHub Pages
 by `.github/workflows/pages.yml`.
 
 ```bash
 cd site
 pnpm install
-pnpm run dev      # http://localhost:4321/arcane-mcp/
+pnpm run dev      # http://localhost:4321/mcp/
 pnpm test         # the tests of src/ and of scripts/
 pnpm run build    # parity checks, then the static site in dist/ (needs the network, see "Structured data")
 pnpm run check    # after a build: the built pages (see "Checks")
@@ -46,12 +46,12 @@ Node 26 (see `.node-version`) and pnpm (the version in `package.json`'s
 - **Every page has a twin.** Add `foo.md` and `es/foo.md` together; `pnpm run
   build` refuses to run otherwise.
 - **Spanish pages link to Spanish pages explicitly**: write
-  `[Seguridad](/arcane-mcp/es/safety/)` under `es/` and `/arcane-mcp/safety/`
+  `[Seguridad](/mcp/es/safety/)` under `es/` and `/mcp/safety/`
   in English pages. `test/sitelinks` (part of `make check`) fails on a Spanish
   page linking to a non-`/es/` page or an English page linking into `/es/`;
   the generators write locale-correct links too. The `remarkLocaleLinks`
   plugin stays as a safety net. A Spanish page linking to a heading uses the
-  Spanish heading's anchor (`/arcane-mcp/es/safety/#exclusiones`).
+  Spanish heading's anchor (`/mcp/es/safety/#exclusiones`).
 - `starlight-links-validator` checks every internal link and anchor during the
   build, and fails on links that would land on a fallback (untranslated) page.
 - **Code is the same in both languages.** Comments, the words inside a
@@ -129,16 +129,17 @@ needs nothing. A table of short cells keeps its columns.
 ## What is written beside each page
 
 - **Its Markdown twin**, at the page's path with `index.md` at the end
-  (`/arcane-mcp/faq/index.md`), for a reader that wants the text without the
+  (`/mcp/faq/index.md`), for a reader that wants the text without the
   navigation. The page's `<head>` links it. In an `.mdx` page each component
   becomes the Markdown nearest to it, and one `src/lib/twin.mjs` does not know
   fails the build: teach it there.
 - **Its date** in the sitemap (`<lastmod>`) and in its twin: the "Last updated"
   of its footer, which comes from git. The landing pages show none.
-- **A policy for its scripts.** The site's response header has to allow every
-  inline script, because Starlight writes some; `src/lib/after-build.mjs` adds
-  a `<meta>` policy to each built page that allows only the ones it was built
-  with, by hash. A blocked script fails in the browser's console and nowhere
+- **A policy for its scripts.** `src/lib/after-build.mjs` adds a `<meta>`
+  policy to each built page that allows only the inline scripts it was built
+  with, by hash. GitHub Pages sends no policy of its own, and one sent for the
+  whole site would have to allow every inline script, because Starlight writes
+  some. A blocked script fails in the browser's console and nowhere
   else, so after a Starlight upgrade or a new inline script, try the search,
   the theme, the language list, the tabs, a copy button and the menu on the
   built site (`pnpm run preview`; `pnpm run dev` has no policy). An inline
@@ -220,8 +221,11 @@ with a question more or less than its page, and on a `SPEAKABLE` selector that
 finds no text. It also fails when the two landing pages differ in a node they
 share, when another page says something else of one, and on a page that has the
 software's former identifier, `https://docs.jmrp.io/arcane-mcp/#software`: it is
-`https://github.com/jmrplens/arcane-mcp#software`. It does not judge what a search
-engine makes of it: for that, paste a page in
+`https://github.com/jmrplens/arcane-mcp#software`. That is a name, not a link.
+It kept the repository's former address when the project moved, because
+`person.jsonld` and the list of projects say it too: `SOFTWARE` in
+`structured-data.mjs` changes when they do. The check does not judge what a
+search engine makes of the graph: for that, paste a page in
 [validator.schema.org](https://validator.schema.org/).
 
 ## Checks
@@ -252,6 +256,14 @@ through `indexnow.json`, a file each deploy publishes with a digest of every
 page in the sitemap. The digest is of the page's Markdown twin without its
 date, so a new asset or a change in the maintainer's document sends nothing.
 With no live file to compare with, every page is sent.
+
+The key is in two places with one value: the repository secret `INDEXNOW_KEY`,
+and the file `public/<key>.txt`, named after the key and with the key as its
+only text. The script gives IndexNow the file's address inside the site
+(`https://getarcaneapp.github.io/mcp/<key>.txt`), which covers the pages below
+`/mcp/`. Without the secret nothing is sent, and without the file IndexNow
+refuses what is sent. How to set both is in
+[docs/repository-settings.md](../docs/repository-settings.md#pages-and-environments).
 
 A refusal is a warning on the run and never fails the deploy. The next run does
 not send that list again, nor the one of a run cancelled after its deploy; to

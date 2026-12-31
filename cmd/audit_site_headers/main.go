@@ -21,7 +21,7 @@ const toolName = "audit_site_headers"
 
 // defaultSiteURL is the published documentation site's root, judged with
 // defaultDeepURL when no -url is given.
-const defaultSiteURL = "https://docs.jmrp.io/arcane-mcp/"
+const defaultSiteURL = "https://getarcaneapp.github.io/mcp/"
 
 // defaultDeepURL is a page below the root (a generated one, so it is not
 // renamed by hand), judged so a rule scoped to the root alone shows.

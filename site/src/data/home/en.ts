@@ -13,42 +13,42 @@ export const en: HomeContent = {
 			{
 				value: "{actions}",
 				label: "actions in the catalog",
-				href: "/arcane-mcp/reference/tools/",
+				href: "/mcp/reference/tools/",
 			},
 			{
 				value: "{domains}",
 				label: "domains, from containers to backups",
-				href: "/arcane-mcp/reference/tools/",
+				href: "/mcp/reference/tools/",
 			},
 			{
 				value: "{tools.dynamic}",
 				label: "tools a client loads by default",
-				href: "/arcane-mcp/tool-surfaces/#dynamic-default",
+				href: "/mcp/tool-surfaces/#dynamic-default",
 			},
 			{
 				value: "~{tokens.dynamic}",
 				label: "tokens those tools take in the context",
-				href: "/arcane-mcp/tool-surfaces/",
+				href: "/mcp/tool-surfaces/",
 			},
 			{
 				value: "{routes.operations}",
 				label: "operations of Arcane's API covered",
-				href: "/arcane-mcp/architecture/#parity-checks",
+				href: "/mcp/architecture/#parity-checks",
 			},
 			{
 				value: "{e2e.covered}",
 				label: "actions checked live on every surface",
-				href: "/arcane-mcp/testing/e2e-coverage/",
+				href: "/mcp/testing/e2e-coverage/",
 			},
 			{
 				value: "{resources}",
 				label: "resources and resource templates",
-				href: "/arcane-mcp/reference/resources/",
+				href: "/mcp/reference/resources/",
 			},
 			{
 				value: "{prompts}",
 				label: "prompts for everyday workflows",
-				href: "/arcane-mcp/reference/prompts/",
+				href: "/mcp/reference/prompts/",
 			},
 		],
 		note: 'Counted from the code, for Arcane {arcane}. The tokens are an estimate and cover the tool definitions only. The live check is the run recorded on {e2e.date} against Arcane {e2e.arcane}.',
@@ -64,15 +64,15 @@ export const en: HomeContent = {
 			items: [
 				"People who run their Docker hosts with Arcane and would rather ask why a container keeps restarting than open five tabs.",
 				"Anyone who already uses an MCP client and wants it to reach containers, images, Compose projects, Swarm, registries, GitOps and backups.",
-				'Teams that want <a href="/arcane-mcp/operations/http-deployment/">one shared server</a> where each person acts with their own Arcane key.',
+				'Teams that want <a href="/mcp/operations/http-deployment/">one shared server</a> where each person acts with their own Arcane key.',
 			],
 		},
 		isNot: {
 			title: "What it is not",
 			items: [
-				"Not an Arcane product. It is an independent community project, not affiliated with or endorsed by the Arcane project. Arcane and Docker are names of their respective owners.",
+				"Not a part of the Arcane server. It is a separate program in the Arcane organization on GitHub, maintained by José M. Requena Plens, with its own releases. Arcane and Docker are names of their respective owners.",
 				"Not a way around permissions. Arcane applies the roles of the key's user to every request.",
-				'Not a telemetry source. Data moves only between your client, the server and your Arcane (<a href="/arcane-mcp/privacy/">Privacy</a>).',
+				'Not a telemetry source. Data moves only between your client, the server and your Arcane (<a href="/mcp/privacy/">Privacy</a>).',
 			],
 		},
 	},
@@ -81,7 +81,7 @@ export const en: HomeContent = {
 		lead: "One command to connect it, plain sentences after that.",
 		install: {
 			title: "Connect it to Claude Code",
-			note: 'With Docker there is nothing to install. <code>--env</code> leaves the key in your shell history: <a href="/arcane-mcp/install/clients/#claude-code">Client setup</a> shows how to avoid that, and has the entry for every other client.',
+			note: 'With Docker there is nothing to install. <code>--env</code> leaves the key in your shell history: <a href="/mcp/install/clients/#claude-code">Client setup</a> shows how to avoid that, and has the entry for every other client.',
 			code: String.raw`claude mcp add arcane \
   --env ARCANE_URL=https://arcane.example.com \
   --env ARCANE_API_KEY=arc_... \
@@ -90,7 +90,7 @@ export const en: HomeContent = {
 		},
 		ask: {
 			title: "Then ask",
-			note: 'From the <a href="/arcane-mcp/use-cases/">use cases</a>: the request, and what a correct answer does with it.',
+			note: 'From the <a href="/mcp/use-cases/">use cases</a>: the request, and what a correct answer does with it.',
 			headers: ["You say", "What happens"],
 			rows: [
 				[
@@ -139,7 +139,7 @@ export const en: HomeContent = {
 				when: "Clients where you allow or approve tools one by one, and that can hold a list this long.",
 			},
 		],
-		note: 'Tokens are what the tool definitions take in the model\'s context, estimated and rounded. <a href="/arcane-mcp/tool-surfaces/#how-to-choose">How to choose</a> compares the three.',
+		note: 'Tokens are what the tool definitions take in the model\'s context, estimated and rounded. <a href="/mcp/tool-surfaces/#how-to-choose">How to choose</a> compares the three.',
 	},
 	safety: {
 		title: "Safe where it matters",
@@ -150,10 +150,10 @@ export const en: HomeContent = {
 			{ value: "{kinds.destructive}", label: "can delete or replace something" },
 		],
 		items: [
-			'<strong>Destructive calls wait for approval.</strong> They need <code>confirm: true</code>, or your answer in a client that can ask you (<a href="/arcane-mcp/safety/#confirmation-of-destructive-actions">Safety</a>).',
-			'<strong><a href="/arcane-mcp/safety/#read-only-mode">Read-only mode</a></strong> removes every action that changes anything.',
-			'<strong><a href="/arcane-mcp/safety/#safe-mode">Safe mode</a></strong> answers a change with a preview of the request instead of sending it.',
-			'<strong><a href="/arcane-mcp/safety/#exclusions">Exclusions</a></strong> hide the actions or domains you choose. What still runs without asking is listed in <a href="/arcane-mcp/known-limits/">Known limits</a>.',
+			'<strong>Destructive calls wait for approval.</strong> They need <code>confirm: true</code>, or your answer in a client that can ask you (<a href="/mcp/safety/#confirmation-of-destructive-actions">Safety</a>).',
+			'<strong><a href="/mcp/safety/#read-only-mode">Read-only mode</a></strong> removes every action that changes anything.',
+			'<strong><a href="/mcp/safety/#safe-mode">Safe mode</a></strong> answers a change with a preview of the request instead of sending it.',
+			'<strong><a href="/mcp/safety/#exclusions">Exclusions</a></strong> hide the actions or domains you choose. What still runs without asking is listed in <a href="/mcp/known-limits/">Known limits</a>.',
 		],
 	},
 	checked: {
@@ -162,11 +162,11 @@ export const en: HomeContent = {
 		items: [
 			{
 				title: "1:1 with the API",
-				body: 'Each of the {routes.operations} operations, and {routes.extra} more routes Arcane serves outside its OpenAPI document, maps to an action. The ones left out, such as the SCIM routes only an identity provider can call and the web addresses a plugin serves itself, are listed with a reason, and <a href="/arcane-mcp/architecture/#parity-checks">an audit in CI</a> fails on any other.',
+				body: 'Each of the {routes.operations} operations, and {routes.extra} more routes Arcane serves outside its OpenAPI document, maps to an action. The ones left out, such as the SCIM routes only an identity provider can call and the web addresses a plugin serves itself, are listed with a reason, and <a href="/mcp/architecture/#parity-checks">an audit in CI</a> fails on any other.',
 			},
 			{
 				title: "Tested against live servers",
-				body: 'Every scenario runs on the three surfaces against disposable Arcane managers and agents, a Swarm and a Podman host. The last recorded run checked {e2e.covered} of {e2e.actions} actions on all three (<a href="/arcane-mcp/testing/e2e-coverage/">coverage</a>).',
+				body: 'Every scenario runs on the three surfaces against disposable Arcane managers and agents, a Swarm and a Podman host. The last recorded run checked {e2e.covered} of {e2e.actions} actions on all three (<a href="/mcp/testing/e2e-coverage/">coverage</a>).',
 			},
 			{
 				title: "Schemas from the source",
@@ -174,7 +174,7 @@ export const en: HomeContent = {
 			},
 			{
 				title: "Streams become answers",
-				body: 'Logs, stats, events and terminals are read for a limited time and return what arrived. Image pulls and project deployments are followed to the end (<a href="/arcane-mcp/streams-and-files/">Streams and files</a>).',
+				body: 'Logs, stats, events and terminals are read for a limited time and return what arrived. Image pulls and project deployments are followed to the end (<a href="/mcp/streams-and-files/">Streams and files</a>).',
 			},
 		],
 	},
@@ -185,24 +185,24 @@ export const en: HomeContent = {
 			{
 				title: "Install it",
 				body: "A release binary, Homebrew, Docker, npm, PyPI, NuGet or the Claude Desktop extension: whichever your machine already has.",
-				href: "/arcane-mcp/install/overview/",
+				href: "/mcp/install/overview/",
 				link: "Compare the channels",
 			},
 			{
 				title: "Point it at Arcane",
 				body: "The address of your server and an API key are the whole configuration.",
 				code: "ARCANE_URL=https://arcane.example\nARCANE_API_KEY=arc_...",
-				href: "/arcane-mcp/getting-started/",
+				href: "/mcp/getting-started/",
 				link: "Getting started",
 			},
 			{
 				title: "Choose its limits",
 				body: "Start by looking only, and open it up when you trust it. One variable each.",
 				code: "ARCANE_MCP_READ_ONLY=true\nARCANE_MCP_TOOL_SURFACE=dynamic",
-				href: "/arcane-mcp/configuration/",
+				href: "/mcp/configuration/",
 				link: "Configuration",
 			},
 		],
-		more: 'Questions first? See the <a href="/arcane-mcp/faq/">FAQ</a>, or browse <a href="/arcane-mcp/reference/tools/">every action</a>, with its parameters and the Arcane route it calls.',
+		more: 'Questions first? See the <a href="/mcp/faq/">FAQ</a>, or browse <a href="/mcp/reference/tools/">every action</a>, with its parameters and the Arcane route it calls.',
 	},
 };

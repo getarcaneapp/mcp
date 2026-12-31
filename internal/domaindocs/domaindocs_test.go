@@ -29,8 +29,8 @@ func realCatalog(t *testing.T) *actioncatalog.Catalog {
 
 // written is a valid overview of the container domain.
 const written = `{
-	"overview": {"en": ["Containers, from ` + "`container.list`" + `. See [Projects](/arcane-mcp/reference/tools/project/)."],
-	              "es": ["Contenedores, de ` + "`container.list`" + `. Consulta [Proyectos](/arcane-mcp/es/reference/tools/project/)."]},
+	"overview": {"en": ["Containers, from ` + "`container.list`" + `. See [Projects](/mcp/reference/tools/project/)."],
+	              "es": ["Contenedores, de ` + "`container.list`" + `. Consulta [Proyectos](/mcp/es/reference/tools/project/)."]},
 	"questions": {"en": ["One?", "Two?", "Three?"], "es": ["¿Una?", "¿Dos?", "¿Tres?"]}
 }`
 
@@ -102,12 +102,12 @@ func TestLoadOverviews_Rules(t *testing.T) {
 		{"no such action", map[string]string{"domains/container.json": "{\"overview\": {\"en\": [\"`container.fly`\"], \"es\": [\"`container.fly`\"]}, \"questions\": {\"en\": " + q3en + ", \"es\": " + q3es + "}}"}, "en names container.fly, which is not an action"},
 		{"second action missing", map[string]string{"domains/container.json": "{\"overview\": {\"en\": [\"`container.list` then `container.fly`\"], \"es\": [\"`container.list` y `container.fly`\"]}, \"questions\": {\"en\": " + q3en + ", \"es\": " + q3es + "}}"}, "en names container.fly, which is not an action"},
 		{"different second actions", map[string]string{"domains/container.json": "{\"overview\": {\"en\": [\"`container.list` then `container.get`\"], \"es\": [\"`container.list` y `container.kill`\"]}, \"questions\": {\"en\": " + q3en + ", \"es\": " + q3es + "}}"}, "the English text names [container.get container.list] and the Spanish [container.kill container.list]"},
-		{"second link of the other language", map[string]string{"domains/container.json": `{"overview": {"en": ["[A](/arcane-mcp/faq/) [B](/arcane-mcp/es/faq/)"], "es": ["[A](/arcane-mcp/es/faq/)"]}, "questions": {"en": ` + q3en + `, "es": ` + q3es + `}}`}, "en links /arcane-mcp/es/faq/, a page of the other language"},
+		{"second link of the other language", map[string]string{"domains/container.json": `{"overview": {"en": ["[A](/mcp/faq/) [B](/mcp/es/faq/)"], "es": ["[A](/mcp/es/faq/)"]}, "questions": {"en": ` + q3en + `, "es": ` + q3es + `}}`}, "en links /mcp/es/faq/, a page of the other language"},
 		{"different actions", map[string]string{"domains/container.json": "{\"overview\": {\"en\": [\"`container.list`\"], \"es\": [\"`container.get`\"]}, \"questions\": {\"en\": " + q3en + ", \"es\": " + q3es + "}}"}, "the English text names [container.list] and the Spanish [container.get]"},
-		{"Spanish link in English", map[string]string{"domains/container.json": `{"overview": {"en": ["[P](/arcane-mcp/es/faq/)"], "es": ["[P](/arcane-mcp/es/faq/)"]}, "questions": {"en": ` + q3en + `, "es": ` + q3es + `}}`}, "en links /arcane-mcp/es/faq/, a page of the other language"},
-		{"English link in Spanish", map[string]string{"domains/container.json": `{"overview": {"en": ["[P](/arcane-mcp/faq/)"], "es": ["[P](/arcane-mcp/faq/)"]}, "questions": {"en": ` + q3en + `, "es": ` + q3es + `}}`}, "es links /arcane-mcp/faq/, a page of the other language"},
-		{"link to no domain", map[string]string{"domains/container.json": `{"overview": {"en": ["[P](/arcane-mcp/reference/tools/nope/)"], "es": ["[P](/arcane-mcp/es/reference/tools/nope/)"]}, "questions": {"en": ` + q3en + `, "es": ` + q3es + `}}`}, "en links the reference page of nope, which is not a domain"},
-		{"link to the index", map[string]string{"domains/container.json": `{"overview": {"en": ["[P](/arcane-mcp/reference/tools/#x)"], "es": ["[P](/arcane-mcp/es/reference/tools/)"]}, "questions": {"en": ` + q3en + `, "es": ` + q3es + `}}`}, ""},
+		{"Spanish link in English", map[string]string{"domains/container.json": `{"overview": {"en": ["[P](/mcp/es/faq/)"], "es": ["[P](/mcp/es/faq/)"]}, "questions": {"en": ` + q3en + `, "es": ` + q3es + `}}`}, "en links /mcp/es/faq/, a page of the other language"},
+		{"English link in Spanish", map[string]string{"domains/container.json": `{"overview": {"en": ["[P](/mcp/faq/)"], "es": ["[P](/mcp/faq/)"]}, "questions": {"en": ` + q3en + `, "es": ` + q3es + `}}`}, "es links /mcp/faq/, a page of the other language"},
+		{"link to no domain", map[string]string{"domains/container.json": `{"overview": {"en": ["[P](/mcp/reference/tools/nope/)"], "es": ["[P](/mcp/es/reference/tools/nope/)"]}, "questions": {"en": ` + q3en + `, "es": ` + q3es + `}}`}, "en links the reference page of nope, which is not a domain"},
+		{"link to the index", map[string]string{"domains/container.json": `{"overview": {"en": ["[P](/mcp/reference/tools/#x)"], "es": ["[P](/mcp/es/reference/tools/)"]}, "questions": {"en": ` + q3en + `, "es": ` + q3es + `}}`}, ""},
 		{"another language", map[string]string{"domains/container.json": `{"overview": {"en": ["x"], "es": ["x"], "fr": ["x"]}, "questions": {"en": ` + q3en + `, "es": ` + q3es + `, "de": []}}`}, "overview.fr is not a language of the site"},
 		{"another language of questions", map[string]string{"domains/container.json": `{"overview": {"en": ["x"], "es": ["x"]}, "questions": {"en": ` + q3en + `, "es": ` + q3es + `, "de": []}}`}, "questions.de is not a language of the site"},
 	}

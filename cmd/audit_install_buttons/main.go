@@ -33,7 +33,7 @@
 //
 //   - the same arguments in every button;
 //
-//   - .mcpb links that download from https://github.com/jmrplens/arcane-mcp/releases/
+//   - .mcpb links that download from https://github.com/getarcaneapp/mcp/releases/
 //     a bundle server.json declares.
 //
 //     go run ./cmd/audit_install_buttons        # make check
@@ -114,7 +114,7 @@ var clients = map[string]struct {
 }
 
 // releasePrefix is where every .mcpb download must point.
-var releasePrefix = regexp.MustCompile(`^https://github\.com/jmrplens/arcane-mcp/releases/(?:latest/download|download/v\d+\.\d+\.\d+)/([A-Za-z0-9._-]+\.mcpb)$`)
+var releasePrefix = regexp.MustCompile(`^https://github\.com/getarcaneapp/mcp/releases/(?:latest/download|download/v\d+\.\d+\.\d+)/([A-Za-z0-9._-]+\.mcpb)$`)
 
 var scanRoots = []string{"README.md", "llms-install.md", "docs", "site/src"}
 
@@ -204,7 +204,7 @@ func audit(root string) (problems []string, buttons []button, err error) {
 		m := releasePrefix.FindStringSubmatch(l.url)
 		switch {
 		case m == nil:
-			problems = append(problems, fmt.Sprintf("%s: %s is not a download from https://github.com/jmrplens/arcane-mcp/releases/", l.where, l.url))
+			problems = append(problems, fmt.Sprintf("%s: %s is not a download from https://github.com/getarcaneapp/mcp/releases/", l.where, l.url))
 		case !f.bundles[m[1]]:
 			problems = append(problems, fmt.Sprintf("%s: links %s, which server.json does not declare as a bundle", l.where, m[1]))
 		}

@@ -3,7 +3,7 @@ title: Extensión de Claude Desktop
 description: Instala arcane-mcp en Claude Desktop con su extensión de escritorio .mcpb —qué paquete elegir, el formulario de ajustes, notas por plataforma, cómo verificar el paquete y cómo actualizarlo o quitarlo.
 ---
 
-La extensión de Claude Desktop empaqueta el binario de la versión con un manifiesto que lee Claude Desktop, así que el servidor se instala desde un único fichero y se configura con un formulario, sin editar JSON. Cada versión adjunta cuatro paquetes a su versión de GitHub. [Instalación](/arcane-mcp/es/install/overview/) compara los canales.
+La extensión de Claude Desktop empaqueta el binario de la versión con un manifiesto que lee Claude Desktop, así que el servidor se instala desde un único fichero y se configura con un formulario, sin editar JSON. Cada versión adjunta cuatro paquetes a su versión de GitHub. [Instalación](/mcp/es/install/overview/) compara los canales.
 
 ## Requisitos
 
@@ -22,7 +22,7 @@ Un paquete por sistema declara solo su propio sistema, así que Claude Desktop l
 
 ## Instalar
 
-1. Descarga el paquete de tu sistema desde la [última versión](https://github.com/jmrplens/arcane-mcp/releases/latest).
+1. Descarga el paquete de tu sistema desde la [última versión](https://github.com/getarcaneapp/mcp/releases/latest).
 2. Ábrelo con Claude Desktop: haz doble clic en el fichero o arrástralo a **Settings → Extensions**.
 3. Revisa lo que pide la extensión e instálala; después rellena los ajustes (abajo) y actívala.
 
@@ -36,33 +36,34 @@ Un paquete por sistema declara solo su propio sistema, así que Claude Desktop l
 | Tool surface | `ARCANE_MCP_TOOL_SURFACE` | `dynamic` |
 | Read-only mode | `ARCANE_MCP_READ_ONLY` | desactivado |
 | Safe mode | `ARCANE_MCP_SAFE_MODE` | desactivado |
-| CA certificate file (la ruta absoluta de un fichero PEM, para un Arcane con un [certificado privado o autofirmado](/arcane-mcp/es/configuration/#un-certificado-privado-o-autofirmado)) | `ARCANE_CA_CERT` | vacío |
+| CA certificate file (la ruta absoluta de un fichero PEM, para un Arcane con un [certificado privado o autofirmado](/mcp/es/configuration/#un-certificado-privado-o-autofirmado)) | `ARCANE_CA_CERT` | vacío |
 | Skip TLS verification (desaconsejado: usa el fichero de certificado) | `ARCANE_SKIP_TLS_VERIFY` | desactivado |
 | Log level | `ARCANE_MCP_LOG_LEVEL` | `info` |
 | Icons | `ARCANE_MCP_ICONS` | activado |
 | Output schemas | `ARCANE_MCP_OUTPUT_SCHEMAS` | activado |
 
-Cada ajuste llega al servidor como su variable de entorno, y un campo vacío cuenta como no definido, así que el servidor usa el valor por defecto. Los ajustes que no ofrece el formulario (exclusiones, plazos, elicitación) mantienen sus valores por defecto; [Configuración](/arcane-mcp/es/configuration/) los describe todos. Los logs del servidor van al log MCP de Claude Desktop para la extensión.
+Cada ajuste llega al servidor como su variable de entorno, y un campo vacío cuenta como no definido, así que el servidor usa el valor por defecto. Los ajustes que no ofrece el formulario (exclusiones, plazos, elicitación) mantienen sus valores por defecto; [Configuración](/mcp/es/configuration/) los describe todos. Los logs del servidor van al log MCP de Claude Desktop para la extensión.
 
 ## Notas por plataforma
 
 - **Linux:** el lanzador (`server/linux/launch.sh`, ejecutado con `/bin/sh`) elige `arcane-mcp-linux-amd64` o `arcane-mcp-linux-arm64` según `uname -m`, restaura el bit de ejecución del binario si el host lo ha perdido y lo dice en el log MCP cuando el tipo de máquina no está soportado o el directorio de la extensión está montado con `noexec`.
-- **Windows en Arm:** el paquete lleva el ejecutable x64, que Windows ejecuta con emulación. Para un binario arm64 nativo, usa el [binario publicado](/arcane-mcp/es/install/binary/) con una entrada manual, o [winget](/arcane-mcp/es/install/winget/) cuando esté disponible.
+- **Windows en Arm:** el paquete lleva el ejecutable x64, que Windows ejecuta con emulación. Para un binario arm64 nativo, usa el [binario publicado](/mcp/es/install/binary/) con una entrada manual, o [winget](/mcp/es/install/winget/) cuando esté disponible.
 
 ## Fijar una versión
 
-Cada paquete es la versión de la publicación a la que va adjunto: guarda el fichero de la versión que quieras, o descárgalo de la página de esa versión (`https://github.com/jmrplens/arcane-mcp/releases/tag/vX.Y.Z`).
+Cada paquete es la versión de la publicación a la que va adjunto: guarda el fichero de la versión que quieras, o descárgalo de la página de esa versión (`https://github.com/getarcaneapp/mcp/releases/tag/vX.Y.Z`).
 
 ## Verificarlo
 
-Los paquetes se construyen después de firmar `checksums.txt`, así que no están en él. La entrada del MCP Registry fija los tres paquetes por sistema con su SHA-256, y cada paquete tiene su propia atestación de procedencia de compilación:
+Los paquetes se construyen después de firmar `checksums.txt`, así que no están en él. La entrada del MCP Registry fija los tres paquetes por sistema con su SHA-256, y cada paquete tiene su propia atestación de procedencia de compilación, en el `arcane-mcp.intoto.jsonl` de la versión:
 
 ```bash
-gh attestation verify arcane-mcp-darwin.mcpb --repo jmrplens/arcane-mcp \
-  --signer-workflow jmrplens/arcane-mcp/.github/workflows/release.yml
+curl -fLO https://github.com/getarcaneapp/mcp/releases/download/vX.Y.Z/arcane-mcp.intoto.jsonl
+gh attestation verify arcane-mcp-darwin.mcpb --bundle arcane-mcp.intoto.jsonl \
+  --repo jmrplens/arcane-mcp --signer-workflow jmrplens/arcane-mcp/.github/workflows/release.yml
 ```
 
-Consulta [Verificar una versión](/arcane-mcp/es/operations/security/#verificar-una-versión).
+`jmrplens/arcane-mcp` firmó las versiones hasta la 3.2.0; para una posterior, escribe `getarcaneapp/mcp`. Consulta [Verificar una versión](/mcp/es/operations/security/#verificar-una-versión).
 
 ## Actualizar y desinstalar
 

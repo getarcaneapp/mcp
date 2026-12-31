@@ -5,7 +5,7 @@
   "display_name": "Arcane MCP Server",
   "version": "3.2.0",
   "description": "Manage Docker through Arcane from Claude: containers, Compose projects, images, volumes, networks and Swarm.",
-  "long_description": "Exposes every capability of Arcane, the Docker management UI, as MCP tools: each Arcane API operation is one catalog action, from containers, images and Compose projects to volumes, networks, Swarm, environments, registries, templates and settings.\n\nBy default it serves a low-token dynamic surface (two find/execute tools); a meta surface (one tool per domain) and an individual surface (one tool per action) can be chosen in the extension settings. Destructive actions need confirm: true, or your answer in a client with MCP elicitation, and read-only and safe (preview) modes are available.\n\nThe extension talks only to the Arcane server you configure. It sends no telemetry and stores nothing.\n\nAn independent community project, not affiliated with or endorsed by the Arcane project.",
+  "long_description": "Exposes every capability of Arcane, the Docker management UI, as MCP tools: each Arcane API operation is one catalog action, from containers, images and Compose projects to volumes, networks, Swarm, environments, registries, templates and settings.\n\nBy default it serves a low-token dynamic surface (two find/execute tools); a meta surface (one tool per domain) and an individual surface (one tool per action) can be chosen in the extension settings. Destructive actions need confirm: true, or your answer in a client with MCP elicitation, and read-only and safe (preview) modes are available.\n\nThe extension talks only to the Arcane server you configure. It sends no telemetry and stores nothing.\n\nThe project is in the Arcane organization on GitHub. José M. Requena Plens maintains it, and it has its own releases, apart from Arcane's.",
   "author": {
     "name": "José M. Requena Plens",
     "email": "mail@jmrp.eu",
@@ -13,11 +13,11 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/jmrplens/arcane-mcp"
+    "url": "https://github.com/getarcaneapp/mcp"
   },
-  "homepage": "https://docs.jmrp.io/arcane-mcp/",
-  "documentation": "https://docs.jmrp.io/arcane-mcp/",
-  "support": "https://github.com/jmrplens/arcane-mcp/issues",
+  "homepage": "https://getarcaneapp.github.io/mcp/",
+  "documentation": "https://getarcaneapp.github.io/mcp/",
+  "support": "https://github.com/getarcaneapp/mcp/issues",
   "icon": "icon.png",
   "server": {
     "type": "binary",
@@ -74,7 +74,7 @@
   ],
   "license": "BSD-3-Clause",
   "privacy_policies": [
-    "https://github.com/jmrplens/arcane-mcp/blob/main/PRIVACY.md"
+    "https://github.com/getarcaneapp/mcp/blob/main/PRIVACY.md"
   ],
   "compatibility": {
     "claude_desktop": ">=0.10.0",

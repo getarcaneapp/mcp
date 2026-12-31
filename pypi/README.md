@@ -2,7 +2,7 @@
 
 A [Model Context Protocol](https://modelcontextprotocol.io/) server that exposes every capability of [Arcane](https://github.com/getarcaneapp/arcane), the Docker management UI, as MCP tools: containers, images, Compose projects, volumes, networks, Swarm, environments, registries, templates and more.
 
-An independent community project, not affiliated with or endorsed by the Arcane project.
+The project is in the Arcane organization on GitHub. José M. Requena Plens maintains it, and it has its own releases, apart from Arcane's.
 
 This package carries the prebuilt static `arcane-mcp` binary in one wheel per platform (Linux, glibc or musl, macOS and Windows, on x86-64 and arm64), the way `ruff` and `uv` ship theirs: the installer picks the wheel for your system and puts the binary on your `PATH` as the `arcane-mcp` command. Nothing is compiled and nothing is downloaded at install time.
 
@@ -47,20 +47,20 @@ The `arcane-mcp` command a wheel installs is the release binary byte for byte (l
 
 ```bash
 # pip, pipx or uv tool install: the command on your PATH is the binary
-gh attestation verify "$(command -v arcane-mcp)" -R jmrplens/arcane-mcp \
-  --signer-workflow jmrplens/arcane-mcp/.github/workflows/release.yml
+gh attestation verify "$(command -v arcane-mcp)" -R getarcaneapp/mcp \
+  --signer-workflow getarcaneapp/mcp/.github/workflows/release.yml
 
 # uvx: the binary sits in uv's cache, and the package says where
 gh attestation verify "$(uvx --from jmrplens-arcane-mcp python -c 'import arcane_mcp; print(arcane_mcp.find_binary())')" \
-  -R jmrplens/arcane-mcp --signer-workflow jmrplens/arcane-mcp/.github/workflows/release.yml
+  -R getarcaneapp/mcp --signer-workflow getarcaneapp/mcp/.github/workflows/release.yml
 ```
 
 Each file on PyPI also carries PyPI's own publish attestation (PEP 740), shown on its page.
 
 ## Links
 
-- Documentation and every setting: <https://docs.jmrp.io/arcane-mcp/>
-- Source, issues and releases: <https://github.com/jmrplens/arcane-mcp>
-- Privacy: no telemetry, nothing stored; data goes only between your client, the server and your Arcane (<https://github.com/jmrplens/arcane-mcp/blob/main/PRIVACY.md>)
+- Documentation and every setting: <https://getarcaneapp.github.io/mcp/>
+- Source, issues and releases: <https://github.com/getarcaneapp/mcp>
+- Privacy: no telemetry, nothing stored; data goes only between your client, the server and your Arcane (<https://github.com/getarcaneapp/mcp/blob/main/PRIVACY.md>)
 
 BSD-3-Clause licensed.

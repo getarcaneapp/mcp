@@ -3,7 +3,7 @@ title: go install
 description: "Compila arcane-mcp desde su módulo de Go con go install: requisitos, la ruta del módulo, dónde queda el binario, una entrada de cliente, fijar la versión, lo que no lleva y cómo actualizarlo."
 ---
 
-`go install` descarga el módulo y compila el servidor en tu máquina. El resultado es el mismo programa que el binario de la versión, pero compilado por tu toolchain y no por el flujo de publicación, así que no lleva firma ni atestación, y la versión que comunica sale del módulo de Go y no de la compilación de la versión. `@latest` apunta a la etiqueta de versión más reciente. [Instalación](/arcane-mcp/es/install/overview/) compara los canales.
+`go install` descarga el módulo y compila el servidor en tu máquina. El resultado es el mismo programa que el binario de la versión, pero compilado por tu toolchain y no por el flujo de publicación, así que no lleva firma ni atestación, y la versión que comunica sale del módulo de Go y no de la compilación de la versión. `@latest` apunta a la etiqueta de versión más reciente. [Instalación](/mcp/es/install/overview/) compara los canales.
 
 ## Requisitos
 
@@ -40,7 +40,7 @@ Usa la ruta absoluta: un cliente arrancado desde el escritorio no ve el `PATH` d
 }
 ```
 
-La entrada de cada cliente está en [Configuración de clientes](/arcane-mcp/es/install/clients/).
+La entrada de cada cliente está en [Configuración de clientes](/mcp/es/install/clients/).
 
 ## Fijar una versión
 
@@ -48,8 +48,8 @@ Indica una etiqueta de versión en lugar de `latest`: `go install github.com/jmr
 
 ## Verificarlo
 
-El toolchain de Go comprueba el código del módulo contra la base de datos de sumas de comprobación de Go (`sum.golang.org`), así que compilas lo mismo que cualquier otro usuario de esa versión. El binario, en cambio, es tuyo: las firmas y atestaciones de [Verificar una versión](/arcane-mcp/es/operations/security/#verificar-una-versión) cubren los binarios del flujo de publicación, no una compilación local. Para el binario firmado, usa el [binario publicado](/arcane-mcp/es/install/binary/) o un gestor de paquetes.
+El toolchain de Go comprueba el código del módulo contra la base de datos de sumas de comprobación de Go (`sum.golang.org`), así que compilas lo mismo que cualquier otro usuario de esa versión. El binario, en cambio, es tuyo: las firmas y atestaciones de [Verificar una versión](/mcp/es/operations/security/#verificar-una-versión) cubren los binarios del flujo de publicación, no una compilación local. Para el binario firmado, usa el [binario publicado](/mcp/es/install/binary/) o un gestor de paquetes.
 
 ## Actualizar y desinstalar
 
-Vuelve a ejecutar el mismo `go install …@latest` para actualizar; borra `$(go env GOPATH)/bin/arcane-mcp` (o el de `GOBIN`) para desinstalar. Para compilar desde un clon, consulta [Puesta en marcha](/arcane-mcp/es/getting-started/#compilar-desde-el-código-fuente).
+Vuelve a ejecutar el mismo `go install …@latest` para actualizar; borra `$(go env GOPATH)/bin/arcane-mcp` (o el de `GOBIN`) para desinstalar. Para compilar desde un clon, consulta [Puesta en marcha](/mcp/es/getting-started/#compilar-desde-el-código-fuente).

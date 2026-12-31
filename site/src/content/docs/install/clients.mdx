@@ -5,7 +5,7 @@ description: The arcane-mcp entry for Claude Desktop, Claude Code, VS Code, Curs
 
 import { Tabs, TabItem, Aside } from "@astrojs/starlight/components";
 
-Every MCP client starts or reaches the same server. What changes from one client to the next is the file it reads, the key it keeps servers under, how it passes environment variables and headers, and whether it can ask the user a question in the middle of a call. This page has the entry for each client in each of the three ways to run arcane-mcp. [Getting started](/arcane-mcp/getting-started/) takes you from an Arcane API key to the first prompt; every setting named here is in [Configuration](/arcane-mcp/configuration/).
+Every MCP client starts or reaches the same server. What changes from one client to the next is the file it reads, the key it keeps servers under, how it passes environment variables and headers, and whether it can ask the user a question in the middle of a call. This page has the entry for each client in each of the three ways to run arcane-mcp. [Getting started](/mcp/getting-started/) takes you from an Arcane API key to the first prompt; every setting named here is in [Configuration](/mcp/configuration/).
 
 ## Three ways to run it
 
@@ -17,8 +17,8 @@ Every MCP client starts or reaches the same server. What changes from one client
 
 Before you pick an entry:
 
-- **The binary** comes from any channel on [Installation](/arcane-mcp/install/overview/) (the release binary, Homebrew, npm, PyPI, NuGet, `go install`), or from a build as in [Getting started](/arcane-mcp/getting-started/#build-from-source). Give clients its absolute path: desktop applications do not inherit your shell's `PATH`. With `npx`, `uvx` or `dnx`, the command and arguments are on that channel's page ([npm](/arcane-mcp/install/npm/), [PyPI](/arcane-mcp/install/pypi/), [NuGet](/arcane-mcp/install/nuget/)) and the environment below stays the same.
-- **The Docker image** is `ghcr.io/jmrplens/arcane-mcp`, published for `linux/amd64` and `linux/arm64` by the release workflow on every version tag (`X.Y.Z`, `X.Y` and `latest`; see [Docker](/arcane-mcp/install/docker/)); pin a version tag where you can. It serves stdio unless `ARCANE_MCP_HTTP_ADDR` is set. In a stdio entry:
+- **The binary** comes from any channel on [Installation](/mcp/install/overview/) (the release binary, Homebrew, npm, PyPI, NuGet, `go install`), or from a build as in [Getting started](/mcp/getting-started/#build-from-source). Give clients its absolute path: desktop applications do not inherit your shell's `PATH`. With `npx`, `uvx` or `dnx`, the command and arguments are on that channel's page ([npm](/mcp/install/npm/), [PyPI](/mcp/install/pypi/), [NuGet](/mcp/install/nuget/)) and the environment below stays the same.
+- **The Docker image** is `ghcr.io/jmrplens/arcane-mcp`, published for `linux/amd64` and `linux/arm64` by the release workflow on every version tag (`X.Y.Z`, `X.Y` and `latest`; see [Docker](/mcp/install/docker/)); pin a version tag where you can. It serves stdio unless `ARCANE_MCP_HTTP_ADDR` is set. In a stdio entry:
   - keep `-i` (the protocol travels over standard input) and never add `-t` or `-d`;
   - `-e NAME` with no value forwards that variable from the environment the client starts `docker` with, so the entry's `env` block carries the values and the arguments only carry the names. Every extra setting (`ARCANE_MCP_TOOL_SURFACE`, `ARCANE_MCP_READ_ONLY`…) needs both its own `-e NAME` and a value in `env`;
   - `ARCANE_URL` must be reachable from inside the container. `localhost` there is the container itself: use the host's LAN name, `host.docker.internal` (Docker Desktop), or `--network host` (Linux);
@@ -35,8 +35,8 @@ Before you pick an entry:
     ghcr.io/jmrplens/arcane-mcp:latest
   ```
 
-  or `./arcane-mcp --http 127.0.0.1:8080` with the same variables. The examples below use `https://arcane-mcp.example.com/mcp`, a TLS-terminating reverse proxy in front of that listener; the server itself speaks plain HTTP, which `ARCANE_MCP_HTTP_ALLOW_PLAINTEXT=true` declares: inside the container it binds every interface, the port is published on the host's loopback only, and without the variable it logs a warning at startup (see [Plain HTTP and the hardened mode](/arcane-mcp/operations/http-deployment/#plain-http-and-the-hardened-mode)). Set `ARCANE_MCP_HTTP_ALLOWED_HOSTS=arcane-mcp.example.com` when the proxy forwards that public name: on a loopback listener the server otherwise answers only loopback `Host` values. Each user sends their own Arcane key in `X-Arcane-API-Key` and acts with its permissions; without the header the server falls back to its own `ARCANE_API_KEY` (or username and password) and refuses the request when it has none. A session stays bound to the key it was opened with, so the client must send the same headers on every request, which every client below does. [HTTP mode](/arcane-mcp/configuration/#http-mode) covers the limits, allowed hosts and the startup warnings.
-- **A server in `apikey` mode** (`ARCANE_MCP_HTTP_AUTH=apikey`, see [HTTP authentication](/arcane-mcp/configuration/#http-authentication)) needs one secret per user: put the user's Arcane API key where the entries below put the token (`Authorization: Bearer <Arcane key>`) and leave out `X-Arcane-API-Key`. That suits clients that can only set `Authorization`. A connector whose headers an organisation shares (see Claude Desktop below) then shares that key's Arcane permissions with everyone.
+  or `./arcane-mcp --http 127.0.0.1:8080` with the same variables. The examples below use `https://arcane-mcp.example.com/mcp`, a TLS-terminating reverse proxy in front of that listener; the server itself speaks plain HTTP, which `ARCANE_MCP_HTTP_ALLOW_PLAINTEXT=true` declares: inside the container it binds every interface, the port is published on the host's loopback only, and without the variable it logs a warning at startup (see [Plain HTTP and the hardened mode](/mcp/operations/http-deployment/#plain-http-and-the-hardened-mode)). Set `ARCANE_MCP_HTTP_ALLOWED_HOSTS=arcane-mcp.example.com` when the proxy forwards that public name: on a loopback listener the server otherwise answers only loopback `Host` values. Each user sends their own Arcane key in `X-Arcane-API-Key` and acts with its permissions; without the header the server falls back to its own `ARCANE_API_KEY` (or username and password) and refuses the request when it has none. A session stays bound to the key it was opened with, so the client must send the same headers on every request, which every client below does. [HTTP mode](/mcp/configuration/#http-mode) covers the limits, allowed hosts and the startup warnings.
+- **A server in `apikey` mode** (`ARCANE_MCP_HTTP_AUTH=apikey`, see [HTTP authentication](/mcp/configuration/#http-authentication)) needs one secret per user: put the user's Arcane API key where the entries below put the token (`Authorization: Bearer <Arcane key>`) and leave out `X-Arcane-API-Key`. That suits clients that can only set `Authorization`. A connector whose headers an organisation shares (see Claude Desktop below) then shares that key's Arcane permissions with everyone.
 - **Keep secrets off command lines.** `ARCANE_MCP_HTTP_TOKEN` and `ARCANE_API_KEY` deliberately have no flag. Where a client can prompt for a value or expand an environment variable, its entry below does that; elsewhere the value sits in the client's configuration file, so protect that file.
 
 ## Which client supports what
@@ -62,15 +62,15 @@ The client facts on this page were checked against each client's own documentati
 
 ### What elicitation changes
 
-Destructive actions (deletes, prunes, kills, restores, redeploys…) never run without approval. On a client that supports MCP elicitation, a destructive call without `confirm: true` makes the server ask the user directly, in the client's own interface; on the others the call is refused with a message telling the model to ask the user and repeat it with `confirm: true`. "Not documented" above means the client's documentation does not say either way: arcane-mcp reads the capability the client declares when it connects, so nothing needs configuring, and a client without it gets the refusal. See [Confirmation of destructive actions](/arcane-mcp/safety/#confirmation-of-destructive-actions); `ARCANE_MCP_ELICITATION=off` turns the question off for every client.
+Destructive actions (deletes, prunes, kills, restores, redeploys…) never run without approval. On a client that supports MCP elicitation, a destructive call without `confirm: true` makes the server ask the user directly, in the client's own interface; on the others the call is refused with a message telling the model to ask the user and repeat it with `confirm: true`. "Not documented" above means the client's documentation does not say either way: arcane-mcp reads the capability the client declares when it connects, so nothing needs configuring, and a client without it gets the refusal. See [Confirmation of destructive actions](/mcp/safety/#confirmation-of-destructive-actions); `ARCANE_MCP_ELICITATION=off` turns the question off for every client.
 
 ### Which surface for which client
 
-`ARCANE_MCP_TOOL_SURFACE` (or `--tool-surface`) decides how many tools the client sees; every surface reaches all %%actions%% actions. See [Tool surfaces](/arcane-mcp/tool-surfaces/#how-to-choose).
+`ARCANE_MCP_TOOL_SURFACE` (or `--tool-surface`) decides how many tools the client sees; every surface reaches all %%actions%% actions. See [Tool surfaces](/mcp/tool-surfaces/#how-to-choose).
 
 - **`dynamic` (the default, 2 tools, about %%tokens.dynamic%% tokens)** suits every client and is the one to keep on clients that cap the number of tools or have a small context window: VS Code accepts at most 128 tools per chat request, and local models in LM Studio or Goose pay for every tool definition in their context.
 - **`meta` (%%tools.meta%% tools, about %%tokens.meta%% tokens)** fits under those caps and lets the model read every action name up front.
-- **`individual` (%%actions%% tools, about %%tokens.individual%% tokens)** exceeds VS Code's limit and is heavy for most clients; use it with [exclusions](/arcane-mcp/safety/#exclusions) (`ARCANE_MCP_EXCLUDE_TOOLS`) when you want per-tool approvals or allow-lists in the client.
+- **`individual` (%%actions%% tools, about %%tokens.individual%% tokens)** exceeds VS Code's limit and is heavy for most clients; use it with [exclusions](/mcp/safety/#exclusions) (`ARCANE_MCP_EXCLUDE_TOOLS`) when you want per-tool approvals or allow-lists in the client.
 
 Several clients also filter tools on their side (Codex `enabled_tools`, Gemini CLI `includeTools`, Goose `available_tools`, Kiro and Windsurf per-tool toggles); `ARCANE_MCP_EXCLUDE_TOOLS` does the same on the server, for every client at once.
 
@@ -85,11 +85,11 @@ Add these to the entry's `env` block (and, for the Docker form, a matching `-e N
 | `ARCANE_MCP_EXCLUDE_TOOLS=swarm_node,image.prune` | `--exclude-tools` | Hides domains, actions or tool names |
 | `ARCANE_MCP_TOOL_SURFACE=meta` | `--tool-surface meta` | Picks the surface |
 
-In HTTP mode these are set where the server runs, not in the client entry, and apply to every user of that deployment. [Safety](/arcane-mcp/safety/) explains each one.
+In HTTP mode these are set where the server runs, not in the client entry, and apply to every user of that deployment. [Safety](/mcp/safety/) explains each one.
 
 ## Claude Desktop
 
-The [Claude Desktop extension](/arcane-mcp/install/mcpb/) installs the server from one `.mcpb` file with a settings form, no JSON to edit. The entries below are for running it without the extension.
+The [Claude Desktop extension](/mcp/install/mcpb/) installs the server from one `.mcpb` file with a settings form, no JSON to edit. The entries below are for running it without the extension.
 
 <Tabs syncKey="mode">
 <TabItem label="Binary (stdio)">
@@ -894,7 +894,7 @@ Codex gives a tool call 60 seconds unless `tool_timeout_sec` says otherwise, whi
 
 In IntelliJ IDEA, GoLand, PyCharm and the other JetBrains IDEs, open **Settings → Tools → AI Assistant → Model Context Protocol (MCP)**, select **Add**, choose the transport and paste the JSON. Choose whether the server is available globally or for the current project, then select **OK** and **Apply**. **Import from Claude** copies the servers already in Claude Desktop's configuration.
 
-JetBrains documents an stdio entry as `command` and `args` only. arcane-mcp reads `~/.arcane-mcp.env` by itself, so put the credentials there rather than in the JSON (a `.env` in the **Working directory** is not read; see [Configuration files](/arcane-mcp/configuration/#configuration-files)):
+JetBrains documents an stdio entry as `command` and `args` only. arcane-mcp reads `~/.arcane-mcp.env` by itself, so put the credentials there rather than in the JSON (a `.env` in the **Working directory** is not read; see [Configuration files](/mcp/configuration/#configuration-files)):
 
 ```bash title="~/.arcane-mcp.env"
 ARCANE_URL=https://arcane.example.com
@@ -1056,5 +1056,5 @@ Write each header with no space after the colon and keep the space inside the va
 - **The HTTP connection itself is refused with `401`.** A `401` with `WWW-Authenticate: Bearer` before any MCP traffic means the `Authorization` header is missing or does not match `ARCANE_MCP_HTTP_TOKEN`; with `ARCANE_MCP_HTTP_AUTH=apikey`, that the Bearer is missing or Arcane does not accept it as an API key.
 - **The Docker form hangs or exits at once.** Check that `-i` is there, that no `-t` or `-d` crept in, and that `ARCANE_URL` resolves from inside the container.
 - **The client shows no tools or too many.** See [Which surface for which client](#which-surface-for-which-client).
-- **Destructive calls keep coming back asking for confirmation.** That is the refusal for clients without elicitation; the model should ask you and repeat the call with `confirm: true`. See [Safety](/arcane-mcp/safety/#clients-without-elicitation).
-- **Anything else.** [Troubleshooting](/arcane-mcp/operations/troubleshooting/) quotes the errors you are likely to meet, from startup to HTTP refusals, with their cause and fix.
+- **Destructive calls keep coming back asking for confirmation.** That is the refusal for clients without elicitation; the model should ask you and repeat the call with `confirm: true`. See [Safety](/mcp/safety/#clients-without-elicitation).
+- **Anything else.** [Troubleshooting](/mcp/operations/troubleshooting/) quotes the errors you are likely to meet, from startup to HTTP refusals, with their cause and fix.

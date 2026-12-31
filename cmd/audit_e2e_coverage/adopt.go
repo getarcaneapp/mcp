@@ -36,7 +36,7 @@ import (
 // Defaults of the adoption flags.
 const (
 	defaultAPI      = "https://api.github.com"
-	defaultRepo     = "jmrplens/arcane-mcp"
+	defaultRepo     = "getarcaneapp/mcp"
 	defaultArtifact = "e2e-coverage-stdio"
 	// adoptWorkflow is the workflow searched by commit.
 	adoptWorkflow = "e2e.yml"

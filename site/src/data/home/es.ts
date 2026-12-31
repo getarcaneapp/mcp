@@ -13,42 +13,42 @@ export const es: HomeContent = {
 			{
 				value: "{actions}",
 				label: "acciones en el catálogo",
-				href: "/arcane-mcp/es/reference/tools/",
+				href: "/mcp/es/reference/tools/",
 			},
 			{
 				value: "{domains}",
 				label: "dominios, de los contenedores a las copias de seguridad",
-				href: "/arcane-mcp/es/reference/tools/",
+				href: "/mcp/es/reference/tools/",
 			},
 			{
 				value: "{tools.dynamic}",
 				label: "herramientas que carga un cliente de forma predeterminada",
-				href: "/arcane-mcp/es/tool-surfaces/#dynamic-predeterminada",
+				href: "/mcp/es/tool-surfaces/#dynamic-predeterminada",
 			},
 			{
 				value: "~{tokens.dynamic}",
 				label: "tokens que ocupan esas herramientas en el contexto",
-				href: "/arcane-mcp/es/tool-surfaces/",
+				href: "/mcp/es/tool-surfaces/",
 			},
 			{
 				value: "{routes.operations}",
 				label: "operaciones de la API de Arcane cubiertas",
-				href: "/arcane-mcp/es/architecture/#comprobaciones-de-paridad",
+				href: "/mcp/es/architecture/#comprobaciones-de-paridad",
 			},
 			{
 				value: "{e2e.covered}",
 				label: "acciones comprobadas en vivo en todas las superficies",
-				href: "/arcane-mcp/es/testing/e2e-coverage/",
+				href: "/mcp/es/testing/e2e-coverage/",
 			},
 			{
 				value: "{resources}",
 				label: "recursos y plantillas de recursos",
-				href: "/arcane-mcp/es/reference/resources/",
+				href: "/mcp/es/reference/resources/",
 			},
 			{
 				value: "{prompts}",
 				label: "prompts para tareas habituales",
-				href: "/arcane-mcp/es/reference/prompts/",
+				href: "/mcp/es/reference/prompts/",
 			},
 		],
 		note: 'Contado a partir del código, para Arcane {arcane}. Los tokens son una estimación y solo cubren las definiciones de las herramientas. La comprobación en vivo es la ejecución registrada el {e2e.date} contra Arcane {e2e.arcane}.',
@@ -64,15 +64,15 @@ export const es: HomeContent = {
 			items: [
 				"Para quien gestiona sus hosts Docker con Arcane y prefiere preguntar por qué un contenedor no deja de reiniciarse a abrir cinco pestañas.",
 				"Para quien ya usa un cliente MCP y quiere que llegue a contenedores, imágenes, proyectos Compose, Swarm, registros, GitOps y copias de seguridad.",
-				'Para equipos que quieren <a href="/arcane-mcp/es/operations/http-deployment/">un servidor compartido</a> en el que cada persona actúe con su propia clave de Arcane.',
+				'Para equipos que quieren <a href="/mcp/es/operations/http-deployment/">un servidor compartido</a> en el que cada persona actúe con su propia clave de Arcane.',
 			],
 		},
 		isNot: {
 			title: "Qué no es",
 			items: [
-				"No es un producto de Arcane. Es un proyecto independiente de la comunidad: no está afiliado al proyecto Arcane ni cuenta con su respaldo. Arcane y Docker son nombres de sus respectivos propietarios.",
+				"No es una parte del servidor de Arcane. Es un programa aparte en la organización de Arcane en GitHub, lo mantiene José M. Requena Plens y tiene sus propias versiones. Arcane y Docker son nombres de sus respectivos propietarios.",
 				"No es una forma de saltarse los permisos. Arcane aplica en cada petición los roles del usuario de la clave.",
-				'No envía telemetría. Los datos solo circulan entre tu cliente, el servidor y tu Arcane (<a href="/arcane-mcp/es/privacy/">Privacidad</a>).',
+				'No envía telemetría. Los datos solo circulan entre tu cliente, el servidor y tu Arcane (<a href="/mcp/es/privacy/">Privacidad</a>).',
 			],
 		},
 	},
@@ -81,7 +81,7 @@ export const es: HomeContent = {
 		lead: "Una orden para conectarlo y, después, frases corrientes.",
 		install: {
 			title: "Conéctalo a Claude Code",
-			note: 'Con Docker no hay nada que instalar. <code>--env</code> deja la clave en el historial de la shell: en <a href="/arcane-mcp/es/install/clients/#claude-code">Configuración de clientes</a> se explica cómo evitarlo y está la entrada de todos los demás clientes.',
+			note: 'Con Docker no hay nada que instalar. <code>--env</code> deja la clave en el historial de la shell: en <a href="/mcp/es/install/clients/#claude-code">Configuración de clientes</a> se explica cómo evitarlo y está la entrada de todos los demás clientes.',
 			code: String.raw`claude mcp add arcane \
   --env ARCANE_URL=https://arcane.example.com \
   --env ARCANE_API_KEY=arc_... \
@@ -90,7 +90,7 @@ export const es: HomeContent = {
 		},
 		ask: {
 			title: "Y pregunta",
-			note: 'De los <a href="/arcane-mcp/es/use-cases/">casos de uso</a>: la petición y lo que hace con ella una respuesta correcta.',
+			note: 'De los <a href="/mcp/es/use-cases/">casos de uso</a>: la petición y lo que hace con ella una respuesta correcta.',
 			headers: ["Tú dices", "Qué ocurre"],
 			rows: [
 				[
@@ -139,7 +139,7 @@ export const es: HomeContent = {
 				when: "Con clientes en los que permites o apruebas las herramientas una a una y que admiten una lista tan larga.",
 			},
 		],
-		note: 'Los tokens son lo que ocupan las definiciones de las herramientas en el contexto del modelo, estimados y redondeados. En <a href="/arcane-mcp/es/tool-surfaces/#cómo-elegir">Cómo elegir</a> se comparan las tres.',
+		note: 'Los tokens son lo que ocupan las definiciones de las herramientas en el contexto del modelo, estimados y redondeados. En <a href="/mcp/es/tool-surfaces/#cómo-elegir">Cómo elegir</a> se comparan las tres.',
 	},
 	safety: {
 		title: "Seguro donde importa",
@@ -150,10 +150,10 @@ export const es: HomeContent = {
 			{ value: "{kinds.destructive}", label: "pueden borrar o sustituir algo" },
 		],
 		items: [
-			'<strong>Las llamadas destructivas esperan aprobación.</strong> Exigen <code>confirm: true</code>, o tu respuesta en un cliente que pueda preguntarte (<a href="/arcane-mcp/es/safety/#confirmación-de-las-acciones-destructivas">Seguridad</a>).',
-			'<strong>El <a href="/arcane-mcp/es/safety/#modo-de-solo-lectura">modo de solo lectura</a></strong> retira todas las acciones que cambian algo.',
-			'<strong>El <a href="/arcane-mcp/es/safety/#modo-seguro">modo seguro</a></strong> responde a un cambio con una vista previa de la petición en lugar de enviarla.',
-			'<strong>Las <a href="/arcane-mcp/es/safety/#exclusiones">exclusiones</a></strong> ocultan las acciones o los dominios que elijas. Lo que aun así se ejecuta sin preguntar está en <a href="/arcane-mcp/es/known-limits/">Límites conocidos</a>.',
+			'<strong>Las llamadas destructivas esperan aprobación.</strong> Exigen <code>confirm: true</code>, o tu respuesta en un cliente que pueda preguntarte (<a href="/mcp/es/safety/#confirmación-de-las-acciones-destructivas">Seguridad</a>).',
+			'<strong>El <a href="/mcp/es/safety/#modo-de-solo-lectura">modo de solo lectura</a></strong> retira todas las acciones que cambian algo.',
+			'<strong>El <a href="/mcp/es/safety/#modo-seguro">modo seguro</a></strong> responde a un cambio con una vista previa de la petición en lugar de enviarla.',
+			'<strong>Las <a href="/mcp/es/safety/#exclusiones">exclusiones</a></strong> ocultan las acciones o los dominios que elijas. Lo que aun así se ejecuta sin preguntar está en <a href="/mcp/es/known-limits/">Límites conocidos</a>.',
 		],
 	},
 	checked: {
@@ -162,11 +162,11 @@ export const es: HomeContent = {
 		items: [
 			{
 				title: "1:1 con la API",
-				body: 'Cada una de las {routes.operations} operaciones, y {routes.extra} rutas más que Arcane sirve fuera de su documento OpenAPI, corresponde a una acción. Las que quedan fuera, como las rutas SCIM que solo puede llamar un proveedor de identidad y las direcciones web que sirve un plugin, están anotadas con su motivo, y <a href="/arcane-mcp/es/architecture/#comprobaciones-de-paridad">una auditoría en CI</a> falla con cualquier otra.',
+				body: 'Cada una de las {routes.operations} operaciones, y {routes.extra} rutas más que Arcane sirve fuera de su documento OpenAPI, corresponde a una acción. Las que quedan fuera, como las rutas SCIM que solo puede llamar un proveedor de identidad y las direcciones web que sirve un plugin, están anotadas con su motivo, y <a href="/mcp/es/architecture/#comprobaciones-de-paridad">una auditoría en CI</a> falla con cualquier otra.',
 			},
 			{
 				title: "Probado con servidores en marcha",
-				body: 'Cada escenario se ejecuta en las tres superficies contra gestores y agentes Arcane desechables, un Swarm y un host Podman. La última ejecución registrada comprobó {e2e.covered} de {e2e.actions} acciones en las tres (<a href="/arcane-mcp/es/testing/e2e-coverage/">cobertura</a>).',
+				body: 'Cada escenario se ejecuta en las tres superficies contra gestores y agentes Arcane desechables, un Swarm y un host Podman. La última ejecución registrada comprobó {e2e.covered} de {e2e.actions} acciones en las tres (<a href="/mcp/es/testing/e2e-coverage/">cobertura</a>).',
 			},
 			{
 				title: "Esquemas sacados del origen",
@@ -174,7 +174,7 @@ export const es: HomeContent = {
 			},
 			{
 				title: "Los flujos se convierten en respuestas",
-				body: 'Los logs, las estadísticas, los eventos y los terminales se leen durante un tiempo limitado y devuelven lo que llegó. Las descargas de imágenes y los despliegues de proyectos se siguen hasta el final (<a href="/arcane-mcp/es/streams-and-files/">Flujos y ficheros</a>).',
+				body: 'Los logs, las estadísticas, los eventos y los terminales se leen durante un tiempo limitado y devuelven lo que llegó. Las descargas de imágenes y los despliegues de proyectos se siguen hasta el final (<a href="/mcp/es/streams-and-files/">Flujos y ficheros</a>).',
 			},
 		],
 	},
@@ -185,24 +185,24 @@ export const es: HomeContent = {
 			{
 				title: "Instálalo",
 				body: "Un binario publicado, Homebrew, Docker, npm, PyPI, NuGet o la extensión de Claude Desktop: lo que tu equipo ya tenga.",
-				href: "/arcane-mcp/es/install/overview/",
+				href: "/mcp/es/install/overview/",
 				link: "Compara los canales",
 			},
 			{
 				title: "Dile dónde está Arcane",
 				body: "La dirección de tu servidor y una clave de API son toda la configuración.",
 				code: "ARCANE_URL=https://arcane.example\nARCANE_API_KEY=arc_...",
-				href: "/arcane-mcp/es/getting-started/",
+				href: "/mcp/es/getting-started/",
 				link: "Puesta en marcha",
 			},
 			{
 				title: "Elige sus límites",
 				body: "Empieza dejándole solo mirar y dale más cuando te fíes. Una variable para cada cosa.",
 				code: "ARCANE_MCP_READ_ONLY=true\nARCANE_MCP_TOOL_SURFACE=dynamic",
-				href: "/arcane-mcp/es/configuration/",
+				href: "/mcp/es/configuration/",
 				link: "Configuración",
 			},
 		],
-		more: '¿Tienes dudas antes? Consulta las <a href="/arcane-mcp/es/faq/">preguntas frecuentes</a>, o recorre <a href="/arcane-mcp/es/reference/tools/">todas las acciones</a>, con sus parámetros y la ruta de Arcane que llaman.',
+		more: '¿Tienes dudas antes? Consulta las <a href="/mcp/es/faq/">preguntas frecuentes</a>, o recorre <a href="/mcp/es/reference/tools/">todas las acciones</a>, con sus parámetros y la ruta de Arcane que llaman.',
 	},
 };

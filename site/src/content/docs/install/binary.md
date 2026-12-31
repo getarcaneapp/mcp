@@ -3,7 +3,7 @@ title: Release binary
 description: Download the arcane-mcp binary from a GitHub release for Linux, macOS or Windows, check it, put it on your PATH, point your MCP client at it, and replace it with a newer release.
 ---
 
-Each GitHub release carries the static binary for every supported system, raw and in archives. It is the binary every other channel except Docker installs, so this page is also what Homebrew, winget, npm, PyPI and NuGet do for you. [Installation](/arcane-mcp/install/overview/) compares the channels.
+Each GitHub release carries the static binary for every supported system, raw and in archives. It is the binary every other channel except Docker installs, so this page is also what Homebrew, winget, npm, PyPI and NuGet do for you. [Installation](/mcp/install/overview/) compares the channels.
 
 ## Requirements
 
@@ -27,8 +27,8 @@ On Linux or macOS, download the raw binary, check it and put it in a directory o
 
 ```bash
 ASSET=arcane-mcp-linux-amd64   # pick yours from the table
-curl -fLO "https://github.com/jmrplens/arcane-mcp/releases/latest/download/$ASSET"
-curl -fLO https://github.com/jmrplens/arcane-mcp/releases/latest/download/checksums.txt
+curl -fLO "https://github.com/getarcaneapp/mcp/releases/latest/download/$ASSET"
+curl -fLO https://github.com/getarcaneapp/mcp/releases/latest/download/checksums.txt
 grep " $ASSET$" checksums.txt | sha256sum --check   # macOS: … | shasum -a 256 --check
 install -m 0755 "$ASSET" ~/.local/bin/arcane-mcp
 arcane-mcp --version
@@ -44,12 +44,12 @@ On Windows, download `arcane-mcp-windows-amd64.exe` (or the arm64 one) from the 
 `releases/latest/download/` follows the newest release. For a fixed version, use its tag:
 
 ```bash
-curl -fLO "https://github.com/jmrplens/arcane-mcp/releases/download/vX.Y.Z/$ASSET"
+curl -fLO "https://github.com/getarcaneapp/mcp/releases/download/vX.Y.Z/$ASSET"
 ```
 
 ## Verify it
 
-The checksum above proves the file matches `checksums.txt`; the signature of `checksums.txt` and the build provenance of each asset prove both came from this repository's release workflow. The commands are under [Verifying a release](/arcane-mcp/operations/security/#verifying-a-release).
+The checksum above proves the file matches `checksums.txt`; the signature of `checksums.txt` and the build provenance of each asset prove both came from this repository's release workflow. The commands are under [Verifying a release](/mcp/operations/security/#verifying-a-release).
 
 ## Configure your client
 
@@ -69,7 +69,7 @@ Use the binary's absolute path: a client started from the desktop does not see y
 }
 ```
 
-On Windows the command is the `.exe` path, with backslashes escaped in JSON (`"C:\\Users\\you\\AppData\\Local\\Programs\\arcane-mcp\\arcane-mcp.exe"`). Every client's entry is on [Client setup](/arcane-mcp/install/clients/).
+On Windows the command is the `.exe` path, with backslashes escaped in JSON (`"C:\\Users\\you\\AppData\\Local\\Programs\\arcane-mcp\\arcane-mcp.exe"`). Every client's entry is on [Client setup](/mcp/install/clients/).
 
 ## Update and uninstall
 

@@ -3,7 +3,7 @@ title: npm
 description: Run arcane-mcp with npx or install it globally from npm — the launcher and its platform packages, a client entry, pinning, verifying with npm's provenance, and updating.
 ---
 
-`@jmrp.io/arcane-mcp` is a thin launcher. The server is the release binary, carried by one of six platform packages that npm installs as optional dependencies, only the one whose system and CPU match yours. Nothing runs at install time, nothing is compiled and nothing is downloaded but the packages. [Installation](/arcane-mcp/install/overview/) compares the channels.
+`@jmrp.io/arcane-mcp` is a thin launcher. The server is the release binary, carried by one of six platform packages that npm installs as optional dependencies, only the one whose system and CPU match yours. Nothing runs at install time, nothing is compiled and nothing is downloaded but the packages. [Installation](/mcp/install/overview/) compares the channels.
 
 ## Requirements
 
@@ -49,7 +49,7 @@ The launcher runs the binary with standard input and output inherited, on Linux 
 }
 ```
 
-`-y` lets `npx` install the package without asking, which a client cannot answer. After a global install, the command can be `arcane-mcp` (its absolute path, `$(npm prefix -g)/bin/arcane-mcp`, if the client does not see your shell's `PATH`). Some clients on Windows cannot start `npx` directly; there, use `"command": "cmd"` with `"args": ["/c", "npx", "-y", "@jmrp.io/arcane-mcp@X.Y.Z"]`. Every client's entry is on [Client setup](/arcane-mcp/install/clients/).
+`-y` lets `npx` install the package without asking, which a client cannot answer. After a global install, the command can be `arcane-mcp` (its absolute path, `$(npm prefix -g)/bin/arcane-mcp`, if the client does not see your shell's `PATH`). Some clients on Windows cannot start `npx` directly; there, use `"command": "cmd"` with `"args": ["/c", "npx", "-y", "@jmrp.io/arcane-mcp@X.Y.Z"]`. Every client's entry is on [Client setup](/mcp/install/clients/).
 
 ## Pin a version
 
@@ -57,7 +57,7 @@ Name the version, `@jmrp.io/arcane-mcp@X.Y.Z`, as the entry above does; without 
 
 ## Verify it
 
-Every version is published from the release workflow through npm trusted publishing, with provenance, and the binaries in the platform packages were checked against the release's signed `checksums.txt` before publishing. `npm audit signatures` in a project that depends on the package checks the registry signatures and the provenance; see [Verifying a release](/arcane-mcp/operations/security/#verifying-a-release).
+Every version is published from the release workflow through npm trusted publishing, with provenance, and the binaries in the platform packages were checked against the release's signed `checksums.txt` before publishing. `npm audit signatures` in a project that depends on the package checks the registry signatures and the provenance; see [Verifying a release](/mcp/operations/security/#verifying-a-release).
 
 ## Update and uninstall
 

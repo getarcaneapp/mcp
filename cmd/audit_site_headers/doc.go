@@ -9,26 +9,25 @@
 //
 //	audit_site_headers [-url <page>]... [-attempts n] [-wait d] [-annotate] [-summary <file>]
 //
-// The site (https://docs.jmrp.io/arcane-mcp/) is a GitHub Pages build served
-// through Cloudflare. GitHub Pages lets a site set none of its own response
-// headers, and the Starlight build sets none either (no <meta> policy), so no
-// file in this repository sets a header: every one of them comes from the
-// response header rule for docs.jmrp.io in Cloudflare, which only the owner
-// can change, and which serves the same values to every site under
-// docs.jmrp.io. That is why the check runs after a deploy
-// (.github/workflows/pages.yml, the headers job) rather than in CI, and why it
-// reads the live responses rather than anything in the tree. The testing page
-// of the site lists what the rule must set.
+// The site is a GitHub Pages build. GitHub Pages lets a site set none of its
+// own response headers, so no file in this repository sets one: they can only
+// come from a response header rule in front of a domain of the site's own,
+// such as Cloudflare's. At https://getarcaneapp.github.io/mcp/, where the site
+// is now, there is no such rule and none of the six is sent, so this command
+// fails there. docs.jmrp.io, where the site was before, has one. That is why
+// the headers job of .github/workflows/pages.yml, which runs this command
+// after a deploy, waits for the repository variable SITE_HEADERS_DOMAIN to
+// name a domain with a rule, and why the check reads the live responses rather
+// than anything in the tree. The testing page of the site lists what the rule
+// must set.
 //
 // Each header is declared in headers.go with the value to set and a judge of
-// what is sent. All six are served today (read on 2026-11-02) and declared
-// required: the absence of one, or a permissive value, fails the run, since
-// losing it is a regression in the Cloudflare rule. A header the site does not
-// serve yet can instead be declared pending, with the setting only the owner
-// can change that it waits for. A pending header is reported with the value
-// to set and never fails the run; once it is served, the report asks for it to
-// be declared required, in headers.go and in the tests that pin the
-// declarations, so that losing it fails the check from then on. None is
+// what is sent. All six are declared required: the absence of one, or a
+// permissive value, fails the run. A header a rule cannot send yet can instead
+// be declared pending, with what it waits for. A pending header is reported
+// with the value to set and never fails the run; once it is served, the report
+// asks for it to be declared required, in headers.go and in the tests that pin
+// the declarations, so that losing it fails the check from then on. None is
 // declared pending.
 //
 // What a judge refuses:

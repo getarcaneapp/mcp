@@ -8,15 +8,14 @@ import (
 	"strings"
 )
 
-// recommendedPolicy is the Content-Security-Policy the site is served with,
-// as the Cloudflare rule for docs.jmrp.io sets it (read on 2026-11-02 from
-// the root, a deep page and a 404 of https://docs.jmrp.io/arcane-mcp/): its
+// recommendedPolicy is the Content-Security-Policy to serve the site with, the
+// one the Cloudflare rule for docs.jmrp.io gave it while it was there: its
 // own scripts, styles, search index and worker, the inline scripts Starlight
 // writes for the theme, the sidebar and the tabs, Pagefind's WebAssembly,
 // data: images, and the four hosts of the install badges, with framing and
-// plugins refused and violations reported to the owner's endpoint. The rule
-// serves the same policy to every site under docs.jmrp.io, which is why it
-// allows data: fonts this site does not load.
+// plugins refused and violations reported to the maintainer's endpoint. That
+// rule serves other sites too, which is why it allows data: fonts this site
+// does not load.
 //
 // It is one literal rather than a concatenation, because a constant
 // expression lies outside every block the coverage profile records, and a

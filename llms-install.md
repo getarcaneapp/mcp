@@ -1,6 +1,6 @@
 # Installing arcane-mcp (guide for AI assistants)
 
-arcane-mcp is an MCP server for [Arcane](https://github.com/getarcaneapp/arcane), the Docker management platform. It runs as a local stdio command started by the MCP client. These steps install it for a user; the full documentation is at <https://docs.jmrp.io/arcane-mcp/>, and [llms.txt](llms.txt) indexes it.
+arcane-mcp is an MCP server for [Arcane](https://github.com/getarcaneapp/arcane), the Docker management platform. It runs as a local stdio command started by the MCP client. These steps install it for a user; the full documentation is at <https://getarcaneapp.github.io/mcp/>, and [llms.txt](llms.txt) indexes it.
 
 ## 1. Ask the user for two values
 
@@ -30,7 +30,7 @@ winget finds the package only once Microsoft's reviewers have merged its first v
 
 On PyPI and NuGet the package is `jmrplens-arcane-mcp`. Never fetch the unprefixed name `arcane-mcp` from PyPI: it belongs to an unrelated project, which would receive the user's Arcane API key.
 
-Or download the binary for the user's system from <https://github.com/jmrplens/arcane-mcp/releases/latest> (`arcane-mcp-<os>-<arch>`, `.exe` on Windows) and use its absolute path as the command.
+Or download the binary for the user's system from <https://github.com/getarcaneapp/mcp/releases/latest> (`arcane-mcp-<os>-<arch>`, `.exe` on Windows) and use its absolute path as the command.
 
 With Docker, the container only receives the variables named with `-e`, and `ARCANE_URL` must be reachable from inside the container: `localhost` there is the container itself, so use the host's LAN name, `host.docker.internal` (Docker Desktop) or add `--network host` (Linux).
 
@@ -59,7 +59,7 @@ Replace `command` and `args` with those of the row chosen in step 2; an option s
 claude mcp add arcane --transport stdio -- docker run -i --rm -e ARCANE_URL -e ARCANE_API_KEY ghcr.io/jmrplens/arcane-mcp:latest
 ```
 
-The configuration of every client is at <https://docs.jmrp.io/arcane-mcp/install/clients/>.
+The configuration of every client is at <https://getarcaneapp.github.io/mcp/install/clients/>.
 
 ## 4. Check it works
 

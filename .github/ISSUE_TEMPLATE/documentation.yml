@@ -7,7 +7,7 @@ body:
     id: where
     attributes:
       label: Page
-      description: The URL on https://docs.jmrp.io/arcane-mcp/ or the path in the repository.
+      description: The URL on https://getarcaneapp.github.io/mcp/ or the path in the repository.
     validations:
       required: true
 

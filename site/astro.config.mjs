@@ -11,9 +11,9 @@ import { remarkFigures } from "./src/lib/figures.mjs";
 import { remarkLocaleLinks } from "./src/lib/locale-links.mjs";
 import { rehypeWideTables } from "./src/lib/wide-tables.mjs";
 
-const siteUrl = "https://docs.jmrp.io";
-const basePath = "/arcane-mcp";
-const repositoryUrl = "https://github.com/jmrplens/arcane-mcp";
+const siteUrl = "https://getarcaneapp.github.io";
+const basePath = "/mcp";
+const repositoryUrl = "https://github.com/getarcaneapp/mcp";
 // The Open Graph / Twitter card, rendered from site/public/og.svg by
 // make gen-brand. Crawlers need an absolute URL.
 const socialImageUrl = `${siteUrl}${basePath}/og-image.png`;

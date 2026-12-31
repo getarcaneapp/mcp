@@ -75,9 +75,9 @@ ARG BUILD_DATE=unknown
 # The same values as the index annotations publish-image.yml writes.
 LABEL org.opencontainers.image.title="arcane-mcp" \
       org.opencontainers.image.description="MCP server that exposes every Arcane (Docker management) capability as Model Context Protocol tools" \
-      org.opencontainers.image.source="https://github.com/jmrplens/arcane-mcp" \
-      org.opencontainers.image.url="https://github.com/jmrplens/arcane-mcp" \
-      org.opencontainers.image.documentation="https://docs.jmrp.io/arcane-mcp/" \
+      org.opencontainers.image.source="https://github.com/getarcaneapp/mcp" \
+      org.opencontainers.image.url="https://github.com/getarcaneapp/mcp" \
+      org.opencontainers.image.documentation="https://getarcaneapp.github.io/mcp/" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.revision="${COMMIT}" \
       org.opencontainers.image.created="${BUILD_DATE}" \

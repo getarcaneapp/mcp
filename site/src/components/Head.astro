@@ -16,7 +16,7 @@ import { fillMarkdown, fillText } from "../lib/figures.mjs";
 import { questions } from "../lib/markdown.mjs";
 import { featuresOf, releaseOf, structuredData, trailOf } from "../lib/structured-data.mjs";
 
-const base = "/arcane-mcp/";
+const base = "/mcp/";
 const { entry, lang, lastUpdated } = Astro.locals.starlightRoute;
 const route = Astro.url.pathname.slice(base.length);
 const isPage = route === "" || route.endsWith("/");

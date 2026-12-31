@@ -171,8 +171,8 @@ sboms:
 
 release:
   github:
-    owner: jmrplens
-    name: arcane-mcp
+    owner: getarcaneapp
+    name: mcp
   # A draft first: every asset is attached and attested before the release
   # becomes visible, so no installer sees a partial release, and an
   # immutable release is published once, whole. The workflow's publish job
@@ -187,9 +187,9 @@ release:
   footer: |
     ---
     {{ if .PreviousTag }}
-    **Full changelog**: https://github.com/jmrplens/arcane-mcp/compare/{{ .PreviousTag }}...{{ .Tag }}
+    **Full changelog**: https://github.com/getarcaneapp/mcp/compare/{{ .PreviousTag }}...{{ .Tag }}
     {{ end }}
-    **What changed, for the people who run it**: https://docs.jmrp.io/arcane-mcp/changelog/
+    **What changed, for the people who run it**: https://getarcaneapp.github.io/mcp/changelog/
 
     ### Verify the assets
 
@@ -198,7 +198,7 @@ release:
     ```console
     cosign verify-blob \
       --bundle checksums.txt.sigstore.json \
-      --certificate-identity "https://github.com/jmrplens/arcane-mcp/.github/workflows/release.yml@refs/tags/{{ .Tag }}" \
+      --certificate-identity "https://github.com/getarcaneapp/mcp/.github/workflows/release.yml@refs/tags/{{ .Tag }}" \
       --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
       checksums.txt
     sha256sum --check --ignore-missing checksums.txt
@@ -207,13 +207,13 @@ release:
     Build provenance (SLSA) for each asset:
 
     ```console
-    gh attestation verify arcane-mcp-linux-amd64 --repo jmrplens/arcane-mcp \
-      --signer-workflow jmrplens/arcane-mcp/.github/workflows/release.yml
+    gh attestation verify arcane-mcp-linux-amd64 --repo getarcaneapp/mcp \
+      --signer-workflow getarcaneapp/mcp/.github/workflows/release.yml
     ```
 
     Or against the provenance attached to this release (`arcane-mcp.intoto.jsonl`), with no GitHub login:
 
     ```console
-    gh attestation verify arcane-mcp-linux-amd64 --bundle arcane-mcp.intoto.jsonl --repo jmrplens/arcane-mcp \
-      --cert-identity "https://github.com/jmrplens/arcane-mcp/.github/workflows/release.yml@refs/tags/{{ .Tag }}"
+    gh attestation verify arcane-mcp-linux-amd64 --bundle arcane-mcp.intoto.jsonl --repo getarcaneapp/mcp \
+      --cert-identity "https://github.com/getarcaneapp/mcp/.github/workflows/release.yml@refs/tags/{{ .Tag }}"
     ```

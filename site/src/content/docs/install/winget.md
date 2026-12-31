@@ -6,7 +6,7 @@ description: Install arcane-mcp on Windows with winget as a portable package, po
 The package `jmrplens.arcane-mcp` in the Windows Package Manager's community repository (`microsoft/winget-pkgs`) is a portable package: winget downloads the raw release executable for your CPU, checks its SHA-256, and makes it available as the `arcane-mcp` command. The first version is submitted by hand; after that, the release workflow submits every stable release as a pull request, and each one can be installed once Microsoft's reviewers merge it, which can take a few days.
 
 :::caution[Not available yet]
-Microsoft's reviewers have to merge the package's first version before winget finds it, so the commands on this page do not work yet. Until then, use the [release binary](/arcane-mcp/install/binary/) or another channel on [Installation](/arcane-mcp/install/overview/).
+Microsoft's reviewers have to merge the package's first version before winget finds it, so the commands on this page do not work yet. Until then, use the [release binary](/mcp/install/binary/) or another channel on [Installation](/mcp/install/overview/).
 :::
 
 ## Requirements
@@ -40,7 +40,7 @@ A client started before the install, or one that does not read the user `PATH`, 
 }
 ```
 
-Every client's entry is on [Client setup](/arcane-mcp/install/clients/).
+Every client's entry is on [Client setup](/mcp/install/clients/).
 
 ## Pin a version
 
@@ -53,7 +53,7 @@ winget pin add --id jmrplens.arcane-mcp
 
 ## Verify it
 
-winget checks the download against the SHA-256 in the manifest, which the release workflow wrote from the release's signed `checksums.txt`. The installed executable is the release asset byte for byte, so `gh attestation verify` on it and the other checks under [Verifying a release](/arcane-mcp/operations/security/#verifying-a-release) apply.
+winget checks the download against the SHA-256 in the manifest, which the release workflow wrote from the release's signed `checksums.txt`. The installed executable is the release asset byte for byte, so `gh attestation verify` on it and the other checks under [Verifying a release](/mcp/operations/security/#verifying-a-release) apply.
 
 ## Upgrade and uninstall
 

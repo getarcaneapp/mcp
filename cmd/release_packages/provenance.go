@@ -148,7 +148,7 @@ func (p pypiPublisher) String() string {
 }
 
 // ourPublisher is the job upload-pypi of release.yml.
-var ourPublisher = pypiPublisher{Kind: "GitHub", Repository: "jmrplens/arcane-mcp", Workflow: "release.yml", Environment: "release"}
+var ourPublisher = pypiPublisher{Kind: "GitHub", Repository: "getarcaneapp/mcp", Workflow: "release.yml", Environment: "release"}
 
 // checkAttested wants one of the statements in what PyPI's integrity API
 // serves for a wheel to be from our publisher, and about that wheel alone.

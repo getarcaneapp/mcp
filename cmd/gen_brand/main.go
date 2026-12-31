@@ -483,7 +483,7 @@ const (
 	title       = "Arcane MCP Server"
 	cardTagline = "Arcane for your AI assistant — one catalog, three MCP surfaces"
 	surfaces    = "dynamic · meta · individual"
-	docsURL     = "docs.jmrp.io/arcane-mcp"
+	docsURL     = "getarcaneapp.github.io/mcp"
 	ariaCard    = "Arcane MCP Server — Arcane for your AI assistant: one action catalog, three MCP tool surfaces"
 )
 

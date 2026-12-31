@@ -4,7 +4,7 @@ How well real language models use arcane-mcp's tools, modelled on
 [gitlab-mcp-server's model evaluation](https://github.com/jmrplens/gitlab-mcp-server/tree/main/test/e2e/modeleval)
 and scaled down. The user-facing explanation, the scoring columns and the
 published results are on the site page
-[testing/model-evaluation](https://docs.jmrp.io/arcane-mcp/testing/model-evaluation/)
+[testing/model-evaluation](https://getarcaneapp.github.io/mcp/testing/model-evaluation/)
 (`site/src/content/docs/testing/model-evaluation.md`); this file is for
 whoever runs or changes it.
 

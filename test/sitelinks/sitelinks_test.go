@@ -21,7 +21,7 @@ import (
 const docsDir = "../../site/src/content/docs"
 
 // basePath is the site's base; internal links start with it.
-const basePath = "/arcane-mcp/"
+const basePath = "/mcp/"
 
 // internalLink matches the URL of an internal link in the forms the pages
 // use: Markdown inline links and definitions, JSX href attributes and the
@@ -97,12 +97,12 @@ func TestSite_InternalLinkPattern(t *testing.T) {
 		text string
 		want []string
 	}{
-		{"See [Safety](/arcane-mcp/safety/#exclusions).", []string{"/arcane-mcp/safety/#exclusions"}},
-		{"| [`a`](/arcane-mcp/reference/tools/a/) | [b](/arcane-mcp/es/b/) |", []string{"/arcane-mcp/reference/tools/a/", "/arcane-mcp/es/b/"}},
-		{`		href="/arcane-mcp/es/safety/"`, []string{"/arcane-mcp/es/safety/"}},
-		{"      link: /arcane-mcp/getting-started/", []string{"/arcane-mcp/getting-started/"}},
-		{"[ref]: /arcane-mcp/testing/", []string{"/arcane-mcp/testing/"}},
-		{"[GitHub](https://github.com/jmrplens/arcane-mcp/blob/main/x.md) and `/arcane-mcp/` in code", nil},
+		{"See [Safety](/mcp/safety/#exclusions).", []string{"/mcp/safety/#exclusions"}},
+		{"| [`a`](/mcp/reference/tools/a/) | [b](/mcp/es/b/) |", []string{"/mcp/reference/tools/a/", "/mcp/es/b/"}},
+		{`		href="/mcp/es/safety/"`, []string{"/mcp/es/safety/"}},
+		{"      link: /mcp/getting-started/", []string{"/mcp/getting-started/"}},
+		{"[ref]: /mcp/testing/", []string{"/mcp/testing/"}},
+		{"[GitHub](https://github.com/getarcaneapp/mcp/blob/main/x.md) and `/mcp/` in code", nil},
 	}
 	for _, tt := range tests {
 		var got []string

@@ -1,5 +1,5 @@
 # Documentation site — Astro Starlight → GitHub Pages
-# (https://docs.jmrp.io/arcane-mcp/).
+# (https://getarcaneapp.github.io/mcp/).
 #
 # Triggers: a push to main that changes the site or what its generated tool
 # reference is built from, and manual dispatch.
@@ -7,7 +7,8 @@
 # The site is built every time and published only when the repository variable
 # PAGES_ENABLED is "true". Set it once the repository has a Pages site with
 # GitHub Actions as its source (Settings > Pages): without one the deployment
-# fails, so in a new repository or a fork `deploy` and `headers` are skipped.
+# fails, so in a new repository or a fork `deploy` and what follows it are
+# skipped. `headers` also waits for the variable SITE_HEADERS_DOMAIN.
 
 name: Pages
 
@@ -124,7 +125,8 @@ jobs:
 
   # Tells IndexNow (Bing, Yandex and others) which pages changed. A refusal is
   # a warning on the run (site/scripts/indexnow.mjs), and without the secret
-  # the step is skipped. The job holds the key, so it installs nothing and runs
+  # the step is skipped. The site has to serve the same key, in
+  # site/public/<key>.txt. The job holds the key, so it installs nothing and runs
   # that one script, which needs only the runner's own Node. A list that was
   # not sent, or whose run was cancelled after its deploy, is not sent again
   # by the next one: dispatch this workflow with indexnow_all.
@@ -147,20 +149,24 @@ jobs:
         env:
           URLS: ${{ needs.build.outputs.indexnow_urls }}
 
-  # GitHub Pages lets a site set none of its own response headers, so the
-  # security headers (Content-Security-Policy with frame-ancestors,
+  # GitHub Pages lets a site set none of its own response headers, and sends
+  # none of the security headers (Content-Security-Policy with frame-ancestors,
   # Strict-Transport-Security, X-Content-Type-Options, X-Frame-Options,
-  # Referrer-Policy, Permissions-Policy) come from the Cloudflare rule in
-  # front of docs.jmrp.io, which only the owner can change, and only the live
-  # responses can show them. cmd/audit_site_headers fetches the root the deploy
+  # Referrer-Policy, Permissions-Policy) at github.io. Only a rule in front of
+  # a domain of the site's own can add them, such as a Cloudflare response
+  # header rule. So this job is skipped until the repository variable
+  # SITE_HEADERS_DOMAIN names a domain that the site is served at and that has
+  # that rule. The name is for people: any value turns the job on, whatever
+  # the site's address. Then cmd/audit_site_headers fetches the root the deploy
   # published and one deep page and judges each header: one missing or
   # permissive fails this job, with the value to set as an error on the run.
   # The site is already deployed when this runs, so a failure here is a
-  # regression to fix in Cloudflare, not a deploy to roll back. It holds the
+  # regression to fix in the rule, not a deploy to roll back. It holds the
   # workflow's read token and nothing else.
   headers:
     name: Check the security headers
     needs: deploy
+    if: vars.SITE_HEADERS_DOMAIN != ''
     runs-on: ubuntu-latest
     # Building the command takes about a minute; a page that does not answer
     # is retried four times ten seconds apart, each fetch bounded at thirty.
@@ -176,7 +182,7 @@ jobs:
         env:
           PAGE_URL: ${{ needs.deploy.outputs.page_url }}
         # Pages reports http:// for a custom domain whose HTTPS is enforced in
-        # front of it (Cloudflare): the headers judged are the https ones.
+        # front of it: the headers judged are the https ones.
         run: |
           url="https://${PAGE_URL#*://}"
           go run ./cmd/audit_site_headers -url "$url" -url "${url%/}/es/reference/tools/" -annotate -summary "$GITHUB_STEP_SUMMARY"

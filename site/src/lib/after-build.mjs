@@ -9,15 +9,15 @@
 //     twin. A page that shows none, such as the home page, gets none.
 //   - each page allows its own inline scripts by hash.
 //
-// About the hashes. The site's response header, one rule for every site of
-// docs.jmrp.io, has to allow 'unsafe-inline' scripts: Starlight writes its
-// theme, tabs and sidebar code inline, and a static site cannot send a nonce.
-// A browser enforces every policy a page has, so a <meta> policy that names
-// the hashes of the scripts the page was built with stops one injected later.
-// It holds script-src alone; the header decides the rest. A blocked script
-// fails in the browser's console and nowhere else: after changing Starlight or
-// an inline script, try the search, the theme, the language list, the tabs, a
-// copy button and the menu in a real browser.
+// About the hashes. Starlight writes its theme, tabs and sidebar code inline,
+// and a static site cannot send a nonce, so a <meta> policy that names the
+// hashes of the scripts the page was built with stops one injected later. It
+// holds script-src alone. GitHub Pages sends no policy; on a domain that sends
+// one in a header, that one has to allow 'unsafe-inline' scripts and decides
+// the rest, and a browser enforces both. A blocked script fails in the
+// browser's console and nowhere else: after changing Starlight or an inline
+// script, try the search, the theme, the language list, the tabs, a copy
+// button and the menu in a real browser.
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

@@ -31,7 +31,7 @@ const (
 func nugetCheckout(t *testing.T) (c *call, stdout, stderr *bytes.Buffer) {
 	t.Helper()
 	var record packagesRecord
-	readRecord(t, "build_packages.json", &record)
+	readRecord(t, &record)
 	c, stdout, stderr = newTestCall(t)
 	record.layOut(t, c.checkout, nil)
 	writeTestFile(t, c.repository(noticesName), record.Assets[noticesName])
@@ -384,7 +384,7 @@ func TestValidateNuGet_ChangedRuntimePackage_Refused(t *testing.T) {
 		{"nuspec readme", inEntry(t, nuspec, "<readme>README.md", "<readme>readme.md"), []string{label + "the nuspec's readme: "}},
 		{"nuspec icon", inEntry(t, nuspec, "<icon>icon.png", "<icon>logo.png"), []string{label + "the nuspec's icon: "}},
 		{"nuspec repository", inEntry(t, nuspec, `url="https://github.com`, `url="https://example.com`), []string{
-			label + `the nuspec's repository: [<type="git" url="https://example.com/jmrplens/arcane-mcp">], expected [<type="git" url="https://github.com/jmrplens/arcane-mcp">]`,
+			label + `the nuspec's repository: [<type="git" url="https://example.com/getarcaneapp/mcp">], expected [<type="git" url="https://github.com/getarcaneapp/mcp">]`,
 		}},
 		{"nuspec without repository", inEntry(t, nuspec, "<repository ", "<source "), []string{label + "the nuspec's repository: []"}},
 		{"nuspec package type", inEntry(t, nuspec, "DotnetToolRidPackage", "DotnetTool"), []string{

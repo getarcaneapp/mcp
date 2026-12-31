@@ -105,13 +105,13 @@ test("check-home.mjs refuses a figure that stats.json does not have, in either p
 test("landing pages with the same fields, figures, links and code are twins", () => {
 	const english = {
 		locale: "en",
-		body: ['{actions} of <a href="/arcane-mcp/faq/#a">it</a>, {tools}'],
+		body: ['{actions} of <a href="/mcp/faq/#a">it</a>, {tools}'],
 		href: "https://x/",
 		code: "a",
 	};
 	const spanish = {
 		locale: "es",
-		body: ['{tools} y {actions} de <a href="/arcane-mcp/es/faq/#b">eso</a>'],
+		body: ['{tools} y {actions} de <a href="/mcp/es/faq/#b">eso</a>'],
 		href: "https://x/",
 		code: "a",
 	};
@@ -123,7 +123,7 @@ test("a difference between the landing pages is named with its field", () => {
 	const problems = (english, spanish) => twinProblems(english, spanish).join("\n");
 	assert.equal(problems({ lead: "{actions}" }, { lead: "{tools}" }), "lead: figures {actions} and {tools}");
 	assert.equal(problems({ lead: "{b} {a}" }, { lead: "x" }), "lead: figures {a} {b} and ");
-	assert.equal(problems({ href: "/arcane-mcp/a/" }, { href: "/arcane-mcp/a/" }), "href: links /arcane-mcp/a/, want /arcane-mcp/es/a/");
+	assert.equal(problems({ href: "/mcp/a/" }, { href: "/mcp/a/" }), "href: links /mcp/a/, want /mcp/es/a/");
 	assert.equal(problems({ a: { lead: '<a href="/x/">x</a>' } }, { a: { lead: "x" } }), "a.lead: links none, want /x/");
 	assert.equal(problems({ lead: "x" }, { lead: '<a href="/x/">x</a>' }), "lead: links /x/, want none");
 	assert.equal(problems({ code: "a" }, { code: "b" }), "code: the code samples differ");
@@ -154,26 +154,26 @@ test("a link of a Spanish page goes to the Spanish page", () => {
 	const tree = () => ({
 		type: "root",
 		children: [
-			{ type: "paragraph", children: [link("/arcane-mcp/faq/"), link("/arcane-mcp/es/faq/"), link("https://x/")] },
-			link("/arcane-mcp/a/", "definition"),
-			link("/arcane-mcp/a.png", "image"),
-			card("href", "/arcane-mcp/b/"),
-			card("link", "/arcane-mcp/c/", "mdxJsxTextElement"),
-			card("title", "/arcane-mcp/d/"),
+			{ type: "paragraph", children: [link("/mcp/faq/"), link("/mcp/es/faq/"), link("https://x/")] },
+			link("/mcp/a/", "definition"),
+			link("/mcp/a.png", "image"),
+			card("href", "/mcp/b/"),
+			card("link", "/mcp/c/", "mdxJsxTextElement"),
+			card("title", "/mcp/d/"),
 			card("href", { type: "mdxJsxAttributeValueExpression" }),
 		],
 	});
-	const plugin = remarkLocaleLinks("/arcane-mcp");
+	const plugin = remarkLocaleLinks("/mcp");
 	const spanish = tree();
 	plugin(spanish, { history: [String.raw`C:\site\src\content\docs\es\faq.md`] });
 	const [paragraph, definition, image, ...cards] = spanish.children;
 	assert.deepEqual(
 		[...paragraph.children, definition, image].map(({ url }) => url),
-		["/arcane-mcp/es/faq/", "/arcane-mcp/es/faq/", "https://x/", "/arcane-mcp/es/a/", "/arcane-mcp/a.png"],
+		["/mcp/es/faq/", "/mcp/es/faq/", "https://x/", "/mcp/es/a/", "/mcp/a.png"],
 	);
 	assert.deepEqual(
 		cards.map(({ attributes: [{ value }] }) => value),
-		["/arcane-mcp/es/b/", "/arcane-mcp/es/c/", "/arcane-mcp/d/", { type: "mdxJsxAttributeValueExpression" }],
+		["/mcp/es/b/", "/mcp/es/c/", "/mcp/d/", { type: "mdxJsxAttributeValueExpression" }],
 	);
 	for (const history of [["/site/src/content/docs/faq.md"], []]) {
 		const english = tree();

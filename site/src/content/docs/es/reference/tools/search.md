@@ -11,7 +11,7 @@ sidebar:
 
 La búsqueda de recursos (desde Arcane v3.3.0) encuentra recursos de cualquier tipo por texto en una sola llamada, como el buscador de Arcane: `search.resources` busca el texto en los contenedores, proyectos, imágenes, volúmenes, redes, copias de seguridad, sincronizaciones GitOps, webhooks y recursos de Swarm y Podman de los entornos que recibe, y en las plantillas, registros, repositorios Git, variables, entornos, destinos S3, usuarios, grupos, roles y claves de API de todo el gestor. Cada tipo se busca con su propia ruta de listado en nombre de quien llama, así que un tipo que no puede listar se omite sin error.
 
-Solo lee, y cada fila lleva el tipo, el id y el environmentId que pide la acción de lectura de su tipo, como `container.get` o `volume.get`. Para leer todas las coincidencias de un tipo, o filtrar por algo más que texto, usa la acción de listado de ese dominio. Arcane limita la búsqueda a 60 llamadas por minuto y dirección de cliente, y los ajustes se buscan con [Ajustes](/arcane-mcp/es/reference/tools/settings/).
+Solo lee, y cada fila lleva el tipo, el id y el environmentId que pide la acción de lectura de su tipo, como `container.get` o `volume.get`. Para leer todas las coincidencias de un tipo, o filtrar por algo más que texto, usa la acción de listado de ese dominio. Arcane limita la búsqueda a 60 llamadas por minuto y dirección de cliente, y los ajustes se buscan con [Ajustes](/mcp/es/reference/tools/settings/).
 
 El dominio `search` tiene 1 acción. En la superficie meta se alcanzan todas a través de `arcane_search`; en la individual, cada una es una herramienta propia; en la dinámica se ejecutan con `arcane_execute_action` y el ID canónico.
 

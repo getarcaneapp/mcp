@@ -21,17 +21,17 @@ import (
 // intro; an open item adds neither.
 func TestRenderDomain_Overview(t *testing.T) {
 	written := domaindocs.Overview{
-		Overview:  map[string][]string{"en": {"Containers, from `container.list`. See [Projects](/arcane-mcp/reference/tools/project/)."}, "es": {"Contenedores, de `container.list`. Consulta [Proyectos](/arcane-mcp/es/reference/tools/project/)."}},
+		Overview:  map[string][]string{"en": {"Containers, from `container.list`. See [Projects](/mcp/reference/tools/project/)."}, "es": {"Contenedores, de `container.list`. Consulta [Proyectos](/mcp/es/reference/tools/project/)."}},
 		Questions: map[string][]string{"en": {"One?", "Two?", "Three?"}, "es": {"¿Una?", "¿Dos?", "¿Tres?"}},
 	}
 	actions := []*toolutil.ActionSpec{{ID: "container.list", Domain: "container", Action: "list", Title: "L", Description: "D"}}
 	en := string(renderDomain(locales[0], "container", 1, written, actions, nil))
-	if !strings.Contains(en, "-->\n\nContainers, from `container.list`. See [Projects](/arcane-mcp/reference/tools/project/).\n\nThe `container` domain has 1 action.") ||
+	if !strings.Contains(en, "-->\n\nContainers, from `container.list`. See [Projects](/mcp/reference/tools/project/).\n\nThe `container` domain has 1 action.") ||
 		!strings.Contains(en, "canonical ID.\n\n## Sample questions\n\n- \"One?\"\n- \"Two?\"\n- \"Three?\"\n\n## Summary") {
 		t.Errorf("English page:\n%s", en)
 	}
 	es := string(renderDomain(locales[1], "container", 1, written, actions, nil))
-	if !strings.Contains(es, "Consulta [Proyectos](/arcane-mcp/es/reference/tools/project/).") || !strings.Contains(es, "## Preguntas de ejemplo\n\n- \"¿Una?\"") {
+	if !strings.Contains(es, "Consulta [Proyectos](/mcp/es/reference/tools/project/).") || !strings.Contains(es, "## Preguntas de ejemplo\n\n- \"¿Una?\"") {
 		t.Errorf("Spanish page:\n%s", es)
 	}
 	open := string(renderDomain(locales[0], "image", 1, domaindocs.Overview{Open: true}, actions, nil))
@@ -111,9 +111,9 @@ func TestRenderDomain_ConfirmationParagraph(t *testing.T) {
 		es := string(renderDomain(locales[1], "volume", 1, open, tt.actions, nil))
 		gotEN := strings.Contains(en, "canonical ID.\n\nA destructive action runs only once confirmed: with `confirm: true` in the call") &&
 			strings.Contains(en, "(`ARCANE_MCP_ELICITATION`, on by default, never in safe mode)") &&
-			strings.Contains(en, "[Confirmation of destructive actions](/arcane-mcp/safety/#confirmation-of-destructive-actions).\n\n## Summary")
+			strings.Contains(en, "[Confirmation of destructive actions](/mcp/safety/#confirmation-of-destructive-actions).\n\n## Summary")
 		gotES := strings.Contains(es, "ID canónico.\n\nUna acción destructiva solo se ejecuta una vez confirmada:") &&
-			strings.Contains(es, "[Confirmación de las acciones destructivas](/arcane-mcp/es/safety/#confirmación-de-las-acciones-destructivas).\n\n## Resumen")
+			strings.Contains(es, "[Confirmación de las acciones destructivas](/mcp/es/safety/#confirmación-de-las-acciones-destructivas).\n\n## Resumen")
 		if gotEN != tt.want || gotES != tt.want || strings.Contains(en, "confirmed:") != tt.want || strings.Contains(es, "confirmada:") != tt.want {
 			t.Errorf("%s: paragraph present en=%v es=%v, want %v\n%s\n%s", tt.name, gotEN, gotES, tt.want, en, es)
 		}

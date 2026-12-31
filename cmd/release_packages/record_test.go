@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/crc32"
 	"io"
 	"io/fs"
 	"maps"
@@ -107,8 +108,99 @@ type publishedFile struct {
 	Entries []recordedEntry `json:"entries"`
 }
 
-// readRecord reads a file of testdata into record.
-func readRecord(t *testing.T, name string, record any) {
+// presentNames writes the project's present names in place of those the
+// packages of v3.1.0 have. The record itself keeps the former ones.
+var presentNames = strings.NewReplacer(
+	"https://github.com/jmrplens/arcane-mcp", "https://github.com/getarcaneapp/mcp",
+	"https://docs.jmrp.io/arcane-mcp/", docsURL,
+)
+
+// readRecord reads testdata/build_packages.json into record, as the scripts
+// would have made it with the names of presentNames.
+func readRecord(t *testing.T, record *packagesRecord) {
+	t.Helper()
+	readTestdata(t, "build_packages.json", record)
+	record.rename(presentNames)
+}
+
+// rename writes other names in the files the runs read and in the texts they
+// left, and gives every size and digest that follows from them.
+func (r *packagesRecord) rename(names *strings.Replacer) {
+	now := map[string]string{} // each content by the digest the record has for it
+	file := func(data []byte) []byte {
+		text := names.Replace(string(data))
+		now[digestOf(data)] = text
+		return []byte(text)
+	}
+	for path, data := range r.Repository {
+		r.Repository[path] = file(data)
+	}
+	for _, run := range r.Runs {
+		for i, c := range run.Changes {
+			run.Changes[i].Data = file(c.Data)
+		}
+	}
+	// The RECORD of a wheel lists the digests of its other entries.
+	var rows []string
+	for _, text := range r.Texts {
+		if renamed := names.Replace(text); renamed != text {
+			rows = append(rows, wheelRow("", text), wheelRow("", renamed))
+		}
+	}
+	listed := strings.NewReplacer(rows...)
+	texts := map[string]string{}
+	for digest, text := range r.Texts {
+		text = listed.Replace(names.Replace(text))
+		texts[digestOf([]byte(text))], now[digest] = text, text
+	}
+	r.Texts = texts
+	for _, entries := range r.Archives {
+		for i := range entries {
+			if text, isText := now[entries[i].SHA256]; isText {
+				entries[i].setContent([]byte(text))
+			}
+		}
+	}
+	for _, run := range r.Runs {
+		for path, file := range run.Files {
+			if text, isText := now[file.SHA256]; isText {
+				file.Size, file.SHA256 = len(text), digestOf([]byte(text))
+				run.Files[path] = file
+			}
+		}
+	}
+}
+
+// setContent gives the entry the fields that follow from its content.
+func (e *recordedEntry) setContent(data []byte) {
+	e.CRC32, e.Size, e.SHA256 = fmt.Sprintf("0x%08x", crc32.ChecksumIEEE(data)), uint64(len(data)), digestOf(data)
+}
+
+// TestReadRecord_FormerNames_Replaced: the record has the former address, what
+// the tests read has the present one, and every digest is still its text's.
+func TestReadRecord_FormerNames_Replaced(t *testing.T) {
+	const former = "https://github.com/jmrplens/arcane-mcp"
+	count := func(record *packagesRecord) (texts int) {
+		for digest, text := range record.Texts {
+			if digestOf([]byte(text)) != digest {
+				t.Errorf("the text listed as %s has another digest:\n%.200s", digest, text)
+			}
+			if strings.Contains(text, former) {
+				texts++
+			}
+		}
+		return texts
+	}
+	var recorded, read packagesRecord
+	readTestdata(t, "build_packages.json", &recorded)
+	readRecord(t, &read)
+	if before, after := count(&recorded), count(&read); before == 0 || after != 0 || len(read.Texts) != len(recorded.Texts) {
+		t.Errorf("%d of %d recorded texts have the former address, and %d of %d read", before, len(recorded.Texts), after, len(read.Texts))
+	}
+}
+
+// readTestdata reads a file of testdata into record, as it is.
+func readTestdata(t *testing.T, name string, record any) {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join("testdata", name))
 	if err != nil {
@@ -311,9 +403,9 @@ func TestReadEntries_WrongArchives_Refused(t *testing.T) {
 // equal to the other in everything the tool writes itself.
 func TestRecords_StandInAndPublished_Agree(t *testing.T) {
 	var record packagesRecord
-	readRecord(t, "build_packages.json", &record)
+	readTestdata(t, "build_packages.json", &record)
 	var published publishedRecord
-	readRecord(t, "published_packages.json", &published)
+	readTestdata(t, "published_packages.json", &published)
 	if len(published.Files) != 13 {
 		t.Fatalf("%d published files, want six wheels and seven packages", len(published.Files))
 	}

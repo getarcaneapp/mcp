@@ -38,7 +38,7 @@ const (
 	pageES     = "site/src/content/docs/es/testing/model-evaluation.md"
 	blockBegin = "<!-- gen_model_corpus:begin -->"
 	blockEnd   = "<!-- gen_model_corpus:end -->"
-	ledgerURL  = "https://github.com/jmrplens/arcane-mcp/blob/main/test/modeleval/corpus.md"
+	ledgerURL  = "https://github.com/getarcaneapp/mcp/blob/main/test/modeleval/corpus.md"
 	regenerate = "make gen-model-corpus"
 )
 

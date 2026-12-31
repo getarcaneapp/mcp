@@ -55,7 +55,7 @@ arcane-mcp --version
 }
 ```
 
-Tras `uv tool install` o `pipx install`, la orden puede ser `arcane-mcp`, con su ruta absoluta (`uv tool dir --bin` o `pipx environment --value PIPX_BIN_DIR` muestran el directorio) si el cliente no ve el `PATH` de tu shell. La entrada de cada cliente está en [Configuración de clientes](/arcane-mcp/es/install/clients/).
+Tras `uv tool install` o `pipx install`, la orden puede ser `arcane-mcp`, con su ruta absoluta (`uv tool dir --bin` o `pipx environment --value PIPX_BIN_DIR` muestran el directorio) si el cliente no ve el `PATH` de tu shell. La entrada de cada cliente está en [Configuración de clientes](/mcp/es/install/clients/).
 
 ## Fijar una versión
 
@@ -66,16 +66,20 @@ Indica la versión, `jmrplens-arcane-mcp==X.Y.Z`, como hace la entrada de arriba
 La orden que instala un wheel es el binario de la versión que aparece en el `checksums.txt` firmado, así que la procedencia de compilación de GitHub para ese artefacto lo verifica:
 
 ```bash
-# uv tool install, pipx o pip: la orden de tu PATH es el binario
-gh attestation verify "$(command -v arcane-mcp)" -R jmrplens/arcane-mcp \
-  --signer-workflow jmrplens/arcane-mcp/.github/workflows/release.yml
+# la procedencia de la versión que instalaste (X.Y.Z, aquí y más abajo)
+curl -fLO https://github.com/getarcaneapp/mcp/releases/download/vX.Y.Z/arcane-mcp.intoto.jsonl
 
-# uvx: el binario está en la caché de uv, y el paquete dice dónde (X.Y.Z: la versión de la entrada de tu cliente)
+# uv tool install, pipx o pip: la orden de tu PATH es el binario
+gh attestation verify "$(command -v arcane-mcp)" --bundle arcane-mcp.intoto.jsonl \
+  -R jmrplens/arcane-mcp --signer-workflow jmrplens/arcane-mcp/.github/workflows/release.yml
+
+# uvx: el binario está en la caché de uv, y el paquete dice dónde
 gh attestation verify "$(uvx --from jmrplens-arcane-mcp==X.Y.Z python -c 'import arcane_mcp; print(arcane_mcp.find_binary())')" \
+  --bundle arcane-mcp.intoto.jsonl \
   -R jmrplens/arcane-mcp --signer-workflow jmrplens/arcane-mcp/.github/workflows/release.yml
 ```
 
-Cada fichero de PyPI lleva además la atestación de publicación del propio PyPI (PEP 740), que se muestra en su página. El resto está en [Verificar una versión](/arcane-mcp/es/operations/security/#verificar-una-versión).
+`jmrplens/arcane-mcp` firmó las versiones hasta la 3.2.0; para una posterior, escribe `getarcaneapp/mcp`. Cada fichero de PyPI lleva además la atestación de publicación del propio PyPI (PEP 740), que se muestra en su página. El resto está en [Verificar una versión](/mcp/es/operations/security/#verificar-una-versión).
 
 ## Actualizar y desinstalar
 

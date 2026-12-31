@@ -35,7 +35,7 @@ import script_args  # what the command line may name
 
 ID = "jmrplens.arcane-mcp"
 SCHEMA = "1.28.0"
-REPO = "https://github.com/jmrplens/arcane-mcp"
+REPO = "https://github.com/getarcaneapp/mcp"
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 INSTALLERS = [("x64", "arcane-mcp-windows-amd64.exe"), ("arm64", "arcane-mcp-windows-arm64.exe")]
 PUBLISHER = "José M. Requena Plens"
@@ -103,10 +103,10 @@ def main():
         + "Publisher: {}\n".format(quote(PUBLISHER))
         + "PublisherUrl: https://github.com/jmrplens\n"
         + "PublisherSupportUrl: {}/issues\n".format(REPO)
-        + "PrivacyUrl: https://docs.jmrp.io/arcane-mcp/privacy/\n"
+        + "PrivacyUrl: https://getarcaneapp.github.io/mcp/privacy/\n"
         + "Author: {}\n".format(quote(PUBLISHER))
         + "PackageName: arcane-mcp\n"
-        + "PackageUrl: https://docs.jmrp.io/arcane-mcp/\n"
+        + "PackageUrl: https://getarcaneapp.github.io/mcp/\n"
         + "License: BSD-3-Clause\n"
         + "LicenseUrl: {}/blob/v{}/LICENSE\n".format(REPO, v)
         + "Copyright: {}\n".format(quote(copyright_line))
@@ -115,7 +115,7 @@ def main():
         + "Moniker: arcane-mcp\n"
         + "Tags:\n" + "".join("- {}\n".format(t) for t in TAGS)
         + "ReleaseNotesUrl: {}/releases/tag/v{}\n".format(REPO, v)
-        + "Documentations:\n- DocumentLabel: Documentation\n  DocumentUrl: https://docs.jmrp.io/arcane-mcp/\n"
+        + "Documentations:\n- DocumentLabel: Documentation\n  DocumentUrl: https://getarcaneapp.github.io/mcp/\n"
         + "ManifestType: defaultLocale\nManifestVersion: {}\n".format(SCHEMA),
     }
     if os.path.isdir(args.out):

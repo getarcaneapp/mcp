@@ -139,7 +139,7 @@ jobs:
       # Named in the manifests and the pull request, so they say where they
       # come from (unset, komac names itself).
       KOMAC_CREATED_WITH: "arcane-mcp release workflow"
-      KOMAC_CREATED_WITH_URL: "https://github.com/jmrplens/arcane-mcp/blob/main/.github/workflows/release.yml"
+      KOMAC_CREATED_WITH_URL: "https://github.com/getarcaneapp/mcp/blob/main/.github/workflows/release.yml"
     steps:
       - name: Install komac
         run: |

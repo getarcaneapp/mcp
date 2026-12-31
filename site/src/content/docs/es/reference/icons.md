@@ -3,16 +3,16 @@ title: Iconos
 description: El icono que arcane-mcp envía a los clientes MCP (servidor, herramientas, prompts y recursos), su formato y tamaño, qué clientes lo muestran, cuánto añade a cada respuesta y cómo desactivarlo.
 ---
 
-Los clientes MCP pueden mostrar un icono junto a un servidor y junto a cada herramienta, prompt y recurso que listan. arcane-mcp envía su marca, la "caja" de la [guía de marca](https://github.com/jmrplens/arcane-mcp/blob/main/docs/brand.md), sobre su placa oscura, que se lee igual en temas claros y oscuros, así que no hay variantes por tema.
+Los clientes MCP pueden mostrar un icono junto a un servidor y junto a cada herramienta, prompt y recurso que listan. arcane-mcp envía su marca, la "caja" de la [guía de marca](https://github.com/getarcaneapp/mcp/blob/main/docs/brand.md), sobre su placa oscura, que se lee igual en temas claros y oscuros, así que no hay variantes por tema.
 
 ## Qué se envía y dónde
 
 Un PNG de 32 × 32 va con:
 
 - el propio servidor (`serverInfo` al inicializar);
-- cada herramienta, en las tres [superficies de herramientas](/arcane-mcp/es/tool-surfaces/);
-- cada [prompt](/arcane-mcp/es/reference/prompts/);
-- cada [recurso](/arcane-mcp/es/reference/resources/) y plantilla de recurso, incluido el catálogo de acciones (`arcane://tools`).
+- cada herramienta, en las tres [superficies de herramientas](/mcp/es/tool-surfaces/);
+- cada [prompt](/mcp/es/reference/prompts/);
+- cada [recurso](/mcp/es/reference/resources/) y plantilla de recurso, incluido el catálogo de acciones (`arcane://tools`).
 
 Cada copia ocupa 820 bytes en la respuesta.
 
@@ -44,7 +44,7 @@ Con la versión de protocolo 2026-07-28, el icono del servidor añade además un
 
 ## Desactivar los iconos
 
-`ARCANE_MCP_ICONS=off` quita todos los iconos: el del servidor y los de cada herramienta, prompt y recurso (consulta [Configuración](/arcane-mcp/es/configuration/)). Úsalo si un cliente rechaza un servidor que envía iconos como URI `data:`, o para ahorrar los bytes de arriba. Como los demás interruptores, un valor que no sea on u off detiene el servidor al arrancar.
+`ARCANE_MCP_ICONS=off` quita todos los iconos: el del servidor y los de cada herramienta, prompt y recurso (consulta [Configuración](/mcp/es/configuration/)). Úsalo si un cliente rechaza un servidor que envía iconos como URI `data:`, o para ahorrar los bytes de arriba. Como los demás interruptores, un valor que no sea on u off detiene el servidor al arrancar.
 
 ## Cómo se genera
 

@@ -25,8 +25,8 @@ import { SUBJECTS } from "./canonical-person.mjs";
 import { plainText } from "./markdown.mjs";
 import { inline } from "./twin.mjs";
 
-const SITE = "https://docs.jmrp.io/arcane-mcp/";
-const REPOSITORY = "https://github.com/jmrplens/arcane-mcp";
+const SITE = "https://getarcaneapp.github.io/mcp/";
+const REPOSITORY = "https://github.com/getarcaneapp/mcp";
 const LICENSE = "https://opensource.org/license/BSD-3-Clause";
 const NAME = "Arcane MCP Server";
 const SYSTEMS = "Linux, macOS, Windows";
@@ -34,12 +34,13 @@ const LANGUAGE = "Go";
 const REGISTRY_NAME = "io.github.jmrplens/arcane-mcp";
 
 const WEBSITE = `${SITE}#website`;
-// By the repository, as the maintainer's own list of projects identifies his
-// software, so that both can speak of the same node.
-const SOFTWARE = `${REPOSITORY}#software`;
+// The software's name as a node, not a link: the maintainer's document and his
+// list of projects say it, so that all speak of the same one. It has the
+// repository's former address and changes only when they do.
+const SOFTWARE = "https://github.com/jmrplens/arcane-mcp#software";
 const SOURCE = `${REPOSITORY}#source-code`;
 // What the site called the software before that: no page may say it again.
-const OLD_SOFTWARE = `${SITE}#software`;
+const OLD_SOFTWARE = "https://docs.jmrp.io/arcane-mcp/#software";
 
 const ref = (id) => ({ "@id": id });
 
@@ -55,9 +56,9 @@ const PAGES = [
 	"https://pypi.org/project/jmrplens-arcane-mcp/",
 	"https://www.nuget.org/packages/jmrplens-arcane-mcp",
 	"https://hub.docker.com/r/jmrplens/arcane-mcp",
-	`${REPOSITORY}/pkgs/container/arcane-mcp`,
+	"https://github.com/users/jmrplens/packages/container/package/arcane-mcp",
 	`https://registry.modelcontextprotocol.io/v0/servers/${encodeURIComponent(REGISTRY_NAME)}/versions`,
-	"https://glama.ai/mcp/servers/jmrplens/arcane-mcp",
+	"https://glama.ai/mcp/servers/getarcaneapp/mcp",
 	"https://lobehub.com/mcp/jmrplens-arcane-mcp",
 	"https://grok-build.directory/plugins/arcane-mcp",
 	"https://pkg.go.dev/github.com/jmrplens/arcane-mcp/v3",

@@ -38,7 +38,7 @@ import { BOOTSTRAP_VERSION, BUGS, FUNDING, PLATFORMS } from "./build-npm.mjs";
 
 const SCOPE = "@jmrp.io";
 const NAME = "arcane-mcp";
-const REPO_URL = "git+https://github.com/jmrplens/arcane-mcp.git";
+const REPO_URL = "git+https://github.com/getarcaneapp/mcp.git";
 const MCP_NAME = "io.github.jmrplens/arcane-mcp";
 
 // npmTool runs npm or npx. On Windows both are .cmd scripts, which Node

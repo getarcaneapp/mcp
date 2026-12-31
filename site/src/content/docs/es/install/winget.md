@@ -6,7 +6,7 @@ description: Instala arcane-mcp en Windows con winget como paquete portable, apu
 El paquete `jmrplens.arcane-mcp` del repositorio comunitario del Administrador de paquetes de Windows (`microsoft/winget-pkgs`) es un paquete portable: winget descarga el ejecutable de la versión para tu CPU, comprueba su SHA-256 y lo deja disponible como la orden `arcane-mcp`. La primera versión se envía a mano; después, el flujo de publicación envía cada versión estable como pull request, y cada una se puede instalar cuando los revisores de Microsoft la fusionan, lo que puede tardar unos días.
 
 :::caution[Aún no está disponible]
-Los revisores de Microsoft tienen que fusionar la primera versión del paquete para que winget lo encuentre, así que las órdenes de esta página todavía no funcionan. Mientras tanto, usa el [binario publicado](/arcane-mcp/es/install/binary/) u otro canal de [Instalación](/arcane-mcp/es/install/overview/).
+Los revisores de Microsoft tienen que fusionar la primera versión del paquete para que winget lo encuentre, así que las órdenes de esta página todavía no funcionan. Mientras tanto, usa el [binario publicado](/mcp/es/install/binary/) u otro canal de [Instalación](/mcp/es/install/overview/).
 :::
 
 ## Requisitos
@@ -40,7 +40,7 @@ Un cliente arrancado antes de la instalación, o uno que no lea el `PATH` del us
 }
 ```
 
-La entrada de cada cliente está en [Configuración de clientes](/arcane-mcp/es/install/clients/).
+La entrada de cada cliente está en [Configuración de clientes](/mcp/es/install/clients/).
 
 ## Fijar una versión
 
@@ -53,7 +53,7 @@ winget pin add --id jmrplens.arcane-mcp
 
 ## Verificarlo
 
-winget comprueba la descarga contra el SHA-256 del manifiesto, que el flujo de publicación escribió a partir del `checksums.txt` firmado de la versión. El ejecutable instalado es el artefacto de la versión byte a byte, así que `gh attestation verify` sobre él y las demás comprobaciones de [Verificar una versión](/arcane-mcp/es/operations/security/#verificar-una-versión) le valen.
+winget comprueba la descarga contra el SHA-256 del manifiesto, que el flujo de publicación escribió a partir del `checksums.txt` firmado de la versión. El ejecutable instalado es el artefacto de la versión byte a byte, así que `gh attestation verify` sobre él y las demás comprobaciones de [Verificar una versión](/mcp/es/operations/security/#verificar-una-versión) le valen.
 
 ## Actualizar y desinstalar
 

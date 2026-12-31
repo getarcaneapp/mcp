@@ -12,7 +12,7 @@
 import { fillMarkdown } from "./figures.mjs";
 import { lines, outsideCode, withoutCode, withoutComments } from "./markdown.mjs";
 
-const ORIGIN = "https://docs.jmrp.io";
+const ORIGIN = "https://getarcaneapp.github.io";
 
 // Starlight's titles for an aside that names none.
 const ASIDES = {
@@ -140,10 +140,10 @@ export function reduce(source, { locale, mdx, name }) {
 const absolute = (markdown) =>
 	outsideCode(markdown, (text) =>
 		text
-			.replaceAll("](/arcane-mcp/", `](${ORIGIN}/arcane-mcp/`)
-			.replaceAll('href="/arcane-mcp/', `href="${ORIGIN}/arcane-mcp/`)
-			// A link's definition, "[a]: /arcane-mcp/b/", on a line of its own.
-			.replace(/^([ \t]*\[[^[\]\n]+\]:[ \t]*)\/arcane-mcp\//gm, `$1${ORIGIN}/arcane-mcp/`),
+			.replaceAll("](/mcp/", `](${ORIGIN}/mcp/`)
+			.replaceAll('href="/mcp/', `href="${ORIGIN}/mcp/`)
+			// A link's definition, "[a]: /mcp/b/", on a line of its own.
+			.replace(/^([ \t]*\[[^[\]\n]+\]:[ \t]*)\/mcp\//gm, `$1${ORIGIN}/mcp/`),
 	);
 
 /** The HTML the landing pages' text uses, as Markdown. */
@@ -219,4 +219,4 @@ export function homeMarkdown({ figures, what, use, surfaces, safety, checked, st
  *   route is the page's path below the base: "", "es/", "faq/"
  */
 export const twin = ({ title, description, route, body, locale }) =>
-	`# ${title}\n\n${fillMarkdown(description, locale)}\n\nSource: ${ORIGIN}/arcane-mcp/${route}\n\n---\n\n${absolute(fillMarkdown(body, locale))}\n`;
+	`# ${title}\n\n${fillMarkdown(description, locale)}\n\nSource: ${ORIGIN}/mcp/${route}\n\n---\n\n${absolute(fillMarkdown(body, locale))}\n`;

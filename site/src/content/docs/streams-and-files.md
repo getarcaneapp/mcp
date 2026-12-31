@@ -89,7 +89,7 @@ It works in an image that has no shell, keeps the two outputs apart and sends `s
 - Output beyond `ARCANE_MCP_MAX_DOWNLOAD_BYTES`, both streams together, is left out with `truncated: true`, and the exit code still comes.
 - When `seconds` runs out (30 by default, at most 120), `completed` is false and **the program is not stopped**: it goes on in the container, where `container.processes` lists it.
 
-It is a write action like `container.exec`, and excluding `container.exec` removes it too (see [Safety](/arcane-mcp/safety/#exclusions)).
+It is a write action like `container.exec`, and excluding `container.exec` removes it too (see [Safety](/mcp/safety/#exclusions)).
 
 ### Writing to a container's main process
 

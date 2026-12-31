@@ -119,7 +119,7 @@ func binaryFor(t *testing.T, record *packagesRecord, asset string) []byte {
 
 func TestCheckBinary_Target_HeldToIt(t *testing.T) {
 	var record packagesRecord
-	readRecord(t, "build_packages.json", &record)
+	readRecord(t, &record)
 	for _, target := range releasetargets.All() {
 		v, _ := newTestValidation()
 		v.checkBinary("label", target, binaryFor(t, &record, target.Asset))
@@ -151,7 +151,7 @@ func TestCheckBinary_Target_HeldToIt(t *testing.T) {
 
 func TestCheckPackedBinary_Release_SameBytes(t *testing.T) {
 	var record packagesRecord
-	readRecord(t, "build_packages.json", &record)
+	readRecord(t, &record)
 	linux, _ := releasetargets.For("linux", "amd64")
 	data, dir := binaryFor(t, &record, linux.Asset), t.TempDir()
 	check := func(name string, data []byte, noted, binaries string, problems ...string) {

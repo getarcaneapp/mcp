@@ -111,7 +111,7 @@ func repo(t *testing.T, readme string, mcpArgs []string) string {
 	}
 	write("server.json", `{"packages":[
 		{"registryType":"oci","identifier":"ghcr.io/jmrplens/arcane-mcp:0.1.0@sha256:00","environmentVariables":[{"name":"ARCANE_URL"},{"name":"ARCANE_API_KEY"},{"name":"ARCANE_MCP_READ_ONLY"}]},
-		{"registryType":"mcpb","identifier":"https://github.com/jmrplens/arcane-mcp/releases/download/v0.1.0/arcane-mcp-linux.mcpb"}]}`)
+		{"registryType":"mcpb","identifier":"https://github.com/getarcaneapp/mcp/releases/download/v0.1.0/arcane-mcp-linux.mcpb"}]}`)
 	write("internal/config/config.go", `package config
 var names = []string{"ARCANE_URL", "ARCANE_API_KEY", "ARCANE_MCP_READ_ONLY"}`)
 	write("internal/config/config_test.go", `package config // "ARCANE_TEST_ONLY"`)
@@ -142,7 +142,7 @@ func TestAudit_Cases(t *testing.T) {
 		mcp          []string
 		want         string
 	}{
-		{"clean", vscodeButton(t, vscodeConfig()) + "\n" + cursorButton(t, plainConfig()) + "\n[d](https://github.com/jmrplens/arcane-mcp/releases/latest/download/arcane-mcp-linux.mcpb)", goodMCPArgs, ""},
+		{"clean", vscodeButton(t, vscodeConfig()) + "\n" + cursorButton(t, plainConfig()) + "\n[d](https://github.com/getarcaneapp/mcp/releases/latest/download/arcane-mcp-linux.mcpb)", goodMCPArgs, ""},
 		{"wrong image", cursorButton(t, with(func(c map[string]any) {
 			c["args"] = []string{"run", "-i", "--rm", "-e", "ARCANE_URL", "-e", "ARCANE_API_KEY", "ghcr.io/other/arcane-mcp:latest"}
 		})), goodMCPArgs, "runs the image"},
@@ -181,7 +181,7 @@ func TestAudit_Cases(t *testing.T) {
 		{"arguments differ", cursorButton(t, plainConfig()) + "\n" + cursorButton(t, with(func(c map[string]any) {
 			c["args"] = []string{"run", "-i", "--rm", "-e", "ARCANE_API_KEY", "-e", "ARCANE_URL", image}
 		})), goodMCPArgs, "runs"},
-		{"unknown bundle", cursorButton(t, plainConfig()) + "\n[d](https://github.com/jmrplens/arcane-mcp/releases/latest/download/arcane-mcp-plan9.mcpb)", goodMCPArgs, "does not declare as a bundle"},
+		{"unknown bundle", cursorButton(t, plainConfig()) + "\n[d](https://github.com/getarcaneapp/mcp/releases/latest/download/arcane-mcp-plan9.mcpb)", goodMCPArgs, "does not declare as a bundle"},
 		{"mcp.json short", cursorButton(t, plainConfig()), goodArgs, "mcp.json: forwards"},
 	}
 	for _, c := range cases {

@@ -3,16 +3,16 @@ title: Icons
 description: The icon arcane-mcp sends to MCP clients (server, tools, prompts and resources), its format and size, which clients show it, what it adds to each response, and how to turn it off.
 ---
 
-MCP clients can show an icon next to a server and next to each tool, prompt and resource it lists. arcane-mcp sends its brand mark, the "crate" of the [brand guide](https://github.com/jmrplens/arcane-mcp/blob/main/docs/brand.md), on its dark plate, which reads on light and dark themes alike, so there are no per-theme variants.
+MCP clients can show an icon next to a server and next to each tool, prompt and resource it lists. arcane-mcp sends its brand mark, the "crate" of the [brand guide](https://github.com/getarcaneapp/mcp/blob/main/docs/brand.md), on its dark plate, which reads on light and dark themes alike, so there are no per-theme variants.
 
 ## What is sent where
 
 One 32 × 32 PNG goes with:
 
 - the server itself (`serverInfo` at initialization);
-- every tool, on all three [tool surfaces](/arcane-mcp/tool-surfaces/);
-- every [prompt](/arcane-mcp/reference/prompts/);
-- every [resource](/arcane-mcp/reference/resources/) and resource template, the action catalog (`arcane://tools`) included.
+- every tool, on all three [tool surfaces](/mcp/tool-surfaces/);
+- every [prompt](/mcp/reference/prompts/);
+- every [resource](/mcp/reference/resources/) and resource template, the action catalog (`arcane://tools`) included.
 
 Each copy is 820 bytes in the response.
 
@@ -44,7 +44,7 @@ At protocol version 2026-07-28 the server's icon also adds about 820 bytes to ev
 
 ## Turning icons off
 
-`ARCANE_MCP_ICONS=off` removes every icon: the server's and those of every tool, prompt and resource (see [Configuration](/arcane-mcp/configuration/)). Use it if a client refuses a server that sends `data:` URI icons, or to save the bytes above. Like the other switches, a value that is not on or off stops the server at startup.
+`ARCANE_MCP_ICONS=off` removes every icon: the server's and those of every tool, prompt and resource (see [Configuration](/mcp/configuration/)). Use it if a client refuses a server that sends `data:` URI icons, or to save the bytes above. Like the other switches, a value that is not on or off stops the server at startup.
 
 ## How it is made
 

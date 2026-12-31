@@ -30,4 +30,6 @@ v3.1.0, for a comparison that needs them. When the packages change on purpose,
 the test that finds the difference names it: `TestBuildPyPI_Record_SameAsTheScript`
 allows the `Generator` line, for example. The records are of packages under the
 MIT License, as those up to v3.2.0 are, and both tests allow the license the
-packages name since, BSD-3-Clause.
+packages name since, BSD-3-Clause. They also have the repository's former
+address, `github.com/jmrplens/arcane-mcp`: `readRecord` writes the present one
+in its place, with the digests that change with it.

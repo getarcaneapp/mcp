@@ -7,7 +7,7 @@ body:
     attributes:
       value: |
         arcane-mcp already maps every Arcane API operation to an action
-        ([capability inventory](https://github.com/jmrplens/arcane-mcp/blob/main/docs/capabilities.md)).
+        ([capability inventory](https://github.com/getarcaneapp/mcp/blob/main/docs/capabilities.md)).
         A missing capability is usually a new Arcane release or a route
         allowlisted in `api/coverage-allowlist.yaml`; say which.
 

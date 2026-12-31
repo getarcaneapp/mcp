@@ -6,8 +6,8 @@
   "author": "José M. Requena Plens",
   "authorUrl": "https://github.com/jmrplens",
   "category": "developer",
-  "homepage": "https://docs.jmrp.io/arcane-mcp/",
-  "icon": "https://docs.jmrp.io/arcane-mcp/logo-512.png",
+  "homepage": "https://getarcaneapp.github.io/mcp/",
+  "icon": "https://getarcaneapp.github.io/mcp/logo-512.png",
   "tags": [
     "arcane",
     "docker",

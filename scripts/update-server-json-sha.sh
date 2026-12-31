@@ -33,7 +33,7 @@ MCPB_DIR="${2:?Usage: $0 <version> <mcpb-dir> <oci-digest> [registries]}"
 DIGEST="${3:?Usage: $0 <version> <mcpb-dir> <oci-digest> [registries]}"
 REGISTRIES="${4:-ghcr.io,docker.io}"
 SERVER_JSON="${SERVER_JSON:-server.json}"
-REPO_URL="https://github.com/jmrplens/arcane-mcp"
+REPO_URL="https://github.com/getarcaneapp/mcp"
 IMAGE_PATH="jmrplens/arcane-mcp"
 ZERO="$(printf '0%.0s' $(seq 1 64))"
 

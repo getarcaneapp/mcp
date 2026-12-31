@@ -3,11 +3,11 @@ title: Homebrew
 description: Install arcane-mcp on macOS or Linux from the jmrplens/tap Homebrew tap, find where the binary lands, point your MCP client at it, and upgrade with brew upgrade.
 ---
 
-The formula is `Formula/arcane-mcp.rb` in the [`jmrplens/homebrew-tap`](https://github.com/jmrplens/homebrew-tap) tap, rewritten by the release workflow for every new release from the release's signed `checksums.txt`. It is a binary formula: it picks the release binary for your system and CPU, checks it against the SHA-256 pinned in the formula and installs it as `arcane-mcp`, with `LICENSE` and `THIRD_PARTY_NOTICES` in its prefix. Nothing compiles and nothing else is pulled in. [Installation](/arcane-mcp/install/overview/) compares the channels.
+The formula is `Formula/arcane-mcp.rb` in the [`jmrplens/homebrew-tap`](https://github.com/jmrplens/homebrew-tap) tap, rewritten by the release workflow for every new release from the release's signed `checksums.txt`. It is a binary formula: it picks the release binary for your system and CPU, checks it against the SHA-256 pinned in the formula and installs it as `arcane-mcp`, with `LICENSE` and `THIRD_PARTY_NOTICES` in its prefix. Nothing compiles and nothing else is pulled in. [Installation](/mcp/install/overview/) compares the channels.
 
 ## Requirements
 
-[Homebrew](https://brew.sh/) on macOS 13 or later (Apple Silicon or Intel) or Linux (x86-64 or arm64). Windows has no Homebrew; use the [release binary](/arcane-mcp/install/binary/), or [winget](/arcane-mcp/install/winget/) once it is available.
+[Homebrew](https://brew.sh/) on macOS 13 or later (Apple Silicon or Intel) or Linux (x86-64 or arm64). Windows has no Homebrew; use the [release binary](/mcp/install/binary/), or [winget](/mcp/install/winget/) once it is available.
 
 ## Install
 
@@ -36,15 +36,15 @@ Homebrew installs into its prefix: `/opt/homebrew` on Apple Silicon, `/usr/local
 }
 ```
 
-Every client's entry is on [Client setup](/arcane-mcp/install/clients/).
+Every client's entry is on [Client setup](/mcp/install/clients/).
 
 ## Pin a version
 
-The tap serves one version, the newest release (a backport is never written to it, so `brew upgrade` never goes back). Homebrew cannot install an older version from it. To stay on the version you have, `brew pin arcane-mcp`; `brew unpin arcane-mcp` lets upgrades through again. For an exact older version, use the [release binary](/arcane-mcp/install/binary/).
+The tap serves one version, the newest release (a backport is never written to it, so `brew upgrade` never goes back). Homebrew cannot install an older version from it. To stay on the version you have, `brew pin arcane-mcp`; `brew unpin arcane-mcp` lets upgrades through again. For an exact older version, use the [release binary](/mcp/install/binary/).
 
 ## Verify it
 
-Homebrew checks the download against the SHA-256 in the formula, which the release workflow copied from `checksums.txt` after verifying its cosign signature and that it is the file the release serves. The installed `$(brew --prefix)/bin/arcane-mcp` is the release binary byte for byte, so the checks under [Verifying a release](/arcane-mcp/operations/security/#verifying-a-release) (`gh attestation verify` on that path) apply to it as well.
+Homebrew checks the download against the SHA-256 in the formula, which the release workflow copied from `checksums.txt` after verifying its cosign signature and that it is the file the release serves. The installed `$(brew --prefix)/bin/arcane-mcp` is the release binary byte for byte, so the checks under [Verifying a release](/mcp/operations/security/#verifying-a-release) (`gh attestation verify` on that path) apply to it as well.
 
 ## Upgrade and uninstall
 

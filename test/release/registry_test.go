@@ -121,7 +121,7 @@ func TestServerJSON_Schema_Validates(t *testing.T) {
 }
 
 var (
-	mcpbURL = regexp.MustCompile(`^https://github\.com/jmrplens/arcane-mcp/releases/download/v(\d+\.\d+\.\d+)/arcane-mcp-(darwin|windows|linux)\.mcpb$`)
+	mcpbURL = regexp.MustCompile(`^https://github\.com/getarcaneapp/mcp/releases/download/v(\d+\.\d+\.\d+)/arcane-mcp-(darwin|windows|linux)\.mcpb$`)
 	ociRef  = regexp.MustCompile(`^(ghcr\.io|docker\.io)/jmrplens/arcane-mcp:(\d+\.\d+\.\d+)@sha256:([0-9a-f]{64})$`)
 )
 
@@ -753,7 +753,7 @@ func TestPrivacyPage_Text_IsPRIVACYmd(t *testing.T) {
 		Privacy []string `json:"privacy_policies"`
 	}
 	readJSON(t, "mcpb/manifest.json", &m)
-	if !slices.Contains(m.Privacy, "https://github.com/jmrplens/arcane-mcp/blob/main/PRIVACY.md") {
+	if !slices.Contains(m.Privacy, "https://github.com/getarcaneapp/mcp/blob/main/PRIVACY.md") {
 		t.Error("the extension manifest does not link PRIVACY.md")
 	}
 }

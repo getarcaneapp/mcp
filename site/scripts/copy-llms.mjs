@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 // Publishes the repository's llms.txt, llms-medium.txt and llms-full.txt at
-// the site's root (https://docs.jmrp.io/arcane-mcp/llms.txt ...), where
+// the site's root (https://getarcaneapp.github.io/mcp/llms.txt ...), where
 // llms.txt links them. cmd/gen_llms generates and checks them at the
 // repository root (make check); this copies them into public/ before every
 // build, so the published files are never a stale copy (public/llms*.txt is

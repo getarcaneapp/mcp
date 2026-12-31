@@ -3,7 +3,7 @@ title: Prompts
 description: The MCP prompts arcane-mcp publishes (step-by-step Docker workflows a client offers as slash commands), their arguments, and how they follow the surface, read-only mode, safe mode and exclusions.
 ---
 
-Besides its tools and [resources](/arcane-mcp/reference/resources/), arcane-mcp publishes MCP **prompts**: workflow templates a client offers as slash commands (Claude's `/` menu, VS Code's `/mcp.arcane...` commands). You pick one, fill in a few arguments, and the client puts the resulting message in the conversation. The message tells the model which actions to call, in which order, what to look for in each result and what to report at the end.
+Besides its tools and [resources](/mcp/reference/resources/), arcane-mcp publishes MCP **prompts**: workflow templates a client offers as slash commands (Claude's `/` menu, VS Code's `/mcp.arcane...` commands). You pick one, fill in a few arguments, and the client puts the resulting message in the conversation. The message tells the model which actions to call, in which order, what to look for in each result and what to report at the end.
 
 `prompts/list` names them; `prompts/get` returns one.
 
@@ -21,7 +21,7 @@ Arguments marked **required** must be given; the others are optional. `environme
 | `rollback_service` | Inspects a Swarm service's failing update, shows what a rollback to its previous spec changes, rolls it back with your approval and verifies | `serviceId` (required: ID or name), `environmentId` |
 | `backup_volume` | Backs up a volume, waits for it to finish, checks the files it holds and suggests a schedule; never restores | `volumeName` (required), `environmentId` |
 
-Prompt and argument names are stable: renaming one is a breaking change. Clients that support completions suggest values for the identifier arguments and `severity` as you type (see [Completions](/arcane-mcp/reference/completions/)).
+Prompt and argument names are stable: renaming one is a breaking change. Clients that support completions suggest values for the identifier arguments and `severity` as you type (see [Completions](/mcp/reference/completions/)).
 
 ## What a prompt returns
 
@@ -32,7 +32,7 @@ Building a prompt reads only the catalog: `prompts/get` never calls Arcane, need
 
 ## Same workflow on every surface
 
-The steps name each action the way the active [tool surface](/arcane-mcp/tool-surfaces/) calls it, as the next steps of a tool result do: `container.get` on `dynamic` (run with `arcane_execute_action`), `arcane_container` with action `get` on `meta`, `arcane_container_get` on `individual`. The rules repeat how to call an action on that surface.
+The steps name each action the way the active [tool surface](/mcp/tool-surfaces/) calls it, as the next steps of a tool result do: `container.get` on `dynamic` (run with `arcane_execute_action`), `arcane_container` with action `get` on `meta`, `arcane_container_get` on `individual`. The rules repeat how to call an action on that surface.
 
 ## Safety
 

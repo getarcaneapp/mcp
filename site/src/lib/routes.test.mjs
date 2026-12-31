@@ -56,7 +56,7 @@ async function twinOf(entry) {
 
 test("each page has a twin at its path", async () => {
 	const page = (id, body, filePath) => ({ id, body, filePath, data: { title: "T", description: "D" } });
-	const head = (route) => `# T\n\nD\n\nSource: https://docs.jmrp.io/arcane-mcp/${route}\n\n---\n\n`;
+	const head = (route) => `# T\n\nD\n\nSource: https://getarcaneapp.github.io/mcp/${route}\n\n---\n\n`;
 	const faq = await twinOf(page("faq", "<!-- gone -->\n\n:::note\nText\n:::", "faq.md"));
 	assert.equal(faq.path, "faq/index");
 	assert.equal(faq.text, `${head("faq/")}> **Note**\n>\n> Text\n`);
@@ -67,18 +67,18 @@ test("each page has a twin at its path", async () => {
 	assert.equal(spanish.text, `${head("es/faq/")}> **Nota**\n>\n> Text\n`);
 	assert.equal((await twinOf(page("a", source))).text, `${head("a/")}import A from 'a'\n\n> **Note**\n>\n> Text\n`);
 	const empty = await twinOf({ id: "empty", data: { title: "T" } });
-	assert.equal(empty.text, "# T\n\n\n\nSource: https://docs.jmrp.io/arcane-mcp/empty/\n\n---\n\n\n");
+	assert.equal(empty.text, "# T\n\n\n\nSource: https://getarcaneapp.github.io/mcp/empty/\n\n---\n\n\n");
 });
 
 test("the twin of a landing page has the hero and the page's sections", async () => {
-	const actions = ["a", "b"].map((name) => ({ text: name, link: `/arcane-mcp/${name}/` }));
-	const links = "- [a](https://docs.jmrp.io/arcane-mcp/a/)\n- [b](https://docs.jmrp.io/arcane-mcp/b/)\n\n## ";
+	const actions = ["a", "b"].map((name) => ({ text: name, link: `/mcp/${name}/` }));
+	const links = "- [a](https://getarcaneapp.github.io/mcp/a/)\n- [b](https://getarcaneapp.github.io/mcp/b/)\n\n## ";
 	const english = await twinOf({ id: "index", data: { title: "T", description: "D", hero: { tagline: "Words", actions } } });
 	assert.equal(english.path, "index");
-	assert.ok(english.text.startsWith(`# T\n\nD\n\nSource: https://docs.jmrp.io/arcane-mcp/\n\n---\n\nWords\n\n${links}`));
+	assert.ok(english.text.startsWith(`# T\n\nD\n\nSource: https://getarcaneapp.github.io/mcp/\n\n---\n\nWords\n\n${links}`));
 	assert.match(english.text, /Connect it to Claude Code/);
 	const spanish = await twinOf({ id: "es", data: { title: "T", description: "D", hero: { actions } } });
 	assert.equal(spanish.path, "es/index");
-	assert.ok(spanish.text.startsWith(`# T\n\nD\n\nSource: https://docs.jmrp.io/arcane-mcp/es/\n\n---\n\n\n\n${links}`));
+	assert.ok(spanish.text.startsWith(`# T\n\nD\n\nSource: https://getarcaneapp.github.io/mcp/es/\n\n---\n\n\n\n${links}`));
 	assert.match(spanish.text, /Conéctalo a Claude Code/);
 });

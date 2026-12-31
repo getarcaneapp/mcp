@@ -129,7 +129,7 @@ func TestDirectoryManifests_Icons_ServedFromTheDocsSite(t *testing.T) {
 	for _, i := range sj.Icons {
 		urls = append(urls, i.Src)
 	}
-	const site = "https://docs.jmrp.io/arcane-mcp/"
+	const site = "https://getarcaneapp.github.io/mcp/"
 	for _, u := range urls {
 		file, ok := strings.CutPrefix(u, site)
 		if _, err := os.Stat(filepath.Join(root, "site", "public", file)); !ok || err != nil {
@@ -171,7 +171,7 @@ func TestDirectoryManifests_Fields_AgreeWithVersionAndCatalog(t *testing.T) {
 	}
 	readJSON(t, "lhm.plugin.json", &lhm)
 	if agent.Name != "arcane-mcp" || agent.Version != version || agent.License != "BSD-3-Clause" ||
-		agent.Homepage != "https://docs.jmrp.io/arcane-mcp/" || agent.Repository != "https://github.com/jmrplens/arcane-mcp" {
+		agent.Homepage != "https://getarcaneapp.github.io/mcp/" || agent.Repository != "https://github.com/getarcaneapp/mcp" {
 		t.Errorf("plugin.json %+v (VERSION %s)", agent, version)
 	}
 	if legacy.Name != agent.Name || legacy.Version != agent.Version || legacy.Description != agent.Description ||

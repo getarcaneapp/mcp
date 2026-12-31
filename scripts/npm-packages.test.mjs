@@ -142,9 +142,9 @@ test("the packages of a release are these, and so are the placeholders", posix, 
   const digest = (name) => createHash("sha256").update(readFileSync(join(assets, name))).digest("hex");
   const mode = (...path) => statSync(join(...path)).mode & 0o777;
   const shared = {
-    homepage: "https://docs.jmrp.io/arcane-mcp/",
-    bugs: "https://github.com/jmrplens/arcane-mcp/issues",
-    repository: { type: "git", url: "git+https://github.com/jmrplens/arcane-mcp.git" },
+    homepage: "https://getarcaneapp.github.io/mcp/",
+    bugs: "https://github.com/getarcaneapp/mcp/issues",
+    repository: { type: "git", url: "git+https://github.com/getarcaneapp/mcp.git" },
     license: "BSD-3-Clause",
     funding: committed.funding,
     author: "José M. Requena Plens",
@@ -216,7 +216,7 @@ test("the packages of a release are these, and so are the placeholders", posix, 
   });
   assert.equal(
     readFileSync(join(placeholders, "arcane-mcp", "README.md"), "utf8"),
-    "# @jmrp.io/arcane-mcp\n\nA placeholder that reserves the name. See https://docs.jmrp.io/arcane-mcp/\n",
+    "# @jmrp.io/arcane-mcp\n\nA placeholder that reserves the name. See https://getarcaneapp.github.io/mcp/\n",
   );
 
   const listed = (binaryOf) => [...platforms.map(([os, cpu, asset, exe], i) => ({ name: names[i], dir: `${os}-${cpu}`, ...binaryOf(asset, exe) })), launcher];
@@ -496,8 +496,8 @@ test("what is wrong with a package is said of that package", posix, () => {
     [
       `${name}: version 9, expected 1.2.3`,
       `${name}: license X`,
-      `${name}: repository.url undefined (trusted publishing needs git+https://github.com/jmrplens/arcane-mcp.git)`,
-      `${name}: bugs "b", expected https://github.com/jmrplens/arcane-mcp/issues`,
+      `${name}: repository.url undefined (trusted publishing needs git+https://github.com/getarcaneapp/mcp.git)`,
+      `${name}: bugs "b", expected https://github.com/getarcaneapp/mcp/issues`,
       `${name}: funding [], expected ${JSON.stringify(read(packages, "linux-x64/package.json").funding)}`,
       `${name}: os aix cpu x64, expected linux/x64`,
       `${name}: a platform package carries no bin, scripts or dependencies`,

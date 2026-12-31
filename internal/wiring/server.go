@@ -29,7 +29,7 @@ import (
 )
 
 // WebsiteURL is the documentation site the server advertises.
-const WebsiteURL = "https://docs.jmrp.io/arcane-mcp/"
+const WebsiteURL = "https://getarcaneapp.github.io/mcp/"
 
 const instructionsIntro = "Arcane MCP server: manage Docker through Arcane (containers, images, Compose projects, volumes, networks, Swarm, environments, registries, GitOps, backups, users, settings)."
 

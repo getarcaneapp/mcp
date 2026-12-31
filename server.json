@@ -5,21 +5,21 @@
   "description": "Every Arcane (Docker management) capability as MCP tools: containers, Compose, images, Swarm.",
   "version": "3.2.0",
   "repository": {
-    "url": "https://github.com/jmrplens/arcane-mcp",
+    "url": "https://github.com/getarcaneapp/mcp",
     "source": "github",
     "id": "1509367657"
   },
-  "websiteUrl": "https://docs.jmrp.io/arcane-mcp/",
+  "websiteUrl": "https://getarcaneapp.github.io/mcp/",
   "icons": [
     {
-      "src": "https://docs.jmrp.io/arcane-mcp/favicon.svg",
+      "src": "https://getarcaneapp.github.io/mcp/favicon.svg",
       "mimeType": "image/svg+xml",
       "sizes": [
         "any"
       ]
     },
     {
-      "src": "https://docs.jmrp.io/arcane-mcp/logo-512.png",
+      "src": "https://getarcaneapp.github.io/mcp/logo-512.png",
       "mimeType": "image/png",
       "sizes": [
         "512x512"
@@ -29,7 +29,7 @@
   "packages": [
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/jmrplens/arcane-mcp/releases/download/v3.2.0/arcane-mcp-darwin.mcpb",
+      "identifier": "https://github.com/getarcaneapp/mcp/releases/download/v3.2.0/arcane-mcp-darwin.mcpb",
       "version": "3.2.0",
       "fileSha256": "0000000000000000000000000000000000000000000000000000000000000000",
       "transport": {
@@ -121,7 +121,7 @@
     },
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/jmrplens/arcane-mcp/releases/download/v3.2.0/arcane-mcp-windows.mcpb",
+      "identifier": "https://github.com/getarcaneapp/mcp/releases/download/v3.2.0/arcane-mcp-windows.mcpb",
       "version": "3.2.0",
       "fileSha256": "0000000000000000000000000000000000000000000000000000000000000000",
       "transport": {
@@ -213,7 +213,7 @@
     },
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/jmrplens/arcane-mcp/releases/download/v3.2.0/arcane-mcp-linux.mcpb",
+      "identifier": "https://github.com/getarcaneapp/mcp/releases/download/v3.2.0/arcane-mcp-linux.mcpb",
       "version": "3.2.0",
       "fileSha256": "0000000000000000000000000000000000000000000000000000000000000000",
       "transport": {

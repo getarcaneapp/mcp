@@ -7,10 +7,10 @@
     "name": "José M. Requena Plens",
     "url": "https://github.com/jmrplens"
   },
-  "homepage": "https://docs.jmrp.io/arcane-mcp/",
-  "repository": "https://github.com/jmrplens/arcane-mcp",
+  "homepage": "https://getarcaneapp.github.io/mcp/",
+  "repository": "https://github.com/getarcaneapp/mcp",
   "license": "BSD-3-Clause",
-  "logo": "https://docs.jmrp.io/arcane-mcp/favicon.svg",
+  "logo": "https://getarcaneapp.github.io/mcp/favicon.svg",
   "keywords": [
     "mcp",
     "model-context-protocol",

@@ -43,15 +43,15 @@ func TestReferences_Committed(t *testing.T) {
 	checkHolds(t, "medium", medium, []string{
 		"# arcane-mcp: medium reference\n\n> Version ", "### arcane_find_action\n", "## Resources\n", "`arcane://tools/{id}`: ", "## Prompts\n",
 		"- `diagnose_container`(containerId*, environmentId, symptom): ",
-		"see [Projects](https://docs.jmrp.io/arcane-mcp/reference/tools/project/)",
+		"see [Projects](https://getarcaneapp.github.io/mcp/reference/tools/project/)",
 		"- `container.delete` (writes, idempotent, destructive): ",
 		"\nA destructive action runs only once confirmed: `confirm: true` at the top level of `arcane_execute_action`",
 	})
-	if strings.Contains(medium, "Input schema:") || strings.Contains(medium, "](/arcane-mcp/") {
+	if strings.Contains(medium, "Input schema:") || strings.Contains(medium, "](/mcp/") {
 		t.Error("medium carries schemas or a relative link")
 	}
 	checkHolds(t, "full", full, []string{"\nInput schema: `{", "\nOutput schema: `{", "- Behavior: read-only, idempotent\n", "- Tools: `arcane_execute_action` with `\"action\": \"container.list\"`, `arcane_container` with `\"action\": \"list\"`, `arcane_container_list`\n"})
-	if !strings.Contains(index, "(https://docs.jmrp.io/arcane-mcp/llms-medium.txt)") || !strings.Contains(index, "(https://docs.jmrp.io/arcane-mcp/llms-full.txt)") {
+	if !strings.Contains(index, "(https://getarcaneapp.github.io/mcp/llms-medium.txt)") || !strings.Contains(index, "(https://getarcaneapp.github.io/mcp/llms-full.txt)") {
 		t.Error("llms.txt does not link the references")
 	}
 }

@@ -11,7 +11,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { changed, live, manifest, submit } from "../../scripts/indexnow.mjs";
 
-const site = "https://docs.jmrp.io/arcane-mcp/";
+const site = "https://getarcaneapp.github.io/mcp/";
 const faq = `${site}faq/`;
 const twin = ({ title = "FAQ", description = "Answers", day = "2026-12-24", text = "Yes." } = {}) =>
 	`# ${title}\n\n${description}\n\nSource: ${faq}\nUpdated: ${day}\n\n---\n\n${text}\n`;
@@ -62,11 +62,11 @@ test("new, changed and gone pages are sent, and with `all` every page", () => {
 });
 
 const foreign = [
-	"https://evil.example/arcane-mcp/",
-	"https://docs.jmrp.io/gitlab-mcp-server/",
-	"https://docs.jmrp.io/arcane-mcp/../gitlab-mcp-server/",
-	"https://docs.jmrp.io/arcane-mcp/%2e%2e/gitlab-mcp-server/",
-	"https://docs.jmrp.io/arcane-mcp/\n::error::x",
+	"https://evil.example/mcp/",
+	"https://getarcaneapp.github.io/other/",
+	"https://getarcaneapp.github.io/mcp/../other/",
+	"https://getarcaneapp.github.io/mcp/%2e%2e/other/",
+	"https://getarcaneapp.github.io/mcp/\n::error::x",
 	"0",
 ];
 
@@ -117,10 +117,10 @@ test("a live manifest that cannot be read makes every page new", async (t) => {
 		return Response.json(pages);
 	};
 	assert.deepEqual(await live(get), pages);
-	assert.match(asked, /^https:\/\/docs\.jmrp\.io\/arcane-mcp\/indexnow\.json\?\d+$/);
+	assert.match(asked, /^https:\/\/getarcaneapp\.github\.io\/mcp\/indexnow\.json\?\d+$/);
 });
 
-test("the pages are sent once, with the key's file at the root of the domain", async () => {
+test("the pages are sent once, with the key's file inside the site", async () => {
 	const requests = [];
 	const post = async (url, { method, headers, body, signal }) => {
 		assert.ok(signal instanceof AbortSignal, "no time limit");
@@ -128,7 +128,7 @@ test("the pages are sent once, with the key's file at the root of the domain", a
 		return new Response("", { status: 202 });
 	};
 	assert.equal(await submit([faq], "k", { post }), undefined);
-	const body = { host: "docs.jmrp.io", key: "k", keyLocation: "https://docs.jmrp.io/k.txt", urlList: [faq] };
+	const body = { host: "getarcaneapp.github.io", key: "k", keyLocation: `${site}k.txt`, urlList: [faq] };
 	assert.deepEqual(requests, [
 		{ url: "https://api.indexnow.org/IndexNow", method: "POST", type: "application/json; charset=utf-8", body },
 	]);

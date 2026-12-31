@@ -31,7 +31,7 @@ import (
 
 // Where the services serve the stand-in release, which is version 1.2.3.
 const (
-	onGitHub = "https://github.com/jmrplens/arcane-mcp/releases/download/v1.2.3/"
+	onGitHub = "https://github.com/getarcaneapp/mcp/releases/download/v1.2.3/"
 	onNPM    = "https://registry.npmjs.org/"
 	onPyPI   = "https://pypi.org/pypi/jmrplens-arcane-mcp/1.2.3/json"
 	onNuGet  = "https://api.nuget.org/v3-flatcontainer/jmrplens-arcane-mcp"
@@ -313,7 +313,7 @@ func TestVerifyPublished_FaithfulRelease_Passes(t *testing.T) {
 		"arcane-mcp.mcpb (the build's bundle)", "arcane-mcp-linux.mcpb (the build's bundle)",
 		"arcane-mcp.intoto.jsonl names the 9 files with their digests", "pins the six platform packages",
 		"jmrp.io-arcane-mcp-linux-x64-1.2.3.tgz is the file publish-npm validated", armWheel+" is the file publish-pypi validated",
-		armWheel+` was uploaded by GitHub jmrplens/arcane-mcp release.yml (environment "release")`,
+		armWheel+` was uploaded by GitHub getarcaneapp/mcp release.yml (environment "release")`,
 		"jmrplens-arcane-mcp.win-x64.1.2.3.nupkg is the file publish-nuget validated",
 		// 7 assets, 2 bundles and the provenance; 7 tarballs, the pins and 12
 		// files in them; 6 wheels, 6 uploads and 12 files; the listing, 7

@@ -22,7 +22,7 @@ const home = {
 	first: "2026-12-24",
 	last: "2027-02-01",
 };
-const SITE = "https://docs.jmrp.io/arcane-mcp/";
+const SITE = "https://getarcaneapp.github.io/mcp/";
 const DAY = "2026-12-24";
 
 /** A page as the build leaves it, before one change to its HTML. */
@@ -42,7 +42,7 @@ function page(route, { main = "", change = (html) => html } = {}) {
 	return withPolicy(
 		change(
 			`<!DOCTYPE html><html lang="${locale}"><head><meta charset="utf-8"/><title>T</title>` +
-				`<link rel="alternate" type="text/markdown" href="/arcane-mcp/${route}index.md"/>` +
+				`<link rel="alternate" type="text/markdown" href="/mcp/${route}index.md"/>` +
 				`<script type="application/ld+json">${JSON.stringify(data)}</script></head><body>` +
 				`<nav aria-label="Main"><a href="/x/">x</a></nav><main><h1>T</h1>${isHome ? hero : ""}<h2>A</h2><h3>B</h3><h2>C</h2>${main}</main>` +
 				`<footer><time datetime="${DAY}T01:02:03.000Z">d</time></footer></body></html>`,
@@ -155,7 +155,7 @@ test("a page has a twin that opens as it should, and a twin has a page", async (
 	assert.equal(await after(twin("faq/").replace(/^Updated.*\n/m, "")), opening);
 	// The text may show how a twin opens.
 	assert.equal(await after(twin("faq/", twin("faq/", "").trimEnd())), "");
-	const link = `[It](/arcane-mcp/a/) ${"a".repeat(100)}`;
+	const link = `[It](/mcp/a/) ${"a".repeat(100)}`;
 	assert.equal(
 		await after(twin("faq/", `\`x\` ${link}`)),
 		`faq/index.html: its twin has a link without the site: ${link.slice(0, 80)}`,

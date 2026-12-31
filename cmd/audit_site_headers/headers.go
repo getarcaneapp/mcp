@@ -27,11 +27,11 @@ type rule struct {
 
 // siteHeaders are the headers the site must send, every one of them
 // required: a response without one, or with a permissive value, fails the
-// check. The documentation site is a GitHub Pages build behind Cloudflare,
-// and Pages lets a site set none of its own response headers, so all six come
-// from the response header rule for docs.jmrp.io in Cloudflare, which only the
-// owner can set; the testing page of the site lists them with these values
-// (site/src/content/docs/testing.md, "The documentation site's headers").
+// check. The documentation site is a GitHub Pages build, and Pages lets a site
+// set none of its own response headers, so all six can only come from a rule
+// in front of a domain of the site's own; the testing page of the site lists
+// them with these values (site/src/content/docs/testing.md, "The documentation
+// site's headers").
 var siteHeaders = []rule{
 	{name: "Content-Security-Policy", recommended: recommendedPolicy, judge: judgeContentSecurityPolicy},
 	{name: "Strict-Transport-Security", recommended: "max-age=31536000; includeSubDomains; preload", judge: judgeStrictTransportSecurity},

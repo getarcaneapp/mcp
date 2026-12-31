@@ -65,7 +65,7 @@ func TestRealMain_Terminal_PrintsFirstRunHint(t *testing.T) {
 	if out.Len() != 0 || len(lines) < 2 || lines[0] != firstRunHint || !strings.Contains(lines[1], "ARCANE_URL is required") {
 		t.Fatalf("stdout %q, stderr %q", out.String(), errb.String())
 	}
-	for _, want := range []string{"is an MCP server", "ARCANE_URL and ARCANE_API_KEY", "https://docs.jmrp.io/arcane-mcp/getting-started/", "--help"} {
+	for _, want := range []string{"is an MCP server", "ARCANE_URL and ARCANE_API_KEY", "https://getarcaneapp.github.io/mcp/getting-started/", "--help"} {
 		if !strings.Contains(firstRunHint, want) {
 			t.Errorf("hint lacks %q", want)
 		}

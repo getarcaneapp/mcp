@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 // The Markdown twin of every page, at the page's path with index.md at the
-// end: /arcane-mcp/faq/index.md, and /arcane-mcp/index.md for the home page.
+// end: /mcp/faq/index.md, and /mcp/index.md for the home page.
 // src/lib/twin.mjs writes them; scripts/check-dist.mjs holds each page of a
 // build to having one.
 import type { APIRoute, GetStaticPaths } from "astro";

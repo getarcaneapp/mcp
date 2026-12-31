@@ -89,7 +89,7 @@ Funciona en una imagen que no tiene shell, separa las dos salidas y envía `stdi
 - La salida que pasa de `ARCANE_MCP_MAX_DOWNLOAD_BYTES`, sumando las dos, se omite con `truncated: true`, y el código de salida llega igualmente.
 - Cuando se agota `seconds` (30 por defecto, como mucho 120), `completed` es false y **el programa no se detiene**: sigue en el contenedor, donde `container.processes` lo muestra.
 
-Es una acción de escritura como `container.exec`, y excluir `container.exec` la retira también (consulta [Seguridad](/arcane-mcp/es/safety/#exclusiones)).
+Es una acción de escritura como `container.exec`, y excluir `container.exec` la retira también (consulta [Seguridad](/mcp/es/safety/#exclusiones)).
 
 ### Escribir al proceso principal de un contenedor
 

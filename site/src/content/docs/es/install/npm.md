@@ -3,7 +3,7 @@ title: npm
 description: Ejecuta arcane-mcp con npx o instálalo globalmente desde npm —el lanzador y sus paquetes de plataforma, una entrada de cliente, fijar la versión, verificarla con la procedencia de npm y actualizarla.
 ---
 
-`@jmrp.io/arcane-mcp` es un lanzador mínimo. El servidor es el binario de la versión, que lleva uno de seis paquetes de plataforma que npm instala como dependencias opcionales, solo el que coincide con tu sistema y tu CPU. No se ejecuta nada al instalar, no se compila nada y no se descarga nada más que los paquetes. [Instalación](/arcane-mcp/es/install/overview/) compara los canales.
+`@jmrp.io/arcane-mcp` es un lanzador mínimo. El servidor es el binario de la versión, que lleva uno de seis paquetes de plataforma que npm instala como dependencias opcionales, solo el que coincide con tu sistema y tu CPU. No se ejecuta nada al instalar, no se compila nada y no se descarga nada más que los paquetes. [Instalación](/mcp/es/install/overview/) compara los canales.
 
 ## Requisitos
 
@@ -49,7 +49,7 @@ El lanzador ejecuta el binario heredando la entrada y la salida estándar, en Li
 }
 ```
 
-`-y` deja que `npx` instale el paquete sin preguntar, porque un cliente no puede responder. Tras una instalación global, la orden puede ser `arcane-mcp` (su ruta absoluta, `$(npm prefix -g)/bin/arcane-mcp`, si el cliente no ve el `PATH` de tu shell). Algunos clientes en Windows no pueden arrancar `npx` directamente; ahí, usa `"command": "cmd"` con `"args": ["/c", "npx", "-y", "@jmrp.io/arcane-mcp@X.Y.Z"]`. La entrada de cada cliente está en [Configuración de clientes](/arcane-mcp/es/install/clients/).
+`-y` deja que `npx` instale el paquete sin preguntar, porque un cliente no puede responder. Tras una instalación global, la orden puede ser `arcane-mcp` (su ruta absoluta, `$(npm prefix -g)/bin/arcane-mcp`, si el cliente no ve el `PATH` de tu shell). Algunos clientes en Windows no pueden arrancar `npx` directamente; ahí, usa `"command": "cmd"` con `"args": ["/c", "npx", "-y", "@jmrp.io/arcane-mcp@X.Y.Z"]`. La entrada de cada cliente está en [Configuración de clientes](/mcp/es/install/clients/).
 
 ## Fijar una versión
 
@@ -57,7 +57,7 @@ Indica la versión, `@jmrp.io/arcane-mcp@X.Y.Z`, como hace la entrada de arriba;
 
 ## Verificarlo
 
-Cada versión se publica desde el flujo de publicación mediante la publicación de confianza de npm, con procedencia, y los binarios de los paquetes de plataforma se comprobaron contra el `checksums.txt` firmado de la versión antes de publicarlos. `npm audit signatures`, en un proyecto que dependa del paquete, comprueba las firmas del registro y la procedencia; consulta [Verificar una versión](/arcane-mcp/es/operations/security/#verificar-una-versión).
+Cada versión se publica desde el flujo de publicación mediante la publicación de confianza de npm, con procedencia, y los binarios de los paquetes de plataforma se comprobaron contra el `checksums.txt` firmado de la versión antes de publicarlos. `npm audit signatures`, en un proyecto que dependa del paquete, comprueba las firmas del registro y la procedencia; consulta [Verificar una versión](/mcp/es/operations/security/#verificar-una-versión).
 
 ## Actualizar y desinstalar
 

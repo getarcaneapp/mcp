@@ -2,7 +2,7 @@
 
 A [Model Context Protocol](https://modelcontextprotocol.io/) server that exposes every capability of [Arcane](https://github.com/getarcaneapp/arcane), the Docker management UI, as MCP tools: containers, images, Compose projects, volumes, networks, Swarm, environments, registries, templates and more.
 
-An independent community project, not affiliated with or endorsed by the Arcane project.
+The project is in the Arcane organization on GitHub. José M. Requena Plens maintains it, and it has its own releases, apart from Arcane's.
 
 This is a .NET tool whose command is the prebuilt static `arcane-mcp` binary (written in Go), not .NET code: a pointer package plus one package per runtime identifier (`linux-x64`, `linux-arm64`, `osx-x64`, `osx-arm64`, `win-x64`, `win-arm64`), the layout the .NET 10 SDK uses for platform-specific tools. `dnx` and `dotnet tool install` pick the package for your system and run the binary directly. Nothing is compiled, no .NET runtime runs while the server does, and nothing is downloaded beyond the two packages.
 
@@ -47,13 +47,13 @@ The binary in each runtime package is the release asset byte for byte (listed in
 
 ```bash
 gh attestation verify ~/.nuget/packages/jmrplens-arcane-mcp.linux-x64/<version>/tools/any/linux-x64/arcane-mcp \
-  -R jmrplens/arcane-mcp --signer-workflow jmrplens/arcane-mcp/.github/workflows/release.yml
+  -R getarcaneapp/mcp --signer-workflow getarcaneapp/mcp/.github/workflows/release.yml
 ```
 
 ## Links
 
-- Documentation and every setting: <https://docs.jmrp.io/arcane-mcp/>
-- Source, issues and releases: <https://github.com/jmrplens/arcane-mcp>
-- Privacy: no telemetry, nothing stored; data goes only between your client, the server and your Arcane (<https://github.com/jmrplens/arcane-mcp/blob/main/PRIVACY.md>)
+- Documentation and every setting: <https://getarcaneapp.github.io/mcp/>
+- Source, issues and releases: <https://github.com/getarcaneapp/mcp>
+- Privacy: no telemetry, nothing stored; data goes only between your client, the server and your Arcane (<https://github.com/getarcaneapp/mcp/blob/main/PRIVACY.md>)
 
 BSD-3-Clause licensed.

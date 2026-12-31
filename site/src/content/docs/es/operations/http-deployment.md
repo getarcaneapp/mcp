@@ -3,7 +3,7 @@ title: Despliegue HTTP
 description: Cómo ejecutar arcane-mcp como servidor Streamable HTTP compartido —junto a Arcane con Docker Compose, detrás de Traefik, Caddy o nginx, con TLS en el propio servidor o un socket unix, autenticación por token o por clave de API, varias instancias de Arcane, comprobaciones de estado y parada.
 ---
 
-Por stdio, cada cliente MCP arranca su propio arcane-mcp y nada escucha en la red. Ejecútalo por HTTP cuando el cliente no pueda arrancar un proceso local (conectores remotos, clientes web), cuando varias personas deban compartir un servidor o cuando el servidor deba vivir junto a Arcane y no en cada portátil. Todos los ajustes que se nombran aquí se describen en [Configuración](/arcane-mcp/es/configuration/#modo-http); el modelo de amenazas está en [Seguridad del despliegue](/arcane-mcp/es/operations/security/), y los errores con los que te puedes encontrar, en [Solución de problemas](/arcane-mcp/es/operations/troubleshooting/#rechazos-http).
+Por stdio, cada cliente MCP arranca su propio arcane-mcp y nada escucha en la red. Ejecútalo por HTTP cuando el cliente no pueda arrancar un proceso local (conectores remotos, clientes web), cuando varias personas deban compartir un servidor o cuando el servidor deba vivir junto a Arcane y no en cada portátil. Todos los ajustes que se nombran aquí se describen en [Configuración](/mcp/es/configuration/#modo-http); el modelo de amenazas está en [Seguridad del despliegue](/mcp/es/operations/security/), y los errores con los que te puedes encontrar, en [Solución de problemas](/mcp/es/operations/troubleshooting/#rechazos-http).
 
 ## Antes de exponerlo
 
@@ -18,11 +18,11 @@ Por stdio, cada cliente MCP arranca su propio arcane-mcp y nada escucha en la re
 | | `token` (predeterminado) | `apikey` |
 | --- | --- | --- |
 | El cliente envía | `Authorization: Bearer <ARCANE_MCP_HTTP_TOKEN>` y su clave de Arcane en `X-Arcane-API-Key` | `Authorization: Bearer <su clave de API de Arcane>` |
-| Va bien con | Clientes que pueden definir cabeceras propias (Claude Code, VS Code, Cursor y otros; consulta [Configuración de clientes](/arcane-mcp/es/install/clients/)) | Clientes que solo pueden definir `Authorization`: conectores remotos, `mcp-remote` |
+| Va bien con | Clientes que pueden definir cabeceras propias (Claude Code, VS Code, Cursor y otros; consulta [Configuración de clientes](/mcp/es/install/clients/)) | Clientes que solo pueden definir `Authorization`: conectores remotos, `mcp-remote` |
 | Credencial del servidor (`ARCANE_API_KEY`, inicio de sesión) | Permitida: un cliente sin `X-Arcane-API-Key`, o con la propia clave del servidor en ella, actúa con esa clave y con el inicio de sesión. Un cliente con otra clave actúa solo con ella y nunca recibe el inicio de sesión | Rechazada al arrancar |
 | Lo que cuesta a Arcane cada petición | Nada más | Un `GET /api/auth/me` por clave cada `ARCANE_MCP_HTTP_AUTH_CACHE_TTL` (5 minutos) |
 
-Los dos modos cuentan las autenticaciones fallidas por dirección de cliente y pueden limitar el ritmo de cada clave (`ARCANE_MCP_HTTP_RATE_LIMIT_RPS`). Consulta [Autenticación HTTP](/arcane-mcp/es/configuration/#autenticación-http).
+Los dos modos cuentan las autenticaciones fallidas por dirección de cliente y pueden limitar el ritmo de cada clave (`ARCANE_MCP_HTTP_RATE_LIMIT_RPS`). Consulta [Autenticación HTTP](/mcp/es/configuration/#autenticación-http).
 
 ## Junto a Arcane con Docker Compose
 
@@ -354,11 +354,11 @@ Un servidor puede atender a varios gestores de Arcane:
       ARCANE_MCP_HTTP_AUTH: apikey
 ```
 
-Cada petición nombra su instancia en `X-Arcane-URL` (`home` o `lab`); una petición sin ella se rechaza con `400`, y un nombre no listado, con `403`. Las claves pertenecen a un único Arcane, así que en modo token `ARCANE_API_KEY`, si se define, es una lista `nombre=clave`, y un inicio de sesión (`ARCANE_USERNAME`, `ARCANE_PASSWORD`) detiene el servidor, porque solo serviría a una instancia. Quien trabaje con las dos configura dos entradas de cliente con cabeceras `X-Arcane-URL` distintas. `/readyz` comprueba todas las instancias y responde `degraded` mientras alguna está caída. Consulta [Varias instancias](/arcane-mcp/es/configuration/#varias-instancias).
+Cada petición nombra su instancia en `X-Arcane-URL` (`home` o `lab`); una petición sin ella se rechaza con `400`, y un nombre no listado, con `403`. Las claves pertenecen a un único Arcane, así que en modo token `ARCANE_API_KEY`, si se define, es una lista `nombre=clave`, y un inicio de sesión (`ARCANE_USERNAME`, `ARCANE_PASSWORD`) detiene el servidor, porque solo serviría a una instancia. Quien trabaje con las dos configura dos entradas de cliente con cabeceras `X-Arcane-URL` distintas. `/readyz` comprueba todas las instancias y responde `degraded` mientras alguna está caída. Consulta [Varias instancias](/mcp/es/configuration/#varias-instancias).
 
 ## Un endpoint compartido para el Arcane de cada uno
 
-Deja `ARCANE_URL` sin definir y el servidor es un endpoint que cualquiera que llegue a él puede usar con su propio Arcane ([modo endpoint](/arcane-mcp/es/configuration/#modo-endpoint)). No necesita credencial de Arcane ni token, y no arranca con ninguno de los dos:
+Deja `ARCANE_URL` sin definir y el servidor es un endpoint que cualquiera que llegue a él puede usar con su propio Arcane ([modo endpoint](/mcp/es/configuration/#modo-endpoint)). No necesita credencial de Arcane ni token, y no arranca con ninguno de los dos:
 
 ```yaml
 services:
@@ -393,7 +393,7 @@ Ponlo detrás de un proxy inverso que termine TLS, como en la receta de [Traefik
 }
 ```
 
-El log de arranque dice que el servidor funciona como endpoint y a qué redes llega. Lee [Seguridad](/arcane-mcp/es/operations/security/#modo-endpoint) antes de abrirlo a gente que no conoces: con un rango privado en la lista, obtienen el lugar de este servidor en esa red.
+El log de arranque dice que el servidor funciona como endpoint y a qué redes llega. Lee [Seguridad](/mcp/es/operations/security/#modo-endpoint) antes de abrirlo a gente que no conoces: con un rango privado en la lista, obtienen el lugar de este servidor en esa red.
 
 ## Con estado o sin estado
 
@@ -402,7 +402,7 @@ Quédate con el transporte con estado, el predeterminado, salvo que tengas un mo
 - **Con estado (predeterminado)**: sesiones con `Mcp-Session-Id`, ligadas a la clave que las abrió; las llamadas destructivas pueden preguntar al usuario mediante elicitación en todas las revisiones del protocolo. A los clientes que hablan la revisión 2026-07-28 se les indica que bajen a la 2025-11-25, y siguen funcionando.
 - **Sin estado** (`ARCANE_MCP_HTTP_STATELESS=on`): sin sesiones, cada POST va por su cuenta, así que cualquier réplica detrás de un balanceador puede responder cualquier petición. Los clientes con revisiones anteriores a la 2026-07-28 pierden la elicitación y reciben en su lugar el rechazo de `confirm: true`. Con varias réplicas, usa una clave de API generada por Arcane, la misma en todas: con un inicio de sesión (`ARCANE_USERNAME`, `ARCANE_PASSWORD`) o una clave estática elegida por un administrador, solo la réplica que pidió una confirmación acepta la respuesta, y no tras un reinicio. Otra la rechaza y no ejecuta nada.
 
-Con el transporte con estado y más de una réplica, el balanceador tiene que enviar todas las peticiones de una sesión a la réplica que la abrió; una réplica que no conoce la sesión responde `404` y el cliente abre una nueva. Consulta [HTTP sin estado](/arcane-mcp/es/configuration/#http-sin-estado).
+Con el transporte con estado y más de una réplica, el balanceador tiene que enviar todas las peticiones de una sesión a la réplica que la abrió; una réplica que no conoce la sesión responde `404` y el cliente abre una nueva. Consulta [HTTP sin estado](/mcp/es/configuration/#http-sin-estado).
 
 ## Estado, disponibilidad y parada
 
@@ -424,7 +424,7 @@ Ninguna de las dos pide el token ni toca `/mcp`, y la comprobación de disponibi
 {"status":"ready","versionMatch":false,"catalogVersion":"v3.5.1"}
 ```
 
-La versión exacta de Arcane no está en la respuesta: `/readyz` no pide credencial, y la versión permitiría a cualquiera que llegue al servidor identificar el Arcane que hay detrás. Está en el log del servidor, en las líneas de aviso e información descritas en [La versión de Arcane y la del catálogo difieren](/arcane-mcp/es/operations/troubleshooting/#la-versión-de-arcane-y-la-del-catálogo-difieren). Una versión que difiere de la del catálogo se registra como aviso y aparece aquí como `versionMatch: false`, pero nunca hace fallar `/readyz`. La forma en texto nunca pregunta a Arcane su versión; la forma JSON la vuelve a leer cuando la que tiene es de hace más de 10 minutos.
+La versión exacta de Arcane no está en la respuesta: `/readyz` no pide credencial, y la versión permitiría a cualquiera que llegue al servidor identificar el Arcane que hay detrás. Está en el log del servidor, en las líneas de aviso e información descritas en [La versión de Arcane y la del catálogo difieren](/mcp/es/operations/troubleshooting/#la-versión-de-arcane-y-la-del-catálogo-difieren). Una versión que difiere de la del catálogo se registra como aviso y aparece aquí como `versionMatch: false`, pero nunca hace fallar `/readyz`. La forma en texto nunca pregunta a Arcane su versión; la forma JSON la vuelve a leer cuando la que tiene es de hace más de 10 minutos.
 
 - **`arcane-mcp --probe`** pide `/healthz` al servidor local (`--ready` para `/readyz`) y termina con `0` ante un `200` y con `1` en otro caso, en 3 segundos como mucho (`--timeout`). Lee la dirección y el certificado igual que el servidor, así que encuentra un puerto TCP, un servidor con TLS o un socket unix sin argumentos. El `HEALTHCHECK` de la imagen lo ejecuta cada 30 segundos; un contenedor stdio se da por sano, porque no tiene servidor que sondear. Un servidor en el puerto `0` no se puede encontrar así: pasa con `--http` el puerto que haya registrado.
 - **Parada.** Ante `SIGTERM` el servidor deja de aceptar conexiones, cierra los flujos de eventos abiertos y da hasta 10 segundos a las peticiones en curso para terminar.
@@ -432,7 +432,7 @@ La versión exacta de Arcane no está en la respuesta: `/readyz` no pide credenc
 
 ## Logs y registro de auditoría
 
-Todo va a la salida de error estándar: `docker logs` o `docker compose logs arcane-mcp` para un contenedor, `journalctl -u arcane-mcp` para el servicio de arriba. Cada llamada a una herramienta deja un registro de auditoría con la huella de la clave y, con varias instancias, el nombre de la instancia; los rechazos de la capa HTTP se registran en `warn` y las autenticaciones fallidas en `info`, con la dirección del cliente. Envía la salida de error adonde guardes los logs si necesitas un rastro. Consulta [Logs y registro de auditoría](/arcane-mcp/es/safety/#logs-y-registro-de-auditoría).
+Todo va a la salida de error estándar: `docker logs` o `docker compose logs arcane-mcp` para un contenedor, `journalctl -u arcane-mcp` para el servicio de arriba. Cada llamada a una herramienta deja un registro de auditoría con la huella de la clave y, con varias instancias, el nombre de la instancia; los rechazos de la capa HTTP se registran en `warn` y las autenticaciones fallidas en `info`, con la dirección del cliente. Envía la salida de error adonde guardes los logs si necesitas un rastro. Consulta [Logs y registro de auditoría](/mcp/es/safety/#logs-y-registro-de-auditoría).
 
 ## Lista de comprobación
 

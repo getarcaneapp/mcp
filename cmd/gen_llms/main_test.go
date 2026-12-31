@@ -39,12 +39,12 @@ func TestRender_Catalog_SizeAndEveryDomain(t *testing.T) {
 		t.Error("llms.txt must open with the title and the blockquote summary (llmstxt.org)")
 	}
 	for _, domain := range cat.Domains() {
-		if !strings.Contains(text, "- ["+domain+"](https://docs.jmrp.io/arcane-mcp/reference/tools/"+domain+"/)") {
+		if !strings.Contains(text, "- ["+domain+"](https://getarcaneapp.github.io/mcp/reference/tools/"+domain+"/)") {
 			t.Errorf("no line for the domain %s", domain)
 		}
 	}
 	for _, want := range []string{
-		"`git clone https://github.com/jmrplens/arcane-mcp`", "`make build`", "absolute path of `dist/arcane-mcp`",
+		"`git clone https://github.com/getarcaneapp/mcp`", "`make build`", "absolute path of `dist/arcane-mcp`",
 		"ghcr.io/jmrplens/arcane-mcp:latest", "npx -y @jmrp.io/arcane-mcp",
 		"`uvx --from jmrplens-arcane-mcp arcane-mcp`", "`dnx jmrplens-arcane-mcp --yes`",
 		"brew install jmrplens/tap/arcane-mcp", "winget install --id jmrplens.arcane-mcp -e", "llms-install.md",

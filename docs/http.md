@@ -3,10 +3,10 @@
 How the Streamable HTTP transport is put together, which layer owns which
 guard, and what a change to it has to keep. It is for contributors; the
 operator's view (settings, recipes, error messages) is on the site:
-[Configuration](https://docs.jmrp.io/arcane-mcp/configuration/#http-mode),
-[HTTP deployment](https://docs.jmrp.io/arcane-mcp/operations/http-deployment/),
-[Security](https://docs.jmrp.io/arcane-mcp/operations/security/) and
-[Troubleshooting](https://docs.jmrp.io/arcane-mcp/operations/troubleshooting/#http-refusals).
+[Configuration](https://getarcaneapp.github.io/mcp/configuration/#http-mode),
+[HTTP deployment](https://getarcaneapp.github.io/mcp/operations/http-deployment/),
+[Security](https://getarcaneapp.github.io/mcp/operations/security/) and
+[Troubleshooting](https://getarcaneapp.github.io/mcp/operations/troubleshooting/#http-refusals).
 The decisions behind it are D21 (hardening), D23 (stateless), D24 (auth
 modes, budget, rate limit), D28 (several instances), D32 (TLS, socket,
 probe, drain) and D56 (endpoint mode) in [`docs/decisions.md`](decisions.md).
@@ -419,6 +419,6 @@ is what fails if a step is forgotten.
 | Wiring | `HTTPOptions` / `AuthOptions` field set in `httpHandler` (main.go) | **nothing generic**: write a test in `cmd/arcane-mcp` that the setting reaches the handler (or rely on the e2e test, which runs the real binary) |
 | Unit tests | `internal/wiring/*_test.go` (httptest; the refusal, its code, its id, that it reads no body when before auth) and `internal/config/config_test.go` (parse, default, zero, unreadable value) | `make check`, coverage gate (`make cover`, 90%) |
 | Transport e2e | A test in `test/e2e/http` (build tag `httpe2e`, the real binary over a real listener, no Arcane needed; `hardening_test.go` and `authmode_test.go` are the models, `TestHardening_UnauthenticatedBodyNotRead` the one for "no body before auth"), and one in `stateless_test.go` for the stateless transport | `make test-e2e-transport` (`ci.yml`) |
-| Docs | The variable in the EN and ES reference tables of `site/src/content/docs/{,es/}configuration.md`, the guard in [HTTP mode](https://docs.jmrp.io/arcane-mcp/configuration/#http-mode), the refusal in the troubleshooting table (EN and ES) | **nothing**: no check compares the site tables with `config.Variables`; do it by hand. `cmd/audit_doc_names` fails on an action ID or tool name that does not exist, `test/sitelinks` and the site build on a broken link |
+| Docs | The variable in the EN and ES reference tables of `site/src/content/docs/{,es/}configuration.md`, the guard in [HTTP mode](https://getarcaneapp.github.io/mcp/configuration/#http-mode), the refusal in the troubleshooting table (EN and ES) | **nothing**: no check compares the site tables with `config.Variables`; do it by hand. `cmd/audit_doc_names` fails on an action ID or tool name that does not exist, `test/sitelinks` and the site build on a broken link |
 | Distribution | Only for a setting stdio users need: `server.json`'s packages other than the bundles, `mcp.json` and `.claude-plugin/plugin.json`; one that belongs in the desktop form, `server.json`'s bundles and `mcpb/manifest.json` too | `TestServerJSON_Env_SamePerKindAndKnownToTheServer`, `TestClaudePlugin_Manifests_AreThePluginAndItsPrompts`, `TestMCPBManifest_UserConfig_MatchesServerJSON` (`test/release`) |
 | Decision | A paragraph in `docs/decisions.md` under the HTTP decision it extends | review |

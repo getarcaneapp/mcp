@@ -96,7 +96,7 @@ func TestWingetManifests_Rendered_ValidateAgainstTheSchemas(t *testing.T) {
 		t.Errorf("locale: license %v name %v moniker %v", locale["License"], locale["PackageName"], locale["Moniker"])
 	}
 	links, _ := locale["Documentations"].([]any)
-	if locale["PrivacyUrl"] != "https://docs.jmrp.io/arcane-mcp/privacy/" || len(links) != 1 {
+	if locale["PrivacyUrl"] != "https://getarcaneapp.github.io/mcp/privacy/" || len(links) != 1 {
 		t.Errorf("locale: privacy %v documentation %v, want the privacy page and one documentation link", locale["PrivacyUrl"], locale["Documentations"])
 	}
 }
@@ -150,7 +150,7 @@ func checkWingetInstallers(t *testing.T, doc map[string]any, version string, sum
 		arch, _ := in["Architecture"].(string)
 		sha, _ := in["InstallerSha256"].(string)
 		asset, ok := want[arch]
-		url := "https://github.com/jmrplens/arcane-mcp/releases/download/v" + version + "/" + asset
+		url := "https://github.com/getarcaneapp/mcp/releases/download/v" + version + "/" + asset
 		// winget-pkgs writes the digest in upper case.
 		if !ok || in["InstallerUrl"] != url || !regexp.MustCompile(`^[0-9A-F]{64}$`).MatchString(sha) || !strings.EqualFold(sha, sums[asset]) {
 			t.Errorf("installer %v: want %s with the SHA-256 checksums.txt lists", in, url)
@@ -226,7 +226,7 @@ func checkWingetSubmitJob(t *testing.T, wf workflow, found map[string]bool) {
 	t.Helper()
 	submit := wf.Jobs["submit"]
 	if submit.Env["KOMAC_CREATED_WITH"] != "arcane-mcp release workflow" ||
-		submit.Env["KOMAC_CREATED_WITH_URL"] != "https://github.com/jmrplens/arcane-mcp/blob/main/.github/workflows/release.yml" {
+		submit.Env["KOMAC_CREATED_WITH_URL"] != "https://github.com/getarcaneapp/mcp/blob/main/.github/workflows/release.yml" {
 		t.Errorf("submit env %v: the pull requests must name arcane-mcp's release workflow", submit.Env)
 	}
 	if len(submit.Permissions) != 0 || !slices.Contains(submit.Needs, "manifests") {

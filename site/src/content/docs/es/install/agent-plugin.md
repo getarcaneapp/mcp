@@ -3,18 +3,18 @@ title: Plugin para agentes
 description: Instala arcane-mcp como plugin en Claude Code, que pide la URL de tu Arcane y tu clave de API, o en un anfitrión del formato Agent Plugins, y descubre cómo llega la clave al servidor.
 ---
 
-El propio repositorio es un plugin: uno que arranca la imagen de contenedor `ghcr.io/jmrplens/arcane-mcp:latest` como servidor MCP por stdio. Claude Code lo lee de `.claude-plugin/`, y los anfitriones del formato neutral [Agent Plugins](https://agent-plugins.org/) leen `plugin.json` y `mcp.json` en la raíz. [Instalación](/arcane-mcp/es/install/overview/) lo compara con los demás canales.
+El propio repositorio es un plugin: uno que arranca la imagen de contenedor `ghcr.io/jmrplens/arcane-mcp:latest` como servidor MCP por stdio. Claude Code lo lee de `.claude-plugin/`, y los anfitriones del formato neutral [Agent Plugins](https://agent-plugins.org/) leen `plugin.json` y `mcp.json` en la raíz. [Instalación](/mcp/es/install/overview/) lo compara con los demás canales.
 
 ## Requisitos
 
-Docker, o un entorno compatible con una orden `docker`, en la máquina donde se ejecuta el cliente, y la URL y una [clave de API](/arcane-mcp/es/configuration/) de Arcane. `ARCANE_URL` se lee dentro del contenedor, donde `localhost` es el propio contenedor: usa el nombre del host, o `host.docker.internal` con Docker Desktop.
+Docker, o un entorno compatible con una orden `docker`, en la máquina donde se ejecuta el cliente, y la URL y una [clave de API](/mcp/es/configuration/) de Arcane. `ARCANE_URL` se lee dentro del contenedor, donde `localhost` es el propio contenedor: usa el nombre del host, o `host.docker.internal` con Docker Desktop.
 
 ## Claude Code
 
 Añade el repositorio como marketplace y después instala el plugin desde él:
 
 ```bash
-claude plugin marketplace add jmrplens/arcane-mcp
+claude plugin marketplace add getarcaneapp/mcp
 claude plugin install arcane-mcp@jmrplens-arcane-mcp
 ```
 
@@ -22,20 +22,20 @@ El plugin tiene dos ajustes, ambos obligatorios: la URL de Arcane y la clave de 
 
 ## Anfitriones de Agent Plugins
 
-[La lista de clientes compatibles del formato](https://agent-plugins.org/compatible-clients) nombra los anfitriones, entre ellos VS Code, Cursor, GitHub Copilot y Codex. Instalarlo es un paso propio de cada anfitrión. En VS Code, por ejemplo, ejecuta **Chat: Install Plugin from Source** y dale `https://github.com/jmrplens/arcane-mcp`.
+[La lista de clientes compatibles del formato](https://agent-plugins.org/compatible-clients) nombra los anfitriones, entre ellos VS Code, Cursor, GitHub Copilot y Codex. Instalarlo es un paso propio de cada anfitrión. En VS Code, por ejemplo, ejecuta **Chat: Install Plugin from Source** y dale `https://github.com/getarcaneapp/mcp`.
 
 `mcp.json` no tiene dónde pedir la clave: el formato solo sustituye `${PLUGIN_ROOT}` y `${PLUGIN_DATA}` y deja cualquier otro marcador como texto. La entrada reenvía cada variable por su nombre (`-e ARCANE_URL -e ARCANE_API_KEY`), lo que la copia del entorno en el que el anfitrión arranca `docker`, y el formato permite que un anfitrión pase, omita o filtre su propio entorno. Así que puedes:
 
 - definir `ARCANE_URL` y `ARCANE_API_KEY` donde tu anfitrión toma su entorno y volver a arrancarlo; o
-- prescindir del plugin y añadir el servidor a la configuración del propio cliente, que sí tiene un sitio para los valores: [Configuración de clientes](/arcane-mcp/es/install/clients/) tiene la entrada de cada uno.
+- prescindir del plugin y añadir el servidor a la configuración del propio cliente, que sí tiene un sitio para los valores: [Configuración de clientes](/mcp/es/install/clients/) tiene la entrada de cada uno.
 
 Cuando no llega ninguna de las dos variables, el servidor se niega a arrancar y dice qué falta en el log MCP del anfitrión.
 
 ## Otros ajustes
 
-Las dos formas reenvían también los ajustes opcionales, como `ARCANE_MCP_READ_ONLY`, `ARCANE_MCP_SAFE_MODE` y `ARCANE_MCP_TOOL_SURFACE`, cuando están definidos en el entorno en el que se ejecuta el cliente; uno sin definir no se pasa y el servidor usa su valor por defecto. [Configuración](/arcane-mcp/es/configuration/) describe cada uno. Para ejecutar un binario en vez de la imagen, usa la entrada del propio cliente y no el plugin.
+Las dos formas reenvían también los ajustes opcionales, como `ARCANE_MCP_READ_ONLY`, `ARCANE_MCP_SAFE_MODE` y `ARCANE_MCP_TOOL_SURFACE`, cuando están definidos en el entorno en el que se ejecuta el cliente; uno sin definir no se pasa y el servidor usa su valor por defecto. [Configuración](/mcp/es/configuration/) describe cada uno. Para ejecutar un binario en vez de la imagen, usa la entrada del propio cliente y no el plugin.
 
-El plugin no monta ningún fichero en su contenedor, así que no puede usar `ARCANE_CA_CERT`: con esa variable definida, el servidor se detiene porque la ruta no existe allí. Para un Arcane con un certificado privado o autofirmado, usa la entrada del propio cliente con el montaje que muestra [Docker](/arcane-mcp/es/install/docker/#un-arcane-con-un-certificado-privado).
+El plugin no monta ningún fichero en su contenedor, así que no puede usar `ARCANE_CA_CERT`: con esa variable definida, el servidor se detiene porque la ruta no existe allí. Para un Arcane con un certificado privado o autofirmado, usa la entrada del propio cliente con el montaje que muestra [Docker](/mcp/es/install/docker/#un-arcane-con-un-certificado-privado).
 
 ## Actualizar y eliminar
 

@@ -3,7 +3,7 @@ title: Autocompletado
 description: Cómo arcane-mcp sugiere valores mientras rellenas un argumento de un prompt o una variable de una plantilla de recurso (completion/complete de MCP), de dónde salen los valores y cómo siguen a la credencial, las exclusiones y la caché.
 ---
 
-Los clientes que admiten el **autocompletado** de MCP (VS Code, Claude) pueden sugerir valores mientras rellenas un argumento de un [prompt](/arcane-mcp/es/reference/prompts/) o una variable de una [plantilla de recurso](/arcane-mcp/es/reference/resources/): escribe `we` en `containerId` y el cliente ofrece `web` y `db-web`. El cliente envía `completion/complete` con lo que has escrito y los valores que ya has elegido; arcane-mcp responde con los valores de Arcane que encajan.
+Los clientes que admiten el **autocompletado** de MCP (VS Code, Claude) pueden sugerir valores mientras rellenas un argumento de un [prompt](/mcp/es/reference/prompts/) o una variable de una [plantilla de recurso](/mcp/es/reference/resources/): escribe `we` en `containerId` y el cliente ofrece `web` y `db-web`. El cliente envía `completion/complete` con lo que has escrito y los valores que ya has elegido; arcane-mcp responde con los valores de Arcane que encajan.
 
 El servidor anuncia la capacidad `completions` solo cuando hay algo que completar (consulta [Exclusiones](#exclusiones)).
 
@@ -35,7 +35,7 @@ Cuando el cliente envía los valores que ya has elegido (los argumentos de conte
 
 ## El mismo camino, la misma credencial
 
-El autocompletado ejecuta las acciones de lectura del catálogo igual que los [recursos](/arcane-mcp/es/reference/resources/), con el cliente de Arcane del servidor: en modo HTTP cada clave de Arcane tiene su propio servidor, así que se te ofrece lo que **tu** clave puede ver. No hay un segundo camino HTTP hacia Arcane. Son lecturas, así que el modo de solo lectura y el modo seguro las mantienen, y se comportan igual en las tres [superficies de herramientas](/arcane-mcp/es/tool-surfaces/).
+El autocompletado ejecuta las acciones de lectura del catálogo igual que los [recursos](/mcp/es/reference/resources/), con el cliente de Arcane del servidor: en modo HTTP cada clave de Arcane tiene su propio servidor, así que se te ofrece lo que **tu** clave puede ver. No hay un segundo camino HTTP hacia Arcane. Son lecturas, así que el modo de solo lectura y el modo seguro las mantienen, y se comportan igual en las tres [superficies de herramientas](/mcp/es/tool-surfaces/).
 
 ## Exclusiones
 
@@ -53,4 +53,4 @@ Una sugerencia es una pista, así que un fallo de Arcane nunca rompe el formular
 - Un nombre de prompt que el servidor no ofrece: error JSON-RPC `-32602` (parámetros no válidos), igual que responde `prompts/get`.
 - Un argumento que nada completa, o una URI que no es una de las plantillas ofrecidas: una lista vacía.
 
-Cada llamada a Arcane deja un registro en el [registro de auditoría](/arcane-mcp/es/safety/), `msg=completion` con `surface=completion`, `tool=completion/complete`, la acción y su resultado (`ok` o `error`); lo que escribes nunca se registra. Las respuestas desde la caché no dejan ninguno.
+Cada llamada a Arcane deja un registro en el [registro de auditoría](/mcp/es/safety/), `msg=completion` con `surface=completion`, `tool=completion/complete`, la acción y su resultado (`ok` o `error`); lo que escribes nunca se registra. Las respuestas desde la caché no dejan ninguno.

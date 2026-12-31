@@ -658,7 +658,7 @@ func TestUnit_RenderPage_BothLanguages(t *testing.T) {
 	}{
 		{pageLocales[0], []string{
 			"title: \"E2E coverage\"", "**1 of 8 actions** in 4 domains are asserted on all three surfaces, and 1 more were exercised", "| Commit | `0123456789ab` |",
-			"with uncommitted changes", "13 min 5 s (2 `go test` runs)", "| [`alpha`](/arcane-mcp/reference/tools/alpha/) | 3 | 1 | 1 | 1 | – |",
+			"with uncommitted changes", "13 min 5 s (2 `go test` runs)", "| [`alpha`](/mcp/reference/tools/alpha/) | 3 | 1 | 1 | 1 | – |",
 			"| `gamma.get` | host-dependent |", `host \| &lt;b&gt;`, "`dynamic`: error only (expected failure)",
 			"| `TestBeta/dynamic` | no network |", "**2 actions** have a failure path asserted",
 			"| Transport | stdio: the `arcane-mcp` binary over its stdin and stdout |",
@@ -668,7 +668,7 @@ func TestUnit_RenderPage_BothLanguages(t *testing.T) {
 		{pageLocales[1], []string{
 			"title: \"Cobertura e2e\"", "**1 de 8 acciones** de 4 dominios están comprobadas", "con cambios sin confirmar",
 			"| `gamma.get` | depende del entorno |", "(2 ejecuciones de `go test`)", "| Cubierta | Ejercitada | Parcial |",
-			"[Pruebas](/arcane-mcp/es/testing/)", "**L1** 2 acciones comprobadas en al menos una superficie, **L2** 2 en la superficie dinámica", "| [`alpha`](/arcane-mcp/es/reference/tools/alpha/) | 3 |",
+			"[Pruebas](/mcp/es/testing/)", "**L1** 2 acciones comprobadas en al menos una superficie, **L2** 2 en la superficie dinámica", "| [`alpha`](/mcp/es/reference/tools/alpha/) | 3 |",
 			"| Transporte | stdio: el binario `arcane-mcp` por su entrada y su salida estándar |", "| Equipo | Ubuntu 24.04 LTS, kernel 6.8,",
 		}},
 	}
@@ -677,9 +677,9 @@ func TestUnit_RenderPage_BothLanguages(t *testing.T) {
 			page := string(renderPage(tt.loc, rec, *testdataCatalog()))
 			checkHolds(t, "page lacks", page, tt.want)
 			spanish := tt.loc.base != basePath
-			for _, l := range strings.Split(page, "](/arcane-mcp/")[1:] {
+			for _, l := range strings.Split(page, "](/mcp/")[1:] {
 				if strings.HasPrefix(l, "es/") != spanish {
-					t.Errorf("link /arcane-mcp/%s is in the wrong locale", strings.SplitN(l, ")", 2)[0])
+					t.Errorf("link /mcp/%s is in the wrong locale", strings.SplitN(l, ")", 2)[0])
 				}
 			}
 		})
@@ -768,7 +768,7 @@ func mostlyCoveredLedger() *ledger.Ledger {
 	l := ledger.New()
 	l.AddRun(ledger.Run{
 		ID: "r", Started: "2026-10-15T10:00:00Z", Finished: "2026-10-15T10:10:00Z", Commit: "abc", ArcaneVersion: "v2.16.1",
-		Transport: "stdio", Host: testHost("2"), CI: &ledger.CIRun{Repository: "jmrplens/arcane-mcp", RunID: "42"},
+		Transport: "stdio", Host: testHost("2"), CI: &ledger.CIRun{Repository: "getarcaneapp/mcp", RunID: "42"},
 	})
 	for _, id := range testdataCatalog("alpha.nope").ids {
 		for _, surface := range surfacecall.Surfaces {

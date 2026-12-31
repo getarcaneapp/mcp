@@ -46,7 +46,7 @@ import (
 // basePath is the site's base. Internal links carry the page's locale
 // themselves: English pages link to basePath/..., Spanish ones to
 // basePath/es/... (see locale.base).
-const basePath = "/arcane-mcp"
+const basePath = "/mcp"
 
 // osExit is a seam over os.Exit, so a test can observe the exit code main
 // passes on without ending the test process.

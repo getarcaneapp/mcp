@@ -45,10 +45,10 @@ const (
 	serverCardName        = "io.github.jmrplens/arcane-mcp"
 	serverCardTitle       = "Arcane MCP Server"
 	serverCardDescription = "Every Arcane (Docker management) capability as MCP tools: containers, Compose, images, Swarm."
-	serverCardRepository  = "https://github.com/jmrplens/arcane-mcp"
+	serverCardRepository  = "https://github.com/getarcaneapp/mcp"
 	serverCardRepoID      = "1509367657"
-	serverCardIconSVG     = "https://docs.jmrp.io/arcane-mcp/favicon.svg"
-	serverCardIconPNG     = "https://docs.jmrp.io/arcane-mcp/logo-512.png"
+	serverCardIconSVG     = "https://getarcaneapp.github.io/mcp/favicon.svg"
+	serverCardIconPNG     = "https://getarcaneapp.github.io/mcp/logo-512.png"
 
 	// serverCardMaxAge is the Cache-Control max-age the extension suggests.
 	serverCardMaxAge = 3600

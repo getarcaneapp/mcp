@@ -11,9 +11,9 @@ not edit an asset by hand: change the generator and rerun it. CI runs
 `go run ./cmd/gen_brand -check`, which fails when a committed SVG is not what
 the generator writes.
 
-arcane-mcp is not an Arcane product. The identity does not use Arcane's
-logo, its purple, or Docker's whale; it names Arcane only to say what the
-server connects to.
+arcane-mcp has an identity of its own. It does not use Arcane's logo, its
+purple, or Docker's whale; it names Arcane only to say what the server
+connects to.
 
 ## The mark
 
@@ -195,7 +195,7 @@ It is one 32 px PNG on the plate, with no theme variants: the plate reads on
 light and dark clients, PNG is the one format every MCP client that shows
 icons must read (VS Code skips SVG icons), and VS Code asks for 22 px. What
 it costs on the wire, and `ARCANE_MCP_ICONS=off`, are on the documentation
-site's [icons page](https://docs.jmrp.io/arcane-mcp/reference/icons/).
+site's [icons page](https://getarcaneapp.github.io/mcp/reference/icons/).
 
 ## GitHub social preview
 
