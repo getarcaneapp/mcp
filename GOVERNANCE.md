@@ -134,8 +134,8 @@ GitLab.com mirror (`GITLAB_MIRROR_SSH_KEY`, `GITLAB_API_TOKEN`).
 
 What does not depend on any one person:
 
-- The code is MIT licensed, and everything needed to build, test and release
-  it is in the repository: the Makefile, the workflows, `docs/` and the
+- The code is BSD-3-Clause licensed, and everything needed to build, test and
+  release it is in the repository: the Makefile, the workflows, `docs/` and the
   [release page](https://docs.jmrp.io/arcane-mcp/development/release/) of the
   documentation.
 - npm, PyPI, NuGet and the MCP Registry accept releases from the release

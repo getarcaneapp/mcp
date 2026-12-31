@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Package tools assembles every domain package's action declarations into
 // the canonical catalog. It is the only place that knows the full list of

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Copyright (c) 2026 José M. Requena Plens
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-3-Clause
 
 # Linux entry point of the Claude Desktop extension (arcane-mcp-linux.mcpb and
 # the universal arcane-mcp.mcpb). A manifest chooses its command by operating

@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Package outputfit lets a domain's tests hold a handler's value to the
 // output schema the catalog declares for its action (internal/tools

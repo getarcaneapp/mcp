@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Finds the numbers typed by hand in a landing page's text (src/data/home),
 // where every figure is to be a {path} of ../data/stats.json. Comparing the

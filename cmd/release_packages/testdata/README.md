@@ -28,4 +28,6 @@ signature first, as `unsigned()` in `verify_archive.go` does.
 The records are not written again. Both scripts are in the tree of the tag
 v3.1.0, for a comparison that needs them. When the packages change on purpose,
 the test that finds the difference names it: `TestBuildPyPI_Record_SameAsTheScript`
-allows the `Generator` line, for example.
+allows the `Generator` line, for example. The records are of packages under the
+MIT License, as those up to v3.2.0 are, and both tests allow the license the
+packages name since, BSD-3-Clause.

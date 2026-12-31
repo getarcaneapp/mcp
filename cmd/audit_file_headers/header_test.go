@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 package main
 
@@ -196,7 +196,7 @@ func TestIsNotice_OnlyACommentOpeningWithTheStatement(t *testing.T) {
 	}{
 		{line: "// Copyright (c) 2026 Somebody", want: true},
 		{line: "#Copyright Somebody", want: true},
-		{line: "  # SPDX-License-Identifier: MIT", want: true},
+		{line: "  # SPDX-License-Identifier: BSD-3-Clause", want: true},
 		{line: "/* Copyright */", want: true},
 		{line: " * SPDX-FileCopyrightText: Somebody", want: true},
 		{line: "//Copyright", want: true},

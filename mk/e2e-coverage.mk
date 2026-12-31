@@ -1,5 +1,5 @@
 # Copyright (c) 2026 José M. Requena Plens
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-3-Clause
 
 # e2e coverage record (cmd/audit_e2e_coverage). Included by the Makefile's
 # `-include mk/*.mk`.

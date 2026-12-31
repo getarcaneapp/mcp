@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Package stdioe2e drives the real arcane-mcp binary over pipes the way an
 // MCP client does: the handshake, the tool list each surface publishes, a

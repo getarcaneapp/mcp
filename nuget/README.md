@@ -56,4 +56,4 @@ gh attestation verify ~/.nuget/packages/jmrplens-arcane-mcp.linux-x64/<version>/
 - Source, issues and releases: <https://github.com/jmrplens/arcane-mcp>
 - Privacy: no telemetry, nothing stored; data goes only between your client, the server and your Arcane (<https://github.com/jmrplens/arcane-mcp/blob/main/PRIVACY.md>)
 
-MIT licensed.
+BSD-3-Clause licensed.

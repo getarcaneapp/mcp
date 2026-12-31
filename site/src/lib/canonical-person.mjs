@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Who maintains the project, for the structured data and the footer. The
 // document that says so is on his own site's repository; every build reads it

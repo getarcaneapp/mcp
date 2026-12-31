@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Package served lists what an arcane-mcp server serves on a tool surface,
 // the way a client sees it, and estimates what its tools cost in a model's

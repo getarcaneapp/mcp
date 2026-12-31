@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Package wiring builds the MCP server: it picks the configured surface,
 // registers it over a built catalog, and adds the manifest, data and guide

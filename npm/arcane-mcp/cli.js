@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // cli.js runs the prebuilt arcane-mcp binary for this platform.
 //

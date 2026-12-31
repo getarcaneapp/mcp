@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // The checks of the built site that scripts/check-dist.mjs runs: what no
 // validator of HTML looks at and nobody would see missing in a browser. Its

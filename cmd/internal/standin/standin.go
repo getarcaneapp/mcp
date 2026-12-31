@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Package standin lets a test binary play the programs that the code under
 // test starts: python, dotnet, uv or the server itself. A shell script cannot

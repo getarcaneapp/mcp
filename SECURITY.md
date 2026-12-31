@@ -602,8 +602,8 @@ carry, the list gitlab-mcp-server accepts with ISC added:
 
 The binaries also embed Arcane's OpenAPI document (`api/arcane.openapi.json`)
 and text and data generated from it and from Arcane's source. That document is
-Arcane's, under BSD-3-Clause, and the MIT licence of this repository does not
-cover it. Its licence is in `api/LICENSE.arcane` and in `THIRD_PARTY_NOTICES`.
+Arcane's, under Arcane's own BSD-3-Clause licence, not this repository's. Its
+licence is in `api/LICENSE.arcane` and in `THIRD_PARTY_NOTICES`.
 
 `THIRD_PARTY_NOTICES` is written by `cmd/gen_third_party_notices` from the
 link graph and `api/LICENSE.arcane`, and checked in CI. Its check fails when a

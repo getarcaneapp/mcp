@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Compares the two landing pages (src/data/home/en.ts and es.ts), for
 // scripts/check-home.mjs: the same fields and as many items in each list, the

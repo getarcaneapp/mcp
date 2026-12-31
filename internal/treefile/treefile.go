@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Package treefile reads and writes the files of a directory tree for the
 // repository's own commands: the sources, documents and records they check

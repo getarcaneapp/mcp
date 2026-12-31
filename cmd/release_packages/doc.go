@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Command release_packages builds the PyPI and NuGet packages of a release
 // from its binaries, checks them before they are uploaded, and reads the

@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // validate-npm.mjs checks the npm distribution build-npm.mjs assembled,
 // offline, before anything reaches the registry (a published npm version is
@@ -9,9 +9,9 @@
 //
 // Checks:
 //   - the seven packages, in publish order (six platforms, then the
-//     launcher), carry one version (and --version's, when given), the MIT
-//     license, this repository's URL, its issues page, the funding links and
-//     exactly the files they declare;
+//     launcher), carry one version (and --version's, when given), the
+//     BSD-3-Clause license, this repository's URL, its issues page, the
+//     funding links and exactly the files they declare;
 //   - each platform package confines itself to one os and one cpu and carries
 //     its binary, executable, with the SHA-256 build-npm recorded (and the
 //     release asset's in --binaries, when given);
@@ -81,7 +81,7 @@ function parseArgs(argv) {
 
 function* checkCommon(pkg, dir, version) {
   if (pkg.version !== version) yield `${pkg.name}: version ${pkg.version}, expected ${version}`;
-  if (pkg.license !== "MIT") yield `${pkg.name}: license ${pkg.license}`;
+  if (pkg.license !== "BSD-3-Clause") yield `${pkg.name}: license ${pkg.license}`;
   if (pkg.repository?.url !== REPO_URL) yield `${pkg.name}: repository.url ${pkg.repository?.url} (trusted publishing needs ${REPO_URL})`;
   if (pkg.bugs !== BUGS) yield `${pkg.name}: bugs ${JSON.stringify(pkg.bugs)}, expected ${BUGS}`;
   if (JSON.stringify(pkg.funding) !== JSON.stringify(FUNDING)) yield `${pkg.name}: funding ${JSON.stringify(pkg.funding)}, expected ${JSON.stringify(FUNDING)}`;

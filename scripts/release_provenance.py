@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 José M. Requena Plens
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-3-Clause
 
 """Write and check arcane-mcp.intoto.jsonl, the release's SLSA build
 provenance as a release asset (D29).

@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Command gen_brand writes every vector brand asset of arcane-mcp from one
 // parametric geometry, so the mark cannot drift between its surfaces.

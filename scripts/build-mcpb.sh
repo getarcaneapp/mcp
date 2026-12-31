@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copyright (c) 2026 José M. Requena Plens
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-3-Clause
 
 # build-mcpb.sh packs the Claude Desktop extension bundles (.mcpb) from the
 # release's raw binaries.

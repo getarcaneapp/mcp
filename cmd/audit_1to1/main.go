@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Command audit_1to1 checks that every capability Arcane exposes is reachable
 // through this server: each OpenAPI operation of the vendored spec and each

@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Command audit_routes holds the catalog's picture of Arcane's surface to
 // Arcane's own source (D59): every route a checkout of

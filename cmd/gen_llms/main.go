@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Command gen_llms writes llms.txt, the llmstxt.org index an assistant reads
 // to learn what arcane-mcp is, how to install it and where the

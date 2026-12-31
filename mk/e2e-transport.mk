@@ -1,5 +1,5 @@
 # Copyright (c) 2026 José M. Requena Plens
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-3-Clause
 
 # Transport-level end-to-end tests: the real arcane-mcp binary driven the way
 # an MCP client drives it. Included by the Makefile's `-include mk/*.mk`.

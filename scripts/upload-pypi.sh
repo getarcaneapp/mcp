@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copyright (c) 2026 José M. Requena Plens
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-3-Clause
 
 # upload-pypi.sh uploads the six PyPI wheels of one release, each with its
 # PEP 740 publish attestation, through PyPI trusted publishing.

@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Holds every English page to a Spanish twin under es/, and the reverse, for
 // scripts/check-i18n-parity.mjs.

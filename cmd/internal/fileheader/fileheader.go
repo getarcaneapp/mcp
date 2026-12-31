@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 package fileheader
 
@@ -10,7 +10,7 @@ const CopyrightStatement = "Copyright (c) 2026 José M. Requena Plens"
 // LicenseStatement is the license statement every source file carries, in
 // the form SPDX defines for naming a file's license in a comment near its
 // top, without the comment marker.
-const LicenseStatement = "SPDX-License-Identifier: MIT"
+const LicenseStatement = "SPDX-License-Identifier: BSD-3-Clause"
 
 // Go is how a Go source file opens: the two statements as line comments, then
 // the blank line that keeps them apart from what follows. Without it a header

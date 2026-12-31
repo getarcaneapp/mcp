@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Command fetch_spec downloads the OpenAPI document of a running Arcane and
 // vendors it as api/arcane.openapi.json, normalised so diffs show only real

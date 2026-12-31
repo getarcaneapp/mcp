@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 package release
 
@@ -112,7 +112,7 @@ func TestHomebrewFormula_Rendered_PinsEveryBinaryAndTheLicenceTexts(t *testing.T
 	}
 	digest := sha256.Sum256(license)
 	for _, want := range []string{
-		`class ArcaneMcp < Formula`, `license "MIT"`, `strategy :github_latest`,
+		`class ArcaneMcp < Formula`, `license "BSD-3-Clause"`, `strategy :github_latest`,
 		`url "https://raw.githubusercontent.com/jmrplens/arcane-mcp/v1.2.3/LICENSE"` + "\n    sha256 \"" + hex.EncodeToString(digest[:]) + `"`,
 		`url "` + base + `THIRD_PARTY_NOTICES"` + "\n    sha256 \"" + sums["THIRD_PARTY_NOTICES"] + `"`,
 		`bin.install Dir["arcane-mcp-*"].first => "arcane-mcp"`,
@@ -165,7 +165,7 @@ func TestHomebrewFormula_Rendered_HoldsWhatHomebrewRefuses(t *testing.T) {
 		t.Error("the formula repeats the version its release URLs carry")
 	}
 	t.Setenv("RELEASE_BASE_URL", "file:///assets")
-	if local := render(); !strings.Contains(local, "\n  version \"1.2.3\"\n  license \"MIT\"\n") {
+	if local := render(); !strings.Contains(local, "\n  version \"1.2.3\"\n  license \"BSD-3-Clause\"\n") {
 		t.Errorf("the formula with file:// URLs does not name its version:\n%s", local)
 	}
 }

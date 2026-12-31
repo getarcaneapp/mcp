@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Package modelscore turns what a run observed (internal/testutil/
 // modelrecord) into verdicts, against the corpus key at HEAD

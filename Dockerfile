@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
 # Copyright (c) 2026 José M. Requena Plens
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-3-Clause
 
 #
 # arcane-mcp container image: a static binary on distroless, non-root.
@@ -81,7 +81,7 @@ LABEL org.opencontainers.image.title="arcane-mcp" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.revision="${COMMIT}" \
       org.opencontainers.image.created="${BUILD_DATE}" \
-      org.opencontainers.image.licenses="MIT" \
+      org.opencontainers.image.licenses="BSD-3-Clause" \
       org.opencontainers.image.authors="jmrplens" \
       org.opencontainers.image.vendor="jmrplens" \
       io.modelcontextprotocol.server.name="io.github.jmrplens/arcane-mcp"

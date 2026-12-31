@@ -41,4 +41,4 @@ Every version is published from the release workflow with npm provenance; the bi
 
 mcp-name: io.github.jmrplens/arcane-mcp
 
-MIT licensed.
+BSD-3-Clause licensed.

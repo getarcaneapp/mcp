@@ -1,5 +1,5 @@
 # Copyright (c) 2026 José M. Requena Plens
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-3-Clause
 
 # Condition coverage (gobco) and mutation testing (gremlins), one package at a
 # time, on top of the statement-coverage gate of `make cover`. Ported from

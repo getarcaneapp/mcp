@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copyright (c) 2026 José M. Requena Plens
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-3-Clause
 
 # The model evaluation's own disposable Arcane: one docker:28-dind daemon and
 # one Arcane v3.5.1 pointed at it over tcp, both named me-*, on a private

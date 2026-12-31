@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Command audit_e2e_coverage says what the live end-to-end suite covers, and
 // keeps the answer committed.

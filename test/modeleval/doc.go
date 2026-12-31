@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Package modeleval runs language models against arcane-mcp and writes down
 // what they did, modeled on jmrplens/gitlab-mcp-server's test/e2e/modeleval

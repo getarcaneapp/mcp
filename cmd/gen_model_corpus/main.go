@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Command gen_model_corpus publishes the model evaluation corpus
 // (internal/testutil/modelcorpus) as a ledger: test/modeleval/corpus.md,

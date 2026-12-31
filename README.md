@@ -162,7 +162,7 @@ Everything else is at **[docs.jmrp.io/arcane-mcp](https://docs.jmrp.io/arcane-mc
 [![Docker Hub](https://img.shields.io/docker/v/jmrplens/arcane-mcp?sort=semver&style=flat&logo=docker&logoColor=white&label=Docker%20Hub)](https://hub.docker.com/r/jmrplens/arcane-mcp)
 [![Docker pulls](https://img.shields.io/docker/pulls/jmrplens/arcane-mcp?style=flat&logo=docker&logoColor=white&label=Docker%20pulls)](https://hub.docker.com/r/jmrplens/arcane-mcp)
 [![Go Reference](https://pkg.go.dev/badge/github.com/jmrplens/arcane-mcp/v3.svg)](https://pkg.go.dev/github.com/jmrplens/arcane-mcp/v3)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![License: BSD-3-Clause](https://img.shields.io/badge/License-BSD--3--Clause-blue.svg)](LICENSE)
 
 **Directories**<br>
 [![Glama MCP Score](https://glama.ai/mcp/servers/jmrplens/arcane-mcp/badges/score.svg)](https://glama.ai/mcp/servers/jmrplens/arcane-mcp)
@@ -179,11 +179,11 @@ workflow and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) applies;
 [docs/architecture.md](docs/architecture.md) explains the design. Report a
 vulnerability privately, as [SECURITY.md](SECURITY.md) describes.
 [GOVERNANCE.md](GOVERNANCE.md) says who decides and how the project is run. The
-server is MIT licensed ([LICENSE](LICENSE)); the licences of the modules it
-links are in [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES). The OpenAPI document
-in `api/arcane.openapi.json` is Arcane's, under BSD-3-Clause
-([api/LICENSE.arcane](api/LICENSE.arcane)); the MIT licence of this repository
-does not cover it. The binaries embed it, so `THIRD_PARTY_NOTICES` carries its
+server is BSD-3-Clause licensed ([LICENSE](LICENSE)); the licences of the
+modules it links are in [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES). The OpenAPI
+document in `api/arcane.openapi.json` is Arcane's, under Arcane's own
+BSD-3-Clause licence ([api/LICENSE.arcane](api/LICENSE.arcane)), not this
+repository's. The binaries embed it, so `THIRD_PARTY_NOTICES` carries its
 licence too.
 
 ---

@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Command gen_since maintains api/since.yaml, the first Arcane release of
 // every catalog route (D49): a route of the vendored spec or an implemented

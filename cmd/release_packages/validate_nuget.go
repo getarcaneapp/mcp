@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 package main
 
@@ -289,7 +289,7 @@ func (n *nugetValidation) checkNuspec(p nugetEntry, data []byte, types []string)
 		{"id", "", p.ID},
 		{"version", "", n.version},
 		{"authors", "", nugetAuthors},
-		{"license", `type="expression"`, "MIT"},
+		{"license", `type="expression"`, "BSD-3-Clause"},
 		{"licenseUrl", "", nugetLicensePage},
 		{"projectUrl", "", docsURL},
 		{"repository", nugetRepository(n.commit), ""},

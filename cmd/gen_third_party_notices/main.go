@@ -1,16 +1,16 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Command gen_third_party_notices writes THIRD_PARTY_NOTICES: the license
 // of the Arcane OpenAPI document the release binaries of arcane-mcp embed, and
 // the license, notice and patent texts of the Go standard library and of every
 // module they link.
 //
-// arcane-mcp is MIT and its LICENSE travels with every release artifact. The
-// binaries also carry the Go standard library and a dozen modules under
-// BSD-3-Clause, Apache-2.0 and MIT, whose terms ask for their texts to go
-// with a binary redistribution; the SPDX SBOMs of a release name each license
-// but carry none of the texts. This file is those texts.
+// arcane-mcp is BSD-3-Clause and its LICENSE travels with every release
+// artifact. The binaries also carry the Go standard library and a dozen
+// modules under BSD-3-Clause, Apache-2.0 and MIT, whose terms ask for their
+// texts to go with a binary redistribution; the SPDX SBOMs of a release name
+// each license but carry none of the texts. This file is those texts.
 //
 // The binaries embed api/arcane.openapi.json too, and text and data generated
 // from it and from Arcane's source. Those are Arcane's, under BSD-3-Clause, and

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copyright (c) 2026 José M. Requena Plens
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-3-Clause
 
 # sonar-fork.sh finds and checks what sonar-fork.yml may analyse: the pull
 # request from a fork behind the workflow run that started it (D44).

@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Package manifest publishes the catalog as MCP resources: arcane://tools
 // lists every action with the call shape of the active surface, and

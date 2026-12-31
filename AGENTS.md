@@ -39,8 +39,8 @@ jmrplens/gitlab-mcp-server (catalog-first).
   the Developer Certificate of Origin; `make check-dco`).
 - **A copyright and license header in every source file.** Each source
   file opens with `Copyright (c) 2026 José M. Requena Plens` and
-  `SPDX-License-Identifier: MIT` as comments of its language, a Go file with
-  a blank line before its package clause or build constraint.
+  `SPDX-License-Identifier: BSD-3-Clause` as comments of its language, a Go
+  file with a blank line before its package clause or build constraint.
   `make fix-file-headers` writes them into a new file and
   `make check-file-headers` (in `make check`) is the gate; generators write
   them themselves; `docs/file-headers.md` says which files and where.

@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Package completions answers MCP completion/complete requests: while a user
 // fills a prompt argument (internal/prompts) or a resource-template variable

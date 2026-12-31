@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Package sincefixture gives tests of the call-time version check (D49) an
 // action newer than the history's floor. Since the history was reset for

@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Package jsontree reads decoded JSON values (and other dynamically typed
 // values) in tests: each helper walks a path of object keys and asserts the

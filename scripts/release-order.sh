@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copyright (c) 2026 José M. Requena Plens
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-3-Clause
 
 # release-order.sh decides, for the tag a release is cut from, whether it may
 # be released at all and whether it is the newest release. The release

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copyright (c) 2026 José M. Requena Plens
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-3-Clause
 
 # smoke-test-image.sh starts the container image on every platform it is
 # built for and checks that it is the image a release promises: it runs,

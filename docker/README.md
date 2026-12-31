@@ -66,4 +66,4 @@ gh attestation verify oci://ghcr.io/jmrplens/arcane-mcp:X.Y.Z --repo jmrplens/ar
   --signer-workflow jmrplens/arcane-mcp/.github/workflows/publish-image.yml
 ```
 
-The license and the third-party notices are in `/usr/share/licenses/arcane-mcp/` inside the image. MIT licensed.
+The license and the third-party notices are in `/usr/share/licenses/arcane-mcp/` inside the image. BSD-3-Clause licensed.

@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Command plugin is the Arcane plugin the live plugin scenarios install
 // (test/e2e/suite/plugin_v350_test.go builds and packages it). It is this

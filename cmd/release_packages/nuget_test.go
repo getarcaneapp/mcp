@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 package main
 
@@ -18,8 +18,23 @@ import (
 	"github.com/jmrplens/arcane-mcp/v3/internal/releasetargets"
 )
 
+// ownNuspecLicense writes the license of this repository in the recorded
+// nuspecs: up to v3.2.0 it was MIT. Nothing else of a package may differ from
+// the script's.
+func ownNuspecLicense(texts map[string]string) {
+	license := strings.NewReplacer(
+		`<license type="expression">MIT</license>`, `<license type="expression">BSD-3-Clause</license>`,
+		"<licenseUrl>https://licenses.nuget.org/MIT</licenseUrl>", "<licenseUrl>https://licenses.nuget.org/BSD-3-Clause</licenseUrl>",
+	)
+	for name, text := range texts {
+		if strings.HasSuffix(name, ".nuspec") {
+			texts[name] = license.Replace(text)
+		}
+	}
+}
+
 // TestBuildNuGet_Record_SameAsTheScript holds the build to what
-// scripts/build_nuget.py did, with no difference in what it writes.
+// scripts/build_nuget.py did, but for the license.
 func TestBuildNuGet_Record_SameAsTheScript(t *testing.T) {
 	changed := sharedOutcomes(nugetReadme)
 	// The script ended with a traceback.
@@ -32,7 +47,7 @@ func TestBuildNuGet_Record_SameAsTheScript(t *testing.T) {
 	for _, commit := range []string{"main", strings.Repeat("0", 39), strings.Repeat("0", 41), strings.Repeat("A", 40), ""} {
 		changed[fmt.Sprintf("commit %q", commit)] = outcome{2, fmt.Sprintf("--commit must be a full commit SHA, got %q", commit)}
 	}
-	comparison{command: "build-nuget", run: runBuildNuGet, changed: changed}.check(t)
+	comparison{command: "build-nuget", run: runBuildNuGet, changed: changed, adapt: ownNuspecLicense}.check(t)
 }
 
 // TestNuGetPackages_Names_RuntimesFirst holds the ids, which nobody may
@@ -69,7 +84,7 @@ func TestNuGetFiles_Repository_ValidForTheRegistry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if files.copyright != "Copyright (c) 2026 José M. Requena Plens" || !strings.Contains(files.readme, "dnx "+packageName+"\n") || len(files.icon) == 0 {
+	if files.copyright != "Copyright (c) 2026, José M. Requena Plens" || !strings.Contains(files.readme, "dnx "+packageName+"\n") || len(files.icon) == 0 {
 		t.Errorf("copyright %q, an icon of %d bytes, README\n%s", files.copyright, len(files.icon), files.readme)
 	}
 	data, err := os.ReadFile(filepath.Join(root, "test", "release", "testdata", "server.schema.2025-12-11.json"))

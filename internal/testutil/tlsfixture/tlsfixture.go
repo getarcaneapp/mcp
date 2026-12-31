@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Package tlsfixture gives tests certificates of their own making and TLS
 // servers that present them: self-signed, signed by a private CA, for

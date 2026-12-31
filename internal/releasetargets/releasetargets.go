@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Package releasetargets is the table of the six platforms a release builds a
 // binary for, with the name each one has in every channel that ships it.

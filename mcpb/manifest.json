@@ -72,7 +72,7 @@
     "devops",
     "self-hosted"
   ],
-  "license": "MIT",
+  "license": "BSD-3-Clause",
   "privacy_policies": [
     "https://github.com/jmrplens/arcane-mcp/blob/main/PRIVACY.md"
   ],

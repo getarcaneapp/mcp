@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 package main
 
@@ -36,7 +36,7 @@ const (
 	nugetServer      = "server.json" // the repository's entry in the MCP Registry
 	nugetAuthors     = "José M. Requena Plens"
 	nuspecNamespace  = "http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd"
-	nugetLicensePage = "https://licenses.nuget.org/MIT"
+	nugetLicensePage = "https://licenses.nuget.org/BSD-3-Clause"
 )
 
 // The names of the entries every package has, beside its nuspec, the license
@@ -291,7 +291,7 @@ func (n nugetPacker) nuspec(id, description string, types []string) []byte {
     <version>` + n.version + `</version>
     <authors>` + nugetAuthors + `</authors>
     <description>` + description + `</description>
-    <license type="expression">MIT</license>
+    <license type="expression">BSD-3-Clause</license>
     <licenseUrl>` + nugetLicensePage + `</licenseUrl>
     <projectUrl>` + docsURL + `</projectUrl>
     <repository ` + nugetRepository(n.commit) + ` />

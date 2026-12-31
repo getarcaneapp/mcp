@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Package openapi reads the vendored Arcane OpenAPI document and derives,
 // for one operation, the MCP input schema a model sees and the bindings the

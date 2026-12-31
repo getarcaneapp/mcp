@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copyright (c) 2026 José M. Requena Plens
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-3-Clause
 
 # Condition coverage of one package with gobco: every boolean condition, and
 # every operand of &&, || and !, that no test evaluated both ways.

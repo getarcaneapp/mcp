@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Tells IndexNow (Bing, Yandex and others) which pages a deploy changed.
 // pages.yml runs it twice:

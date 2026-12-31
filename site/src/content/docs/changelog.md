@@ -7,6 +7,10 @@ This page is for the people who install and run arcane-mcp. It describes each re
 
 ## Unreleased
 
+### Licence
+
+- **arcane-mcp is now under the BSD 3-Clause License** (`BSD-3-Clause`), the same licence as Arcane, from the next release on. Versions up to v3.2.0 stay under the MIT License. If you redistribute the server, keep the new `LICENSE` with it.
+
 ## v3.2.0 (2026-12-30)
 
 ### Behaviour changes

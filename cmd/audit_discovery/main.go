@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Command audit_discovery reports the help metadata the catalog still lacks,
 // action by action (D59: written by hand), and holds the catalog to a

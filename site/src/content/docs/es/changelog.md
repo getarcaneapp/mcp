@@ -7,6 +7,10 @@ Esta página es para quien instala y ejecuta arcane-mcp. Describe cada versión 
 
 ## Sin publicar
 
+### Licencia
+
+- **arcane-mcp pasa a la licencia BSD de 3 cláusulas** (`BSD-3-Clause`), la misma que usa Arcane, a partir de la próxima versión. Las versiones hasta la v3.2.0 siguen con la licencia MIT. Si redistribuyes el servidor, incluye con él el nuevo `LICENSE`.
+
 ## v3.2.0 (2026-12-30)
 
 ### Cambios de comportamiento

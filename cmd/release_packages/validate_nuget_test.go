@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 package main
 
@@ -374,10 +374,10 @@ func TestValidateNuGet_ChangedRuntimePackage_Refused(t *testing.T) {
 			_, after, _ := bytes.Cut(rest, []byte("</description>"))
 			return slices.Concat(before, []byte("<description> </description>"), after)
 		}, []string{label + "the nuspec has no description"}},
-		{"nuspec license", inEntry(t, nuspec, ">MIT</license>", ">BSD</license>"), []string{label + `the nuspec's license: [<type="expression">BSD], expected [<type="expression">MIT]`}},
-		{"nuspec license type", inEntry(t, nuspec, `type="expression"`, `type="file"`), []string{label + `the nuspec's license: [<type="file">MIT]`}},
-		{"nuspec without license", inEntry(t, nuspec, `<license type="expression">MIT</license>`, ""), []string{label + "the nuspec's license: []"}},
-		{"nuspec license page", inEntry(t, nuspec, "licenses.nuget.org/MIT", "licenses.nuget.org/BSD"), []string{label + "the nuspec's licenseUrl: "}},
+		{"nuspec license", inEntry(t, nuspec, ">BSD-3-Clause</license>", ">MIT</license>"), []string{label + `the nuspec's license: [<type="expression">MIT], expected [<type="expression">BSD-3-Clause]`}},
+		{"nuspec license type", inEntry(t, nuspec, `type="expression"`, `type="file"`), []string{label + `the nuspec's license: [<type="file">BSD-3-Clause]`}},
+		{"nuspec without license", inEntry(t, nuspec, `<license type="expression">BSD-3-Clause</license>`, ""), []string{label + "the nuspec's license: []"}},
+		{"nuspec license page", inEntry(t, nuspec, "licenses.nuget.org/BSD-3-Clause", "licenses.nuget.org/MIT"), []string{label + "the nuspec's licenseUrl: "}},
 		{"nuspec project page", inEntry(t, nuspec, "<projectUrl>https", "<projectUrl>http"), []string{label + "the nuspec's projectUrl: "}},
 		{"nuspec notes", inEntry(t, nuspec, "/releases/tag/v1.2.3", "/releases/tag/v1.2.2"), []string{label + "the nuspec's releaseNotes: "}},
 		{"nuspec copyright", inEntry(t, nuspec, "(c) 2026", "(c) 2025"), []string{label + "the nuspec's copyright: "}},

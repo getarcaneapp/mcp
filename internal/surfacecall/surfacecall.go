@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Package surfacecall drives an in-process arcane-mcp server through any of
 // its three tool surfaces with one call shape, so a scenario is written once

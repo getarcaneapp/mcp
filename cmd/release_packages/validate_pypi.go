@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 package main
 
@@ -312,7 +312,7 @@ func (v *wheelsValidation) checkTags(label string, target releasetargets.Target,
 var requiredMetadata = [][2]string{
 	{"Metadata-Version", "2.4"},
 	{"Name", "jmrplens-arcane-mcp"},
-	{"License-Expression", "MIT"},
+	{"License-Expression", "BSD-3-Clause"},
 	{"Description-Content-Type", "text/markdown"},
 	{"Requires-Python", ">=3.9"},
 }

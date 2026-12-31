@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copyright (c) 2026 José M. Requena Plens
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-3-Clause
 
 # Tear the e2e estate down: every container, network and named volume of the
 # arcane-mcp-e2e compose project (including both dind daemons' storage), plus

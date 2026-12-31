@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 package arcanescan
 
@@ -78,6 +78,8 @@ func DefaultOperationSecurity() []map[string][]string {
 	return []map[string][]string{{"BearerAuth": {}}, {"ApiKeyAuth": {}}}
 }
 `,
+	// EchoRoute and RegisterEchoRoutes are Arcane's own code (v3.5.1, the same
+	// path; Copyright (c) 2025, Kyle Mendell, BSD-3-Clause, api/LICENSE.arcane).
 	"backend/internal/middleware/role.go": `package middleware
 
 import (

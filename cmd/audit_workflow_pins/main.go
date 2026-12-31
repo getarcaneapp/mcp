@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Command audit_workflow_pins fails when the GitHub Actions workflows or the
 // Dependabot configuration break the repository's supply-chain rules.

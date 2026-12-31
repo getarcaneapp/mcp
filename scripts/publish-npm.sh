@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copyright (c) 2026 José M. Requena Plens
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-3-Clause
 
 # publish-npm.sh publishes the npm distribution build-npm.mjs assembled (and
 # validate-npm.mjs checked): the six platform packages first, then the

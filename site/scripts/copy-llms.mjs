@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Publishes the repository's llms.txt, llms-medium.txt and llms-full.txt at
 // the site's root (https://docs.jmrp.io/arcane-mcp/llms.txt ...), where

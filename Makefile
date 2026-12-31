@@ -1,5 +1,5 @@
 # Copyright (c) 2026 José M. Requena Plens
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-3-Clause
 
 # arcane-mcp: common tasks. Requires Go 1.27.5 (GOTOOLCHAIN=go1.27.5 works
 # with an older host Go).

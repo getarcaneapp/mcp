@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 José M. Requena Plens
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-3-Clause
 
 """Render the winget manifests of arcane-mcp (jmrplens.arcane-mcp) for one
 release, from the release's checksums.txt.
@@ -107,7 +107,7 @@ def main():
         + "Author: {}\n".format(quote(PUBLISHER))
         + "PackageName: arcane-mcp\n"
         + "PackageUrl: https://docs.jmrp.io/arcane-mcp/\n"
-        + "License: MIT\n"
+        + "License: BSD-3-Clause\n"
         + "LicenseUrl: {}/blob/v{}/LICENSE\n".format(REPO, v)
         + "Copyright: {}\n".format(quote(copyright_line))
         + "ShortDescription: {}\n".format(quote(SHORT))

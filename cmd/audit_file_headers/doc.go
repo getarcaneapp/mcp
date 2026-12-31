@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Command audit_file_headers holds every source file of this repository to
 // the two lines it opens with: the copyright statement and the SPDX

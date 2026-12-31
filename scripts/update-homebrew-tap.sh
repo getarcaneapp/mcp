@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copyright (c) 2026 José M. Requena Plens
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-3-Clause
 
 # update-homebrew-tap.sh renders the arcane-mcp formula of the Homebrew tap
 # jmrplens/homebrew-tap for one release and commits it there.
@@ -86,7 +86,7 @@ SHA_LICENSE="$(sha256sum "$ROOT/LICENSE" | cut -d' ' -f1)"
 # file of the tree (cmd/internal/fileheader): no gate reads the tap, so
 # test/release holds the formula to this script's own header. One line, since
 # the gate reads each line of this script alone.
-FILE_HEADER=$'# Copyright (c) 2026 José M. Requena Plens\n# SPDX-License-Identifier: MIT'
+FILE_HEADER=$'# Copyright (c) 2026 José M. Requena Plens\n# SPDX-License-Identifier: BSD-3-Clause'
 
 # Homebrew (6.0.14 and later) reads the version from the tag in a GitHub
 # release URL, and `brew audit --strict` rejects a version line that repeats
@@ -106,7 +106,7 @@ ${FILE_HEADER}
 class ArcaneMcp < Formula
   desc "MCP server exposing every Arcane (Docker management) capability as tools"
   homepage "https://docs.jmrp.io/arcane-mcp/"
-${VERSION_LINE}  license "MIT"
+${VERSION_LINE}  license "BSD-3-Clause"
 
   livecheck do
     url :stable

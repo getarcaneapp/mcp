@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // bots_test.go covers the declared bots: what each declaration has to state,
 // and that the exemption needs the bot's identity and its login together.

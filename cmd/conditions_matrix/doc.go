@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Command conditions_matrix splits the measurement of conditions (gobco) and
 // mutants (gremlins) into parts that run side by side, runs one part, and

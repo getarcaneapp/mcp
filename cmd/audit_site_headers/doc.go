@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Command audit_site_headers fetches the documentation site and judges the
 // security headers its responses carry: Content-Security-Policy with

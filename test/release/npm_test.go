@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 package release
 
@@ -55,7 +55,7 @@ func TestNPMLauncher_Template_PublishableAsCommitted(t *testing.T) {
 	if pkg.MCPName != "io.github.jmrplens/arcane-mcp" {
 		t.Errorf("mcpName %q: the MCP Registry checks it against server.json's name", pkg.MCPName)
 	}
-	if pkg.License != "MIT" || pkg.Bin["arcane-mcp"] != "cli.js" || len(pkg.Bin) != 1 {
+	if pkg.License != "BSD-3-Clause" || pkg.Bin["arcane-mcp"] != "cli.js" || len(pkg.Bin) != 1 {
 		t.Errorf("license %q bin %v", pkg.License, pkg.Bin)
 	}
 	// npm's trusted publishing requires repository.url to name this repository exactly.

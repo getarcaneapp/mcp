@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // The schema.org description of a page, for its <head> (JSON-LD): one graph
 // per page, in which every reference by @id finds its node.
@@ -27,7 +27,7 @@ import { inline } from "./twin.mjs";
 
 const SITE = "https://docs.jmrp.io/arcane-mcp/";
 const REPOSITORY = "https://github.com/jmrplens/arcane-mcp";
-const LICENSE = "https://opensource.org/license/MIT";
+const LICENSE = "https://opensource.org/license/BSD-3-Clause";
 const NAME = "Arcane MCP Server";
 const SYSTEMS = "Linux, macOS, Windows";
 const LANGUAGE = "Go";

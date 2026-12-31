@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Package scripts tests up.sh without Docker: the real script runs on a copy
 // of its directory with a fake docker, go and sleep first in PATH.

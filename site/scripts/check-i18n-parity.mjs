@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Fails when an English page has no Spanish twin under es/, or the reverse.
 // Run from site/ before every build (see package.json).

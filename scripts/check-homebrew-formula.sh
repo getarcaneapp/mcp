@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copyright (c) 2026 José M. Requena Plens
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-3-Clause
 
 # check-homebrew-formula.sh runs inside the ghcr.io/homebrew/brew image (make
 # homebrew): `brew style` and `brew audit --strict` on the formula as

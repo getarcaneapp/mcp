@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 package release
 
@@ -170,7 +170,7 @@ func TestDirectoryManifests_Fields_AgreeWithVersionAndCatalog(t *testing.T) {
 		Homepage    string `json:"homepage"`
 	}
 	readJSON(t, "lhm.plugin.json", &lhm)
-	if agent.Name != "arcane-mcp" || agent.Version != version || agent.License != "MIT" ||
+	if agent.Name != "arcane-mcp" || agent.Version != version || agent.License != "BSD-3-Clause" ||
 		agent.Homepage != "https://docs.jmrp.io/arcane-mcp/" || agent.Repository != "https://github.com/jmrplens/arcane-mcp" {
 		t.Errorf("plugin.json %+v (VERSION %s)", agent, version)
 	}

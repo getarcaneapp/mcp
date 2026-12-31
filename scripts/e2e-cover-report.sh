@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copyright (c) 2026 José M. Requena Plens
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-3-Clause
 
 # Statement coverage of the arcane-mcp binary over an e2e run, as
 # gitlab-mcp-server's COVER=1 reports it: the binary built with -cover writes

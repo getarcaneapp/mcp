@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Reading and changing Markdown source with its code left alone. What is code
 // is what the parser that builds the pages says it is (remark, with GFM, and

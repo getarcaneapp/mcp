@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 package release
 
@@ -92,7 +92,7 @@ func TestWingetManifests_Rendered_ValidateAgainstTheSchemas(t *testing.T) {
 	}
 	checkWingetInstallers(t, docs[wingetID+".installer.yaml"], version, sums)
 	locale := docs[wingetID+".locale.en-US.yaml"]
-	if locale["License"] != "MIT" || locale["PackageName"] != "arcane-mcp" || locale["Moniker"] != "arcane-mcp" {
+	if locale["License"] != "BSD-3-Clause" || locale["PackageName"] != "arcane-mcp" || locale["Moniker"] != "arcane-mcp" {
 		t.Errorf("locale: license %v name %v moniker %v", locale["License"], locale["PackageName"], locale["Moniker"])
 	}
 	links, _ := locale["Documentations"].([]any)

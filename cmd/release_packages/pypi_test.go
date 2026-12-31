@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 package main
 
@@ -15,28 +15,38 @@ import (
 	"github.com/jmrplens/arcane-mcp/v3/internal/releasetargets"
 )
 
-// ownGenerator writes this command's name in the texts of a recorded wheel:
-// WHEEL names the program that made it, and RECORD has the digest of WHEEL.
-// Nothing else of a wheel may differ from the script's.
-func ownGenerator(texts map[string]string) {
-	const theirs, ours = "Generator: arcane-mcp scripts/build_pypi.py\n", "Generator: arcane-mcp release_packages\n"
+// ownTexts writes in the texts of a recorded wheel what differs now: WHEEL
+// names the program that made it, METADATA and the header of both modules name
+// the license, which was MIT up to v3.2.0, and RECORD has the digests of them
+// all. Nothing else of a wheel may differ from the script's.
+func ownTexts(texts map[string]string) {
+	changes := []struct{ suffix, theirs, ours string }{
+		{".dist-info/WHEEL", "Generator: arcane-mcp scripts/build_pypi.py\n", "Generator: arcane-mcp release_packages\n"},
+		{".dist-info/METADATA", "\nLicense-Expression: MIT\n", "\nLicense-Expression: BSD-3-Clause\n"},
+		{".py", "\n# SPDX-License-Identifier: MIT\n", "\n# " + fileheader.LicenseStatement + "\n"},
+	}
 	row := func(name, text string) string {
 		sum := sha256.Sum256([]byte(text))
 		return fmt.Sprintf("%s,sha256=%s,%d\n", name, strings.TrimRight(base64.URLEncoding.EncodeToString(sum[:]), "="), len(text))
 	}
+	var rows []string
 	for name, before := range texts {
-		distInfo, isWheel := strings.CutSuffix(name, "/WHEEL")
-		if !isWheel {
-			continue
+		for _, change := range changes {
+			if strings.HasSuffix(name, change.suffix) {
+				texts[name] = strings.Replace(before, change.theirs, change.ours, 1)
+				rows = append(rows, row(name, before), row(name, texts[name]))
+			}
 		}
-		after := strings.Replace(before, theirs, ours, 1)
-		texts[name] = after
-		texts[distInfo+"/RECORD"] = strings.Replace(texts[distInfo+"/RECORD"], row(name, before), row(name, after), 1)
+	}
+	for name, text := range texts {
+		if strings.HasSuffix(name, ".dist-info/RECORD") {
+			texts[name] = strings.NewReplacer(rows...).Replace(text)
+		}
 	}
 }
 
 func TestBuildPyPI_Record_SameAsTheScript(t *testing.T) {
-	comparison{command: "build-pypi", run: runBuildPyPI, changed: sharedOutcomes(pypiReadme), adapt: ownGenerator}.check(t)
+	comparison{command: "build-pypi", run: runBuildPyPI, changed: sharedOutcomes(pypiReadme), adapt: ownTexts}.check(t)
 }
 
 // TestBuildPyPI_WheelThatCannotBeWritten_Refused: with these versions the

@@ -1,5 +1,5 @@
 # Copyright (c) 2026 José M. Requena Plens
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-3-Clause
 
 # The estate's Podman leg (docker-compose.yml, service podman-agent): a Podman
 # engine with systemd as PID 1 and the Arcane agent running beside it as a

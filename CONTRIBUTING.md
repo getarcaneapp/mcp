@@ -99,7 +99,7 @@ language:
 
 ```go
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 ```
 
 A shebang, an encoding declaration, a Dockerfile parser directive or a CSS
@@ -165,11 +165,11 @@ Every commit in a pull request is signed off: its message ends with a
 the commit is authored under. The sign-off is how the author certifies the
 [Developer Certificate of Origin](https://developercertificate.org/) 1.1 for
 that commit, which in short says that the contribution is theirs to submit
-under the project's [MIT license](LICENSE): they wrote it, or it is based on
-earlier work under a compatible open source license that they may submit with
-their changes, or it was given to them by somebody who certified one of those
-and they have not changed it; and that the contribution and its sign-off are
-public and kept, and may be redistributed under the license. The
+under the project's [BSD 3-Clause license](LICENSE): they wrote it, or it is
+based on earlier work under a compatible open source license that they may
+submit with their changes, or it was given to them by somebody who certified
+one of those and they have not changed it; and that the contribution and its
+sign-off are public and kept, and may be redistributed under the license. The
 certificate's own text is the one that applies.
 
 ```bash

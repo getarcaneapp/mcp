@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Command pluginregistry serves a directory over HTTPS: the plugin registry
 // of the live plugin scenarios (test/e2e/suite/plugin_v350_test.go), whose

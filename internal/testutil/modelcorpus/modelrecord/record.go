@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Package modelrecord is what a model evaluation run writes down: one shard
 // per model and surface, holding the run's provenance and, per attempt, the

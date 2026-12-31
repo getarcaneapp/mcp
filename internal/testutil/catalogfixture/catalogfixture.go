@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Package catalogfixture gives the tests of the commands that build the
 // action catalog a catalog that does not build, as a hand-written text that

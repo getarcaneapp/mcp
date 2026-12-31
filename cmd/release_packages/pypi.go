@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 package main
 
@@ -97,7 +97,7 @@ Name: ` + packageName + `
 Version: %s
 Summary: MCP server for Arcane (Docker management): every Arcane capability as Model Context Protocol tools
 Author-email: José M. Requena Plens <mail@jmrp.eu>
-License-Expression: MIT
+License-Expression: BSD-3-Clause
 License-File: ` + licenseName + `
 License-File: ` + noticesName + `
 Keywords: mcp,model-context-protocol,arcane,docker,compose,mcp-server

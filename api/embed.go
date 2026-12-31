@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Package api embeds the Arcane API contract this server is built against.
 //
@@ -10,8 +10,8 @@
 // operations and of the JSON Schemas Arcane validates against.
 //
 // The document is Arcane's work, under the BSD-3-Clause license in
-// LICENSE.arcane (a copy of Arcane's LICENSE), and this repository's MIT
-// license does not cover it. THIRD_PARTY_NOTICES carries that license with
+// LICENSE.arcane (a copy of Arcane's LICENSE), and this repository's own
+// LICENSE does not cover it. THIRD_PARTY_NOTICES carries that license with
 // every binary that embeds the document.
 //
 // actions.yaml maps every operation to a canonical catalog ID, and

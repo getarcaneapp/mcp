@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // report_test.go covers what a run prints: one line per commit with the
 // reason under each that is not simply signed off, the count, how to sign a

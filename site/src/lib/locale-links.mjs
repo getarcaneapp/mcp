@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Pages under es/ spell /arcane-mcp/es/... themselves (test/sitelinks checks
 // it); this remark plugin is a safety net that rewrites any /arcane-mcp/path/

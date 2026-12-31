@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Package inventory loads the three hand-maintained inventory files under
 // api/ — the operation → action mapping, the non-OpenAPI routes and the

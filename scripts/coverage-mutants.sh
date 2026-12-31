@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copyright (c) 2026 José M. Requena Plens
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-3-Clause
 
 # Mutation testing of one package with gremlins, INVERT_LOGICAL on, so each
 # operand of && and || has to matter to some test.

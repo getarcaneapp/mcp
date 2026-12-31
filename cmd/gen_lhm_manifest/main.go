@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Command gen_lhm_manifest regenerates the tools, prompts and resources
 // arrays of lhm.plugin.json, the manifest published to the LobeHub

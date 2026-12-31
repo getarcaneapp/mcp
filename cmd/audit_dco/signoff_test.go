@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // signoff_test.go covers how a commit is judged: reading a trailer as an
 // identity, comparing two identities, and the outcome each kind of commit

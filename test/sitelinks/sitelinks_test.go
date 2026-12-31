@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Package sitelinks checks the documentation site's internal links: every
 // Spanish page links to Spanish pages and every English page to English ones.

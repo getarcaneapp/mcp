@@ -1,5 +1,5 @@
 # Copyright (c) 2026 José M. Requena Plens
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-3-Clause
 
 # Model evaluation: how well real language models use arcane-mcp's tools.
 # See test/modeleval/README.md and the site page testing/model-evaluation.

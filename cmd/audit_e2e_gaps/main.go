@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Command audit_e2e_gaps reports which catalog actions the live e2e suite
 // has exercised, from the ledger the suite writes (test/e2e/.ledger.json).

@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Package resources publishes Arcane state and workflow guides as MCP
 // resources, next to the catalog manifest of internal/tools/manifest.

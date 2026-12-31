@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Package httpe2e drives the real arcane-mcp binary over Streamable HTTP
 // (--http) the way a client does: the session lifecycle (initialize,

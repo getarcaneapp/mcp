@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 José M. Requena Plens
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-3-Clause
 
 """Serve local directories the way GitHub releases, npm, PyPI and nuget.org
 serve a release, for cmd/release_packages verify-published: its tests, and the

@@ -20,7 +20,7 @@
     "url": "git+https://github.com/jmrplens/arcane-mcp.git",
     "directory": "npm/arcane-mcp"
   },
-  "license": "MIT",
+  "license": "BSD-3-Clause",
   "funding": [
     {
       "type": "github",

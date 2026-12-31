@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // The Markdown twin of every page, at the page's path with index.md at the
 // end: /arcane-mcp/faq/index.md, and /arcane-mcp/index.md for the home page.

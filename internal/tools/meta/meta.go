@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Package meta projects the catalog as one MCP tool per domain. Each tool
 // takes {action, params, confirm} and dispatches to the domain's actions,

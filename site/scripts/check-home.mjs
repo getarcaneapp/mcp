@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Fails when the two landing pages (src/data/home/en.ts and es.ts) are not
 // twins (src/lib/home-twins.mjs). Nothing else would notice a missing item:

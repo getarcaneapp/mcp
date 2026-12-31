@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // build-npm.mjs assembles the npm distribution from the release's raw
 // binaries: one package per platform carrying its binary, and the launcher
@@ -134,7 +134,7 @@ function platformPackage(p, version, dir, binary, notices) {
     homepage: "https://docs.jmrp.io/arcane-mcp/",
     bugs: BUGS,
     repository: REPOSITORY,
-    license: "MIT",
+    license: "BSD-3-Clause",
     funding: FUNDING,
     author: "José M. Requena Plens",
     os: [p.os],

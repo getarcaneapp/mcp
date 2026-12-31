@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Command audit_doc_names checks that the action IDs and tool names written
 // in prose exist. Without it, a renamed or removed action leaves its old name

@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // The figures of src/data/stats.json, which cmd/gen_site_stats counts from the
 // code (make gen-site-stats), and how a page writes one instead of typing it:

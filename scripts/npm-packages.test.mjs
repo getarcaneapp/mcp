@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // The two scripts that make and check the npm packages, on stand-in binaries.
 // The release runs them on the real ones (make check-npm, publish-npm.yml).
@@ -145,7 +145,7 @@ test("the packages of a release are these, and so are the placeholders", posix, 
     homepage: "https://docs.jmrp.io/arcane-mcp/",
     bugs: "https://github.com/jmrplens/arcane-mcp/issues",
     repository: { type: "git", url: "git+https://github.com/jmrplens/arcane-mcp.git" },
-    license: "MIT",
+    license: "BSD-3-Clause",
     funding: committed.funding,
     author: "José M. Requena Plens",
   };

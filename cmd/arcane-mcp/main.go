@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Command arcane-mcp is an MCP server for Arcane, the Docker management
 // platform. It serves stdio by default and Streamable HTTP with --http.

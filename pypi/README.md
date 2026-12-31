@@ -63,4 +63,4 @@ Each file on PyPI also carries PyPI's own publish attestation (PEP 740), shown o
 - Source, issues and releases: <https://github.com/jmrplens/arcane-mcp>
 - Privacy: no telemetry, nothing stored; data goes only between your client, the server and your Arcane (<https://github.com/jmrplens/arcane-mcp/blob/main/PRIVACY.md>)
 
-MIT licensed.
+BSD-3-Clause licensed.

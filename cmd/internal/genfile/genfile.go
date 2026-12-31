@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Package genfile makes the text of the files the repository's commands
 // generate. A value or a source that has no text is an error that names the

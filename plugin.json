@@ -9,7 +9,7 @@
   },
   "homepage": "https://docs.jmrp.io/arcane-mcp/",
   "repository": "https://github.com/jmrplens/arcane-mcp",
-  "license": "MIT",
+  "license": "BSD-3-Clause",
   "keywords": [
     "mcp",
     "model-context-protocol",

@@ -3,8 +3,8 @@
 The JSON schemas here are published by other projects. They are copied
 unchanged, so that the tests in `test/release` can validate this project's
 manifests offline. They are not part of the release binaries. This
-repository's MIT licence does not cover them: each keeps the licence of its
-project, whose text is beside it.
+repository's BSD-3-Clause licence does not cover them: each keeps the licence
+of its project, whose text is beside it.
 
 | File | Origin | Version | Licence |
 | --- | --- | --- | --- |

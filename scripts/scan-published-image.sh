@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copyright (c) 2026 José M. Requena Plens
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-3-Clause
 
 # scan-published-image.sh judges the image people pull, not one built here:
 # Trivy over linux/amd64 and linux/arm64 of a published tag (D53).

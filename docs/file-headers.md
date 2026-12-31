@@ -11,7 +11,7 @@ write. It follows gitlab-mcp-server's `docs/development/file-headers.md`
 
 ```go
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 ```
 
 The first is the copyright statement, naming the holder [LICENSE](../LICENSE)
@@ -66,7 +66,7 @@ header is neither read as the package's doc comment nor joined to a
 
 ```go
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 //go:build e2e
 
@@ -156,4 +156,6 @@ and LICENSE. The `FILE_HEADER` of `scripts/update-homebrew-tap.sh` is a copy
 the gate does not read, and its test fails until it follows the script's own
 header; the Markdown that shows the header (this page, `AGENTS.md`,
 `CONTRIBUTING.md`) is checked by nothing. `git grep` for the copyright
-statement finds every copy.
+statement finds every copy. A change of licence also touches the package
+metadata, the image labels and the validators that name it, which `git grep`
+for the old SPDX identifier finds.

@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // main_test.go covers the command end to end over real repositories: what it
 // judges, what it prints and the status it exits with, the arguments it

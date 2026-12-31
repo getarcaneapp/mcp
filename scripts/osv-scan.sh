@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copyright (c) 2026 José M. Requena Plens
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: BSD-3-Clause
 
 # osv-scan.sh holds every dependency lockfile the repository tracks to
 # OSV.dev's advisories (D53).

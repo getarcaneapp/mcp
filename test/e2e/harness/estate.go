@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Package harness drives the arcane-mcp binary and the server built in
 // process for the end-to-end suite, and re-exports what the suite reads of

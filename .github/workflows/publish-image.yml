@@ -245,7 +245,7 @@ jobs:
             index:org.opencontainers.image.version=${{ env.VERSION }}
             index:org.opencontainers.image.revision=${{ steps.stamp.outputs.commit }}
             index:org.opencontainers.image.created=${{ steps.stamp.outputs.date }}
-            index:org.opencontainers.image.licenses=MIT
+            index:org.opencontainers.image.licenses=BSD-3-Clause
             index:org.opencontainers.image.vendor=jmrplens
             index:io.modelcontextprotocol.server.name=io.github.jmrplens/arcane-mcp
           build-args: |

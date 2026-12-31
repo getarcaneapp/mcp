@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // The button of src/components/ThemeToggle.astro, which says what it does.
 class ThemeToggle extends HTMLElement {

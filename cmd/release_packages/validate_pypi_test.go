@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 package main
 
@@ -392,13 +392,13 @@ func TestValidatePyPI_TamperedWheels_EachRefused(t *testing.T) {
 		{"version", replaced("/METADATA", "\nVersion: 1.2.3\n", "\nVersion: 1.2.30\n"), []string{`METADATA Version is ["1.2.30"], expected "1.2.3"`}},
 		{"version twice", replaced("/METADATA", "\nVersion: 1.2.3\n", "\nVersion: 1.2.3\nversion: 1.2.4\n"), []string{`METADATA Version is ["1.2.3" "1.2.4"], expected "1.2.3"`}},
 		{"metadata version", replaced("/METADATA", "Metadata-Version: 2.4", "Metadata-Version: 2.1"), []string{`METADATA Metadata-Version is ["2.1"], expected "2.4"`}},
-		{"license expression", replaced("/METADATA", "License-Expression: MIT", "License-Expression: MIT OR BSD"), []string{`METADATA License-Expression is ["MIT OR BSD"], expected "MIT"`}},
+		{"license expression", replaced("/METADATA", "License-Expression: BSD-3-Clause", "License-Expression: BSD-3-Clause OR MIT"), []string{`METADATA License-Expression is ["BSD-3-Clause OR MIT"], expected "BSD-3-Clause"`}},
 		{"Python", replaced("/METADATA", "Requires-Python: >=3.9", "Requires-Python: >=3"), []string{`METADATA Requires-Python is [">=3"], expected ">=3.9"`}},
 		{"description type", replaced("/METADATA", "text/markdown", "text/plain"), []string{`METADATA Description-Content-Type is ["text/plain"], expected "text/markdown"`}},
 		{"old license", replaced("/METADATA", "\nVersion:", "\nLicense: MIT\nVersion:"), []string{"METADATA has the old License field"}},
 		{"old license in lower case", replaced("/METADATA", "\nVersion:", "\nlicense: MIT\nVersion:"), []string{"METADATA has the old License field"}},
 		{"old license on two lines", replaced("/METADATA", "\nVersion:", "\nLicense:\n MIT\nVersion:"), []string{notHeader("METADATA", "License:")}},
-		{"a header of two lines", replaced("/METADATA", "License-Expression: MIT\n", "License-Expression: MIT\n OR BSD\n"), []string{notHeader("METADATA", " OR BSD")}},
+		{"a header of two lines", replaced("/METADATA", "License-Expression: BSD-3-Clause\n", "License-Expression: BSD-3-Clause\n OR MIT\n"), []string{notHeader("METADATA", " OR MIT")}},
 		{"a header after a carriage return", replaced("/METADATA", "Name: ", "Summary: x\rLicense: MIT\nName: "), []string{notHeader("METADATA", `Summary: x\rLicense: MIT`)}},
 		{"license classifier", replaced("/METADATA", "Environment :: Console", "License :: OSI Approved :: MIT License"), []string{`METADATA has the classifier "License :: OSI Approved :: MIT License"`}},
 		{"license classifier after two spaces", replaced("/METADATA", "Classifier: Environment", "Classifier:  License :: x\nClassifier: Environment"), []string{notHeader("METADATA", "Classifier:  License :: x")}},

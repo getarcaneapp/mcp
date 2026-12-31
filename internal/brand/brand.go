@@ -1,5 +1,5 @@
 // Copyright (c) 2026 José M. Requena Plens
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 // Package brand carries the icon the server sends to MCP clients: the
 // "crate" mark of docs/brand.md on its dark plate, as an embedded data: URI.
