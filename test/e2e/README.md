@@ -261,6 +261,12 @@ git-ignored and removed by `down.sh`:
   keep them). If the host's table is ever lost, `systemctl restart
   systemd-binfmt.service` (and `binfmt-support.service` where installed) on
   the host restores its handlers.
+- **Nor the host's console.** For the same reason the container has the
+  host's `/dev/tty*` and `/dev/input/*`. Measured with an image that did not
+  mask them: its `getty@tty1` hung up the host's own login prompt every few
+  seconds until the leg stopped, and its logind watched the host's power buttons. So
+  the image masks `getty@tty1`, `systemd-vconsole-setup` and
+  `systemd-logind`.
 - **Agent environments report their tunnel**: `connected`,
   `agentTransport` (`grpc`, `websocket`), `lastHeartbeat`, `agentHost` and
   tunnel statistics; `apiUrl` is `agent://<name>`. The local environment

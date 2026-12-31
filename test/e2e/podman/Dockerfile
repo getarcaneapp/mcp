@@ -44,5 +44,13 @@ RUN chmod 0755 /usr/local/bin/entrypoint.sh && mkdir -p /app/data \
 RUN systemctl mask systemd-binfmt.service proc-sys-fs-binfmt_misc.automount \
     proc-sys-fs-binfmt_misc.mount
 
+# The same goes for the console: privileged, the container has the HOST's
+# /dev/tty* and /dev/input/*. Its getty hangs up the host's own login prompt on
+# tty1 every few seconds, vconsole-setup sets the host console's font and
+# keymap, and logind watches the host's power buttons and holds tty6. Nobody
+# logs in here, and neither Podman nor the agent uses logind.
+RUN systemctl mask getty@tty1.service systemd-vconsole-setup.service \
+    systemd-logind.service
+
 STOPSIGNAL SIGRTMIN+3
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
