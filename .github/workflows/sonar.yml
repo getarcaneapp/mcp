@@ -94,7 +94,7 @@ jobs:
           node --test --experimental-test-coverage --test-coverage-include-all \
             --test-coverage-include='site/src/**/*.{js,mjs,ts}' --test-coverage-include='site/scripts/*.mjs' \
             --test-coverage-include='npm/**/*.js' --test-coverage-include='scripts/*.mjs' \
-            --test-coverage-exclude='**/*.test.mjs' --test-coverage-exclude='**/*.d.ts' --test-coverage-exclude='site/src/content.config.ts' \
+            --test-coverage-exclude='**/*.test.mjs' --test-coverage-exclude='site/src/content.config.ts' \
             --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=lcov.info \
             'site/src/**/*.test.mjs' 'npm/**/*.test.mjs' 'scripts/*.test.mjs'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

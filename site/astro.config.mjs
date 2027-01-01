@@ -6,7 +6,6 @@ import starlight from "@astrojs/starlight";
 import starlightLinksValidator from "starlight-links-validator";
 import { unified } from "@astrojs/markdown-remark";
 import { afterBuild } from "./src/lib/after-build.mjs";
-import { canonicalPerson } from "./src/lib/canonical-person.mjs";
 import { remarkFigures } from "./src/lib/figures.mjs";
 import { remarkLocaleLinks } from "./src/lib/locale-links.mjs";
 import { rehypeWideTables } from "./src/lib/wide-tables.mjs";
@@ -31,7 +30,6 @@ export default defineConfig({
 		}),
 	},
 	integrations: [
-		canonicalPerson(),
 		starlight({
 			title: "Arcane MCP Server",
 			description:

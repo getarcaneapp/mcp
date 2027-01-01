@@ -34,13 +34,13 @@ cover:
 # The JavaScript and TypeScript of site/, npm/ and scripts/, for lcov.info. It
 # fails below 100% (sonar.yml runs it without that gate, to analyze the pull
 # request all the same). Node from site/.node-version, and pnpm install in
-# site/. Left out: a file that only configures Astro, and types without code.
+# site/. Left out: a file that only configures Astro.
 cover-js:
 	node --test --experimental-test-coverage --test-coverage-include-all \
 	  $(COVER_JS_GATE) \
 	  --test-coverage-include='site/src/**/*.{js,mjs,ts}' --test-coverage-include='site/scripts/*.mjs' \
 	  --test-coverage-include='npm/**/*.js' --test-coverage-include='scripts/*.mjs' \
-	  --test-coverage-exclude='**/*.test.mjs' --test-coverage-exclude='**/*.d.ts' --test-coverage-exclude='site/src/content.config.ts' \
+	  --test-coverage-exclude='**/*.test.mjs' --test-coverage-exclude='site/src/content.config.ts' \
 	  --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=lcov.info \
 	  'site/src/**/*.test.mjs' 'npm/**/*.test.mjs' 'scripts/*.test.mjs'
 

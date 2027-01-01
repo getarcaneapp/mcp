@@ -8,7 +8,6 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Parser, StaticConfigLoader } from "html-validate";
 import { dayOf, scriptHashes } from "./after-build.mjs";
-import { PERSON_ID } from "./canonical-person.mjs";
 import { filesUnder, routeOf } from "./files.mjs";
 import { withoutTags } from "./html.mjs";
 import { outsideCode } from "./markdown.mjs";
@@ -104,13 +103,13 @@ export async function siteProblems(dist, fewest = 100) {
 		if (route !== name) {
 			found.push(
 				...twinProblems(dist, html, route),
-				...dataProblems(html, { route, personId: PERSON_ID, textAt: textIn(html, config) }),
+				...dataProblems(html, { route, textAt: textIn(html, config) }),
 			);
 			graphs.set(route, graphOf(html).graph);
 		} else if (html.includes("application/ld+json")) found.push("it has structured data and is no page of the site");
 		problems.push(...found.map((problem) => `${name}: ${problem}`));
 	}
-	problems.push(...sharedProblems(graphs, PERSON_ID));
+	problems.push(...sharedProblems(graphs));
 	for (const name of files.filter((file) => file.endsWith("index.md"))) {
 		if (!pages.includes(name.replace(/md$/, "html"))) problems.push(`${name}: a twin with no page`);
 	}

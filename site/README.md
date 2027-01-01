@@ -10,7 +10,7 @@ cd site
 pnpm install
 pnpm run dev      # http://localhost:4321/mcp/
 pnpm test         # the tests of src/ and of scripts/
-pnpm run build    # parity checks, then the static site in dist/ (needs the network, see "Structured data")
+pnpm run build    # parity checks, then the static site in dist/
 pnpm run check    # after a build: the built pages (see "Checks")
 ```
 
@@ -33,7 +33,7 @@ Node 26 (see `.node-version`) and pnpm (the version in `package.json`'s
 | `src/components/Header.astro`, `ThemeToggle.astro`, `Footer.astro` | What the site changes in Starlight's own header and footer |
 | `src/client/` | The scripts of those components that run in the browser, with their tests beside them |
 | `src/routeData.ts` | Gives the landing pages and the 404 the navigation menu, and descriptions their figures |
-| `src/lib/` | The site's own build code, with its tests beside it: `figures.mjs`, `markdown.mjs` (what is code in a page's source, by remark), `files.mjs` (what a file's path says), `locale-links.mjs`, `wide-tables.mjs`, `twin.mjs`, `canonical-person.mjs`, `structured-data.mjs`, `after-build.mjs`; and the code of the checks in `scripts/`: `page-twins.mjs`, `home-twins.mjs`, `typed-figures.mjs`, `built-site.mjs`, `publish-llms.mjs` |
+| `src/lib/` | The site's own build code, with its tests beside it: `figures.mjs`, `markdown.mjs` (what is code in a page's source, by remark), `files.mjs` (what a file's path says), `locale-links.mjs`, `wide-tables.mjs`, `twin.mjs`, `structured-data.mjs`, `after-build.mjs`; and the code of the checks in `scripts/`: `page-twins.mjs`, `home-twins.mjs`, `typed-figures.mjs`, `built-site.mjs`, `publish-llms.mjs` |
 | `src/pages/[...path].md.ts` | The Markdown twin of every page |
 | `src/styles/` | `brand.css` (palette and tokens), `typography.css`, `tables.css`, `sidebar.css`, `splash-menu.css`, `home.css` |
 | `scripts/check-i18n-parity.mjs` | Fails the build when a page lacks its twin |
@@ -152,22 +152,22 @@ page, written by `src/lib/structured-data.mjs`:
 
 | Page | Its graph |
 | --- | --- |
-| The two landing pages | `WebPage`, and the whole nodes of the site, the software, its source code and the maintainer |
-| Any other | `TechArticle` (`APIReference` under `reference/tools/`), `BreadcrumbList`, and short nodes of the site, the software and the maintainer: type, name and address |
+| The two landing pages | `WebPage`, and the whole nodes of the site, the software and its source code |
+| Any other | `TechArticle` (`APIReference` under `reference/tools/`), `BreadcrumbList`, and short nodes of the site and the software: type, name and address |
+| All of these | The same two short nodes: the maintainer (`Person`) and Arcane (`Organization`) |
 | The FAQ | Also a `FAQPage` with the page's own questions and answers |
 | The 404 page | None |
 
+**The maintainer** is the author, creator and maintainer of the software and of
+its source code, and the author of each page. His node has only his name and his
+address: its `@id`, `https://jmrp.io/#person`, is the one under which his own
+site says the rest. **Arcane's organization** is the publisher of the site and
+of each page. The software has no `publisher`, because the maintainer's list of
+projects (below) describes the same node and declares none, and the two must
+agree.
+
 What another place already says is read there:
 
-- **The maintainer** is the document
-  [`person.jsonld`](https://github.com/jmrplens/jmrp.io/blob/main/public/identity/person.jsonld)
-  of his own site, which `src/lib/canonical-person.mjs` reads from GitHub as
-  the build (or `pnpm run dev`) starts, once, and to which it adds this
-  project's topics. There is no copy here. After four attempts without an
-  answer, or with one that is not the `Person` `https://jmrp.io/#person`, the
-  build stops and says so: **it needs the network**. The footer takes the
-  addresses of his profiles from the same document. A change there reaches this
-  site with its next build.
 - **The version and its dates** are the newest release's heading on the
   changelog page. The commit that is tagged has it, so between that commit and
   the end of the release workflow the site is ahead of the downloads.
@@ -176,10 +176,10 @@ What another place already says is read there:
 - **The features, and the descriptions of the site and of each page,** are the
   pages' text, with its figures.
 
-The site, the software, its source code and the maintainer are each one thing
-with one `@id`, so **the two landing pages write each of those nodes the same,
-to the byte**, and the short nodes of the other pages repeat part of it. What
-that means for a value that has a language:
+The site, the software and its source code are each one thing with one `@id`, so
+**the two landing pages write each of those nodes the same, to the byte**, and
+the short nodes of the other pages repeat part of it. What that means for a
+value that has a language:
 
 | Value | In the shared node | Why |
 | --- | --- | --- |
@@ -195,8 +195,7 @@ the two (`check-software-drift.mjs`): change it in both places or in neither.
 For that reason it says "more than 500" and not the exact figure, and
 `pnpm test` fails if that stops being true. The script compares the name, the
 categories, the operating systems, the language, the licence and the
-repository as well, and takes a `publisher` for a contradiction, because that
-list gives none.
+repository as well, and takes a `publisher` for a contradiction.
 
 The rest is typed and kept by hand, above all:
 
@@ -207,23 +206,25 @@ The rest is typed and kept by hand, above all:
 | `KEYWORDS`, `SYSTEMS`, `LANGUAGE`, `LICENSE`, `NAME`, `REGISTRY_NAME`, `IMAGE` | The keywords, the operating systems, the programming language, the licence's address, the name, the name in the MCP Registry, the social image and its size | Any of them changes |
 | `SPEAKABLE` | The parts of a landing page a voice assistant may read aloud, as CSS selectors | The landing page's structure changes |
 | `structuredData()` | The category, the price (free) and the addresses made from the repository's or the site's | Any of them changes |
-| `SUBJECTS` and `TOPICS` in `canonical-person.mjs` | What the software is about and the maintainer's topics, with their Wikidata identifiers | The project covers something new |
-| `Footer.astro` | The maintainer's name, which profiles to show and the address of his list of projects | Any of them changes |
+| `ABOUT` | What the software is about, with the Wikidata identifiers | The project covers something new |
+| `MAINTAINER`, `PUBLISHER` | The maintainer's name and address, which the footer links too, and Arcane's | Any of them changes |
 
 There is no rating: nobody has given one. The landing pages have no `FAQPage`,
 because they show no questions with their answers. Their `datePublished` is the
 first release's date, as the software's is.
 
 `pnpm run check` fails on a page whose graph does not parse, refers to a node
-it does not have, describes another page or language, has a maintainer other
-than `https://jmrp.io/#person`, an empty value or a figure's name, on a FAQ
-with a question more or less than its page, and on a `SPEAKABLE` selector that
-finds no text. It also fails when the two landing pages differ in a node they
-share, when another page says something else of one, and on a page that has the
-software's former identifier, `https://docs.jmrp.io/arcane-mcp/#software`: it is
+it does not have, describes another page or language, describes a person or an
+organization other than those two nodes, wherever it is written, names another
+author, creator, maintainer or publisher, or a publisher of the software, has an
+empty value or a figure's name, on a FAQ with a question more or less than its
+page, and on a `SPEAKABLE` selector that finds no text. It also
+fails when the two landing pages differ in a node they share, when another page
+says something else of one, and on a page that has the software's former
+identifier, `https://docs.jmrp.io/arcane-mcp/#software`: it is
 `https://github.com/jmrplens/arcane-mcp#software`. That is a name, not a link.
 It kept the repository's former address when the project moved, because
-`person.jsonld` and the list of projects say it too: `SOFTWARE` in
+the maintainer's document and the list of projects say it too: `SOFTWARE` in
 `structured-data.mjs` changes when they do. The check does not judge what a
 search engine makes of the graph: for that, paste a page in
 [validator.schema.org](https://validator.schema.org/).
@@ -239,9 +240,8 @@ search engine makes of the graph: for that, paste a page in
 | `make check` | Figures, tool reference, action IDs, code blocks and links between languages, contrast |
 
 CI's `site` job runs `make cover-js`, the build and `pnpm run check` on every
-pull request. `pages.yml` runs
-`pnpm run check` again before it publishes, because the maintainer's document
-may have changed since. The rules that
+pull request. `pages.yml` runs `pnpm run check` again on the pages it is about
+to publish. The rules that
 `.htmlvalidate.json` turns off are about markup that Starlight writes, except
 `no-redundant-role`: a stacked table restates its roles because `display:
 block` takes them away. It turns on `no-missing-references`, which the
@@ -254,7 +254,7 @@ Yandex and others) which pages are new, changed or gone.
 `scripts/indexnow.mjs` compares the build with the site live before the deploy,
 through `indexnow.json`, a file each deploy publishes with a digest of every
 page in the sitemap. The digest is of the page's Markdown twin without its
-date, so a new asset or a change in the maintainer's document sends nothing.
+date, so a new asset or a change in the structured data sends nothing.
 With no live file to compare with, every page is sent.
 
 The key is in two places with one value: the repository secret `INDEXNOW_KEY`,

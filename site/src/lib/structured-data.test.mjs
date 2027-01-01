@@ -92,11 +92,16 @@ test("a page of questions is read as plain text", () => {
 
 const person = {
 	"@type": "Person",
-	"@id": "https://example.org/#person",
-	name: "N",
-	url: "https://example.org/",
-	sameAs: ["https://example.com/n"],
-	owns: [{ "@id": "https://example.com/other#software" }],
+	"@id": "https://jmrp.io/#person",
+	name: "José Manuel Requena Plens",
+	url: "https://jmrp.io/",
+};
+const organization = {
+	"@type": "Organization",
+	"@id": "https://github.com/getarcaneapp#organization",
+	name: "Arcane",
+	url: "https://getarcane.app",
+	sameAs: "https://github.com/getarcaneapp",
 };
 const home = {
 	descriptions: { en: "All of it", es: "Todo" },
@@ -110,7 +115,7 @@ const spanishHome = { route: "es/", locale: "es", title: "Título", description:
 /** A value's text in each language, which it has to give once per language. */
 const texts = (value) => Object.fromEntries(value.map((text) => [text["@language"], text["@value"]]));
 const pageOf = (page) =>
-	structuredData({ locale: "en", title: "T", description: "D", person, trail: [{ name: "Home", route: "" }], ...page });
+	structuredData({ locale: "en", title: "T", description: "D", trail: [{ name: "Home", route: "" }], ...page });
 const nodeOf = (page, type) => pageOf(page)["@graph"].find((node) => node["@type"] === type);
 
 test("a home page has the whole nodes, with their texts in both languages", () => {
@@ -152,10 +157,26 @@ test("a home page has the whole nodes, with their texts in both languages", () =
 	}
 	assert.equal(pageOf({ route: "", home })["@context"], "https://schema.org");
 	assert.equal(software.aggregateRating, undefined);
-	assert.equal(software.publisher, undefined);
 	assert.deepEqual(texts(nodeOf({ route: "", home }, "WebSite").description), home.descriptions);
-	assert.equal(nodeOf({ route: "", home }, "Person"), person);
 	assert.equal(nodeOf({ route: "", home }, "TechArticle"), undefined);
+});
+
+test("every page has the maintainer and the publisher, the same short nodes", () => {
+	for (const page of [{ route: "", home }, spanishHome, { route: "safety/" }]) {
+		assert.deepEqual(nodeOf(page, "Person"), person, page.route);
+		assert.deepEqual(nodeOf(page, "Organization"), organization, page.route);
+	}
+});
+
+test("the organization publishes the site and its pages, and nothing else names a publisher", () => {
+	const published = (page) =>
+		pageOf(page)["@graph"].filter((node) => node.publisher).map((node) => [node["@type"], node.publisher, node.author]);
+	const publisher = { "@id": organization["@id"] };
+	const author = { "@id": person["@id"] };
+	for (const page of [{ route: "", home }, spanishHome]) {
+		assert.deepEqual(published(page), [["WebPage", publisher, author], ["WebSite", publisher, undefined]]);
+	}
+	assert.deepEqual(published({ route: "safety/" }), [["TechArticle", publisher, author]]);
 });
 
 test("what is in one language is the home page's own", () => {
@@ -178,7 +199,7 @@ test("the two home pages write each node they share the same, to the byte", () =
 	const shared = english.filter((node) => spanish.some((other) => other["@id"] === node["@id"]));
 	assert.deepEqual(
 		shared.map((node) => node["@type"]),
-		["WebSite", "SoftwareApplication", "SoftwareSourceCode", "Person"],
+		["WebSite", "SoftwareApplication", "SoftwareSourceCode", "Person", "Organization"],
 	);
 	for (const node of shared) {
 		const other = spanish.find((twin) => twin["@id"] === node["@id"]);
@@ -198,7 +219,6 @@ test("an inner page is an article with its trail and short nodes of the rest", (
 			[2, "T", "https://getarcaneapp.github.io/mcp/safety/"],
 		],
 	);
-	assert.deepEqual(Object.keys(nodeOf({ route: "safety/" }, "Person")), ["@type", "@id", "name", "url"]);
 	assert.equal(nodeOf({ route: "safety/" }, "FAQPage"), undefined);
 	// A page given no trail has only itself in it.
 	assert.equal(nodeOf({ route: "safety/", trail: undefined }, "BreadcrumbList").itemListElement.length, 1);
@@ -217,7 +237,7 @@ test("the tool reference documents an API, its neighbours do not", () => {
 
 const htmlOf = (data, { lang = "en", body = "" } = {}) =>
 	`<html lang="${lang}"><head><script type="application/ld+json">${JSON.stringify(data)}</script></head><body><h2 id="starlight__on-this-page">On this page</h2>${body}</body></html>`;
-const problemsOf = (html, route, textAt = () => "text") => dataProblems(html, { route, personId: person["@id"], textAt });
+const problemsOf = (html, route, textAt = () => "text") => dataProblems(html, { route, textAt });
 
 test("the check accepts what the site writes", () => {
 	assert.deepEqual(problemsOf(htmlOf(pageOf({ route: "", home })), ""), []);
@@ -242,9 +262,8 @@ test("the check finds what is missing, wrong or left over", () => {
 	assert.match(after((graph) => graph.push(graph[0])), /same @id/);
 	assert.match(after(drop("WebSite")), /#article refers to \S+#website, which is not in the page/);
 	assert.match(after(drop("Person")), /its Person is undefined/);
-	assert.match(after((graph) => (graph.at(-1)["@id"] = "https://example.org/#me")), /its Person is https:\S+#me/);
-	assert.match(after((graph) => delete graph.at(-1).sameAs, { route: "", home }), /not whole/);
-	assert.match(after((graph) => (graph.at(-1).owns = [{ "@id": "#here" }]), { route: "", home }), /refers to #here/);
+	assert.match(after(drop("Organization")), /its Organization is undefined/);
+	assert.match(after((graph) => (graph[0].about = [{ "@id": "https://example.org/#x" }])), /refers to https:\S+#x, which is not in the page/);
 	assert.match(after((graph) => (graph[0].url += "x/")), /it describes \S+\/x\//);
 	assert.match(after(none, { route: "safety/" }, { lang: "es" }), /says en of a page in es/);
 	assert.match(after((graph) => (graph[0].description = "%%actions%% actions")), /unfinished text: %%actions/);
@@ -266,7 +285,6 @@ test("the check finds what is missing, wrong or left over", () => {
 		assert.equal(after(none, { route }, { body: '<h2 id="is-it">Is it?</h2>' }), "", route);
 	}
 	assert.match(after((graph) => delete graph[0]["@type"]), /^a node has no @id or no @type$/m);
-	assert.match(after((graph) => delete graph.at(-1).sameAs, spanishHome, { lang: "es" }), /^the maintainer's node is not whole$/);
 	assert.equal(after((graph) => (graph[0].url += "x/"), { route: "reference/tools/" }), "it describes https://getarcaneapp.github.io/mcp/reference/tools/x/");
 });
 
@@ -288,16 +306,94 @@ test("an empty value and an unfinished text are found in any node, with its name
 	for (const text of ["50%% of 100%", "undefinedness", "a ::: b", "std:::x", 0, false]) assert.deepEqual(saying(text), [], String(text));
 });
 
-test("an identifier that is not in the page is another site's only in the maintainer's node", () => {
-	/** The problems of the home page when the maintainer's node names this. */
-	const naming = (id) => {
-		const data = structuredClone(pageOf({ route: "", home }));
-		data["@graph"].at(-1).owns = [{ "@id": id }];
-		return problemsOf(htmlOf(data), "");
-	};
-	for (const id of ["https://example.com/other#software", "http://www.wikidata.org/entity/Q1"]) assert.deepEqual(naming(id), []);
-	for (const id of ["#here", "https:///x", "/x", "see https://example.com/"]) {
-		assert.deepEqual(naming(id), [`https://example.org/#person refers to ${id}, which is not in the page`]);
+test("the maintainer, the organization and who names a publisher are held on every page", () => {
+	for (const page of [{ route: "", home }, spanishHome, { route: "safety/" }]) {
+		/** The problems of the page after one change to its node of a type. */
+		const after = (type, change) => {
+			const data = structuredClone(pageOf(page));
+			change(data["@graph"].find((node) => node["@type"] === type));
+			return problemsOf(htmlOf(data, { lang: page.locale }), page.route);
+		};
+		const said = JSON.stringify;
+		// A node that says more is as wrong as another one.
+		for (const expected of [person, organization]) {
+			const { "@type": type } = expected;
+			for (const more of [{ name: "N" }, { email: "a@example.org" }]) {
+				assert.deepEqual(after(type, (node) => Object.assign(node, more)), [
+					`its ${type} is ${said({ ...expected, ...more })}, not ${said(expected)}`,
+				]);
+			}
+		}
+		const [publisher, maintainer] = [organization, person].map((node) => said({ "@id": node["@id"] }));
+		const software = "https://github.com/jmrplens/arcane-mcp#software";
+		for (const named of [publisher, '{"name":"N"}']) {
+			assert.deepEqual(after("SoftwareApplication", (node) => (node.publisher = JSON.parse(named))), [
+				`the publisher of ${software} is ${named}, not undefined`,
+			]);
+		}
+		for (const type of page.home ? ["WebPage", "WebSite"] : ["TechArticle"]) {
+			const { "@id": id } = nodeOf(page, type);
+			assert.deepEqual(after(type, (node) => delete node.publisher), [`the publisher of ${id} is undefined, not ${publisher}`]);
+			assert.deepEqual(after(type, (node) => (node.publisher = JSON.parse(maintainer))), [
+				`the publisher of ${id} is ${maintainer}, not ${publisher}`,
+			]);
+		}
+	}
+});
+
+test("no other person or organization is anywhere in a page, nor more of these two", () => {
+	const said = JSON.stringify;
+	for (const page of [{ route: "", home }, spanishHome, { route: "safety/" }]) {
+		for (const expected of [person, organization]) {
+			const { "@type": type, "@id": id } = expected;
+			const more = { ...expected, email: "a@example.org" };
+			/** The problems of the page when a node is added to it, and when its first node has the same in a list. */
+			const having = (node) => {
+				const added = (change) => {
+					const data = structuredClone(pageOf(page));
+					change(data["@graph"]);
+					return problemsOf(htmlOf(data, { lang: page.locale }), page.route);
+				};
+				return [
+					added((graph) => (graph[0].contributor = [node])),
+					added((graph) => graph.push({ "@id": "https://example.org/#x", "@type": "Thing", subjectOf: node })),
+				];
+			};
+			const inFirst = (node) => [`its ${type} is ${said(node)} and ${said(expected)}, not ${said(expected)}`];
+			const inLast = (node) => [`its ${type} is ${said(expected)} and ${said(node)}, not ${said(expected)}`];
+			// Whole, of another identifier, of two types, and of no type but with this identifier.
+			for (const node of [more, { ...more, "@id": "https://example.org/#me" }, { "@type": [type, "Thing"], name: "N" }, { "@id": id, name: "N" }]) {
+				assert.deepEqual(having(node), [inFirst(node), inLast(node)]);
+			}
+			assert.deepEqual(having({ "@id": id }), [[], []]);
+
+			const second = structuredClone(pageOf(page));
+			const other = { ...more, "@id": "https://example.org/#me" };
+			second["@graph"].push(other);
+			assert.deepEqual(problemsOf(htmlOf(second, { lang: page.locale }), page.route), inLast(other));
+		}
+	}
+});
+
+test("the maintainer is the author of the page, and on a home page of the software and its code", () => {
+	const maintainer = JSON.stringify({ "@id": person["@id"] });
+	const publisher = JSON.stringify({ "@id": organization["@id"] });
+	for (const page of [{ route: "", home }, spanishHome, { route: "safety/" }, { route: "reference/tools/" }]) {
+		for (const { "@id": id, "@type": type } of pageOf(page)["@graph"]) {
+			const made = page.home && ["SoftwareApplication", "SoftwareSourceCode"].includes(type);
+			const written = ["WebPage", "TechArticle", "APIReference"].includes(type);
+			for (const role of ["author", "creator", "maintainer"]) {
+				/** The problems of the page when this node names this one in this role. */
+				const naming = (who) => {
+					const data = structuredClone(pageOf(page));
+					data["@graph"].find((node) => node["@id"] === id)[role] = who;
+					return problemsOf(htmlOf(data, { lang: page.locale }), page.route).filter((problem) => problem.startsWith("the "));
+				};
+				const due = made || (written && role === "author") ? maintainer : undefined;
+				assert.deepEqual(naming(JSON.parse(publisher)), [`the ${role} of ${id} is ${publisher}, not ${due}`]);
+				assert.deepEqual(naming(undefined), due ? [`the ${role} of ${id} is undefined, not ${due}`] : []);
+			}
+		}
 	}
 });
 
@@ -305,8 +401,8 @@ test("a page without what it has to have is told so, not a failure", () => {
 	const describe = (graph, html = "<html>") =>
 		problemsOf(`${html}<script type="application/ld+json">${JSON.stringify({ "@graph": graph })}</script>`, "");
 	const nobody = [
-		`its Person is undefined, not ${person["@id"]}`,
-		"the maintainer's node is not whole",
+		`its Person is undefined, not ${JSON.stringify(person)}`,
+		`its Organization is undefined, not ${JSON.stringify(organization)}`,
 		"it describes undefined",
 	];
 	assert.deepEqual(describe([]), nobody);
@@ -329,7 +425,7 @@ test("the check across pages holds them to one description of each thing", () =>
 		const pages = [{ route: "", home }, spanishHome, { route: "safety/" }];
 		const graphs = new Map(pages.map((page) => [page.route, graphOf(htmlOf(pageOf(page))).graph]));
 		change?.(graphs.get(route), graphs);
-		return sharedProblems(graphs, person["@id"]).join("\n");
+		return sharedProblems(graphs).join("\n");
 	};
 	const software = (graph) => graph.find((node) => node["@type"] === "SoftwareApplication");
 	const id = String.raw`https://github\.com/jmrplens/arcane-mcp#software`;
@@ -348,13 +444,14 @@ test("the check across pages holds them to one description of each thing", () =>
 		new RegExp(`^/es/ and / write ${id} in another order$`),
 	);
 	assert.match(after("es/", (graph) => graph.splice(graph.indexOf(software(graph)), 1)), new RegExp(`^/es/ has no node ${id}$`));
-	const four = [
+	const shared = [
 		"https://getarcaneapp.github.io/mcp/#website",
 		"https://github.com/jmrplens/arcane-mcp#software",
 		"https://github.com/getarcaneapp/mcp#source-code",
 		person["@id"],
+		organization["@id"],
 	];
-	assert.equal(after("", (_, graphs) => graphs.delete("")), four.map((node) => `/ has no node ${node}`).join("\n"));
+	assert.equal(after("", (_, graphs) => graphs.delete("")), shared.map((node) => `/ has no node ${node}`).join("\n"));
 	assert.match(after("es/", (graph) => Object.assign(software(graph), { name: "n", keywords: "k" })), /: name, keywords$/);
 	assert.match(after("safety/", (graph) => (software(graph).name = "arcane-mcp")), new RegExp(`^/safety/ and / differ on ${id}: name$`));
 });

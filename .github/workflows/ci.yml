@@ -171,8 +171,7 @@ jobs:
     # JavaScript, npm/ and scripts/), Spanish/English page parity, the
     # build itself and its internal-link validation, then the built pages
     # (headings, names, Markdown twins, script policy, structured data, valid
-    # HTML). The build reads the maintainer's identity document from
-    # raw.githubusercontent.com and fails without it (site/README.md).
+    # HTML).
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 15

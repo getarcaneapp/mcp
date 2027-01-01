@@ -3,24 +3,11 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
 // Starlight's footer, then where the project lives and who maintains it: the
-// two things a reader who lands on an inner page cannot see.
-// The maintainer's name links his site and is followed by some of his
-// profiles, at the addresses his own document gives (canonical-person.mjs):
-// the visible side of the Person in the page's structured data. The list of his
-// projects closes the line, without rel="me": it is a page, not a profile.
+// two things a reader who lands on an inner page cannot see. The repository has
+// no link here: Starlight's header has it on every page (social, in
+// astro.config.mjs).
 import Default from "@astrojs/starlight/components/Footer.astro";
-import person from "virtual:canonical-person";
-
-const PROFILES = {
-	"github.com": "GitHub",
-	"www.linkedin.com": "LinkedIn",
-	"mstdn.jmrp.io": "Mastodon",
-	"scholar.google.com": "Google Scholar",
-};
-const profiles = Object.entries(PROFILES).flatMap(([host, name]) => {
-	const href = person.sameAs?.find((address) => new URL(address).hostname === host);
-	return href ? [{ href, name }] : [];
-});
+import { MAINTAINER } from "../lib/structured-data.mjs";
 
 const spanish = Astro.locals.starlightRoute.lang === "es";
 const text = spanish
@@ -28,13 +15,11 @@ const text = spanish
 			by: "Mantenido por",
 			notice:
 				"El proyecto está en la organización de Arcane en GitHub y publica sus propias versiones, aparte de las de Arcane.",
-			projects: { href: "https://jmrp.io/es/projects/", name: "Todos los proyectos" },
 		}
 	: {
 			by: "Maintained by",
 			notice:
 				"The project is in the Arcane organization on GitHub and has its own releases, apart from Arcane's.",
-			projects: { href: "https://jmrp.io/projects/", name: "All projects" },
 		};
 ---
 
@@ -42,9 +27,7 @@ const text = spanish
 <div class="am-maintainer print:hidden">
 	<p>{text.notice}</p>
 	<p>
-		{text.by} <a href={person.url} rel="me author">José M. Requena Plens</a>
-		{profiles.map(({ href, name }) => <>{" · "}<a href={href} rel="me">{name}</a></>)}
-		{" · "}<a href={text.projects.href}>{text.projects.name}</a>
+		{text.by} <a href={MAINTAINER.url} rel="author">José M. Requena Plens</a>
 	</p>
 </div>
 

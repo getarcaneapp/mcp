@@ -8,7 +8,6 @@
 // indexed and gets none of the rest: it is no page of the site.
 import Default from "@astrojs/starlight/components/Head.astro";
 import { getCollection } from "astro:content";
-import person from "virtual:canonical-person";
 import { filled } from "../data/home/content.ts";
 import { en } from "../data/home/en.ts";
 import { es } from "../data/home/es.ts";
@@ -39,7 +38,6 @@ if (!notFound) {
 			title,
 			description,
 			updated: lastUpdated?.toISOString(),
-			person,
 			home: hero && {
 				descriptions: { en: describe("index", "en"), es: describe("es", "es") },
 				features: { en: featuresOf(filled(en)), es: featuresOf(filled(es)) },

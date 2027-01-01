@@ -11,8 +11,8 @@
 //   node scripts/indexnow.mjs submit   after the deploy: sends them
 //
 // What a page says is its Markdown twin (index.md: title, description, text)
-// without its date. An asset's new hash or the maintainer's data is not in
-// it, so neither makes a page look changed.
+// without its date. An asset's new hash or the structured data is not in it,
+// so neither makes a page look changed.
 //
 // It uses Node alone: the job that holds the key installs nothing.
 import { createHash } from "node:crypto";

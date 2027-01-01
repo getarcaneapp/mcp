@@ -5,23 +5,21 @@
 // per page, in which every reference by @id finds its node.
 //
 // The two home pages are where the project is described: they have the whole
-// nodes of the maintainer, the site, the software and its source code. Every
-// other page is an article about the software and has a short node of the
-// three it names, with their type, name and address: the maintainer's whole
-// node would add some 17 kB to each.
+// nodes of the site, the software and its source code. Every other page is an
+// article about the software and has a short node of the first two, with their
+// type, name and address. The maintainer and the publisher are the same short
+// node on every page.
 //
 // A node is one thing whatever page names it, so the two home pages write the
 // same site, software and source code, to the byte: a text is there in both
 // languages, each tagged with its own, and a list joined by commas or an
 // address is the English one. What is in one language is the WebPage's.
 //
-// What another place already says is read there: the maintainer from his own
-// document (canonical-person.mjs), the features and descriptions from the home
-// pages, the version and its dates from the changelog, and the questions from
-// the FAQ. The rest is the constants below, kept by hand: site/README.md,
-// Structured data, says when each changes.
+// What another place already says is read there: the features and descriptions
+// from the home pages, the version and its dates from the changelog, and the
+// questions from the FAQ. The rest is the constants below, kept by hand:
+// site/README.md, Structured data, says when each changes.
 import stats from "../data/stats.json" with { type: "json" };
-import { SUBJECTS } from "./canonical-person.mjs";
 import { plainText } from "./markdown.mjs";
 import { inline } from "./twin.mjs";
 
@@ -42,12 +40,37 @@ const SOURCE = `${REPOSITORY}#source-code`;
 // What the site called the software before that: no page may say it again.
 const OLD_SOFTWARE = "https://docs.jmrp.io/arcane-mcp/#software";
 
+/** Who maintains the project. His own site says the rest of him, under this @id. */
+export const MAINTAINER = {
+	"@type": "Person",
+	"@id": "https://jmrp.io/#person",
+	name: "José Manuel Requena Plens",
+	url: "https://jmrp.io/",
+};
+
+// Who publishes the site. Arcane's own site has no structured data to take an
+// identifier from, so the @id is made from the organization's address on GitHub.
+const PUBLISHER = {
+	"@type": "Organization",
+	"@id": "https://github.com/getarcaneapp#organization",
+	name: "Arcane",
+	url: "https://getarcane.app",
+	sameAs: "https://github.com/getarcaneapp",
+};
+
 const ref = (id) => ({ "@id": id });
+const maintainer = ref(MAINTAINER["@id"]);
+const publisher = ref(PUBLISHER["@id"]);
 
 const IMAGE = { "@type": "ImageObject", url: `${SITE}og-image.png`, width: 1200, height: 630 };
 
-// What the software is about. Arcane is named by its own address.
-const ABOUT = [{ "@type": "Thing", name: "Arcane", url: "https://getarcane.app/" }, ...SUBJECTS];
+// What the software is about. Arcane is named by its own address, the others by
+// their identifier in Wikidata, where each was looked up.
+const ABOUT = [
+	{ "@type": "Thing", name: "Arcane", url: "https://getarcane.app/" },
+	{ "@type": "Thing", name: "Model Context Protocol", "@id": "http://www.wikidata.org/entity/Q133436854" },
+	{ "@type": "Thing", name: "Docker", "@id": "http://www.wikidata.org/entity/Q15206305" },
+];
 
 // The project's page on each registry and directory that has one.
 const PAGES = [
@@ -128,24 +151,23 @@ export const featuresOf = ({ figures, surfaces, what, safety }) => [
 /**
  * @param {{
  *   route: string, locale: "en" | "es", title: string, description: string, updated?: string,
- *   person: { "@id": string, name: string, url: string },
  *   home?: {
  *     descriptions: { en: string, es: string }, features: { en: string[], es: string[] },
  *     version: string, first: string, last: string,
  *   },
  *   trail?: { name: string, route: string }[],
  *   faq?: { question: string, answer: string }[],
- * }} page route is the path below the base; person, the maintainer's whole
- *   node; home, on a home page only, the same on both: what each of the two
- *   says of itself, and the releases; trail, on any other, the pages above it,
- *   the home page first; faq, what the page answers, if it is a FAQ
+ * }} page route is the path below the base; home, on a home page only, the same
+ *   on both: what each of the two says of itself, and the releases; trail, on
+ *   any other, the pages above it, the home page first; faq, what the page
+ *   answers, if it is a FAQ
  * @returns {object} one JSON-LD document
  */
-export function structuredData({ route, locale, title, description, updated, person, home, trail = [], faq }) {
+export function structuredData({ route, locale, title, description, updated, home, trail = [], faq }) {
 	const url = SITE + route;
-	const maintainer = ref(person["@id"]);
-	// No publisher: the maintainer's list of projects names none for the
-	// software, and its script takes one here for a contradiction.
+	// No publisher of the software, only of the site and its pages: the
+	// maintainer's list of projects, at jmrp.io, describes this same node and
+	// declares none, and the two must agree.
 	const people = { author: maintainer, creator: maintainer, maintainer };
 	const page = {
 		name: title,
@@ -154,7 +176,7 @@ export function structuredData({ route, locale, title, description, updated, per
 		url,
 		...(updated ? { dateModified: updated } : {}),
 		author: maintainer,
-		publisher: maintainer,
+		publisher,
 		isPartOf: ref(WEBSITE),
 		about: ref(SOFTWARE),
 		encoding: { "@type": "MediaObject", encodingFormat: "text/markdown", contentUrl: `${url}index.md` },
@@ -170,7 +192,7 @@ export function structuredData({ route, locale, title, description, updated, per
 			description: inBoth((language) => home.descriptions[language]),
 			inLanguage: LANGUAGES,
 			image: IMAGE,
-			publisher: maintainer,
+			publisher,
 			about: ref(SOFTWARE),
 		});
 		Object.assign(software, {
@@ -233,7 +255,6 @@ export function structuredData({ route, locale, title, description, updated, per
 				targetProduct: ref(SOFTWARE),
 				...people,
 			},
-			person,
 		);
 	} else {
 		// The generated reference documents calls: what each takes and returns.
@@ -259,9 +280,9 @@ export function structuredData({ route, locale, title, description, updated, per
 			},
 			website,
 			software,
-			{ "@type": person["@type"], "@id": person["@id"], name: person.name, url: person.url },
 		);
 	}
+	nodes.push(MAINTAINER, PUBLISHER);
 	if (faq) {
 		nodes.push({
 			"@type": "FAQPage",
@@ -338,13 +359,12 @@ function differences(node, other, route) {
  * pages have to write each shared node the same, to the byte; any other page
  * says less of it, and nothing else.
  * @param {Map<string, object[]>} graphs route to nodes, for every page
- * @param {string} personId
  * @returns {string[]}
  */
-export function sharedProblems(graphs, personId) {
+export function sharedProblems(graphs) {
 	const problems = [];
 	const whole = new Map(graphs.get("")?.map((node) => [node["@id"], node]));
-	for (const id of [WEBSITE, SOFTWARE, SOURCE, personId]) {
+	for (const id of [WEBSITE, SOFTWARE, SOURCE, MAINTAINER["@id"], PUBLISHER["@id"]]) {
 		for (const route of ["", "es/"]) {
 			if (!graphs.get(route)?.some((node) => node["@id"] === id)) problems.push(`/${route} has no node ${id}`);
 		}
@@ -360,11 +380,11 @@ export function sharedProblems(graphs, personId) {
 /**
  * What is wrong with the structured data of a built page.
  * @param {string} html
- * @param {{ route: string, personId: string, textAt: (selector: string) => string | undefined }} page
+ * @param {{ route: string, textAt: (selector: string) => string | undefined }} page
  *   textAt gives the text of the first element of the page a CSS selector finds
  * @returns {string[]}
  */
-export function dataProblems(html, { route, personId, textAt }) {
+export function dataProblems(html, { route, textAt }) {
 	const { graph, problem } = graphOf(html);
 	if (problem) return [problem];
 
@@ -376,9 +396,19 @@ export function dataProblems(html, { route, personId, textAt }) {
 
 	const home = route === "" || route === "es/";
 	const nodeOf = (...types) => graph.find((node) => types.includes(node["@type"]));
-	const person = nodeOf("Person");
-	if (person?.["@id"] !== personId) problems.push(`its Person is ${person?.["@id"]}, not ${personId}`);
-	if (home && !person?.sameAs?.length) problems.push("the maintainer's node is not whole");
+	// One person and one organization, each described once, at any depth: a
+	// second description under the same @id would be read as more of the same.
+	for (const expected of [MAINTAINER, PUBLISHER]) {
+		const { "@type": type, "@id": id } = expected;
+		const described = [];
+		walk(graph, (value) => {
+			const node = Object(value);
+			const typed = [node["@type"]].flat().includes(type);
+			if (typed || (node["@id"] === id && Object.keys(node).length > 1)) described.push(JSON.stringify(node));
+		});
+		const wanted = JSON.stringify(expected);
+		if (described.join() !== wanted) problems.push(`its ${type} is ${described.join(" and ") || undefined}, not ${wanted}`);
+	}
 	const document = nodeOf("WebPage", "TechArticle", "APIReference");
 	if (document?.url !== SITE + route) problems.push(`it describes ${document?.url}`);
 	const language = /<html[^>]*\slang="([^"]*)"/.exec(html)?.[1];
@@ -392,17 +422,29 @@ export function dataProblems(html, { route, personId, textAt }) {
 	const answered = nodeOf("FAQPage")?.mainEntity.length ?? 0;
 	if (asked !== answered) problems.push(`it answers ${answered} of the page's ${asked} questions`);
 
+	// Who is named in each role, and by which nodes: no other node names anyone.
+	const made = home ? [nodeOf("SoftwareApplication"), nodeOf("SoftwareSourceCode")] : [];
+	const roles = {
+		publisher: [publisher, [document, home && nodeOf("WebSite")]],
+		author: [maintainer, [document, ...made]],
+		creator: [maintainer, made],
+		maintainer: [maintainer, made],
+	};
 	for (const node of graph) {
+		for (const [role, [who, by]] of Object.entries(roles)) {
+			const named = JSON.stringify(node[role]);
+			const due = by.includes(node) ? JSON.stringify(who) : undefined;
+			if (named !== due) problems.push(`the ${role} of ${node["@id"]} is ${named}, not ${due}`);
+		}
 		walk(node, (value) => {
 			if (value === null || value === "") problems.push(`${node["@id"]} has an empty value`);
 			if (typeof value === "string" && /%%[a-z]|\bundefined\b|\[object |^:::/m.test(value)) {
 				problems.push(`${node["@id"]} has an unfinished text: ${value.slice(0, 80)}`);
 			}
 			const id = Object(value)["@id"];
-			if (!id || Object.keys(value).length > 1 || ids.includes(id)) return;
-			// The maintainer's document names his other projects, which are
-			// nodes of other sites: a whole address is all they can be here.
-			if (node !== person || !/^https?:\/\/[^/]/.test(id)) problems.push(`${node["@id"]} refers to ${id}, which is not in the page`);
+			if (id && Object.keys(value).length === 1 && !ids.includes(id)) {
+				problems.push(`${node["@id"]} refers to ${id}, which is not in the page`);
+			}
 		});
 	}
 	return problems;

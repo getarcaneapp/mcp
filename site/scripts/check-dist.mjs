@@ -12,12 +12,13 @@
 //   - each page allows its inline scripts by hash;
 //   - each page has its structured data whole: one graph that parses, whose
 //     references find their node, about that page and in its language, with
-//     the maintainer by his own identifier; the FAQ's has the page's
-//     questions; what a home page offers to be read aloud is on it; the 404
-//     page has none;
+//     the short nodes of the maintainer, who is the author, and of Arcane's
+//     organization, which publishes the page and the site and not the
+//     software, and of nobody else; the FAQ's has the page's questions; what a
+//     home page offers to be read aloud is on it; the 404 page has none;
 //   - the pages say the same of each thing they share: the two home pages
-//     write the software, its source code, the site and the maintainer the
-//     same, to the byte, and no other page says anything else of them.
+//     write the software, its source code and the site the same, to the byte,
+//     and no other page says anything else of them.
 //
 // The checks are src/lib/built-site.mjs. Run from site/ after a build: pnpm
 // run check (CI's site job does, and pages.yml before it publishes).

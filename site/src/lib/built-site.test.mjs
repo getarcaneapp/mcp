@@ -11,10 +11,8 @@ import { fileURLToPath } from "node:url";
 
 import { withPolicy } from "./after-build.mjs";
 import { siteProblems } from "./built-site.mjs";
-import { PERSON_ID } from "./canonical-person.mjs";
 import { structuredData } from "./structured-data.mjs";
 
-const person = { "@type": "Person", "@id": PERSON_ID, name: "N", url: "https://example.org/", sameAs: ["https://example.com/n"] };
 const home = {
 	descriptions: { en: "All of it", es: "Todo" },
 	features: { en: ["536 actions"], es: ["536 acciones"] },
@@ -34,7 +32,6 @@ function page(route, { main = "", change = (html) => html } = {}) {
 		route,
 		title: "T",
 		description: "D",
-		person,
 		trail: [{ name: "Home", route: "" }],
 		...(isHome && { home }),
 	});
