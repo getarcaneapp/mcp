@@ -32,7 +32,7 @@ Read-only mode removes every write, and safe mode previews them instead of sendi
 
 ## Credentials
 
-- A few account operations (passkeys, multi-factor authentication, your own API keys) and some WebSocket actions need a logged-in session as well as the key, and an account that requires a second factor cannot log in through the server (see [Operations that need a logged-in session](/mcp/operations/troubleshooting/#operations-that-need-a-logged-in-session)).
+- A few account operations (passkeys, multi-factor authentication, your own API keys) and some WebSocket actions need a logged-in session as well as the key, and an account that requires a second factor (a passkey or an authenticator app) cannot log in through the server (see [Operations that need a logged-in session](/mcp/operations/troubleshooting/#operations-that-need-a-logged-in-session)).
 - Over HTTP, the operator's login is never lent to a client that brings its own key, and with several instances no client gets it.
 - The server has every right the credential has in Arcane, and no more: give it the key of a user with the smallest role that covers the work (see [Credentials and Arcane's own permissions](/mcp/safety/#credentials-and-arcanes-own-permissions)).
 

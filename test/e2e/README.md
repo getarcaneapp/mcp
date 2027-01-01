@@ -1,6 +1,6 @@
 # arcane-mcp end-to-end estate
 
-A disposable Docker Compose estate of real Arcane **v3.5.1** instances that
+A disposable Docker Compose estate of real Arcane **v3.6.0** instances that
 the e2e suite runs against, and the Go provisioner that sets it up. Nothing
 in it touches the host's Docker daemon: every Arcane instance manages a
 Docker-in-Docker daemon of its own estate.
@@ -15,14 +15,14 @@ provisioner with `GOTOOLCHAIN=go1.27.5` (override by exporting `GOTOOLCHAIN`).
 The first run also builds the Podman leg's image (about 2.5 minutes: Fedora
 and `dnf install podman systemd`); later runs reuse it.
 
-Images (digests checked against the registry, the Arcane images on 2026-12-30
+Images (digests checked against the registry, the Arcane images on 2026-12-31
 and the others on 2026-12-27; the tags are what the compose file names, and
 the Podman leg's Dockerfile pins its base by this digest):
 
 | Image | Index digest |
 |-------|--------------|
-| `ghcr.io/getarcaneapp/manager:v3.5.1` | `sha256:94f04120be27ade4df7897c34aa90f125b8330956c0a3d415140fe49bf971131` |
-| `ghcr.io/getarcaneapp/agent:v3.5.1`   | `sha256:91778d6d9c3ff1c2c7b820e10132c7d5b2d32e25daacaf6a272eac6527ae6a70` |
+| `ghcr.io/getarcaneapp/manager:v3.6.0` | `sha256:a9cdf8fcfd4b3f364a77bf73b2b1fdfaa244da25154a3d6df53c238f4917eb98` |
+| `ghcr.io/getarcaneapp/agent:v3.6.0`   | `sha256:0a3c0fe082d65a2196527531c56e3bb8868efee88c8b760e0ba0526e8068a472` |
 | `docker:28-dind`                      | `sha256:2a232a42256f70d78e3cc5d2b5d6b3276710a0de0596c145f627ecfae90282ac` |
 | `fedora:42` (Podman leg base)         | `sha256:99e203b80b1c3d8f7e161ec10a68fd02b081ef83a3963553e513c82846b97814` |
 
@@ -33,12 +33,12 @@ the Podman leg's Dockerfile pins its base by this digest):
 | `docker`         | `docker:28-dind`                        | none                   | Primary Docker daemon (tcp 2375 on the compose network only). |
 | `docker-swarm`   | `docker:28-dind`                        | none                   | Second daemon; `up.sh` runs `docker swarm init` in it (single-node manager). |
 | `init-projects`  | `docker:28-dind` (one-shot)             | none                   | Creates the per-process project directories owned by uid 65532. |
-| `arcane-a`       | `ghcr.io/getarcaneapp/manager:v3.5.1`   | `127.0.0.1:13552`      | Primary manager. Owns every agent environment. |
-| `arcane-b`       | `ghcr.io/getarcaneapp/manager:v3.5.1`   | `127.0.0.1:13553`      | Independent second manager (own DB, users, keys); local environment only. |
-| `arcane-agent`   | `ghcr.io/getarcaneapp/agent:v3.5.1`     | none                   | Agent on `docker`, tunnel forced to WebSocket (`ARCANE_AGENT_TRANSPORT=websocket`). |
-| `arcane-edge`    | `ghcr.io/getarcaneapp/agent:v3.5.1`     | none                   | Agent on `docker`, default transport (`auto`, connects over gRPC). |
-| `swarm-agent`    | `ghcr.io/getarcaneapp/agent:v3.5.1`     | none                   | Agent on `docker-swarm` (gRPC). |
-| `podman-agent`   | `arcane-mcp-e2e-podman:v3.5.1` (built from `podman/`) | none | Podman 5.8 engine with systemd as PID 1 and the v3.5.1 agent binary as a systemd unit beside it (gRPC). |
+| `arcane-a`       | `ghcr.io/getarcaneapp/manager:v3.6.0`   | `127.0.0.1:13552`      | Primary manager. Owns every agent environment. |
+| `arcane-b`       | `ghcr.io/getarcaneapp/manager:v3.6.0`   | `127.0.0.1:13553`      | Independent second manager (own DB, users, keys); local environment only. |
+| `arcane-agent`   | `ghcr.io/getarcaneapp/agent:v3.6.0`     | none                   | Agent on `docker`, tunnel forced to WebSocket (`ARCANE_AGENT_TRANSPORT=websocket`). |
+| `arcane-edge`    | `ghcr.io/getarcaneapp/agent:v3.6.0`     | none                   | Agent on `docker`, default transport (`auto`, connects over gRPC). |
+| `swarm-agent`    | `ghcr.io/getarcaneapp/agent:v3.6.0`     | none                   | Agent on `docker-swarm` (gRPC). |
+| `podman-agent`   | `arcane-mcp-e2e-podman:v3.6.0` (built from `podman/`) | none | Podman 5.8 engine with systemd as PID 1 and the v3.6.0 agent binary as a systemd unit beside it (gRPC). |
 
 Every agent dials `http://arcane-a:3552` (`ARCANE_MANAGER_API_URL`) and keeps
 a tunnel open; nothing dials an agent, and no agent listens on a port.
@@ -73,8 +73,8 @@ elsewhere).
 
 ## How `up.sh` provisions
 
-First it pulls the images the host lacks (those of the compose file and the
-Podman leg's bases), so that a registry that refuses for a moment does not
+First it pulls the images the host lacks (those of the compose file, the
+Podman leg's bases and Arcane's helper images), so that a registry that refuses for a moment does not
 stop compose halfway. It retries only what clears by itself, by the rules
 of the suite's pulls (see "Pull through pullImage or mustPull" below), three
 times; any other failure, an unknown tag say, ends it at once with Docker's
@@ -111,7 +111,8 @@ message. Retries are listed on stderr and in the `E2E_PULL_RETRIES` file.
 6. Meanwhile (in the background during step 5) the images the estate
    itself runs, `docker:28-dind` and Arcane's manager and agent at the
    estate's version (`docker compose config --images docker arcane-a
-   arcane-agent`), are loaded from the host into both daemons, `docker` and
+   arcane-agent`), and Arcane's helper images (`helper_images`) are loaded
+   from the host into both daemons, `docker` and
    `docker-swarm` (`docker save --platform <the host daemon's> | docker
    compose exec -T <daemon> docker load`). See "The estate's own images are
    never pulled" below.
@@ -144,7 +145,7 @@ git-ignored. Load it with `harness.LoadEstate(harness.DefaultEstatePath("test/e2
 ```json
 {
   "version": 1,
-  "arcaneVersion": "v3.5.1",
+  "arcaneVersion": "v3.6.0",
   "managers": {
     "a": {
       "baseUrl": "http://127.0.0.1:13552",
@@ -242,7 +243,7 @@ git-ignored and removed by `down.sh`:
   supporting Arcane on Podman (upstream ships rootful and rootless compose
   files and quadlets for the manager, with the Podman socket and the system
   bus), and an agent is the same binary with `ARCANE_AGENT=true`, so the leg
-  keeps its shape: systemd as PID 1 and `/app/arcane-agent` of the v3.5.1
+  keeps its shape: systemd as PID 1 and `/app/arcane-agent` of the v3.6.0
   agent image as a systemd unit on `unix:///run/podman/podman.sock`, as root.
   What changed: `entrypoint.sh` hands the unit every `ARCANE_*` variable
   compose sets (a fixed list of v2 names before), the unit dials arcane-a
@@ -407,21 +408,15 @@ on 2026-11-16.
   already have them. Both scenarios excuse a pull refused by a registry
   outside the estate (Docker Hub's rate limit) with a line on stderr, and
   on GitHub Actions retry once and then fail.
-- **An `unexpected EOF` behind the XFF proxy, cause unknown** (v3.4.2, seen
-  twice, not reproduced). A call made through `identityAs` (the binary's
-  `ARCANE_URL` at a `harness.XFFProxy`) failed once with `read response:
-  unexpected EOF` while the proxy logged `httputil: ReverseProxy read error
-  during body copy: ... use of closed network connection` on its connection
-  to the manager: `settings.search` in `TestSettingsV3_Discovery/meta`
-  (on a GitHub runner, over stdio) and `passkey.login_finish` in
-  `TestIdentity_Passkeys/meta` (on a local estate). The proxy
-  is closed only after the run, so its own shutdown is not the closer, and
-  three re-runs with a tracer of every connection close did not reproduce
-  it. A rerun of the scenario passes. Since then the proxy opens a
-  connection per request on a transport of its own (below, "The
-  X-Forwarded-For proxy opens a connection per request"), a mitigation, not
-  a known fix. Until the closer is found, a failure of this shape on a call
-  through `identityAs` is this item, not the action's.
+- **The XFF proxy reads a request's body before it sends it.** Without that,
+  a call made through `identityAs` (the binary's `ARCANE_URL` at a
+  `harness.XFFProxy`) failed now and then with `read response: unexpected
+  EOF`, while the proxy logged `httputil: ReverseProxy read error during body
+  copy: ... use of closed network connection`. The manager had answered
+  before the proxy's transport met the end of the body, and Go then drops the
+  connection with the answer half read. On v3.6.0 the passkey scenarios met
+  it in most runs, and a program without Arcane lost 10 of 20,000 answers the
+  same way, and none with the body read first.
 
 ### Notes: image, network, volume, volume_backup, port
 
@@ -457,6 +452,14 @@ v3.2.1. A later version is named where the behaviour changed.
   (stderr and `E2E_PULL_RETRIES`). image.pull stays covered by the images the estate does not hold (busybox, alpine,
   the in-estate registries). Still pulled from ghcr.io: ghcr.io/getarcaneapp/manager:v3.1.1, the private manager's
   legacy version (TestPlatform_PrivateManager), which the estate does not run.
+- **Arcane pulls its helper images by itself** (v3.6.0) the first time a daemon needs them, unless it holds them:
+  `ghcr.io/getarcaneapp/tools:latest` for volume workspaces and `ghcr.io/rustic-rs/rustic` for backups. When the first
+  pull fails, the workspace call answers 500 "internal error", which names no image, and only that environment's own
+  log says why; a backup fails with "failed to pull official Rustic image". One such 500 ended a CI run (volume.workspace_update in
+  TestCore_RemoteEnvironments/swarm, the first such call on that daemon), and the same scenario fails the same way with
+  ghcr.io cut off; the agent's log of that run was not kept. So up.sh loads both images into both daemons too
+  (`helper_images`; Rustic's version follows Arcane's, and an old one there only brings the pull back). The Podman leg
+  still pulls its own.
 - **Pull through pullImage or mustPull (pull_helpers_test.go).** CI's stdio and http legs pull the same images at the
   same time, anonymously: ghcr.io answers `toomanyrequests: retry-after: 837µs, allowed: 44000/minute` and a manifest
   request now and then ends in EOF. The helpers retry only a registry's rate limit, a gateway's
@@ -808,6 +811,11 @@ v3.2.1. A later version is named where the behaviour changed.
   podman_pod.delete without force removes a pod whose only running container is the infra one, and takes the
   anonymous volumes (a kube emptyDir included) but not named volumes. podman_pod.stats of a stopped container reads
   0.00% and -- and gives 12-character IDs.
+- **A pod can refuse every start and restart** with "was already loaded or has a fragment file" (409): systemd still has
+  the cgroup slice of its last run. It happened three times on GitHub's runners; the one run that logged the slice's
+  state had it loaded, inactive and dead, where a stop does nothing. A failed unit of the slice gives that state
+  (reproduced with one; which unit it was there is not known). ppLifecycle tries again, and after ten tries frees the
+  slice on the Podman host (ppFreeSlice) and logs its state and its units.
 - **podman.auto_update_run runs in systemd mode on Podman 5.8**: Arcane starts podman-auto-update.service, which
   updates every io.containers.autoupdate container of the host and then runs podman image prune -f. Only podman
   scenarios call it; no other scenario may rely on a dangling image there or label a container for auto-update. Its
@@ -898,7 +906,7 @@ v3.2.1. A later version is named where the behaviour changed.
   refusals); TestPlatform_Backups and TestVolumeBackupV3_Lifecycle store it, after which those refusals are skipped.
   backup.discover knows snapshots per destination: a second destination on the same bucket and prefix records them
   again as remote-<destination>-<snapshot>.
-- **S3 destinations are manager-wide**: the s3_destination scenarios run on manager b only. s3_destination.sync deletes
+- **Remote destinations are manager-wide**: the s3_destination scenarios run on manager b only. s3_destination.sync deletes
   every destination it does not list (the backup scenarios keep theirs on b while they run): TestS3DestinationV3_Sync
   waits two minutes for b to hold only its own and else skips (declared); do not run the sync scenarios beside the
   backup ones. Never send a destination body without endpoint but with a region: that is AWS S3 and Arcane contacts
@@ -1093,6 +1101,31 @@ v3.2.1. A later version is named where the behaviour changed.
   least one). The arcane-upgrade channel sends nothing on the estate, and an unknown channel gives an empty window. A
   user with no role is not refused: it gets version and empty snapshots.
 
+### New in v3.6.0: authenticator apps, SFTP destinations and discovery syncs
+
+- **The authenticator app is the scenario's own.** `TestPasskeyTotpV3_Lifecycle` makes a user per surface, never one the
+  suite logs in with, and computes the codes from the secret Arcane returns. Arcane takes no code twice, so it waits up
+  to 30 seconds for a new one.
+- **The OIDC provider of the suite serves a picture**, so the picture an OIDC login loads is covered.
+- **The SFTP server runs in the estate's inner daemon**, never on the host (`suite/sftp_server_test.go`): sshd of the
+  image the Git servers use, on a published port, with a password and a key. Nothing of it stays after the test.
+- **Managers a and b cannot back up over SFTP.** They test, save and sync such a destination, but their containers are
+  on the host's daemon and not on the one they manage, so a backup fails with "failed to find Arcane's network for
+  Rustic" (seen on b, and a is set up the same way). `TestPlatform_PrivateManager` does the real backup and restore, on
+  one surface.
+- **Google Drive has refusals only** (`TestS3DestinationV3_Authorize`). Arcane asks
+  Google's own server with an unknown client, and fails with the same words when it cannot reach it.
+- **Do not browse a volume through manager a just before deleting it**: the browse helper keeps the volume in use for a
+  while.
+- **Each case of a discovery sync has a branch of its own** (`suite/gitops_v360_test.go`), with directories named after
+  the surface, because a project takes the name of its directory. With `discoverPrune` a run deletes real projects:
+  never point such a sync at a branch another scenario uses.
+- **A project whose finished job another service waits for is "running"**, and "partially running" when none waits
+  (`TestProjects_OneShot`).
+- **A refused container stream carries Arcane's own status** on the manager's own environment: 404 for a container that
+  does not exist when the permission covers the whole environment, 403 with a grant on another container. Through an
+  agent both still end in a 1014 close without a reason.
+
 ### New in v3.5.1: a program in a container, and "agent" for "environment"
 
 - **Arcane says "agent" where v3.5.0 said "environment"** in most answers ("Agent not found", "agent not found",
@@ -1202,7 +1235,7 @@ measured on the estate:
 - **`system.prune_all` answers before it prunes.** Its answer is an
   activity ID only; check the effect after `activity.get` says success.
 - **Discovery imports only what the destination does not know.** Snapshots
-  are recorded per S3 destination: a second destination on the same bucket
+  are recorded per destination: a second destination on the same bucket
   and prefix discovers them again, and while those imported records exist
   the destination cannot be deleted (409, "in use"). Deleting an imported
   record forgets the shared snapshot; Arcane skips the forget for a
@@ -1232,11 +1265,10 @@ measured on the estate:
   (no restart): it runs on the host's daemon, where a restart policy could
   bring a manager or an agent back on its own after a daemon restart,
   without the rest of the estate.
-- **The X-Forwarded-For proxy opens a connection per request.** It once
-  lost a response mid-body (`read error during body copy: use of closed
-  network connection`) on the shared default transport;
-  it now has a transport of its own without idle connections, and its
-  errors are labeled with the target.
+- **The X-Forwarded-For proxy opens a connection per request**, on a transport
+  of its own without idle connections, and its errors are labeled with the
+  target. It reads the request's body first (see "The XFF proxy reads a
+  request's body before it sends it" above).
 
 ### New in v2.17.0 (unchanged in v2.17.1 to v2.17.3 unless noted; history)
 

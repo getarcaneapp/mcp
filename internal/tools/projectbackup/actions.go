@@ -6,7 +6,7 @@ package projectbackup
 import "github.com/jmrplens/arcane-mcp/v3/internal/toolutil"
 
 // Example values the examples share. Arcane v3.2.1 gives projects, backups,
-// policies and S3 destinations random version 4 UUIDs (database.BaseModel,
+// policies and remote destinations random version 4 UUIDs (database.BaseModel,
 // uuid.New in project/children/backup/service.go resolvePlan), and the
 // local environment the ID 0. A schedule is the five-field cron that
 // schedule.Normalize accepts (backup.ValidatePolicyUpdate,
@@ -60,7 +60,7 @@ var overlay = toolutil.Overlay{
 		Usage: "The project's backups, newest first (limit defaults to 20, includeTotal returns exact totals), each with id, status (running, succeeded or failed), " +
 			"trigger (manual, scheduled, safety for the backup a restore takes first, or discovered for one `backup.project_discover` recorded), destination (local, s3 or local_s3), " +
 			"policyId of the policy that scheduled it (a project policy's id, or global-project:<policy>:<project> for a global one), localSnapshotId, remoteSnapshotId, " +
-			"s3DestinationName and remoteAvailable (whether S3 still holds the copy, left out when unknown), the volumes it lists with included true for those whose data it holds (kind bind is a host directory, its key the host path), " +
+			"s3DestinationName and remoteAvailable (whether the remote destination still holds the copy, left out when unknown), the volumes it lists with included true for those whose data it holds (kind bind is a host directory, its key the host path), " +
 			"files (whether it holds the project files), size, stoppedContainers, error and completedAt. " +
 			"The project is not looked up: an unknown projectId gives an empty list, and the backups of a destroyed project stay listed under its old ID." + remoteEnvNote + needsReadNote,
 		RelatedActions: []string{ActionGet, ActionCreate, ActionRestore, ActionRestoreAsNew, "project.list"},
@@ -70,7 +70,7 @@ var overlay = toolutil.Overlay{
 	},
 	ActionGet: {
 		Usage: "One backup of the project as Arcane stores it: status (running, succeeded or failed), error, trigger, destination, policyId, the snapshot IDs, the volumes it lists (included true for those whose data it holds, kind bind for a host directory), " +
-			"files, size, stoppedContainers, createdAt, completedAt and, since Arcane v3.5.1, s3DestinationName and remoteAvailable of a backup on S3, as `project_backup.list` gives them. Unlike `project_backup.create` it leaves out the activityId." +
+			"files, size, stoppedContainers, createdAt, completedAt and, since Arcane v3.5.1, s3DestinationName and remoteAvailable of a backup on a remote destination, as `project_backup.list` gives them. Unlike `project_backup.create` it leaves out the activityId." +
 			notFoundNote + remoteEnvNote + needsReadNote,
 		RelatedActions: []string{ActionList, ActionRestore, ActionDelete},
 		Params:         map[string]toolutil.ParamNote{"projectId": {Description: projectIDNote, Example: exampleProjectID}, "backupId": {Description: backupIDNote, Example: exampleBackupID}},
@@ -84,9 +84,9 @@ var overlay = toolutil.Overlay{
 			"A host directory the project bind mounts is never backed up unless volumes names its absolute path, as `project_backup.options` lists it (kind bind, since Arcane v3.4.0): name the volumes to keep beside it too, since the list replaces the default. " +
 			"stopContainers defaults to true: the project's running containers are stopped for the snapshot and started again afterwards (other containers keep running, and so do Arcane's own and, since Arcane v3.5.0, the Docker socket proxy Arcane connects through when the project holds it), which also needs projects:down and projects:deploy while they run, 403 otherwise. " +
 			"With false the backup is taken live, and data a running container writes meanwhile may be captured inconsistently. " +
-			"destination is local by default, s3 or local_s3 with s3DestinationId (400 without it, and for any other destination). " +
-			"A local_s3 backup whose S3 copy fails still ends succeeded, with destination local and the error kept. " +
-			"Since Arcane v3.5.1 an S3 destination that does not answer within 30 seconds fails the copy, or the whole s3 backup, instead of being retried for minutes. " +
+			"destination is local by default, s3 (the remote destination in s3DestinationId, whatever its type) or local_s3 for both (400 without s3DestinationId, and for any other destination). " +
+			"A local_s3 backup whose remote copy fails still ends succeeded, with destination local and the error kept. " +
+			"Since Arcane v3.5.1 a remote destination that does not answer fails the copy, or the whole s3 backup, instead of being retried for minutes. " +
 			"The files are read through the project folder as Arcane's own container mounts it: an Arcane that runs in a container the Docker daemon it manages does not hold (DOCKER_HOST pointing at another daemon) " +
 			"finds no container of its own, and every backup it starts ends failed with failed to inspect Arcane container mounts. " +
 			"Refused with 400 when the project's compose files cannot be loaded, and with " + busyNote + "." + repositoryNote + remoteEnvNote + needsBackupNote,
@@ -95,20 +95,20 @@ var overlay = toolutil.Overlay{
 		Params: map[string]toolutil.ParamNote{
 			"projectId":       {Description: projectIDNote, Example: exampleProjectID},
 			"volumes":         {Description: volumeKeysNote + bindKeysNote + " Left out, every volume that exists and keeps its data in Docker is included, and no bind mount. An empty list backs up only the project files.", Example: []any{exampleVolumeKey}},
-			"s3DestinationId": {Description: "ID of the S3 destination, from `s3_destination.list`. Required for destination s3 or local_s3 (400 without it) and ignored for a local backup.", Example: exampleS3DestinationID},
+			"s3DestinationId": {Description: "ID of the remote destination (S3, or since Arcane v3.6.0 SFTP or Google Drive), from `s3_destination.list`. Required for destination s3 or local_s3 (400 without it) and ignored for a local backup.", Example: exampleS3DestinationID},
 		},
 		Example:   map[string]any{"environmentId": exampleEnvironmentID, "projectId": exampleProjectID, "volumes": []any{exampleVolumeKey}, "stopContainers": false},
 		NextSteps: []string{"The backup runs in the background: read it with `project_backup.get` until status is succeeded or failed (error says why), or follow its activityId with `activity.get`."},
 	},
 	ActionDelete: {
-		Usage: "Deletes one backup of the project and forgets its snapshots in the local repository and on S3, so it can no longer be restored. " +
-			"The S3 copy of a backup another Arcane instance wrote (recorded by `backup.project_discover`) is left on S3, and when the S3 repository is gone only the reference is dropped. " +
+		Usage: "Deletes one backup of the project and forgets its snapshots in the local repository and on its remote destination, so it can no longer be restored. " +
+			"The remote copy of a backup another Arcane instance wrote (recorded by `backup.project_discover`) is left there, and when the remote repository is gone only the reference is dropped. " +
 			"When a snapshot cannot be forgotten the call fails and the backup stays, with destination narrowed to the copy that is left." +
 			notFoundNote + " Refused with " + busyNote + "." + remoteEnvNote + needsBackupNote,
 		Aliases:        []string{"remove project backup"},
 		RelatedActions: []string{ActionList, ActionGet},
 		ConfirmNote: &toolutil.ConfirmNote{
-			Text: "The backup and its snapshots are forgotten locally and on S3, so the project can no longer be restored to this point in time.",
+			Text: "The backup and its snapshots are forgotten locally and on the remote destination, so the project can no longer be restored to this point in time.",
 		},
 		Params:      map[string]toolutil.ParamNote{"projectId": {Description: projectIDNote, Example: exampleProjectID}, "backupId": {Description: backupIDNote, Example: exampleBackupID}},
 		Example:     map[string]any{"environmentId": exampleEnvironmentID, "projectId": exampleProjectID, "backupId": exampleBackupID},
@@ -174,7 +174,7 @@ var overlay = toolutil.Overlay{
 	},
 	ActionPoliciesGet: {
 		Usage: "The project's own scheduled backup policies, each with id, schedule, enabled, retentionCount, localEnabled, s3Enabled, s3DestinationId and s3DestinationName, stopContainers, " +
-			"volumes (left out when the policy takes every volume) and lastRun, the newest backup it took. s3Available says whether any S3 destination exists. " +
+			"volumes (left out when the policy takes every volume) and lastRun, the newest backup it took. s3Available says whether any remote destination exists. " +
 			"The project is not looked up: an unknown projectId gives an empty list. Global policies that cover every or selected projects are `backup.project_config_get`'s." +
 			remoteEnvNote + needsReadNote,
 		RelatedActions: []string{ActionPoliciesUpdate, "backup.project_config_get"},
@@ -198,10 +198,10 @@ var overlay = toolutil.Overlay{
 			"policies[].id":              {Description: "ID of the policy to update, from `project_backup.policies_get`. Leave it out to create a new policy. An ID of no policy of this project, or the same ID twice, is refused with 400 (500 on Arcane older than v3.5.0) and changes nothing.", Example: examplePolicyID},
 			"policies[].enabled":         {Description: "Whether the schedule runs. A disabled policy is kept with its settings. An enabled one makes the global project backup policies skip this project."},
 			"policies[].schedule":        {Description: "When the policy runs: a standard cron expression of exactly five fields, minute first (0 3 * * * runs at 03:00 every day), or a descriptor such as @daily. Six-field expressions with seconds are refused.", Example: exampleSchedule},
-			"policies[].retentionCount":  {Description: "How many backups of this policy to keep, 0 to 3650. After each scheduled run, succeeded and failed backups beyond the newest retentionCount of each are deleted, but never one of the newest retentionCount that have an S3 copy. While s3Enabled is false, the S3 copies stay (Arcane older than v3.5.0 deletes them too). 0 keeps them all.", Example: 7},
+			"policies[].retentionCount":  {Description: "How many backups of this policy to keep, 0 to 3650. After each scheduled run, succeeded and failed backups beyond the newest retentionCount of each are deleted, but never one of the newest retentionCount that have a remote copy. While s3Enabled is false, the remote copies stay (Arcane older than v3.5.0 deletes them too). 0 keeps them all.", Example: 7},
 			"policies[].localEnabled":    {Description: "Keep each backup in the environment's local repository. At least one of localEnabled and s3Enabled must be true."},
-			"policies[].s3Enabled":       {Description: "Also store each backup on S3, in the destination s3DestinationId names. At least one of localEnabled and s3Enabled must be true."},
-			"policies[].s3DestinationId": {Description: "ID of the S3 destination, from `s3_destination.list`. Required with s3Enabled true (400 without a valid one) and dropped when s3Enabled is false.", Example: exampleS3DestinationID},
+			"policies[].s3Enabled":       {Description: "Also store each backup on the remote destination s3DestinationId names. At least one of localEnabled and s3Enabled must be true."},
+			"policies[].s3DestinationId": {Description: "ID of the remote destination (S3, or since Arcane v3.6.0 SFTP or Google Drive), from `s3_destination.list`. Required with s3Enabled true (400 without a valid one) and dropped when s3Enabled is false.", Example: exampleS3DestinationID},
 			"policies[].volumes":         {Description: volumeKeysNote + bindKeysNote + " Left out, every volume that exists and keeps its data in Docker at each run, so volumes added later are included, and no bind mount. An empty list backs up only the project files.", Example: []any{exampleVolumeKey}},
 		},
 		Example: map[string]any{"environmentId": exampleEnvironmentID, "projectId": exampleProjectID, "policies": []any{map[string]any{

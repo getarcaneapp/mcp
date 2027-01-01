@@ -33,6 +33,16 @@ const (
 	ActionStepUpBegin             = "passkey.step_up_begin"
 	ActionStepUpFinish            = "passkey.step_up_finish"
 	ActionStepUpPassword          = "passkey.step_up_password"
+	ActionStepUpTotp              = "passkey.step_up_totp"
+	ActionTotpDelete              = "passkey.totp_delete"
+	ActionTotpRegistrationBegin   = "passkey.totp_registration_begin"
+	ActionTotpRegistrationFinish  = "passkey.totp_registration_finish"
+	ActionTotpUse                 = "passkey.totp_use"
+)
+
+// Values that several actions share.
+const (
+	sinceV360 = "v3.6.0"
 )
 
 // generatedSpecs returns the declarations derived from the Arcane spec
@@ -92,15 +102,15 @@ func generatedSpecs() []toolutil.ActionSpec {
 		{
 			ID: ActionMfaDisable, Domain: Domain, Action: "mfa_disable",
 			OperationID: "disable-passkey-mfa", Method: "POST", Path: "/auth/me/mfa/disable",
-			Title:       "Disable passkey MFA",
-			Description: "Disable passkey MFA",
+			Title:       "Disable MFA",
+			Description: "Disable MFA",
 			Mutating:    true, Destructive: true, Idempotent: false,
 		},
 		{
 			ID: ActionMfaEnable, Domain: Domain, Action: "mfa_enable",
 			OperationID: "enable-passkey-mfa", Method: "POST", Path: "/auth/me/mfa/enable",
-			Title:       "Enable passkey MFA",
-			Description: "Enable passkey MFA",
+			Title:       "Enable MFA",
+			Description: "Enable MFA",
 			Mutating:    true, Destructive: false, Idempotent: false,
 		},
 		{
@@ -113,8 +123,8 @@ func generatedSpecs() []toolutil.ActionSpec {
 		{
 			ID: ActionMfaStatus, Domain: Domain, Action: "mfa_status",
 			OperationID: "get-passkey-mfa-status", Method: "GET", Path: "/auth/me/mfa",
-			Title:       "Get passkey MFA status",
-			Description: "Get passkey MFA status",
+			Title:       "Get MFA status",
+			Description: "Get MFA status",
 			Mutating:    false, Destructive: false, Idempotent: true,
 		},
 		{
@@ -185,6 +195,46 @@ func generatedSpecs() []toolutil.ActionSpec {
 			OperationID: "password-step-up", Method: "POST", Path: "/auth/me/passkeys/reauth/password",
 			Title:       "Reauthenticate with password",
 			Description: "Reauthenticate with password",
+			Mutating:    true, Destructive: false, Idempotent: false,
+		},
+		{
+			ID: ActionStepUpTotp, Domain: Domain, Action: "step_up_totp",
+			OperationID: "totp-step-up", Method: "POST", Path: "/auth/me/mfa/totp/reauth",
+			Since:       sinceV360,
+			Title:       "Reauthenticate with an authenticator app code",
+			Description: "Reauthenticate with an authenticator app code",
+			Mutating:    true, Destructive: false, Idempotent: false,
+		},
+		{
+			ID: ActionTotpDelete, Domain: Domain, Action: "totp_delete",
+			OperationID: "remove-totp", Method: "DELETE", Path: "/auth/me/mfa/totp",
+			Since:       sinceV360,
+			Title:       "Remove the authenticator app",
+			Description: "Remove the authenticator app",
+			Mutating:    true, Destructive: true, Idempotent: true,
+		},
+		{
+			ID: ActionTotpRegistrationBegin, Domain: Domain, Action: "totp_registration_begin",
+			OperationID: "begin-totp-enrollment", Method: "POST", Path: "/auth/me/mfa/totp/begin",
+			Since:       sinceV360,
+			Title:       "Begin authenticator app setup",
+			Description: "Begin authenticator app setup",
+			Mutating:    true, Destructive: false, Idempotent: false,
+		},
+		{
+			ID: ActionTotpRegistrationFinish, Domain: Domain, Action: "totp_registration_finish",
+			OperationID: "finish-totp-enrollment", Method: "POST", Path: "/auth/me/mfa/totp/finish",
+			Since:       sinceV360,
+			Title:       "Finish authenticator app setup",
+			Description: "Save the authenticator app and turn on MFA. Returns recovery codes when MFA was off",
+			Mutating:    true, Destructive: false, Idempotent: false,
+		},
+		{
+			ID: ActionTotpUse, Domain: Domain, Action: "totp_use",
+			OperationID: "finish-totp-mfa", Method: "POST", Path: "/auth/mfa/totp",
+			Since:       sinceV360,
+			Title:       "Use an authenticator app code",
+			Description: "Validate an authenticator app code for a pending MFA transaction and create the authenticated session",
 			Mutating:    true, Destructive: false, Idempotent: false,
 		},
 	}

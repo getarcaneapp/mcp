@@ -88,8 +88,8 @@ var skipDeclarations = []skipDeclaration{
 	{
 		Test: "TestS3DestinationV3_Sync", Because: "s3_destination.sync not run",
 		Category: skipCategorySharedEngine, Intermittent: true,
-		Reason: "s3_destination.sync replaces the whole set of S3 destinations of the instance (backend/internal/s3/service.go " +
-			"SyncS3Destinations deletes every unlisted one not in use), and their secrets cannot be read back to resend them. Manager b " +
+		Reason: "s3_destination.sync replaces the whole set of remote destinations of the instance (backend/internal/destination/service.go " +
+			"SyncRemoteDestinations deletes every unlisted one not in use), and their secrets cannot be read back to resend them. Manager b " +
 			"is shared with the backup and volume_backup scenarios, which keep destinations there while they run: the subtest waits two " +
 			"minutes for b to hold only this domain's destinations and else skips.",
 	},

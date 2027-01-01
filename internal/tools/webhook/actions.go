@@ -70,8 +70,8 @@ const ignoredOnUpdate = "Ignored on update: the webhook keeps the "
 // targets.go:24-96 and :184-216, and runTarget, workflow.go:101-155, at
 // v3.4.1.
 const (
-	targetModeNote   = "Which projects or GitOps syncs the webhook acts on, for targetType project or gitops only: selected (the ones targetId or resourceIds name), all (every one the environment has when it fires, later ones included) or repository (targetType gitops only, every sync of the Git repository in repositoryId). all and repository take no targetId or resourceIds, and need confirm=true. Since Arcane v3.4.0."
-	resourceIDsNote  = "With targetMode selected, the IDs of several targets, from `project.list` or `gitops.list` of the same environment. For one target, targetId is enough (both together only when they name the same one). Project IDs are not checked, so an unknown one fails at each trigger, while an unknown GitOps sync is refused. Since Arcane v3.4.0."
+	targetModeNote   = "Which projects or GitOps syncs the webhook acts on, for targetType project or gitops only: selected (the ones targetId or resourceIds name), all (every one the environment has when it fires, later ones included) or repository (targetType gitops only, every sync of the Git repository in repositoryId). all and repository take no targetId or resourceIds, and need confirm=true. For GitOps syncs they leave out the ones a discovery sync made (Arcane v3.6.0 or later), which run with their discovery sync. Since Arcane v3.4.0."
+	resourceIDsNote  = "With targetMode selected, the IDs of several targets, from `project.list` or `gitops.list` of the same environment. For one target, targetId is enough (both together only when they name the same one). Project IDs are not checked, so an unknown one fails at each trigger, while an unknown GitOps sync is refused. A discovery sync runs all its stacks, and one of the syncs it made can be named to run that stack alone. Since Arcane v3.4.0."
 	gitOpsOnlyNote   = " Only for targetType gitops (400 for another type). Since Arcane v3.4.0."
 	repositoryNote   = "ID of a Git repository, from `git_repository.list`: required with targetMode repository and refused with any other. An unknown one fails with 404 git repository not found."
 	branchNote       = "Run only the syncs that follow this branch, matched exactly, the others end as skipped."
@@ -97,7 +97,7 @@ var manyTargets = toolutil.DestructiveCondition{
 var otherRepository = toolutil.DestructiveCondition{Param: "repositoryId", Present: true}
 
 // manyTargetsNote is what those calls are asked to confirm.
-const manyTargetsNote = "Every POST of the token then runs the action on all the projects or GitOps syncs of the environment, or all the syncs of the repository, ones added later included: a project down removes the containers of every project, a redeploy recreates them, and a sync can redeploy the project of each. Whoever holds the token needs no other credential."
+const manyTargetsNote = "Every POST of the token then runs the action on all the projects or GitOps syncs of the environment, or all the syncs of the repository, ones added later included: a project down removes the containers of every project, a redeploy recreates them, and a sync can redeploy the project of each. A discovery sync with discoverPrune on also deletes the projects whose compose file is gone from the repository. Whoever holds the token needs no other credential."
 
 // overlay refines the generated declarations of the webhook domain.
 var overlay = toolutil.Overlay{
@@ -254,7 +254,7 @@ var overlay = toolutil.Overlay{
 		RelatedActions: []string{ActionCreate, ActionList, "event.list", "activity.list", "activity.get", "project.runtime"},
 		Destructive:    new(true),
 		ConfirmNote: &toolutil.ConfirmNote{
-			Text: "The webhook runs the action it was created with, which this call does not show: a project down removes its containers, a redeploy or image update recreates containers, an updater run applies every pending image update of the environment and a GitOps sync can redeploy its project. It can act on every project or sync of the environment at once. webhook.list shows the actionType, targetType, targetMode and targetName of each webhook, and its tokenPrefix (arc_wh_ and the next 8 characters) tells which one this token fires.",
+			Text: "The webhook runs the action it was created with, which this call does not show: a project down removes its containers, a redeploy or image update recreates containers, an updater run applies every pending image update of the environment and a GitOps sync can redeploy its project, or delete projects when it is a discovery sync with discoverPrune on. It can act on every project or sync of the environment at once. webhook.list shows the actionType, targetType, targetMode and targetName of each webhook, and its tokenPrefix (arc_wh_ and the next 8 characters) tells which one this token fires.",
 		},
 		Params: map[string]toolutil.ParamNote{
 			"token": {

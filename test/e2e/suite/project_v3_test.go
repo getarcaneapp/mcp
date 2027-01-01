@@ -561,13 +561,15 @@ jobs:
   backup:
     image: busybox:1.37
     command: ["echo", "backup-done"]
+    pull_policy: missing
     triggers:
       manual: true
 `
 		id := Str(projCreate(t, name, compose, "", nil, nil), "id")
 		got := t.Must("project.compose", map[string]any{"projectId": id})
 		job := FindItem(projItems(got, "jobs"), "name", "backup")
-		if job == nil || Str(job, "manualAllowed") != "true" {
+		// pullPolicy since Arcane v3.6.0 (#6113).
+		if job == nil || Str(job, "manualAllowed") != "true" || Str(job, "pullPolicy") != "missing" {
 			t.Fatalf("project.compose jobs = %v", got["jobs"])
 		}
 		if msg := t.MustFail("project.job_run", map[string]any{"projectId": id, "jobName": "backup"}, false); !strings.Contains(msg, "jobs are not supported") {

@@ -14,7 +14,8 @@ own database and settings are backed up with `backup.create` instead.
 - `volume_backup.create` with `volumeName` starts the backup and returns at
   once with the new entry (`status` running). Without a body the backup is
   local. `destination` (local, s3, local_s3) with `s3DestinationId` from
-  `s3_destination.list` sends it to S3.
+  `s3_destination.list` sends it to that remote destination (S3, and since
+  Arcane v3.6.0 also SFTP or Google Drive: `s3` stands for all three).
 - Poll `volume_backup.list` (same `volumeName`) until the entry's `status` is
   succeeded or failed. Its `id` is the `backupId` of every later step.
 - A second backup of the same volume while one runs fails with 409.
@@ -50,7 +51,8 @@ containers, `container.logs` for errors.
 
 - `volume_backup.policy_get` shows the volume's schedules, and `volume_backup.policy_update`
   replaces the whole list (an omitted policy is deleted). Schedules use a
-  six-field cron with seconds, such as `0 0 3 * * *`.
-- `volume_backup.delete` removes one backup, its S3 copy included
+  five-field cron, minute first, such as `0 3 * * *`.
+- `volume_backup.delete` removes one backup, its remote copy included
   (destructive).
-- `volume_backup.upload_to_s3` copies a succeeded local backup to S3.
+- `volume_backup.upload_to_s3` copies a succeeded local backup to a remote
+  destination.

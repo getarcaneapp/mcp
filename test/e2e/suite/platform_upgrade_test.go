@@ -323,7 +323,8 @@ func platformSelfUpgrade(t *T, mgr platformUpgradeManager, seen map[string]bool)
 		t.Fatalf("system.upgrade without confirm = %s", msg)
 	}
 	up := t.MustConfirm("system.upgrade", nil)
-	if !strings.Contains(Str(up, "message"), "Upgrade initiated") || Str(up, "upToDate") != "false" {
+	// The text is Arcane v3.6.0's.
+	if Str(up, "message") != "Upgrade initiated successfully. Arcane will restart on the new version shortly." || Str(up, "upToDate") != "false" {
 		// With update checks off Arcane cannot know it is on the newest
 		// image, so it announces a replacement it will not need.
 		t.Fatalf("system.upgrade = %v", up)

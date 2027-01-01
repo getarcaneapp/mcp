@@ -402,6 +402,7 @@ func snDeploymentBound(t *T, fx *snFixture) {
 		!strings.Contains(Str(dep, "dockerRun"), token) || Str(dep, "agent.environmentId") != b {
 		t.Fatalf("swarm_node.agent_deployment_create for bound node b = %s, want b's environment %s", coreJSON(dep), b)
 	}
+	ev3InstallCommand(t, "swarm_node.agent_deployment_create", Str(dep, "installCommand"), token)
 	// The hostname names the same node, so the same environment is reused.
 	if dep = t.Must("swarm_node.agent_deployment_create", snOn(a, map[string]any{"nodeId": fx.b.Hostname})); Str(dep, "environmentId") != b {
 		t.Fatalf("swarm_node.agent_deployment_create by node b's hostname = %s, want b's environment %s", coreJSON(dep), b)

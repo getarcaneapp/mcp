@@ -122,6 +122,7 @@ delete-enrollment-token: {domain: environment, action: enrollment_token_delete} 
 list-enrollment-tokens: {domain: environment, action: enrollment_token_list} # GET /enrollment-tokens
 get-enrollment-token-secret: {domain: environment, action: enrollment_token_secret_get} # GET /enrollment-tokens/{id}/token
 getEnvironment: {domain: environment, action: get} # GET /agents/{id}
+get-agent-install-script: {domain: environment, action: install_script_get} # GET /agents/install.sh (v3.6.0; public, a script without any token in it)
 listEnvironments: {domain: environment, action: list} # GET /agents
 downloadEnvironmentMTLSBundle: {domain: environment, action: mtls_bundle_download} # GET /agents/{id}/deployment/mtls/bundle
 downloadAgentMTLSCA: {domain: environment, action: mtls_ca_download} # GET /agent/mtls/ca
@@ -212,6 +213,7 @@ prune-images: {domain: image, action: prune} # POST /agents/{id}/images/prune
 pull-image: {domain: image, action: pull} # POST /agents/{id}/images/pull
 search-images: {domain: image, action: search} # GET /agents/{id}/images/search
 tag-image: {domain: image, action: tag} # POST /agents/{id}/images/{name}/tag
+untag-image: {domain: image, action: untag, destructive: true} # DELETE /agents/{id}/images/{name}/tag (v3.6.0; removes one tag, and refuses the last one, since that would delete the image)
 upload-image: {domain: image, action: upload} # POST /agents/{id}/images/upload
 
 # --- image_update ---
@@ -294,6 +296,11 @@ rename-my-passkey: {domain: passkey, action: rename} # PATCH /auth/me/passkeys/{
 begin-passkey-step-up: {domain: passkey, action: step_up_begin} # POST /auth/me/passkeys/reauth/begin
 finish-passkey-step-up: {domain: passkey, action: step_up_finish} # POST /auth/me/passkeys/reauth/finish
 password-step-up: {domain: passkey, action: step_up_password} # POST /auth/me/passkeys/reauth/password
+totp-step-up: {domain: passkey, action: step_up_totp} # POST /auth/me/mfa/totp/reauth (v3.6.0)
+remove-totp: {domain: passkey, action: totp_delete, destructive: true} # DELETE /auth/me/mfa/totp (v3.6.0; the secret cannot be read back)
+begin-totp-enrollment: {domain: passkey, action: totp_registration_begin} # POST /auth/me/mfa/totp/begin (v3.6.0)
+finish-totp-enrollment: {domain: passkey, action: totp_registration_finish} # POST /auth/me/mfa/totp/finish (v3.6.0; turns MFA on)
+finish-totp-mfa: {domain: passkey, action: totp_use} # POST /auth/mfa/totp (v3.6.0)
 
 # --- plugin ---
 call-plugin: {domain: plugin, action: call, destructive: true} # POST /agents/{id}/plugins/{pluginId}/api/{method} (v3.5.0; the command is the plugin's own and Arcane does not say what it does)
@@ -413,6 +420,7 @@ list-user-role-assignments: {domain: role, action: user_assignments_get} # GET /
 set-user-role-assignments: {domain: role, action: user_assignments_set, destructive: true} # PUT /users/{userId}/roles
 
 # --- s3_destination ---
+authorize-s3-destination: {domain: s3_destination, action: authorize} # POST /backups/s3/authorize (v3.6.0; signs in to Google Drive and returns a lasting credential, stores nothing in Arcane)
 create-s3-destination: {domain: s3_destination, action: create} # POST /backups/s3
 delete-s3-destination: {domain: s3_destination, action: delete} # DELETE /backups/s3/{id}
 get-s3-destination: {domain: s3_destination, action: get} # GET /backups/s3/{id}

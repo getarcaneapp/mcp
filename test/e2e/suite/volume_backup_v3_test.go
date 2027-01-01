@@ -248,7 +248,7 @@ func vbConfirmRefusals(t *T, vol string) {
 // ignored (Arcane v3.2.1).
 func vbCreateAndList(t *T, vol string) map[string]any {
 	t.Helper()
-	vbFail(t, "volume_backup.create", map[string]any{"volumeName": vol, "destination": "s3"}, false, 400, "select an S3 destination")
+	vbFail(t, "volume_backup.create", map[string]any{"volumeName": vol, "destination": "s3"}, false, 400, "select a remote destination for the volume backup")
 	vbFail(t, "volume_backup.create", map[string]any{"volumeName": vol, "destination": "bogus"}, false, 0, "destination")
 
 	bk := vbCreate(t, map[string]any{"volumeName": vol})

@@ -62,6 +62,7 @@ func TestRunAndLifecycle_DestructiveOnlyForPruneAutoUpdateGitOpsSyncAndPlugins(t
 			{map[string]any{"jobId": "auto-heal", "action": "run"}, false},
 			{map[string]any{"jobId": "auto-patch", "action": "run"}, true},
 			{map[string]any{"jobId": "provider-refresh", "action": "run"}, false},
+			{map[string]any{"jobId": "provider-refresh:5b3e9c7a-2f14-4d8b-a6e1-90c4f7d2b358", "action": "run"}, false},
 			{map[string]any{"jobId": "metrics-sampler", "action": "restart"}, false},
 			{map[string]any{"jobId": "image-polling", "action": "restart"}, false},
 			{map[string]any{"jobId": "volume-backup:5b3e9c7a-2f14-4d8b-a6e1-90c4f7d2b358", "action": "run"}, false},
@@ -107,6 +108,7 @@ func (tc jobRunCase) check(t *testing.T, s *toolutil.ActionSpec) {
 		"auto-patch builds patched images and, when the imageAutoPatchDeploy setting is on, recreates the containers",
 		"A gitops-sync:<syncId> child runs that GitOps sync unless it is skipped",
 		"redeploys it when it is running or redeployAfterSync is on",
+		"with discoverPrune on, destroys the projects or Swarm stacks whose compose file was removed from it",
 		"A plugin-<pluginId>.<command> job runs a scheduled command of an installed plugin") != tc.want {
 		t.Errorf("%s ConfirmNoteFor(%v) = %q, want the note: %v", s.ID, tc.args, note, tc.want)
 	}
@@ -141,6 +143,7 @@ func TestUsage_V321Notes(t *testing.T) {
 			"sorted by id",
 			// appendDynamicJobStatuses (runtime/service.go:246-313).
 			"gitops-sync:<syncId> for a GitOps sync with auto sync, volume-backup:<policyId> and system-backup:<policyId>",
+			"since Arcane v3.6.0 provider-refresh:<providerId> for an enabled variable provider with a schedule of its own",
 			"environment-health is listed as environment-health:0",
 			// remote.Catalog falls back to the stored catalog (remote/service.go:280-338).
 			"the last catalog seen comes back with offline true",
@@ -177,6 +180,10 @@ func TestUsage_V321Notes(t *testing.T) {
 			"auto-patch needs the imageAutoPatchEnabled setting on",
 			"what it proposes for approval is in updater.patch_list",
 			"provider-refresh runs on the manager only",
+			// RefreshAll and the provider's own job (variable/children/
+			// provider/service.go at v3.6.0).
+			"Since Arcane v3.6.0 it skips the providers with a schedule of their own",
+			"run the child provider-refresh:<providerId>, which reads that one provider, also while the providerRefreshEnabled setting is false",
 			// RegisterWorkflows, step finalize (variable/service.go:389-425 at v3.4.1).
 			"One provider that cannot be read makes the run end failed, with that provider's error in outcome.message, although it keeps its last values",
 			"partial means every provider was read but some environments did not get the values",

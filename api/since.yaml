@@ -573,3 +573,12 @@ routes:
   # --- v3.5.1 ---
   ws-container-exec: v3.5.1
   ws-diagnostics-database-stream: v3.5.1
+  # --- v3.6.0 ---
+  authorize-s3-destination: v3.6.0
+  begin-totp-enrollment: v3.6.0
+  finish-totp-enrollment: v3.6.0
+  finish-totp-mfa: v3.6.0
+  get-agent-install-script: v3.6.0
+  remove-totp: v3.6.0
+  totp-step-up: v3.6.0
+  untag-image: v3.6.0

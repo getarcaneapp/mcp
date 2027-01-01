@@ -12,6 +12,7 @@ const Domain = "s3_destination"
 
 // Canonical action IDs.
 const (
+	ActionAuthorize         = "s3_destination.authorize"
 	ActionCreate            = "s3_destination.create"
 	ActionDelete            = "s3_destination.delete"
 	ActionGet               = "s3_destination.get"
@@ -35,72 +36,80 @@ const (
 func generatedSpecs() []toolutil.ActionSpec {
 	return []toolutil.ActionSpec{
 		{
+			ID: ActionAuthorize, Domain: Domain, Action: "authorize",
+			OperationID: "authorize-s3-destination", Method: "POST", Path: "/backups/s3/authorize",
+			Since:       "v3.6.0",
+			Title:       "Sign in to Google Drive",
+			Description: "Start a Google sign-in and return the code to enter on the Google page, or finish it with the returned device code and get the secret for the destination",
+			Mutating:    true, Destructive: false, Idempotent: false,
+		},
+		{
 			ID: ActionCreate, Domain: Domain, Action: "create",
 			OperationID: "create-s3-destination", Method: "POST", Path: "/backups/s3",
-			Title:       "Create S3 destination",
-			Description: "Create S3 destination",
+			Title:       "Create remote destination",
+			Description: "Create remote destination",
 			Mutating:    true, Destructive: false, Idempotent: false,
 		},
 		{
 			ID: ActionDelete, Domain: Domain, Action: "delete",
 			OperationID: "delete-s3-destination", Method: "DELETE", Path: pathBackupsS3Id,
-			Title:       "Delete S3 destination",
-			Description: "Delete S3 destination",
+			Title:       "Delete remote destination",
+			Description: "Delete remote destination",
 			Mutating:    true, Destructive: true, Idempotent: true,
 		},
 		{
 			ID: ActionGet, Domain: Domain, Action: "get",
 			OperationID: "get-s3-destination", Method: "GET", Path: pathBackupsS3Id,
-			Title:       "Get S3 destination",
-			Description: "Get S3 destination",
+			Title:       "Get remote destination",
+			Description: "Get remote destination",
 			Mutating:    false, Destructive: false, Idempotent: true,
 		},
 		{
 			ID: ActionList, Domain: Domain, Action: "list",
 			OperationID: "list-s3-destinations", Method: "GET", Path: "/backups/s3",
-			Title:       "List S3 destinations",
-			Description: "List saved S3-compatible backup destinations with search, sorting, and pagination",
+			Title:       "List remote destinations",
+			Description: "List saved backup destinations with search, sorting, and pagination",
 			Mutating:    false, Destructive: false, Idempotent: true,
 		},
 		{
 			ID: ActionOptions, Domain: Domain, Action: "options",
 			OperationID: "list-all-s3-destinations", Method: "GET", Path: "/backups/s3/options",
-			Title:       "List all S3 destination options",
-			Description: "List saved S3-compatible destinations for backup configuration selectors",
+			Title:       "List all remote destination options",
+			Description: "List saved remote destinations for backup configuration selectors",
 			Mutating:    false, Destructive: false, Idempotent: true,
 		},
 		{
 			ID: ActionSync, Domain: Domain, Action: "sync",
 			OperationID: "sync-s3-destinations", Method: "POST", Path: "/backups/s3/sync",
-			Title:       "Sync S3 destinations",
-			Description: "Synchronize manager-owned S3 destinations to an agent",
+			Title:       "Sync remote destinations",
+			Description: "Synchronize manager-owned remote destinations to an agent",
 			Mutating:    true, Destructive: true, Idempotent: false,
 		},
 		{
 			ID: ActionTest, Domain: Domain, Action: "test",
 			OperationID: "s3-destination-action", Method: "POST", Path: pathBackupsS3Id,
-			Title:       "Test S3 destination",
-			Description: "Verify upload, download, and delete access using the saved or supplied S3 destination configuration",
+			Title:       "Test remote destination",
+			Description: "Verify upload, download, and delete access using the saved or supplied remote destination configuration",
 			Mutating:    true, Destructive: false, Idempotent: false,
 		},
 		{
 			ID: ActionTestConfiguration, Domain: Domain, Action: "test_configuration",
 			OperationID: "test-s3-destination-configuration", Method: "POST", Path: "/backups/s3/test",
-			Title:       "Test unsaved S3 destination configuration",
-			Description: "Verify upload, download, and delete access before saving an S3 destination",
+			Title:       "Test unsaved remote destination configuration",
+			Description: "Verify upload, download, and delete access before saving a remote destination",
 			Mutating:    true, Destructive: false, Idempotent: false,
 		},
 		{
 			ID: ActionUpdate, Domain: Domain, Action: "update",
 			OperationID: "update-s3-destination", Method: "PATCH", Path: pathBackupsS3Id,
-			Title:       "Update S3 destination",
-			Description: "Update S3 destination",
+			Title:       "Update remote destination",
+			Description: "Update remote destination",
 			Mutating:    true, Destructive: false, Idempotent: false,
 		},
 		{
 			ID: ActionUsage, Domain: Domain, Action: "usage",
 			OperationID: "get-s3-destination-usage", Method: "GET", Path: "/backups/s3/{id}/usage",
-			Title:       "Check S3 destination references",
+			Title:       "Check remote destination references",
 			Description: "Report whether backup records, policies, or settings on this environment still reference the destination",
 			Mutating:    false, Destructive: false, Idempotent: true,
 		},

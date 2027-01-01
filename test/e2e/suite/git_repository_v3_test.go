@@ -296,7 +296,7 @@ func gitrepoListSort(t *T) {
 	}
 	slices.Sort(ids)
 	for i, n := range []string{"b", "c", "a"} {
-		t.Must("git_repository.update", map[string]any{"id": ids[i], "url": base + n + ".git"})
+		t.MustConfirm("git_repository.update", map[string]any{"id": ids[i], "url": base + n + ".git"})
 	}
 	a, b, c := base+"a.git", base+"b.git", base+"c.git"
 	for _, by := range []string{"url", "URL"} {
@@ -395,7 +395,7 @@ func gitrepoUpdateFields(t *T, g *projGit, id, name string) {
 // never carries a password, then puts the git server's url back.
 func gitrepoUpdateURL(t *T, g *projGit, id string) {
 	other := "https://bob@git.example.com/acme/stacks.git"
-	if msg := t.MustFail("git_repository.update", map[string]any{"id": id, "url": other}, false); statusOf(msg) != 400 || !strings.Contains(msg, "requires re-entering the token") {
+	if msg := t.MustFail("git_repository.update", map[string]any{"id": id, "url": other}, true); statusOf(msg) != 400 || !strings.Contains(msg, "requires re-entering the token") {
 		t.Fatalf("git_repository.update of the url without the token = %s", msg)
 	}
 	if msg := t.MustFail("git_repository.update", map[string]any{"id": id, "url": "https://bob:secret@git.example.com/acme/stacks.git", "token": projGitToken}, true); statusOf(msg) != 400 || !strings.Contains(msg, "must not contain a password") {

@@ -7,6 +7,11 @@ Esta página es para quien instala y ejecuta arcane-mcp. Describe cada versión 
 
 ## Sin publicar
 
+### Cambios de comportamiento
+
+- **`gitops.update` ahora puede pedir confirmación.** La pide cuando `discoverPrune` es `true`, igual que `gitops.create`: a partir de entonces cada ejecución de esa sincronización, también las programadas, puede borrar proyectos y sus ficheros. También la pide cuando se activa `autoSync` en una sincronización que tiene `discoverPrune` activo, porque eso inicia una ejecución así en el momento. Cualquier otro `gitops.update` sigue sin preguntar. Consulta [Seguridad](/mcp/es/safety/#cuando-depende-de-los-argumentos).
+- **`git_repository.update` pide ahora confirmación cuando envía `url`.** Las sincronizaciones GitOps del repositorio leen la nueva dirección desde su siguiente ejecución, y una de descubrimiento con `discoverPrune` activo borra entonces los proyectos cuyo fichero compose no está allí.
+
 ### Nueva dirección
 
 - **El proyecto está ahora en [getarcaneapp/mcp](https://github.com/getarcaneapp/mcp)**, en la organización de Arcane en GitHub. Estaba en `jmrplens/arcane-mcp`, y los enlaces a esa dirección siguen funcionando. Los nombres de los paquetes de npm, PyPI, NuGet y Homebrew no cambian.
@@ -16,6 +21,41 @@ Esta página es para quien instala y ejecuta arcane-mcp. Describe cada versión 
 ### Licencia
 
 - **arcane-mcp pasa a la licencia BSD de 3 cláusulas** (`BSD-3-Clause`), la misma que usa Arcane, a partir de la próxima versión. Las versiones hasta la v3.2.0 siguen con la licencia MIT. Si redistribuyes el servidor, incluye con él el nuevo `LICENSE`.
+
+### Versión de Arcane
+
+- Hecha para **Arcane v3.6.0** (antes, v3.5.1). Un Arcane 3.x anterior sigue funcionando: las acciones nuevas se rechazan allí indicando la versión que las añadió, y la ayuda indica las principales diferencias de una versión anterior.
+- **559 acciones en 55 dominios**: 8 nuevas, y ninguna eliminada ni renombrada.
+
+### Acciones nuevas
+
+- **Una aplicación de autenticación como segundo factor**: `passkey.totp_registration_begin` devuelve el secreto que se añade a la aplicación y su código QR como imagen, `passkey.totp_registration_finish` la guarda con un código que esta muestra y activa el MFA, `passkey.totp_use` completa un inicio de sesión con un código, `passkey.step_up_totp` vuelve a autenticarte con uno y `passkey.totp_delete` quita la aplicación y pide confirmación. Como las demás acciones sobre tu propia cuenta, necesitan un inicio de sesión (`ARCANE_USERNAME` y `ARCANE_PASSWORD`), salvo `passkey.totp_use`, que es pública. No actives el MFA en la cuenta con la que este servidor inicia sesión: su siguiente inicio de sesión fallaría.
+- **`image.untag`** quita una etiqueta de una imagen y nunca la imagen. Pide confirmación. Arcane rechaza la última etiqueta con un 409: para esa se usa `image.delete`.
+- **`environment.install_script_get`** devuelve el script que instala un agente de Arcane como servicio de systemd, con Docker Compose o con `docker run`. Solo devuelve el texto, así que puedes leer qué ejecuta el comando de instalación.
+- **`s3_destination.authorize`** inicia sesión en Google Drive en dos llamadas. Su última respuesta es una credencial duradera para los ficheros que Arcane guarda allí. El asistente tiene la instrucción de avisarte antes de que inicies sesión, y puedes conectar Google Drive en la propia web de Arcane. El asistente pasa la credencial a `s3_destination.create` o a `s3_destination.update` y no debería repetirla. Para quitar la acción, usa `ARCANE_MCP_EXCLUDE_TOOLS=s3_destination.authorize`. Ninguna prueba en vivo cubre un inicio de sesión que termina bien, porque necesita una cuenta de Google.
+
+### Lo que cambia en Arcane v3.6.0
+
+- **Las copias de seguridad pueden ir a un servidor SFTP o a Google Drive**, no solo a S3. Las acciones de `s3_destination` conservan su nombre y admiten `type` (`s3`, `sftp` o `google_drive`, y `s3` si no se indica). Con SFTP, `s3_destination.test_configuration` devuelve la clave de host que mostró el servidor, y con `hostKey` Arcane rechaza un servidor que muestre otra. Estas copias necesitan que Arcane se ejecute como contenedor del Docker que gestiona, o directamente en ese equipo. Si no, la prueba de conexión pasa y todas las copias fallan con `failed to find Arcane's network for Rustic`. `environment.sync` envía también estos destinos a los agentes, pero no a uno anterior a v3.6.0, y solo lo dice el log del gestor.
+- **Una sincronización GitOps puede encontrar tus stacks por sí sola.** `gitops.create` con `mode` `discover` busca ficheros compose en una rama y mantiene una sincronización y un proyecto por cada directorio que tiene uno. `discoverPath`, `discoverInclude` y `discoverExclude` eligen lo que encuentra, y `gitops.list` con `parentSyncId` lista lo que creó.
+- **`discoverPrune` borra proyectos.** Está desactivado por defecto. Cuando está activo y el fichero compose de un stack ya no está en su directorio, la siguiente ejecución borra el proyecto con sus contenedores y sus ficheros. Los volúmenes con nombre se quedan. Mover el directorio o cambiarle el nombre cuenta como eso. Cambiar solo el nombre del fichero compose, por otro que Arcane busque, no.
+- **Una sincronización de Git sigue aunque se corte su llamada.** Lee `gitops.status` antes de volver a llamar a `gitops.sync`.
+- **`${ARCANE_GIT_COMMIT}`**, en los ficheros compose de un proyecto de una sincronización de Git, es el hash completo del commit del que se desplegó. En un stack de Swarm está vacía.
+- **Proyectos**: un proyecto con un trabajo terminado cuenta como en marcha cuando otros servicios esperan a ese trabajo, como una migración. Un Arcane anterior lo da como en marcha a medias (`partially running`). `project.compose` muestra la política de descarga de cada trabajo de Compose.
+- **Proveedores de variables**: un proveedor puede tener su propia programación, `refreshInterval` de `variable.provider_create` y `variable.provider_update`. `job.list` la muestra como `provider-refresh:<providerId>`, y el trabajo compartido `provider-refresh` se salta entonces ese proveedor. Se ejecuta aunque la programación compartida esté desactivada. Bitwarden Secrets Manager es un preset nuevo de `variable.provider_presets`.
+- **Inicios de sesión y usuarios**: `auth.login` dice cómo terminar un inicio de sesión con MFA, con `passkey`, `totp` o ambos en `mfa.methods`. `user.get`, `user.list` y `auth.me` muestran los roles que da cada grupo. Un inicio de sesión OIDC carga la imagen del usuario desde el proveedor, por encima de una puesta a mano con `auth.avatar_upload`.
+- **Un aviso cuando la puntuación de riesgo de vulnerabilidades sube demasiado**: pon `vulnerabilityRiskAlertThreshold` con `settings.environment_update` (0, el valor por defecto, lo desactiva). `notification.dispatch`, `notification.test` y los eventos de un dispositivo móvil aceptan `risk_alert`. Un dispositivo registrado antes de actualizar solo lo recibe cuando `mobile_push.device_update` lo activa.
+- **Qué usa una imagen**: `vulnerability.overview` nombra sus stacks, proyectos y contenedores, y `usedBy` en `image.list`, los stacks de Swarm. `swarm_stack.list` indica qué stacks tienen una actualización de imagen (`updateInfo`).
+- **Agentes**: `environment.deployment_snippets` y `swarm_node.agent_deployment_create` devuelven también `installCommand`, un solo comando que instala el agente. Contiene el token de inscripción, así que no lo compartas, igual que `dockerRun`.
+- **Registros**: `registry.create` sin `url` guarda un inicio de sesión de Docker Hub, donde un Arcane anterior responde 400. Un `url` vacío en `registry.update` pasa el registro a Docker Hub.
+- **Actualizaciones**: `system.upgrade_check`, `system.upgrade` y `system.upgrade_job_start` sirven también para un Arcane que se ejecuta como binario, fuera de un contenedor.
+- **Ajustes**: `instanceName` es el nombre que muestran los títulos del navegador, `oidcPictureClaim`, el claim del que un inicio de sesión OIDC toma la imagen, y `rowActionsStyle`, una preferencia nueva de `auth.profile_update`. `settings.categories` tiene una categoría nueva, `providers`, y `s3destinations` pasa a llamarse `remotedestinations`.
+- **Logs, estadísticas y comandos en un contenedor del entorno propio del gestor**: una cuenta que no es administradora global y puede usarlos en todo el entorno recibe ahora un simple 404 si el contenedor no existe. Antes, el flujo se abría y después fallaba.
+- **Fechas de un usuario**: `createdAt`, `updatedAt` y `lastLogin` son ahora horas UTC reales. Un Arcane anterior que se ejecuta en otra zona horaria da su hora local marcada como UTC.
+
+### Correcciones
+
+- La guía de copias de seguridad de volúmenes (`arcane://guides/back-up-and-restore-a-volume`) mostraba una programación de seis campos, que Arcane rechaza. Ahora muestra una de cinco.
 
 ## v3.2.0 (2026-12-30)
 

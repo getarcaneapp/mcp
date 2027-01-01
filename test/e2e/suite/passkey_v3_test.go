@@ -5,12 +5,13 @@
 
 package suite
 
-// Scenarios of the passkey domain on Arcane v3.2.1, beyond the happy path of
-// TestIdentity_Passkeys: what each ceremony refuses and what it changes.
+// Scenarios of the passkey domain on Arcane v3.6.0, beyond the happy path of
+// TestIdentity_Passkeys: what each ceremony refuses and what it changes. The
+// authenticator app is in passkey_totp_v3_test.go.
 // Every passkey belongs to a user of the scenario's own
 // (mcpe2e-passkey-<run>-<surface>-<label>) and to the software WebAuthn
 // authenticators of identityNewAuthenticator, never to the estate admin:
-// passkey MFA on the admin would stop the suite's next login at
+// MFA on the admin would stop the suite's next login at
 // mfa_required. Logins and the rate-limited public passkey routes go through
 // identityAs callers, whose requests carry a random X-Forwarded-For.
 
@@ -27,6 +28,14 @@ import (
 // pkRecoveryCode is the shape of a v3.2.1 recovery code: 16 random bytes in
 // unpadded base32 (26 characters) grouped by four.
 var pkRecoveryCode = regexp.MustCompile(`^[A-Z2-7]{4}(-[A-Z2-7]{4}){5}-[A-Z2-7]{2}$`)
+
+// Arcane v3.6.0's refusals that several steps meet
+// (passkey/handler.go:592-637).
+const (
+	pkSpent      = "invalid or expired authentication attempt"
+	pkLastFactor = "turn off MFA before you remove your last passkey or authenticator app"
+	pkNoStepUp   = "fresh step-up authentication is required"
+)
 
 // pkZeroAAGUID is the AAGUID of identityNewAuthenticator's credentials.
 const pkZeroAAGUID = "00000000-0000-0000-0000-000000000000"
@@ -88,12 +97,18 @@ func pkCaps(t, as *T, when string, want map[string]string) {
 	}
 }
 
-// pkStatus checks passkey.mfa_status.
+// pkStatus checks passkey.mfa_status of a user without an authenticator app.
 func pkStatus(t, as *T, when, enabled, remaining string) {
 	t.Helper()
+	pkStatusTotp(t, as, when, enabled, remaining, "false")
+}
+
+// pkStatusTotp checks passkey.mfa_status, the authenticator app included.
+func pkStatusTotp(t, as *T, when, enabled, remaining, totp string) {
+	t.Helper()
 	st := as.Must("passkey.mfa_status", nil)
-	if Str(st, "enabled") != enabled || Str(st, "recoveryCodesRemaining") != remaining {
-		t.Fatalf("passkey.mfa_status %s = %v, want enabled %s and %s codes", when, st, enabled, remaining)
+	if Str(st, "enabled") != enabled || Str(st, "recoveryCodesRemaining") != remaining || Str(st, "totpEnabled") != totp {
+		t.Fatalf("passkey.mfa_status %s = %v, want enabled %s, %s codes and totpEnabled %s", when, st, enabled, remaining, totp)
 	}
 }
 
@@ -110,7 +125,7 @@ type pkV3 struct {
 
 // TestPasskeyV3_Lifecycle walks one user through every passkey action with
 // two software authenticators and checks each refusal and state change
-// Arcane v3.2.1 documents: capabilities before and after enrolment, spent
+// Arcane has: capabilities before and after enrolment, spent
 // ceremonies, duplicate and excluded credentials, step-up rules, name
 // rules, MFA with recovery codes, the last-passkey rules, and the session
 // revocation of passkey.mfa_disable.
@@ -174,7 +189,7 @@ func (k *pkV3) enroll(t *T) {
 	}
 	// The ceremony is spent: the same answer again is refused.
 	pkFails(as, "passkey.registration_finish", map[string]any{"ceremonyId": Str(begin, "ceremonyId"), "credential": cred},
-		false, "invalid or expired passkey authentication attempt")
+		false, pkSpent)
 
 	got := FindItem(Items(as.Must("passkey.list", nil)), "id", k.id1)
 	if got == nil || Str(got, "authenticatorAttachment") != "platform" || Str(got, "transports") != `["internal"]` ||
@@ -191,7 +206,7 @@ func (k *pkV3) enroll(t *T) {
 	}
 
 	// The second enrolment needs a step-up and excludes the first credential.
-	pkFails(as, "passkey.registration_begin", map[string]any{}, false, "fresh step-up authentication is required")
+	pkFails(as, "passkey.registration_begin", map[string]any{}, false, pkNoStepUp)
 	dup := as.Must("passkey.registration_begin", map[string]any{"stepUpToken": k.password})
 	if ex := Str(identityPublicKey(t, dup["options"]), "excludeCredentials"); !strings.Contains(ex, b64u.EncodeToString(k.a1.credID)) {
 		t.Fatalf("passkey.registration_begin excludeCredentials = %s, want the first credential", ex)
@@ -223,9 +238,9 @@ func (k *pkV3) stepUpAndRename(t *T) {
 	}
 	tx := Str(sb, "transactionId")
 	pkFails(as, "passkey.step_up_finish", map[string]any{"transactionId": tx, "credential": pkForeign(t, k.a1)},
-		false, "invalid or expired passkey authentication attempt")
+		false, pkSpent)
 	pkFails(as, "passkey.step_up_finish", map[string]any{"transactionId": tx, "credential": k.a1.Assert(t, sb["options"])},
-		false, "invalid or expired passkey authentication attempt")
+		false, pkSpent)
 	sb2 := as.Must("passkey.step_up_begin", nil)
 	grant := as.Must("passkey.step_up_finish", map[string]any{"transactionId": Str(sb2, "transactionId"), "credential": k.a1.Assert(t, sb2["options"])})
 	if k.stepUp = Str(grant, "token"); k.stepUp == "" || Str(grant, "expiresAt") == "" {
@@ -235,7 +250,7 @@ func (k *pkV3) stepUpAndRename(t *T) {
 		t.Fatalf("passkey.list after a step-up with the passkey: lastUsedAt unset in %v", got)
 	}
 
-	pkFails(as, "passkey.rename", map[string]any{"id": k.id1, "name": "no step-up"}, false, "fresh step-up authentication is required")
+	pkFails(as, "passkey.rename", map[string]any{"id": k.id1, "name": "no step-up"}, false, pkNoStepUp)
 	pkFails(as, "passkey.rename", map[string]any{"id": "00000000-0000-0000-0000-000000000000", "name": "ghost", "stepUpToken": k.stepUp},
 		false, "passkey not found")
 	pkFails(as, "passkey.rename", map[string]any{"id": k.id1, "name": "   ", "stepUpToken": k.stepUp}, false, "invalid passkey name")
@@ -249,7 +264,7 @@ func (k *pkV3) stepUpAndRename(t *T) {
 	}
 }
 
-// mfaOn enables passkey MFA: ten well-formed codes, a second enable
+// mfaOn enables MFA: ten well-formed codes, a second enable
 // refused.
 func (k *pkV3) mfaOn(t *T) {
 	as := k.as
@@ -264,7 +279,7 @@ func (k *pkV3) mfaOn(t *T) {
 	}
 	pkStatus(t, as, "after enable", "true", "10")
 	pkCaps(t, as, "with MFA on", map[string]string{"passkeyMfaEnabled": "true"})
-	pkFails(as, "passkey.mfa_enable", map[string]any{"stepUpToken": k.stepUp}, false, "passkey MFA is already enabled")
+	pkFails(as, "passkey.mfa_enable", map[string]any{"stepUpToken": k.stepUp}, false, ": MFA is already enabled")
 	pkStatus(t, as, "after a refused second enable", "true", "10")
 }
 
@@ -273,20 +288,21 @@ func (k *pkV3) mfaOn(t *T) {
 func (k *pkV3) mfaLogins(t *T) {
 	pub := k.pub
 	pkFails(pub, "passkey.mfa_begin", map[string]any{"transactionId": "00000000-0000-0000-0000-000000000000"},
-		false, "invalid or expired passkey authentication attempt")
+		false, pkSpent)
 	login := pub.Must("auth.login", map[string]any{"username": k.u.Username, "password": k.u.Password})
 	tx := Str(login, "mfa.transactionId")
-	if Str(login, "status") != "mfa_required" || Str(login, "token") != "" || tx == "" {
+	if Str(login, "status") != "mfa_required" || Str(login, "token") != "" || tx == "" ||
+		Str(login, "mfa.method") != "passkey" || Str(login, "mfa.methods") != `["passkey"]` {
 		t.Fatalf("auth.login with MFA on = %v", login)
 	}
 	mfa, _ := login["mfa"].(map[string]any)
 	opts := mfa["options"]
 	pkFails(pub, "passkey.mfa_finish", map[string]any{"transactionId": tx, "credential": pkForeign(t, k.a2)},
-		false, "invalid or expired passkey authentication attempt")
+		false, pkSpent)
 	pkFails(pub, "passkey.mfa_finish", map[string]any{"transactionId": tx, "credential": k.a2.Assert(t, opts)},
-		false, "invalid or expired passkey authentication attempt")
+		false, pkSpent)
 	ch := pub.Must("passkey.mfa_begin", map[string]any{"transactionId": tx})
-	if Str(ch, "transactionId") != tx || Str(ch, "method") != "passkey" {
+	if Str(ch, "transactionId") != tx || Str(ch, "method") != "passkey" || Str(ch, "methods") != `["passkey"]` {
 		t.Fatalf("passkey.mfa_begin = %v", ch)
 	}
 	done := pub.Must("passkey.mfa_finish", map[string]any{"transactionId": tx, "credential": k.a2.Assert(t, ch["options"])})
@@ -294,7 +310,7 @@ func (k *pkV3) mfaLogins(t *T) {
 		t.Fatalf("passkey.mfa_finish = %v", done)
 	}
 	// The completed transaction takes nothing more.
-	pkFails(pub, "passkey.mfa_begin", map[string]any{"transactionId": tx}, false, "invalid or expired passkey authentication attempt")
+	pkFails(pub, "passkey.mfa_begin", map[string]any{"transactionId": tx}, false, pkSpent)
 	// The new session is live (its refresh token rotates).
 	ref := pub.Must("auth.refresh", map[string]any{"refreshToken": Str(done, "refreshToken")})
 	if k.refresh = Str(ref, "refreshToken"); k.refresh == "" {
@@ -349,9 +365,9 @@ func (k *pkV3) publicLogins(t *T) {
 		t.Fatalf("passkey.login_begin (discoverable, no allowCredentials) = %v", lb)
 	}
 	pkFails(pub, "passkey.login_finish", map[string]any{"ceremonyId": Str(lb, "ceremonyId"), "credential": pkForeign(t, k.a1)},
-		false, "invalid or expired passkey authentication attempt")
+		false, pkSpent)
 	pkFails(pub, "passkey.login_finish", map[string]any{"ceremonyId": Str(lb, "ceremonyId"), "credential": k.a1.Assert(t, lb["options"])},
-		false, "invalid or expired passkey authentication attempt")
+		false, pkSpent)
 	lb2 := pub.Must("passkey.login_begin", nil)
 	lf := pub.Must("passkey.login_finish", map[string]any{"ceremonyId": Str(lb2, "ceremonyId"), "credential": k.a1.Assert(t, lb2["options"])})
 	if Str(lf, "status") != "authenticated" || Str(lf, "token") == "" || Str(lf, "refreshToken") == "" || Str(lf, "user.id") != k.u.ID {
@@ -369,13 +385,13 @@ func (k *pkV3) publicLogins(t *T) {
 	}
 	other, _ := pkVerifier()
 	pkFails(pub, "passkey.mobile_login_exchange", map[string]any{"transactionId": mtx, "codeVerifier": other},
-		false, "invalid or expired passkey authentication attempt")
+		false, pkSpent)
 	mx := pub.Must("passkey.mobile_login_exchange", map[string]any{"transactionId": mtx, "codeVerifier": verifier})
 	if Str(mx, "status") != "authenticated" || Str(mx, "token") == "" || Str(mx, "user.id") != k.u.ID {
 		t.Fatalf("passkey.mobile_login_exchange = %v", mx)
 	}
 	pkFails(pub, "passkey.mobile_login_exchange", map[string]any{"transactionId": mtx, "codeVerifier": verifier},
-		false, "invalid or expired passkey authentication attempt")
+		false, pkSpent)
 }
 
 // lastPasskey: with two passkeys an unknown id is 404 and a2 goes; the last
@@ -385,7 +401,7 @@ func (k *pkV3) lastPasskey(t *T) {
 	ghost := "00000000-0000-0000-0000-000000000000"
 	pkRefused(as, "passkey.delete", map[string]any{"id": k.id2, "stepUpToken": k.stepUp}, "Arcane forgets the passkey at once")
 	pkFails(as, "passkey.delete", map[string]any{"id": ghost, "stepUpToken": k.stepUp}, true, "passkey not found")
-	pkFails(as, "passkey.delete", map[string]any{"id": k.id2}, true, "fresh step-up authentication is required")
+	pkFails(as, "passkey.delete", map[string]any{"id": k.id2}, true, pkNoStepUp)
 	as.MustConfirm("passkey.delete", map[string]any{"id": k.id2, "stepUpToken": k.stepUp})
 	if items := Items(as.Must("passkey.list", nil)); len(items) != 1 || Str(items[0], "id") != k.id1 {
 		t.Fatalf("passkey.list after deleting the second passkey = %v", items)
@@ -393,13 +409,13 @@ func (k *pkV3) lastPasskey(t *T) {
 	// The deleted passkey no longer signs in.
 	lb := pub.Must("passkey.login_begin", nil)
 	pkFails(pub, "passkey.login_finish", map[string]any{"ceremonyId": Str(lb, "ceremonyId"), "credential": k.a2.Assert(t, lb["options"])},
-		false, "invalid or expired passkey authentication attempt")
+		false, pkSpent)
 
 	pkCaps(t, as, "with one passkey and MFA on", map[string]string{"passkeyCount": "1", "canDeleteLastPasskey": "false"})
 	pkFails(as, "passkey.delete", map[string]any{"id": k.id1, "stepUpToken": k.stepUp}, true,
-		"disable passkey MFA before deleting the last passkey")
+		pkLastFactor)
 	pkFails(as, "passkey.delete", map[string]any{"id": ghost, "stepUpToken": k.stepUp}, true,
-		"disable passkey MFA before deleting the last passkey")
+		pkLastFactor)
 }
 
 // mfaOff disables MFA: codes gone, other sessions revoked, the caller's kept
@@ -412,8 +428,8 @@ func (k *pkV3) mfaOff(t *T) {
 	as.MustConfirm("passkey.mfa_disable", map[string]any{"stepUpToken": k.stepUp})
 	pkStatus(t, as, "after disable", "false", "0")
 	pkFails(pub, "auth.refresh", map[string]any{"refreshToken": k.refresh}, false)
-	pkFails(as, "passkey.mfa_disable", map[string]any{"stepUpToken": k.stepUp}, true, "passkey MFA is not enabled")
-	pkFails(as, "passkey.recovery_codes_regenerate", map[string]any{"stepUpToken": k.stepUp}, true, "passkey MFA is not enabled")
+	pkFails(as, "passkey.mfa_disable", map[string]any{"stepUpToken": k.stepUp}, true, ": MFA is not enabled")
+	pkFails(as, "passkey.recovery_codes_regenerate", map[string]any{"stepUpToken": k.stepUp}, true, ": MFA is not enabled")
 
 	pkCaps(t, as, "with one passkey and MFA off", map[string]string{"passkeyMfaEnabled": "false", "canDeleteLastPasskey": "true"})
 	as.MustConfirm("passkey.delete", map[string]any{"id": k.id1, "stepUpToken": k.stepUp})

@@ -6,9 +6,12 @@
 package suite
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"image/color"
+	"maps"
 	"net/url"
 	"slices"
 	"strings"
@@ -43,7 +46,7 @@ const oidcMobileRedirect = "arcane-mobile://oidc-callback"
 // restores.
 var oidcKeys = []string{
 	"oidcEnabled", "oidcClientId", "oidcClientSecret", "oidcIssuerUrl", "oidcScopes", "oidcGroupsClaim",
-	"oidcProviderName", "oidcMergeAccounts",
+	"oidcProviderName", "oidcMergeAccounts", "oidcPictureClaim",
 }
 
 // oidcName is a resource name of this domain's scenarios, unique to the run
@@ -275,6 +278,7 @@ type oidcUser struct {
 	sub, username, email string
 	verified             bool
 	groups               []any
+	claims               map[string]any // more claims of the ID token
 }
 
 // tokens serves file (token.json or device_token.json) with an ID token for
@@ -288,6 +292,7 @@ func (p *oidcProvider) tokens(t *T, file string, u oidcUser, nonce string) {
 	if u.groups != nil {
 		c["groups"] = u.groups
 	}
+	maps.Copy(c, u.claims)
 	if nonce != "" {
 		c["nonce"] = nonce
 	}
@@ -392,8 +397,9 @@ type oidcLogin struct {
 // TestOIDCV3_Login points manager a at a fake OpenID provider and signs a
 // user in with the authorization code flow (state cookie, nonce, PKCE, the
 // mapped role) and with the device flow (polling answers, the same user, a
-// provider error), merges a second subject into a local
-// account by verified email, and restores the settings.
+// provider error), takes the provider's picture as the avatar, merges a
+// second subject into a local account by verified email, and restores the
+// settings.
 func TestOIDCV3_Login(t *testing.T) {
 	EachSurface(t, oidcSignIn)
 }
@@ -443,6 +449,7 @@ func oidcSignIn(t *T) {
 
 	uid := o.codeFlow(t, redirect)
 	o.deviceFlow(t, uid)
+	o.picture(t, uid)
 	o.merge(t)
 
 	// Restore in one call (its blank oidcClientSecret clears the secret,
@@ -585,6 +592,46 @@ func (o *oidcLogin) deviceFlow(t *T, uid string) {
 	o.idp.web.PutJSON("device.json", map[string]any{"error": "invalid_client"})
 	o.idp.status("device", "400 Bad Request")
 	oidcFail(o.pub, "oidc.device_auth_start", nil, false, "Failed to generate OIDC auth URL", "device authorization failed: invalid_client")
+}
+
+// picture signs the user (uid) in with a picture claim, new in Arcane
+// v3.6.0: a URL at the provider becomes the avatar, a login without the claim
+// keeps it, and base64 under another claim (oidcPictureClaim, here a path
+// into an object) replaces it. Arcane loads it after the login answers.
+func (o *oidcLogin) picture(t *T, uid string) {
+	t.Helper()
+	pngData, jpgData := authImage(t, "png", color.RGBA{R: 180, A: 255}), authImage(t, "jpeg", color.RGBA{B: 180, A: 255})
+	o.idp.web.Put("avatar.png", pngData, false)
+	// signIn logs in with the code flow and more claims in the ID token.
+	signIn := func(label string, claims map[string]any) {
+		u := o.user
+		u.claims = claims
+		q, cookie := oidcAuthURL(t, o.idp, map[string]any{"redirectUri": ""})
+		o.idp.tokens(t, "token.json", u, q.Get("nonce"))
+		res := o.pub.Must("oidc.callback", map[string]any{"code": "code-" + u.sub + "-" + label, "state": q.Get("state"), "oidcState": cookie})
+		if Str(res, "status") != "authenticated" || Str(res, "user.id") != uid {
+			t.Fatalf("oidc.callback %s: status %q for user %q, want the user %s", label, Str(res, "status"), Str(res, "user.id"), uid)
+		}
+	}
+	avatar := map[string]any{"userId": uid}
+	t.MustFail("user.avatar", avatar, false)
+	signIn("picture", map[string]any{"picture": o.idp.issuer + "/avatar.png"})
+	t.Eventually(30*time.Second, "the picture at the provider's URL to be the avatar", func() bool {
+		return Str(t.Must("user.get", avatar), "avatarUrl") != ""
+	})
+	if got, _ := coreBlob(t, "user.avatar", avatar); !bytes.Equal(got, pngData) {
+		t.Fatalf("user.avatar after the login = %d bytes, want the provider's %d", len(got), len(pngData))
+	}
+	signIn("no-picture", nil)
+	t.Must("settings.authentication_update", map[string]any{"body": map[string]any{"oidcPictureClaim": "profile.photo"}})
+	if got, _ := coreBlob(t, "user.avatar", avatar); !bytes.Equal(got, pngData) {
+		t.Fatalf("user.avatar after a login without a picture = %d bytes, want the earlier %d", len(got), len(pngData))
+	}
+	signIn("base64", map[string]any{"profile": map[string]any{"photo": base64.StdEncoding.EncodeToString(jpgData)}})
+	t.Eventually(30*time.Second, "the base64 picture to replace the avatar", func() bool {
+		got, _ := coreBlob(t, "user.avatar", avatar)
+		return bytes.Equal(got, jpgData)
+	})
 }
 
 // merge turns oidcMergeAccounts on and signs a new subject in with the

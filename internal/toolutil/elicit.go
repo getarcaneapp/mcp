@@ -366,7 +366,7 @@ func describeArgument(name string, v any, first []string) string {
 }
 
 // describeValue shows one value in a confirmation question: an object
-// (inside an object) by its number of fields.
+// (inside an object) by its number of fields, a host key by its fingerprint.
 func describeValue(name string, v any) string {
 	if b, ok := v.(bool); ok {
 		return strconv.FormatBool(b)
@@ -376,6 +376,11 @@ func describeValue(name string, v any) string {
 	}
 	switch t := v.(type) {
 	case string:
+		if name == hostKeyName {
+			if shown := hostKeyFingerprint(t); shown != "" {
+				return shown
+			}
+		}
 		if contentName(name) || len(t) > maxTargetBytes {
 			return sizeOf(t)
 		}
@@ -458,7 +463,10 @@ func quoteKey(k string) string {
 // ending in Id, Ids or Name identifies something (secretId, keyName) and is
 // not one, nor is a Prefix (a variable provider's keyPrefix, which a
 // confirmation must show) or a Verification (a Git repository's
-// sshHostKeyVerification, a mode). Some names carry one without saying so: a
+// sshHostKeyVerification, a mode). Neither is hostKey, by its exact name: the
+// public key of an SFTP server (s3_destination.create and update, Arcane
+// v3.6.0), which the user compares with the server's own. Some names carry
+// one without saying so: a
 // bare "data" is a secret's value (podman_secret.create and update, a swarm
 // secret's spec.Data), a "code" a recovery or sign-in code, "deviceCode" and
 // "codeVerifier" what redeems a sign-in, encodedRegistryAuth a registry
@@ -468,6 +476,9 @@ func quoteKey(k string) string {
 // here: beside secrets, which these names cover, Arcane puts it on a group's
 // members and an account's name, which the user must see.
 func secretName(name string) bool {
+	if name == hostKeyName {
+		return false
+	}
 	for _, suffix := range []string{"Id", "Ids", "ID", "Name", "Prefix", "Verification"} {
 		if strings.HasSuffix(name, suffix) {
 			return false

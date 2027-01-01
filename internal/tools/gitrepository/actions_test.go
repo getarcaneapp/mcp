@@ -37,8 +37,9 @@ func d47(s string) rune {
 // TestDestructive_GitRepositoryActions: delete and sync need confirmation
 // on every call (delete drops the stored credentials, sync deletes every
 // repository it does not list), and an update when it sends something that
-// replaces or erases a stored secret. The others never ask: create adds,
-// test and the reads leave the configuration as it is.
+// replaces or erases a stored secret, or a url, after which a discovery sync
+// with discoverPrune on deletes projects (Arcane v3.6.0). The others never
+// ask: create adds, test and the reads leave the configuration as it is.
 func TestDestructive_GitRepositoryActions(t *testing.T) {
 	id := map[string]any{"id": "r"}
 	cases := []struct {
@@ -49,7 +50,8 @@ func TestDestructive_GitRepositoryActions(t *testing.T) {
 		{gitrepository.ActionDelete, id, true},
 		{gitrepository.ActionSync, map[string]any{"repositories": []any{}}, true},
 		{gitrepository.ActionCreate, map[string]any{"name": "n", "url": "https://git.example.com/a.git", "authType": "none"}, false},
-		{gitrepository.ActionUpdate, map[string]any{"id": "r", "enabled": false, "name": "n", "url": "https://git.example.com/b.git", "username": "u"}, false},
+		{gitrepository.ActionUpdate, map[string]any{"id": "r", "enabled": false, "name": "n", "username": "u"}, false},
+		{gitrepository.ActionUpdate, map[string]any{"id": "r", "url": "https://git.example.com/b.git"}, true},
 		{gitrepository.ActionUpdate, map[string]any{"id": "r", "token": "t"}, true},
 		{gitrepository.ActionUpdate, map[string]any{"id": "r", "token": ""}, true},
 		{gitrepository.ActionUpdate, map[string]any{"id": "r", "sshKey": "k"}, true},
@@ -102,6 +104,7 @@ func TestConfirmNotes(t *testing.T) {
 		{gitrepository.ActionSync, map[string]any{"repositories": []any{}}, []string{"whose id is not listed is deleted", "but one a GitOps sync of this instance uses", "leaves out"}},
 		{gitrepository.ActionCredentialUpdate, map[string]any{"id": "c", "token": "t"}, []string{"replace the stored ones", "nobody can read back", "every repository that uses this credential"}},
 		{gitrepository.ActionUpdate, map[string]any{"id": "r", "credentialId": "c"}, []string{"cannot be read back", "binding a saved credential erases the repository's own username, token and SSH key"}},
+		{gitrepository.ActionUpdate, map[string]any{"id": "r", "url": "https://git.example.com/b.git"}, []string{"a discovery sync with discoverPrune on then deletes the projects, with their containers and files, whose compose file is not there", `url: "https://git.example.com/b.git".`}},
 	}
 	for _, c := range cases {
 		note := spec(t, c.id).ConfirmNoteFor(c.args)
@@ -136,7 +139,7 @@ func TestUsage_ArcaneV321(t *testing.T) {
 		{gitrepository.ActionList, []string{"manager-wide", "at most 100", "limit -1 for all", "provider", "hasSigningKey"}, nil},
 		{gitrepository.ActionGet, []string{"provider", "unknown id fails with 404"}, nil},
 		{gitrepository.ActionCreate, []string{"manager-wide", "fails with 400 naming the field", "a url that embeds a password", "never in the url", "provider tunes the web UI", "Nothing is contacted on save"}, nil},
-		{gitrepository.ActionUpdate, []string{"Changing repository URL requires re-entering the token, or the sshKey", "a url that embeds a password fails with 400", "out of GitOps syncs (refused or skipped)", "unknown id fails with 404", "erases the stored username, token and SSH key", "needs confirm=true"}, []string{"either way"}},
+		{gitrepository.ActionUpdate, []string{"Changing repository URL requires re-entering the token, or the sshKey", "a url that embeds a password fails with 400", "out of GitOps syncs (refused or skipped)", "unknown id fails with 404", "erases the stored username, token and SSH key", "needs confirm=true. So does one with url", "discoverPrune on then deletes the projects"}, []string{"either way"}},
 		// Arcane v3.3.0 (#5249) asks every remote environment and keeps
 		// a repository a sync uses, each refusal a 409 with its own text.
 		{gitrepository.ActionDelete, []string{"409", "repository is used by sync configuration(s)", "still referenced by environment", "cannot verify git repository references", "404 Failed to delete git repository", "signing key"}, []string{"404 with the same message"}},
@@ -178,7 +181,7 @@ func TestParamNotes_ArcaneV321(t *testing.T) {
 		{gitrepository.ActionSync, "repositories[].url", []string{"not refused here"}, nil},
 		{gitrepository.ActionSync, "repositories", []string{"or null", "nothing is deleted"}, nil},
 		{gitrepository.ActionCreate, "url", []string{"Since Arcane v3.2.1", "refused with 400"}, nil},
-		{gitrepository.ActionUpdate, "url", []string{"an empty string counts, and clears it"}, nil},
+		{gitrepository.ActionUpdate, "url", []string{"an empty string counts, and clears it", "Sending it needs confirm=true"}, nil},
 		{gitrepository.ActionCreate, "commitAuthorName", []string{"backup or bidirectional mode"}, nil},
 		{gitrepository.ActionList, "sort", []string{"name, url, provider", "Another value is ignored"}, []string{"url included", "500"}},
 	}

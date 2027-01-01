@@ -64,8 +64,8 @@ func TestDestructiveClassification(t *testing.T) {
 }
 
 // Key sentences of Arcane v3.2.1 behavior: a backup without a snapshot is a
-// 400 (common.ErrVolumeBackupNoSnapshot), downloads and S3 copies refuse
-// S3-only and failed backups with 400, the list ignores its type query and
+// 400 (common.ErrVolumeBackupNoSnapshot), downloads and remote copies refuse
+// remote-only and failed backups with 400, the list ignores its type query and
 // knows the discovered trigger, discovery needs the recovery key only for
 // S3, and deleted policies keep their backups.
 func TestUsage_V321Notes(t *testing.T) {
@@ -75,7 +75,7 @@ func TestUsage_V321Notes(t *testing.T) {
 		volumebackup.ActionHasPath:      {"400 volume backup has no Rustic snapshot"},
 		volumebackup.ActionRestore:      {"400 volume backup has no Rustic snapshot", "Arcane server or agent container", "Needs volumes:backup"},
 		volumebackup.ActionDownload:     {"refused with 400 only local volume backups can be downloaded"},
-		volumebackup.ActionUploadToS3:   {"400 only successful local volume backups can be uploaded", "already on S3 with 409", "Since Arcane v3.5.1 a destination that cannot be reached fails with 502, and one that does not answer within 30 seconds with 504"},
+		volumebackup.ActionUploadToS3:   {"400 only successful local volume backups can be uploaded", "already on a remote destination with 409", "Since Arcane v3.5.1 a destination that cannot be reached fails with 502, and an S3 one that does not answer within 30 seconds with 504"},
 		volumebackup.ActionList:         {"Arcane v3.3.1 ignores it", "discovered", "system-volume:"},
 		volumebackup.ActionDiscover:     {"refused with 400 when no key is set", "needs no key", "trigger discovered"},
 		volumebackup.ActionPolicyUpdate: {"Their backups stay", "unmanagedBackupRetentionDays", "502"},

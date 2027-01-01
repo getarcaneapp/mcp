@@ -412,13 +412,13 @@ func TestParse_VendoredDocument_V3ReadOnlyInputs(t *testing.T) {
 	}
 }
 
-// TestParse_VendoredDocument_V3FullRecordBodies: the S3 destination sync
+// TestParse_VendoredDocument_V3FullRecordBodies: the remote destination sync
 // reads the ids and times Huma marks readOnly, so its records keep them,
 // required by none.
 func TestParse_VendoredDocument_V3FullRecordBodies(t *testing.T) {
 	s := mustSpec(t)
 	sync, _ := s.Operation("sync-s3-destinations")
-	dest := jsontree.Obj(t, sync.InputSchema(), "$defs", "S3Destination", "properties")
+	dest := jsontree.Obj(t, sync.InputSchema(), "$defs", "RemoteDestination", "properties")
 	for _, kept := range []string{"id", "createdAt", "updatedAt"} {
 		if _, ok := dest[kept]; !ok {
 			t.Errorf("sync-s3-destinations lost the readOnly %q its handler reads", kept)
@@ -427,7 +427,7 @@ func TestParse_VendoredDocument_V3FullRecordBodies(t *testing.T) {
 	if _, ok := dest["$schema"]; ok {
 		t.Error("sync-s3-destinations offers $schema")
 	}
-	if req := requiredOf(jsontree.Obj(t, sync.InputSchema(), "$defs", "S3Destination")); slices.ContainsFunc(req, func(n string) bool {
+	if req := requiredOf(jsontree.Obj(t, sync.InputSchema(), "$defs", "RemoteDestination")); slices.ContainsFunc(req, func(n string) bool {
 		return n == "id" || n == "createdAt" || n == "secretConfigured"
 	}) {
 		t.Errorf("sync-s3-destinations requires readOnly fields %v, which Huma never requires of a request", req)

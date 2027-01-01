@@ -8623,6 +8623,100 @@
     ],
     "type": "object"
    },
+   "ApiResponseRemoteDestination": {
+    "additionalProperties": false,
+    "properties": {
+     "$schema": {
+      "description": "A URL to the JSON Schema for this object.",
+      "examples": [
+       "http://localhost:13552/api/schemas/ApiResponseRemoteDestination.json"
+      ],
+      "format": "uri",
+      "readOnly": true,
+      "type": "string"
+     },
+     "data": {
+      "$ref": "#/components/schemas/RemoteDestination",
+      "description": "Response data"
+     },
+     "environments": {
+      "description": "Per-environment data behind a multi-environment response",
+      "items": {
+       "$ref": "#/components/schemas/EnvironmentDataRemoteDestination"
+      },
+      "type": [
+       "array",
+       "null"
+      ]
+     },
+     "failedEnvironments": {
+      "description": "Environments whose results are missing from a multi-environment response",
+      "items": {
+       "$ref": "#/components/schemas/EnvironmentFailure"
+      },
+      "type": [
+       "array",
+       "null"
+      ]
+     },
+     "success": {
+      "description": "Whether the request was successful",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "data",
+     "success"
+    ],
+    "type": "object"
+   },
+   "ApiResponseRemoteDestinationTest": {
+    "additionalProperties": false,
+    "properties": {
+     "$schema": {
+      "description": "A URL to the JSON Schema for this object.",
+      "examples": [
+       "http://localhost:13552/api/schemas/ApiResponseRemoteDestinationTest.json"
+      ],
+      "format": "uri",
+      "readOnly": true,
+      "type": "string"
+     },
+     "data": {
+      "$ref": "#/components/schemas/RemoteDestinationTest",
+      "description": "Response data"
+     },
+     "environments": {
+      "description": "Per-environment data behind a multi-environment response",
+      "items": {
+       "$ref": "#/components/schemas/EnvironmentDataRemoteDestinationTest"
+      },
+      "type": [
+       "array",
+       "null"
+      ]
+     },
+     "failedEnvironments": {
+      "description": "Environments whose results are missing from a multi-environment response",
+      "items": {
+       "$ref": "#/components/schemas/EnvironmentFailure"
+      },
+      "type": [
+       "array",
+       "null"
+      ]
+     },
+     "success": {
+      "description": "Whether the request was successful",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "data",
+     "success"
+    ],
+    "type": "object"
+   },
    "ApiResponseRiskOverview": {
     "additionalProperties": false,
     "properties": {
@@ -8690,53 +8784,6 @@
       "description": "Per-environment data behind a multi-environment response",
       "items": {
        "$ref": "#/components/schemas/EnvironmentDataRole"
-      },
-      "type": [
-       "array",
-       "null"
-      ]
-     },
-     "failedEnvironments": {
-      "description": "Environments whose results are missing from a multi-environment response",
-      "items": {
-       "$ref": "#/components/schemas/EnvironmentFailure"
-      },
-      "type": [
-       "array",
-       "null"
-      ]
-     },
-     "success": {
-      "description": "Whether the request was successful",
-      "type": "boolean"
-     }
-    },
-    "required": [
-     "data",
-     "success"
-    ],
-    "type": "object"
-   },
-   "ApiResponseS3Destination": {
-    "additionalProperties": false,
-    "properties": {
-     "$schema": {
-      "description": "A URL to the JSON Schema for this object.",
-      "examples": [
-       "http://localhost:13552/api/schemas/ApiResponseS3Destination.json"
-      ],
-      "format": "uri",
-      "readOnly": true,
-      "type": "string"
-     },
-     "data": {
-      "$ref": "#/components/schemas/S3Destination",
-      "description": "Response data"
-     },
-     "environments": {
-      "description": "Per-environment data behind a multi-environment response",
-      "items": {
-       "$ref": "#/components/schemas/EnvironmentDataS3Destination"
       },
       "type": [
        "array",
@@ -9869,6 +9916,53 @@
       "description": "Per-environment data behind a multi-environment response",
       "items": {
        "$ref": "#/components/schemas/EnvironmentDataSystemDiskUsage"
+      },
+      "type": [
+       "array",
+       "null"
+      ]
+     },
+     "failedEnvironments": {
+      "description": "Environments whose results are missing from a multi-environment response",
+      "items": {
+       "$ref": "#/components/schemas/EnvironmentFailure"
+      },
+      "type": [
+       "array",
+       "null"
+      ]
+     },
+     "success": {
+      "description": "Whether the request was successful",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "data",
+     "success"
+    ],
+    "type": "object"
+   },
+   "ApiResponseTOTPEnrollment": {
+    "additionalProperties": false,
+    "properties": {
+     "$schema": {
+      "description": "A URL to the JSON Schema for this object.",
+      "examples": [
+       "http://localhost:13552/api/schemas/ApiResponseTOTPEnrollment.json"
+      ],
+      "format": "uri",
+      "readOnly": true,
+      "type": "string"
+     },
+     "data": {
+      "$ref": "#/components/schemas/TOTPEnrollment",
+      "description": "Response data"
+     },
+     "environments": {
+      "description": "Per-environment data behind a multi-environment response",
+      "items": {
+       "$ref": "#/components/schemas/EnvironmentDataTOTPEnrollment"
       },
       "type": [
        "array",
@@ -15663,6 +15757,10 @@
       "description": "Single-use enrollment token the agent uses to join this environment, shown only once",
       "type": "string"
      },
+     "installCommand": {
+      "description": "Command that starts the interactive agent installer",
+      "type": "string"
+     },
      "mtls": {
       "$ref": "#/components/schemas/DeploymentSnippetMTLS",
       "description": "Optional Arcane-generated mTLS deployment assets for agents"
@@ -15671,6 +15769,7 @@
     "required": [
      "dockerRun",
      "dockerCompose",
+     "installCommand",
      "enrollmentToken"
     ],
     "type": "object"
@@ -15730,11 +15829,16 @@
      "hostDirHint": {
       "description": "Suggested host directory containing the generated PEM files",
       "type": "string"
+     },
+     "installCommand": {
+      "description": "Command that starts the interactive agent installer with mTLS",
+      "type": "string"
      }
     },
     "required": [
      "dockerRun",
      "dockerCompose",
+     "installCommand",
      "hostDirHint",
      "files"
     ],
@@ -20052,6 +20156,42 @@
     ],
     "type": "object"
    },
+   "EnvironmentDataRemoteDestination": {
+    "additionalProperties": false,
+    "properties": {
+     "data": {
+      "$ref": "#/components/schemas/RemoteDestination",
+      "description": "Data reported by the environment"
+     },
+     "environment": {
+      "$ref": "#/components/schemas/EnvironmentRef",
+      "description": "Environment the data came from"
+     }
+    },
+    "required": [
+     "data",
+     "environment"
+    ],
+    "type": "object"
+   },
+   "EnvironmentDataRemoteDestinationTest": {
+    "additionalProperties": false,
+    "properties": {
+     "data": {
+      "$ref": "#/components/schemas/RemoteDestinationTest",
+      "description": "Data reported by the environment"
+     },
+     "environment": {
+      "$ref": "#/components/schemas/EnvironmentRef",
+      "description": "Environment the data came from"
+     }
+    },
+    "required": [
+     "data",
+     "environment"
+    ],
+    "type": "object"
+   },
    "EnvironmentDataRiskOverview": {
     "additionalProperties": false,
     "properties": {
@@ -20075,24 +20215,6 @@
     "properties": {
      "data": {
       "$ref": "#/components/schemas/Role",
-      "description": "Data reported by the environment"
-     },
-     "environment": {
-      "$ref": "#/components/schemas/EnvironmentRef",
-      "description": "Environment the data came from"
-     }
-    },
-    "required": [
-     "data",
-     "environment"
-    ],
-    "type": "object"
-   },
-   "EnvironmentDataS3Destination": {
-    "additionalProperties": false,
-    "properties": {
-     "data": {
-      "$ref": "#/components/schemas/S3Destination",
       "description": "Data reported by the environment"
      },
      "environment": {
@@ -20547,6 +20669,24 @@
     "properties": {
      "data": {
       "$ref": "#/components/schemas/SystemDiskUsage",
+      "description": "Data reported by the environment"
+     },
+     "environment": {
+      "$ref": "#/components/schemas/EnvironmentRef",
+      "description": "Environment the data came from"
+     }
+    },
+    "required": [
+     "data",
+     "environment"
+    ],
+    "type": "object"
+   },
+   "EnvironmentDataTOTPEnrollment": {
+    "additionalProperties": false,
+    "properties": {
+     "data": {
+      "$ref": "#/components/schemas/TOTPEnrollment",
       "description": "Data reported by the environment"
      },
      "environment": {
@@ -22336,6 +22476,34 @@
       "readOnly": true,
       "type": "string"
      },
+     "discoverExclude": {
+      "description": "Relative path or glob patterns to exclude during discovery; discover syncs only",
+      "items": {
+       "type": "string"
+      },
+      "type": [
+       "array",
+       "null"
+      ]
+     },
+     "discoverInclude": {
+      "description": "Relative path or glob patterns to include during discovery; discover syncs only",
+      "items": {
+       "type": "string"
+      },
+      "type": [
+       "array",
+       "null"
+      ]
+     },
+     "discoverPath": {
+      "description": "Repository directory to scan for compose files; empty scans the repository root; discover syncs only",
+      "type": "string"
+     },
+     "discoverPrune": {
+      "description": "Destroy managed projects or swarm stacks when their compose file is removed from the repository; discover syncs only",
+      "type": "boolean"
+     },
      "drift": {
       "$ref": "#/components/schemas/GitOpsDrift",
       "readOnly": true
@@ -22395,17 +22563,23 @@
       "type": "integer"
      },
      "mode": {
-      "description": "deploy (default) applies the repository, backup commits to it, bidirectional both; ignored on update",
+      "description": "deploy (default), backup, bidirectional, or discover (auto-discovery); ignored on update",
       "enum": [
        "",
        "deploy",
        "backup",
-       "bidirectional"
+       "bidirectional",
+       "discover"
       ],
       "type": "string"
      },
      "name": {
       "description": "Display name of the sync; required on create",
+      "type": "string"
+     },
+     "parentSyncId": {
+      "description": "Parent discovery sync that manages this sync",
+      "readOnly": true,
       "type": "string"
      },
      "preDeployEnv": {
@@ -22494,7 +22668,7 @@
       "type": "string"
      },
      "targetType": {
-      "description": "What the sync deploys: project (default) or, for a deploy sync only, swarm_stack, which takes no projectId or pre-deploy script",
+      "description": "What the sync deploys: project (default) or, for deploy/discover syncs, swarm_stack (no projectId or pre-deploy script)",
       "type": "string"
      },
      "updatedAt": {
@@ -22531,6 +22705,10 @@
       "format": "int64",
       "type": "integer"
      },
+     "discoverSyncs": {
+      "format": "int64",
+      "type": "integer"
+     },
      "successfulSyncs": {
       "format": "int64",
       "type": "integer"
@@ -22546,7 +22724,8 @@
      "successfulSyncs",
      "deploySyncs",
      "backupSyncs",
-     "bidirectionalSyncs"
+     "bidirectionalSyncs",
+     "discoverSyncs"
     ],
     "type": "object"
    },
@@ -25104,6 +25283,7 @@
      },
      "type": {
       "enum": [
+       "stack",
        "project",
        "container"
       ],
@@ -26077,11 +26257,21 @@
       "type": "string"
      },
      "method": {
-      "description": "MFA method",
+      "description": "Preferred MFA method; the first entry of methods",
       "type": "string"
      },
+     "methods": {
+      "description": "MFA methods the user can use: passkey, totp",
+      "items": {
+       "type": "string"
+      },
+      "type": [
+       "array",
+       "null"
+      ]
+     },
      "options": {
-      "description": "WebAuthn assertion options"
+      "description": "WebAuthn assertion options; only set when methods has passkey"
      },
      "transactionId": {
       "description": "Opaque MFA transaction identifier",
@@ -26090,9 +26280,9 @@
     },
     "required": [
      "expiresAt",
-     "options",
      "transactionId",
-     "method"
+     "method",
+     "methods"
     ],
     "type": "object"
    },
@@ -26109,10 +26299,14 @@
      "recoveryCodesRemaining": {
       "format": "int64",
       "type": "integer"
+     },
+     "totpEnabled": {
+      "type": "boolean"
      }
     },
     "required": [
      "enabled",
+     "totpEnabled",
      "passkeyCount",
      "recoveryCodesRemaining"
     ],
@@ -27439,6 +27633,9 @@
      "pruneReport": {
       "$ref": "#/components/schemas/NotificationDispatchPruneReport"
      },
+     "riskAlert": {
+      "$ref": "#/components/schemas/NotificationDispatchRiskAlert"
+     },
      "vulnerabilityFound": {
       "$ref": "#/components/schemas/NotificationDispatchVulnerabilityFound"
      }
@@ -27462,6 +27659,32 @@
     "required": [
      "message",
      "delivered"
+    ],
+    "type": "object"
+   },
+   "NotificationDispatchRiskAlert": {
+    "additionalProperties": false,
+    "properties": {
+     "imageName": {
+      "description": "Image carrying the vulnerability that drives the score",
+      "type": "string"
+     },
+     "score": {
+      "format": "int64",
+      "type": "integer"
+     },
+     "threshold": {
+      "format": "int64",
+      "type": "integer"
+     },
+     "vulnerabilityId": {
+      "description": "Vulnerability driving the score",
+      "type": "string"
+     }
+    },
+    "required": [
+     "score",
+     "threshold"
     ],
     "type": "object"
    },
@@ -28901,13 +29124,13 @@
     ],
     "type": "object"
    },
-   "PaginatedRole": {
+   "PaginatedRemoteDestination": {
     "additionalProperties": false,
     "properties": {
      "$schema": {
       "description": "A URL to the JSON Schema for this object.",
       "examples": [
-       "http://localhost:13552/api/schemas/PaginatedRole.json"
+       "http://localhost:13552/api/schemas/PaginatedRemoteDestination.json"
       ],
       "format": "uri",
       "readOnly": true,
@@ -28916,7 +29139,7 @@
      "data": {
       "description": "Array of items for the current page",
       "items": {
-       "$ref": "#/components/schemas/Role"
+       "$ref": "#/components/schemas/RemoteDestination"
       },
       "type": [
        "array",
@@ -28949,13 +29172,13 @@
     ],
     "type": "object"
    },
-   "PaginatedS3Destination": {
+   "PaginatedRole": {
     "additionalProperties": false,
     "properties": {
      "$schema": {
       "description": "A URL to the JSON Schema for this object.",
       "examples": [
-       "http://localhost:13552/api/schemas/PaginatedS3Destination.json"
+       "http://localhost:13552/api/schemas/PaginatedRole.json"
       ],
       "format": "uri",
       "readOnly": true,
@@ -28964,7 +29187,7 @@
      "data": {
       "description": "Array of items for the current page",
       "items": {
-       "$ref": "#/components/schemas/S3Destination"
+       "$ref": "#/components/schemas/Role"
       },
       "type": [
        "array",
@@ -34218,6 +34441,10 @@
        "null"
       ]
      },
+     "pullPolicy": {
+      "description": "Pull policy declared by the job",
+      "type": "string"
+     },
      "schedules": {
       "description": "Schedule triggers registered with the engine on deploy",
       "items": {
@@ -35032,6 +35259,10 @@
      "presetId": {
       "type": "string"
      },
+     "refreshInterval": {
+      "description": "Cron schedule of this provider; empty uses the default schedule",
+      "type": "string"
+     },
      "updatedAt": {
       "format": "date-time",
       "readOnly": true,
@@ -35391,6 +35622,10 @@
      "presetId": {
       "description": "Preset to use when definition is empty",
       "type": "string"
+     },
+     "refreshInterval": {
+      "description": "Cron schedule of this provider; empty uses the default schedule",
+      "type": "string"
      }
     },
     "type": "object"
@@ -35538,6 +35773,10 @@
      },
      "presetId": {
       "description": "Preset to use when definition is empty",
+      "type": "string"
+     },
+     "refreshInterval": {
+      "description": "Cron schedule of this provider; empty uses the default schedule",
       "type": "string"
      }
     },
@@ -36257,6 +36496,222 @@
     ],
     "type": "object"
    },
+   "RemoteDestination": {
+    "additionalProperties": false,
+    "properties": {
+     "$schema": {
+      "description": "A URL to the JSON Schema for this object.",
+      "examples": [
+       "http://localhost:13552/api/schemas/RemoteDestination.json"
+      ],
+      "format": "uri",
+      "readOnly": true,
+      "type": "string"
+     },
+     "accessKeyId": {
+      "description": "Access key ID, SFTP username or Google OAuth client ID; must not be empty",
+      "type": "string"
+     },
+     "bucket": {
+      "description": "Bucket that stores the backups; must not be empty for S3",
+      "type": "string"
+     },
+     "createdAt": {
+      "format": "date-time",
+      "readOnly": true,
+      "type": "string"
+     },
+     "endpoint": {
+      "description": "S3-compatible host and optional port, empty for AWS S3; useSsl replaces an http:// or https:// prefix. SFTP server and optional port",
+      "type": "string"
+     },
+     "forcePathStyle": {
+      "description": "Put the bucket in the path, as most self-hosted stores need; false uses virtual-hosted style",
+      "type": "boolean"
+     },
+     "hostKey": {
+      "description": "SFTP server host key, such as ssh-ed25519 AAAA...; when empty, the key the server presents during the connection test is saved",
+      "type": "string"
+     },
+     "id": {
+      "readOnly": true,
+      "type": "string"
+     },
+     "name": {
+      "description": "Display name of the destination; must not be empty",
+      "minLength": 1,
+      "type": "string"
+     },
+     "prefix": {
+      "description": "Key prefix or folder for Arcane's backups; surrounding slashes are dropped, except the leading one of an absolute SFTP path",
+      "type": "string"
+     },
+     "region": {
+      "description": "Bucket region; required when endpoint is empty, otherwise empty signs requests for us-east-1",
+      "type": "string"
+     },
+     "secretAccessKey": {
+      "description": "S3 secret, SFTP password or key, or Google sign-in secret; empty keeps it if the connection is unchanged",
+      "type": "string",
+      "writeOnly": true
+     },
+     "secretConfigured": {
+      "readOnly": true,
+      "type": "boolean"
+     },
+     "type": {
+      "description": "Storage that keeps the backups; s3 when omitted",
+      "enum": [
+       "s3",
+       "sftp",
+       "google_drive"
+      ],
+      "type": "string"
+     },
+     "updatedAt": {
+      "format": "date-time",
+      "readOnly": true,
+      "type": "string"
+     },
+     "useSsl": {
+      "description": "https or http for a custom endpoint; AWS S3 (no endpoint) always uses https",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "createdAt",
+     "id",
+     "secretConfigured"
+    ],
+    "type": "object"
+   },
+   "RemoteDestinationAuthorization": {
+    "additionalProperties": false,
+    "properties": {
+     "$schema": {
+      "description": "A URL to the JSON Schema for this object.",
+      "examples": [
+       "http://localhost:13552/api/schemas/RemoteDestinationAuthorization.json"
+      ],
+      "format": "uri",
+      "readOnly": true,
+      "type": "string"
+     },
+     "deviceCode": {
+      "type": "string"
+     },
+     "secretAccessKey": {
+      "description": "Secret to save with the destination; empty until access is allowed on the Google page",
+      "type": "string"
+     },
+     "userCode": {
+      "description": "Code to enter on the Google page",
+      "type": "string"
+     },
+     "verificationUrl": {
+      "description": "Google page that takes the user code",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "RemoteDestinationAuthorizationRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "$schema": {
+      "description": "A URL to the JSON Schema for this object.",
+      "examples": [
+       "http://localhost:13552/api/schemas/RemoteDestinationAuthorizationRequest.json"
+      ],
+      "format": "uri",
+      "readOnly": true,
+      "type": "string"
+     },
+     "accessKeyId": {
+      "description": "Google OAuth client ID of the type TVs and Limited Input devices",
+      "minLength": 1,
+      "type": "string"
+     },
+     "deviceCode": {
+      "description": "Device code from the first call, sent after access is allowed on the Google page",
+      "type": "string"
+     },
+     "secretAccessKey": {
+      "description": "Google OAuth client secret",
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "accessKeyId",
+     "secretAccessKey"
+    ],
+    "type": "object"
+   },
+   "RemoteDestinationSyncRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "$schema": {
+      "description": "A URL to the JSON Schema for this object.",
+      "examples": [
+       "http://localhost:13552/api/schemas/RemoteDestinationSyncRequest.json"
+      ],
+      "format": "uri",
+      "readOnly": true,
+      "type": "string"
+     },
+     "destinations": {
+      "items": {
+       "$ref": "#/components/schemas/RemoteDestination"
+      },
+      "type": [
+       "array",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "destinations"
+    ],
+    "type": "object"
+   },
+   "RemoteDestinationTest": {
+    "additionalProperties": false,
+    "properties": {
+     "hostKey": {
+      "description": "SFTP server host key seen by the test; save it with the destination",
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "message"
+    ],
+    "type": "object"
+   },
+   "RemoteDestinationUsage": {
+    "additionalProperties": false,
+    "properties": {
+     "$schema": {
+      "description": "A URL to the JSON Schema for this object.",
+      "examples": [
+       "http://localhost:13552/api/schemas/RemoteDestinationUsage.json"
+      ],
+      "format": "uri",
+      "readOnly": true,
+      "type": "string"
+     },
+     "inUse": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "inUse"
+    ],
+    "type": "object"
+   },
    "RemoteTemplate": {
     "additionalProperties": false,
     "properties": {
@@ -36886,6 +37341,16 @@
      "title": {
       "type": "string"
      },
+     "usedBy": {
+      "description": "Stacks, projects, or containers using an affected image that is running",
+      "items": {
+       "$ref": "#/components/schemas/ImageUsedBy"
+      },
+      "type": [
+       "array",
+       "null"
+      ]
+     },
      "vulnerabilityId": {
       "type": "string"
      }
@@ -36975,6 +37440,16 @@
        "unavailable"
       ],
       "type": "string"
+     },
+     "usedBy": {
+      "description": "Stacks, projects, or containers using the image",
+      "items": {
+       "$ref": "#/components/schemas/ImageUsedBy"
+      },
+      "type": [
+       "array",
+       "null"
+      ]
      }
     },
     "required": [
@@ -37166,6 +37641,16 @@
      "risk": {
       "format": "double",
       "type": "number"
+     },
+     "usedBy": {
+      "description": "Stacks, projects, or containers using the image",
+      "items": {
+       "$ref": "#/components/schemas/ImageUsedBy"
+      },
+      "type": [
+       "array",
+       "null"
+      ]
      },
      "vulnerabilityId": {
       "type": "string"
@@ -37523,130 +38008,6 @@
       "type": "object"
      }
     },
-    "type": "object"
-   },
-   "S3Destination": {
-    "additionalProperties": false,
-    "properties": {
-     "$schema": {
-      "description": "A URL to the JSON Schema for this object.",
-      "examples": [
-       "http://localhost:13552/api/schemas/S3Destination.json"
-      ],
-      "format": "uri",
-      "readOnly": true,
-      "type": "string"
-     },
-     "accessKeyId": {
-      "description": "Access key ID; must not be empty",
-      "type": "string"
-     },
-     "bucket": {
-      "description": "Bucket that stores the backups; must not be empty",
-      "type": "string"
-     },
-     "createdAt": {
-      "format": "date-time",
-      "readOnly": true,
-      "type": "string"
-     },
-     "endpoint": {
-      "description": "S3-compatible host and optional port, empty for AWS S3; an http:// or https:// prefix is replaced per useSsl",
-      "type": "string"
-     },
-     "forcePathStyle": {
-      "description": "Put the bucket in the path, as most self-hosted stores need; false uses virtual-hosted style",
-      "type": "boolean"
-     },
-     "id": {
-      "readOnly": true,
-      "type": "string"
-     },
-     "name": {
-      "description": "Display name of the destination; must not be empty",
-      "minLength": 1,
-      "type": "string"
-     },
-     "prefix": {
-      "description": "Key prefix for Arcane's backups in the bucket; leading and trailing slashes are dropped",
-      "type": "string"
-     },
-     "region": {
-      "description": "Bucket region; required when endpoint is empty, otherwise empty signs requests for us-east-1",
-      "type": "string"
-     },
-     "secretAccessKey": {
-      "description": "Stored encrypted; required on create, empty on update keeps it if no connection field changes",
-      "type": "string",
-      "writeOnly": true
-     },
-     "secretConfigured": {
-      "readOnly": true,
-      "type": "boolean"
-     },
-     "updatedAt": {
-      "format": "date-time",
-      "readOnly": true,
-      "type": "string"
-     },
-     "useSsl": {
-      "description": "https or http for a custom endpoint; AWS S3 (no endpoint) always uses https",
-      "type": "boolean"
-     }
-    },
-    "required": [
-     "createdAt",
-     "id",
-     "secretConfigured"
-    ],
-    "type": "object"
-   },
-   "S3DestinationSyncRequest": {
-    "additionalProperties": false,
-    "properties": {
-     "$schema": {
-      "description": "A URL to the JSON Schema for this object.",
-      "examples": [
-       "http://localhost:13552/api/schemas/S3DestinationSyncRequest.json"
-      ],
-      "format": "uri",
-      "readOnly": true,
-      "type": "string"
-     },
-     "destinations": {
-      "items": {
-       "$ref": "#/components/schemas/S3Destination"
-      },
-      "type": [
-       "array",
-       "null"
-      ]
-     }
-    },
-    "required": [
-     "destinations"
-    ],
-    "type": "object"
-   },
-   "S3DestinationUsage": {
-    "additionalProperties": false,
-    "properties": {
-     "$schema": {
-      "description": "A URL to the JSON Schema for this object.",
-      "examples": [
-       "http://localhost:13552/api/schemas/S3DestinationUsage.json"
-      ],
-      "format": "uri",
-      "readOnly": true,
-      "type": "string"
-     },
-     "inUse": {
-      "type": "boolean"
-     }
-    },
-    "required": [
-     "inUse"
-    ],
     "type": "object"
    },
    "SELinuxContext": {
@@ -40115,6 +40476,10 @@
      "environmentId": {
       "type": "string"
      },
+     "installCommand": {
+      "description": "Command that starts the interactive agent installer",
+      "type": "string"
+     },
      "mtls": {
       "$ref": "#/components/schemas/DeploymentSnippetMTLS",
       "description": "Optional Arcane-generated mTLS deployment assets for agents"
@@ -40125,6 +40490,7 @@
      "agent",
      "dockerRun",
      "dockerCompose",
+     "installCommand",
      "enrollmentToken"
     ],
     "type": "object"
@@ -41129,6 +41495,11 @@
       "format": "int64",
       "type": "integer"
      },
+     "updateInfo": {
+      "$ref": "#/components/schemas/ProjectUpdateInfo",
+      "description": "Image update status of the stack's services, from this environment's stored update checks",
+      "readOnly": true
+     },
      "updatedAt": {
       "format": "date-time",
       "type": "string"
@@ -41895,6 +42266,34 @@
     },
     "type": "object"
    },
+   "TOTPEnrollment": {
+    "additionalProperties": false,
+    "properties": {
+     "ceremonyId": {
+      "type": "string"
+     },
+     "expiresAt": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "qrCode": {
+      "contentEncoding": "base64",
+      "description": "PNG image of the QR code for the secret",
+      "type": "string"
+     },
+     "secret": {
+      "description": "Secret to type into an authenticator app",
+      "type": "string"
+     }
+    },
+    "required": [
+     "expiresAt",
+     "ceremonyId",
+     "secret",
+     "qrCode"
+    ],
+    "type": "object"
+   },
    "TablePreferences": {
     "additionalProperties": false,
     "properties": {
@@ -42582,6 +42981,52 @@
     "required": [
      "latest",
      "versions"
+    ],
+    "type": "object"
+   },
+   "TotpEnrollmentFinishBody": {
+    "additionalProperties": false,
+    "properties": {
+     "$schema": {
+      "description": "A URL to the JSON Schema for this object.",
+      "examples": [
+       "http://localhost:13552/api/schemas/TotpEnrollmentFinishBody.json"
+      ],
+      "format": "uri",
+      "readOnly": true,
+      "type": "string"
+     },
+     "ceremonyId": {
+      "type": "string"
+     },
+     "code": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "ceremonyId",
+     "code"
+    ],
+    "type": "object"
+   },
+   "TotpReauthBody": {
+    "additionalProperties": false,
+    "properties": {
+     "$schema": {
+      "description": "A URL to the JSON Schema for this object.",
+      "examples": [
+       "http://localhost:13552/api/schemas/TotpReauthBody.json"
+      ],
+      "format": "uri",
+      "readOnly": true,
+      "type": "string"
+     },
+     "code": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "code"
     ],
     "type": "object"
    },
@@ -44182,6 +44627,17 @@
       "description": "Display name of the group",
       "type": "string"
      },
+     "roleAssignments": {
+      "description": "Role assignments every member inherits from the group",
+      "items": {
+       "$ref": "#/components/schemas/RoleAssignmentSummary"
+      },
+      "readOnly": true,
+      "type": [
+       "array",
+       "null"
+      ]
+     },
      "source": {
       "description": "How the membership was created",
       "enum": [
@@ -44196,7 +44652,8 @@
     "required": [
      "id",
      "name",
-     "source"
+     "source",
+     "roleAssignments"
     ],
     "type": "object"
    },
@@ -44385,6 +44842,16 @@
      "oledMode": {
       "description": "Use true-black backgrounds in dark mode",
       "type": "boolean"
+     },
+     "rowActionsStyle": {
+      "description": "How the actions of a hovered table row look",
+      "enum": [
+       "floating",
+       "compact",
+       "plain",
+       "edge"
+      ],
+      "type": "string"
      },
      "sidebarLayout": {
       "$ref": "#/components/schemas/SidebarLayout",
@@ -46128,7 +46595,7 @@
  "info": {
   "description": "Modern Docker Management, Designed for Everyone",
   "title": "Arcane API",
-  "version": "3.5.1"
+  "version": "3.6.0"
  },
  "openapi": "3.1.0",
  "paths": {
@@ -46378,6 +46845,47 @@
     },
     "security": [],
     "summary": "Enroll an agent",
+    "tags": [
+     "Enrollment"
+    ]
+   }
+  },
+  "/agents/install.sh": {
+   "get": {
+    "description": "Interactive shell script that installs the agent as a systemd service, with Docker Compose or with docker run",
+    "operationId": "get-agent-install-script",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "contentEncoding": "base64",
+         "type": "string"
+        }
+       }
+      },
+      "description": "OK",
+      "headers": {
+       "Content-Type": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorModel"
+        }
+       }
+      },
+      "description": "Error"
+     }
+    },
+    "security": [],
+    "summary": "Get the agent install script",
     "tags": [
      "Enrollment"
     ]
@@ -49569,7 +50077,7 @@
   },
   "/agents/{id}/deployment": {
    "post": {
-    "description": "Mint a single-use enrollment token for the environment and return Docker run and compose snippets that use it",
+    "description": "Mint a single-use enrollment token for the environment and return the Docker run, compose and installer snippets that use it",
     "operationId": "getDeploymentSnippets",
     "parameters": [
      {
@@ -50036,12 +50544,12 @@
       }
      },
      {
-      "description": "Filter by direction (deploy, backup, or bidirectional)",
+      "description": "Filter by direction (deploy, backup, bidirectional, or discover)",
       "explode": false,
       "in": "query",
       "name": "mode",
       "schema": {
-       "description": "Filter by direction (deploy, backup, or bidirectional)",
+       "description": "Filter by direction (deploy, backup, bidirectional, or discover)",
        "type": "string"
       }
      },
@@ -50052,6 +50560,16 @@
       "name": "projectId",
       "schema": {
        "description": "Filter by linked project ID",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Filter by parent discovery sync ID",
+      "explode": false,
+      "in": "query",
+      "name": "parentSyncId",
+      "schema": {
+       "description": "Filter by parent discovery sync ID",
        "type": "string"
       }
      },
@@ -53146,6 +53664,77 @@
    }
   },
   "/agents/{id}/images/{name}/tag": {
+   "delete": {
+    "description": "Remove one repository tag from an image. The last tag cannot be removed",
+    "operationId": "untag-image",
+    "parameters": [
+     {
+      "description": "Environment ID",
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "description": "Environment ID",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Full image ID",
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "description": "Full image ID",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Tag to remove, exactly as listed in the image's repoTags",
+      "explode": false,
+      "in": "query",
+      "name": "reference",
+      "required": true,
+      "schema": {
+       "description": "Tag to remove, exactly as listed in the image's repoTags",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ApiResponseMessageResponse"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorModel"
+        }
+       }
+      },
+      "description": "Error"
+     }
+    },
+    "security": [
+     {
+      "BearerAuth": []
+     },
+     {
+      "ApiKeyAuth": []
+     }
+    ],
+    "summary": "Untag image",
+    "tags": [
+     "Images"
+    ]
+   },
    "post": {
     "description": "Add a repository tag to an image",
     "operationId": "tag-image",
@@ -70222,7 +70811,7 @@
       "BearerAuth": []
      }
     ],
-    "summary": "Get passkey MFA status",
+    "summary": "Get MFA status",
     "tags": [
      "Auth",
      "MFA"
@@ -70268,7 +70857,7 @@
       "BearerAuth": []
      }
     ],
-    "summary": "Disable passkey MFA",
+    "summary": "Disable MFA",
     "tags": [
      "Auth",
      "MFA"
@@ -70314,7 +70903,7 @@
       "BearerAuth": []
      }
     ],
-    "summary": "Enable passkey MFA",
+    "summary": "Enable MFA",
     "tags": [
      "Auth",
      "MFA"
@@ -70375,6 +70964,193 @@
      }
     ],
     "summary": "Regenerate MFA recovery codes",
+    "tags": [
+     "Auth",
+     "MFA"
+    ]
+   }
+  },
+  "/auth/me/mfa/totp": {
+   "delete": {
+    "operationId": "remove-totp",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "X-Step-Up-Token",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ApiResponseMessageResponse"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorModel"
+        }
+       }
+      },
+      "description": "Error"
+     }
+    },
+    "security": [
+     {
+      "BearerAuth": []
+     }
+    ],
+    "summary": "Remove the authenticator app",
+    "tags": [
+     "Auth",
+     "MFA"
+    ]
+   }
+  },
+  "/auth/me/mfa/totp/begin": {
+   "post": {
+    "operationId": "begin-totp-enrollment",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "X-Step-Up-Token",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ApiResponseTOTPEnrollment"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorModel"
+        }
+       }
+      },
+      "description": "Error"
+     }
+    },
+    "security": [
+     {
+      "BearerAuth": []
+     }
+    ],
+    "summary": "Begin authenticator app setup",
+    "tags": [
+     "Auth",
+     "MFA"
+    ]
+   }
+  },
+  "/auth/me/mfa/totp/finish": {
+   "post": {
+    "description": "Save the authenticator app and turn on MFA; returns recovery codes when MFA was off",
+    "operationId": "finish-totp-enrollment",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TotpEnrollmentFinishBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ApiResponseRecoveryCodesResponse"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorModel"
+        }
+       }
+      },
+      "description": "Error"
+     }
+    },
+    "security": [
+     {
+      "BearerAuth": []
+     }
+    ],
+    "summary": "Finish authenticator app setup",
+    "tags": [
+     "Auth",
+     "MFA"
+    ]
+   }
+  },
+  "/auth/me/mfa/totp/reauth": {
+   "post": {
+    "operationId": "totp-step-up",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TotpReauthBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ApiResponseStepUpGrant"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorModel"
+        }
+       }
+      },
+      "description": "Error"
+     }
+    },
+    "security": [
+     {
+      "BearerAuth": []
+     }
+    ],
+    "summary": "Reauthenticate with an authenticator app code",
     "tags": [
      "Auth",
      "MFA"
@@ -70996,6 +71772,58 @@
     },
     "security": [],
     "summary": "Use an MFA recovery code",
+    "tags": [
+     "Auth",
+     "MFA"
+    ]
+   }
+  },
+  "/auth/mfa/totp": {
+   "post": {
+    "description": "Validate an authenticator app code for a pending MFA transaction and create the authenticated session",
+    "operationId": "finish-totp-mfa",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RecoveryBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ApiResponseAuthenticationResponse"
+        }
+       }
+      },
+      "description": "OK",
+      "headers": {
+       "Set-Cookie": {
+        "schema": {
+         "description": "Session cookie",
+         "type": "string"
+        }
+       }
+      }
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorModel"
+        }
+       }
+      },
+      "description": "Error"
+     }
+    },
+    "security": [],
+    "summary": "Use an authenticator app code",
     "tags": [
      "Auth",
      "MFA"
@@ -72095,7 +72923,7 @@
   },
   "/backups/s3": {
    "get": {
-    "description": "List saved S3-compatible backup destinations with search, sorting, and pagination",
+    "description": "List saved backup destinations with search, sorting, and pagination",
     "operationId": "list-s3-destinations",
     "parameters": [
      {
@@ -72159,7 +72987,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/PaginatedS3Destination"
+         "$ref": "#/components/schemas/PaginatedRemoteDestination"
         }
        }
       },
@@ -72184,7 +73012,7 @@
       "ApiKeyAuth": []
      }
     ],
-    "summary": "List S3 destinations",
+    "summary": "List remote destinations",
     "tags": [
      "S3 Destinations"
     ]
@@ -72195,7 +73023,7 @@
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/S3Destination"
+        "$ref": "#/components/schemas/RemoteDestination"
        }
       }
      },
@@ -72206,7 +73034,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/S3Destination"
+         "$ref": "#/components/schemas/RemoteDestination"
         }
        }
       },
@@ -72231,7 +73059,57 @@
       "ApiKeyAuth": []
      }
     ],
-    "summary": "Create S3 destination",
+    "summary": "Create remote destination",
+    "tags": [
+     "S3 Destinations"
+    ]
+   }
+  },
+  "/backups/s3/authorize": {
+   "post": {
+    "description": "Start a Google sign-in and return the code to enter on the Google page, or finish it with the returned device code and get the secret for the destination",
+    "operationId": "authorize-s3-destination",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RemoteDestinationAuthorizationRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/RemoteDestinationAuthorization"
+        }
+       }
+      },
+      "description": "OK"
+     },
+     "default": {
+      "content": {
+       "application/problem+json": {
+        "schema": {
+         "$ref": "#/components/schemas/ErrorModel"
+        }
+       }
+      },
+      "description": "Error"
+     }
+    },
+    "security": [
+     {
+      "BearerAuth": []
+     },
+     {
+      "ApiKeyAuth": []
+     }
+    ],
+    "summary": "Sign in to Google Drive",
     "tags": [
      "S3 Destinations"
     ]
@@ -72239,7 +73117,7 @@
   },
   "/backups/s3/options": {
    "get": {
-    "description": "List saved S3-compatible destinations for backup configuration selectors",
+    "description": "List saved remote destinations for backup configuration selectors",
     "operationId": "list-all-s3-destinations",
     "responses": {
      "200": {
@@ -72247,7 +73125,7 @@
        "application/json": {
         "schema": {
          "items": {
-          "$ref": "#/components/schemas/S3Destination"
+          "$ref": "#/components/schemas/RemoteDestination"
          },
          "type": [
           "array",
@@ -72277,7 +73155,7 @@
       "ApiKeyAuth": []
      }
     ],
-    "summary": "List all S3 destination options",
+    "summary": "List all remote destination options",
     "tags": [
      "S3 Destinations"
     ]
@@ -72285,13 +73163,13 @@
   },
   "/backups/s3/sync": {
    "post": {
-    "description": "Synchronize manager-owned S3 destinations to an agent",
+    "description": "Synchronize manager-owned remote destinations to an agent",
     "operationId": "sync-s3-destinations",
     "requestBody": {
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/S3DestinationSyncRequest"
+        "$ref": "#/components/schemas/RemoteDestinationSyncRequest"
        }
       }
      },
@@ -72327,7 +73205,7 @@
       "ApiKeyAuth": []
      }
     ],
-    "summary": "Sync S3 destinations",
+    "summary": "Sync remote destinations",
     "tags": [
      "S3 Destinations"
     ]
@@ -72335,13 +73213,13 @@
   },
   "/backups/s3/test": {
    "post": {
-    "description": "Verify upload, download, and delete access before saving an S3 destination",
+    "description": "Verify upload, download, and delete access before saving a remote destination",
     "operationId": "test-s3-destination-configuration",
     "requestBody": {
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/S3Destination"
+        "$ref": "#/components/schemas/RemoteDestination"
        }
       }
      },
@@ -72352,7 +73230,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/ApiResponseMessageResponse"
+         "$ref": "#/components/schemas/ApiResponseRemoteDestinationTest"
         }
        }
       },
@@ -72377,7 +73255,7 @@
       "ApiKeyAuth": []
      }
     ],
-    "summary": "Test unsaved S3 destination configuration",
+    "summary": "Test unsaved remote destination configuration",
     "tags": [
      "S3 Destinations"
     ]
@@ -72388,22 +73266,22 @@
     "operationId": "delete-s3-destination",
     "parameters": [
      {
-      "description": "S3 destination ID",
+      "description": "Remote destination ID",
       "in": "path",
       "name": "id",
       "required": true,
       "schema": {
-       "description": "S3 destination ID",
+       "description": "Remote destination ID",
        "type": "string"
       }
      },
      {
-      "description": "Drop backup records for the destination, here and on remote environments, without contacting the bucket",
+      "description": "Drop backup records for the destination, here and on remote environments, without contacting the storage",
       "explode": false,
       "in": "query",
       "name": "localOnly",
       "schema": {
-       "description": "Drop backup records for the destination, here and on remote environments, without contacting the bucket",
+       "description": "Drop backup records for the destination, here and on remote environments, without contacting the storage",
        "type": "boolean"
       }
      }
@@ -72438,7 +73316,7 @@
       "ApiKeyAuth": []
      }
     ],
-    "summary": "Delete S3 destination",
+    "summary": "Delete remote destination",
     "tags": [
      "S3 Destinations"
     ]
@@ -72447,12 +73325,12 @@
     "operationId": "get-s3-destination",
     "parameters": [
      {
-      "description": "S3 destination ID",
+      "description": "Remote destination ID",
       "in": "path",
       "name": "id",
       "required": true,
       "schema": {
-       "description": "S3 destination ID",
+       "description": "Remote destination ID",
        "type": "string"
       }
      }
@@ -72462,7 +73340,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/ApiResponseS3Destination"
+         "$ref": "#/components/schemas/ApiResponseRemoteDestination"
         }
        }
       },
@@ -72487,7 +73365,7 @@
       "ApiKeyAuth": []
      }
     ],
-    "summary": "Get S3 destination",
+    "summary": "Get remote destination",
     "tags": [
      "S3 Destinations"
     ]
@@ -72496,12 +73374,12 @@
     "operationId": "update-s3-destination",
     "parameters": [
      {
-      "description": "S3 destination ID",
+      "description": "Remote destination ID",
       "in": "path",
       "name": "id",
       "required": true,
       "schema": {
-       "description": "S3 destination ID",
+       "description": "Remote destination ID",
        "type": "string"
       }
      }
@@ -72510,7 +73388,7 @@
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/S3Destination"
+        "$ref": "#/components/schemas/RemoteDestination"
        }
       }
      },
@@ -72521,7 +73399,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/S3Destination"
+         "$ref": "#/components/schemas/RemoteDestination"
         }
        }
       },
@@ -72546,33 +73424,33 @@
       "ApiKeyAuth": []
      }
     ],
-    "summary": "Update S3 destination",
+    "summary": "Update remote destination",
     "tags": [
      "S3 Destinations"
     ]
    },
    "post": {
-    "description": "Verify upload, download, and delete access using the saved or supplied S3 destination configuration",
+    "description": "Verify upload, download, and delete access using the saved or supplied remote destination configuration",
     "operationId": "s3-destination-action",
     "parameters": [
      {
-      "description": "S3 destination ID",
+      "description": "Remote destination ID",
       "in": "path",
       "name": "id",
       "required": true,
       "schema": {
-       "description": "S3 destination ID",
+       "description": "Remote destination ID",
        "type": "string"
       }
      },
      {
-      "description": "S3 destination action",
+      "description": "Remote destination action",
       "explode": false,
       "in": "query",
       "name": "action",
       "required": true,
       "schema": {
-       "description": "S3 destination action",
+       "description": "Remote destination action",
        "enum": [
         "test"
        ],
@@ -72584,7 +73462,7 @@
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/S3Destination"
+        "$ref": "#/components/schemas/RemoteDestination"
        }
       }
      }
@@ -72594,7 +73472,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/ApiResponseMessageResponse"
+         "$ref": "#/components/schemas/ApiResponseRemoteDestinationTest"
         }
        }
       },
@@ -72619,7 +73497,7 @@
       "ApiKeyAuth": []
      }
     ],
-    "summary": "Test S3 destination",
+    "summary": "Test remote destination",
     "tags": [
      "S3 Destinations"
     ]
@@ -72631,12 +73509,12 @@
     "operationId": "get-s3-destination-usage",
     "parameters": [
      {
-      "description": "S3 destination ID",
+      "description": "Remote destination ID",
       "in": "path",
       "name": "id",
       "required": true,
       "schema": {
-       "description": "S3 destination ID",
+       "description": "Remote destination ID",
        "type": "string"
       }
      }
@@ -72646,7 +73524,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/S3DestinationUsage"
+         "$ref": "#/components/schemas/RemoteDestinationUsage"
         }
        }
       },
@@ -72671,7 +73549,7 @@
       "ApiKeyAuth": []
      }
     ],
-    "summary": "Check S3 destination references",
+    "summary": "Check remote destination references",
     "tags": [
      "S3 Destinations"
     ]

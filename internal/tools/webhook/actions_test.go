@@ -127,10 +127,10 @@ func TestConfirmNotes(t *testing.T) {
 		args map[string]any
 		want []string
 	}{
-		{webhook.ActionTrigger, map[string]any{"token": "arc_wh_0123456789"}, []string{"does not show", "project down removes its containers", "recreates containers", "every pending image update", "GitOps sync can redeploy", "tokenPrefix"}},
+		{webhook.ActionTrigger, map[string]any{"token": "arc_wh_0123456789"}, []string{"does not show", "project down removes its containers", "recreates containers", "every pending image update", "GitOps sync can redeploy", "delete projects when it is a discovery sync with discoverPrune on", "tokenPrefix"}},
 		{webhook.ActionDelete, map[string]any{"webhookId": "w"}, []string{"stops working at once", "404", "new token"}},
 		{webhook.ActionCreate, map[string]any{"targetType": "project", "targetMode": "all"}, []string{"all the projects or GitOps syncs of the environment", "added later included", "no other credential"}},
-		{webhook.ActionUpdate, map[string]any{"webhookId": "w", "targetMode": "repository"}, []string{"all the syncs of the repository", "added later included"}},
+		{webhook.ActionUpdate, map[string]any{"webhookId": "w", "targetMode": "repository"}, []string{"all the syncs of the repository", "added later included", "discoverPrune on also deletes the projects"}},
 		{webhook.ActionUpdate, map[string]any{"webhookId": "w", "repositoryId": "r"}, []string{"all the syncs of the repository", "added later included"}},
 	}
 	for _, c := range cases {
@@ -238,8 +238,8 @@ func TestParamNotes_ArcaneV341(t *testing.T) {
 		{webhook.ActionCreate, "actionType", []string{"image-updates:apply for a container update", "image-updates:check and image-updates:apply for a project update", "projects:deploy for a project up or redeploy", "opt-outs ignored", "honoring the auto-update opt-outs", "Left out, update for a container or project"}, []string{"image-updates:check for container update", "projects:update, projects:deploy"}},
 		{webhook.ActionCreate, "targetId", []string{"400 target container not found", "current full ID", "`project.transfer`", "one with several resourceIds does not", "leave it out"}, []string{"Arcane does not check these at creation"}},
 		{webhook.ActionCreate, "name", []string{"1 to 255", "left out, Arcane answers 400", "422 body.name: expected length >= 1"}, []string{"before the length is checked", "500"}},
-		{webhook.ActionCreate, "targetMode", []string{"later ones included", "confirm=true", "Defaults to selected"}, nil},
-		{webhook.ActionCreate, "resourceIds", []string{"Project IDs are not checked", "an unknown GitOps sync is refused"}, nil},
+		{webhook.ActionCreate, "targetMode", []string{"later ones included", "confirm=true", "leave out the ones a discovery sync made (Arcane v3.6.0 or later)", "Defaults to selected"}, nil},
+		{webhook.ActionCreate, "resourceIds", []string{"one of the syncs it made can be named", "Project IDs are not checked", "an unknown GitOps sync is refused"}, nil},
 		{webhook.ActionCreate, "changedFilesOnly", []string{"changed none of the files it manages", "Only for targetType gitops"}, nil},
 		{webhook.ActionCreate, "repositoryId", []string{"`git_repository.list`", "404 git repository not found", "Only for targetType gitops"}, nil},
 		{webhook.ActionCreate, "targetType", []string{"400 invalid target type"}, nil},

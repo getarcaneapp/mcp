@@ -56,6 +56,9 @@ const (
 	// has at most one tag, and RemoveImage keeps an image with a rollback
 	// or rebuild-hold tag. Arcane v3.3.1 has no pruneAfterUpdating.
 	pruneAfterUpdateNote = " With the pruneAfterUpdating setting on (off by default, since Arcane v3.4.0), the image each recreated container ran before is removed once its replacement runs on another one, its only tag included, unless another container uses it, it has several tags or a rollback or rebuild-hold tag Arcane set, or the caller lacks images:delete. A removal that fails is only logged."
+	// statusNote: ProjectStatus of project/children/listing/service.go at
+	// v3.6.0 (#6102), run live by TestProjects_OneShot.
+	statusNote = " status is running when every service runs and partially running when only some do. Since Arcane v3.6.0 it is also running when the only services that do not run ended with exit code 0 and others wait for them with depends_on condition service_completed_successfully, as for a migration job. runningCount still leaves those out, so it is lower than serviceCount. An older Arcane calls such a project partially running."
 	// oneShotNote: pkg/projects/cmds.go ComposeUp and waitForServices
 	// (v3.5.1, #5943), which deployProject and UpdateProjectServices share.
 	oneShotNote     = " A service that ends with exit code 0, such as a one-shot job, does not fail the call since Arcane v3.5.1 (an older Arcane reports a failed deploy). One that ends with another code, or turns unhealthy, does, but Arcane looks half a second after the start and again only while a container is still starting: project.runtime shows one that fails later."
@@ -83,7 +86,7 @@ var overlay = toolutil.Overlay{
 	},
 	ActionList: {
 		Rendering:      toolutil.RenderHint{Columns: []string{"id", "name", "status", "runningCount", "serviceCount", "updatedAt"}, Empty: "No projects match. If search, status, updates, tags, label or name was set, drop it to widen the list. Archived projects appear only with archived=true or archived=all. Otherwise this environment has no projects, and `project.create` makes one."},
-		Usage:          "Paginated projects (stacks) with id, status, serviceCount and runningCount. The id is the projectId every other project action needs. search matches name, path, status, directory and tag names. Filter with status (running,stopped,partially running), updates (has_update, up_to_date, error, unknown), tags (comma-separated, any match, names from project.tags), label, or name (exact project names, comma-separated, to resolve a known name to its projectId). Archived projects are hidden unless archived=true (only archived) or archived=all.",
+		Usage:          "Paginated projects (stacks) with id, status, serviceCount and runningCount. The id is the projectId every other project action needs. search matches name, path, status, directory and tag names. Filter with status (running,stopped,partially running), updates (has_update, up_to_date, error, unknown), tags (comma-separated, any match, names from project.tags), label, or name (exact project names, comma-separated, to resolve a known name to its projectId). Archived projects are hidden unless archived=true (only archived) or archived=all." + statusNote,
 		Aliases:        []string{"docker compose ls", "list stacks"},
 		RelatedActions: []string{ActionGet, ActionReferences, ActionCounts, ActionTags},
 		Example:        map[string]any{"search": "media", "status": "running"},
@@ -91,7 +94,7 @@ var overlay = toolutil.Overlay{
 	},
 	ActionGet: {
 		Rendering:      toolutil.RenderHint{KeyFields: []string{"id", "name", "status", "statusReason", "runningCount", "serviceCount", "path"}},
-		Usage:          "Summary of one project (projectId from project.list): status, live serviceCount/runningCount, tags, path, isArchived, hasBuildDirective, urls (the links of x-arcane.urls, each a url with an optional label since Arcane v3.2.0), GitOps origin and configurationError. It does not include the compose content or per-service state: use project.compose for the files, the parsed service configs and the Compose jobs, project.runtime for each service's container.",
+		Usage:          "Summary of one project (projectId from project.list): status, live serviceCount/runningCount, tags, path, isArchived, hasBuildDirective, urls (the links of x-arcane.urls, each a url with an optional label since Arcane v3.2.0), GitOps origin and configurationError. It does not include the compose content or per-service state: use project.compose for the files, the parsed service configs and the Compose jobs, project.runtime for each service's container." + statusNote,
 		RelatedActions: []string{ActionList, ActionCompose, ActionRuntime, ActionUpdates},
 		Params: map[string]toolutil.ParamNote{
 			"projectId": {Description: projectIDNote, Example: exampleProjectID},
@@ -288,7 +291,7 @@ var overlay = toolutil.Overlay{
 		NextSteps: []string{"With no updateInfo.lastCheckedAt, or an old one, run `updater.project_check` first. Apply an update with `project.lifecycle` with action updateservices for the services listed or `project.deploy` with action redeploy for the whole project."},
 	},
 	ActionCompose: {
-		Usage:          "Returns composeContent, envContent, overrideContent with overrideFileName, the selected composeFiles, include files, the parsed service configs and the Compose jobs (for project.job_run), and since Arcane v3.4.0 composeHash, a hash of the compose and override files as they are now. Read it before project.update, which replaces those contents: its expectedComposeHash takes the composeHash, which project.get does not return. Earlier contents are in project.revision_list.",
+		Usage:          "Returns composeContent, envContent, overrideContent with overrideFileName, the selected composeFiles, include files, the parsed service configs and the Compose jobs (for project.job_run, each with its pullPolicy since Arcane v3.6.0 when its pull_policy sets one), and since Arcane v3.4.0 composeHash, a hash of the compose and override files as they are now. Read it before project.update, which replaces those contents: its expectedComposeHash takes the composeHash, which project.get does not return. Earlier contents are in project.revision_list.",
 		Aliases:        []string{"docker-compose.yml", "compose file", "docker compose config"},
 		RelatedActions: []string{ActionUpdate, ActionRevisionList, ActionGet, ActionWorkspaceGet},
 		Params: map[string]toolutil.ParamNote{
@@ -363,7 +366,7 @@ var overlay = toolutil.Overlay{
 		NoNextSteps: "The answer is the project's tags after the change, which already shows its result.",
 	},
 	ActionRuntime: {
-		Usage:          "Live state of each service: runtimeServices lists name, image, status, health, ports, containerId and containerName, plus the project's status and runningCount. Use the containerId with container.* actions and the service names with project.lifecycle (action restart) or project.lifecycle (action updateservices).",
+		Usage:          "Live state of each service: runtimeServices lists name, image, status, health, ports, containerId and containerName, plus the project's status and runningCount. Use the containerId with container.* actions and the service names with project.lifecycle (action restart) or project.lifecycle (action updateservices)." + statusNote,
 		Aliases:        []string{"docker compose ps", "stack services"},
 		RelatedActions: []string{"container.get", ActionLogs, ActionLifecycle, ActionGet},
 		Params: map[string]toolutil.ParamNote{

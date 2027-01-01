@@ -44,7 +44,7 @@ Además del comportamiento de cada paquete (asociación de argumentos, codificac
 
 ## La batería de extremo a extremo
 
-La batería de `test/e2e` (etiqueta de compilación `e2e`) se ejecuta contra un entorno Docker Compose desechable de instancias reales de Arcane **v3.5.1**. Nada de ella toca el daemon Docker del equipo: cada instancia de Arcane gestiona un daemon Docker-in-Docker propio del entorno.
+La batería de `test/e2e` (etiqueta de compilación `e2e`) se ejecuta contra un entorno Docker Compose desechable de instancias reales de Arcane **v3.6.0**. Nada de ella toca el daemon Docker del equipo: cada instancia de Arcane gestiona un daemon Docker-in-Docker propio del entorno.
 
 ### El entorno
 
@@ -74,10 +74,10 @@ Los escenarios se escriben una sola vez sobre `internal/surfacecall`, que maneja
 Cada acción que llama un escenario queda anotada, por superficie, en `test/e2e/.ledger.json`. Tras la batería, `make test-e2e` ejecuta `go run ./cmd/audit_e2e_gaps`, que compara ese registro con el catálogo:
 
 ```text
-e2e coverage: N/551 actions on all three surfaces, P partial, U untestable (listed), M not exercised
+e2e coverage: N/559 actions on all three surfaces, P partial, U untestable (listed), M not exercised
 ```
 
-Una acción cuenta como cubierta cuando al menos una llamada ha tenido éxito en **cada una** de las tres superficies. Una acción que el entorno no pudiera ejercitar figuraría con su motivo en `test/e2e/untested.yaml`, que hoy está vacío, y la auditoría la aceptaría. Cualquier otra acción parcial o sin ejercitar se notifica, y la orden termina con código 1. `go run ./cmd/audit_e2e_gaps -list` muestra el estado de cada acción.
+Una acción cuenta como cubierta cuando al menos una llamada ha tenido éxito en **cada una** de las tres superficies. Una acción que el entorno no puede ejercitar figura con su motivo en `test/e2e/untested.yaml`, y la auditoría la acepta. Hoy hay una, `s3_destination.authorize`, que necesita una cuenta de Google para funcionar. Cualquier otra acción parcial o sin ejercitar se notifica, y la orden termina con código 1. `go run ./cmd/audit_e2e_gaps -list` muestra el estado de cada acción.
 
 ### El registro de cobertura
 

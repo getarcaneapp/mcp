@@ -37,13 +37,14 @@ var publicOperations = map[string]toolutil.CredentialRule{
 	// The readiness probe, an operation of the document since v3.
 	"health-ready": toolutil.PublicRoute,
 	// Logins: the credential is in the body (password, refresh token, code,
-	// passkey assertion, MFA challenge).
+	// passkey assertion, MFA challenge, authenticator app code).
 	"login":                          toolutil.PublicRoute,
 	"refresh-token":                  toolutil.PublicRoute,
 	"logout":                         toolutil.PublicRoute, // auth.logout's handler sends its session itself
 	"begin-passkey-mfa":              toolutil.PublicRoute,
 	"finish-passkey-mfa":             toolutil.PublicRoute,
 	"use-passkey-recovery-code":      toolutil.PublicRoute,
+	"finish-totp-mfa":                toolutil.PublicRoute,
 	"get-passkey-login-availability": toolutil.PublicRoute,
 	"begin-passkey-login":            toolutil.PublicRoute,
 	"finish-passkey-login":           toolutil.PublicRoute,
@@ -59,6 +60,9 @@ var publicOperations = map[string]toolutil.CredentialRule{
 	// the operator's key would travel for nothing, and a 401 is about the
 	// token the caller passed, which the public-route hint says.
 	"enroll-agent": toolutil.PublicRoute,
+	// The agent installer (Arcane v3.6.0): a script embedded in Arcane, the
+	// same for everybody.
+	"get-agent-install-script": toolutil.PublicRoute,
 	// The SCIM 2.0 protocol (Arcane v3.5.0), allowlisted (no action): Arcane
 	// takes only the SCIM token there and refuses every user credential, so
 	// were one served, the operator's key would travel for nothing.

@@ -132,6 +132,26 @@ func TestUsage_ArcaneV321(t *testing.T) {
 	}
 }
 
+// TestTexts_ArcaneV360: since Arcane v3.6.0 an Arcane that runs as a plain
+// binary upgrades itself too (#6063, children/upgrade/standalone.go). The
+// estate runs containers only, so this is from the source.
+func TestTexts_ArcaneV360(t *testing.T) {
+	for _, c := range []usageCase{
+		{system.ActionUpgradeCheck, []string{"since Arcane v3.6.0, that it runs as a plain binary it can replace", "or not in a container before v3.6.0 (arcane is not running in a Docker container)", "that the user running Arcane cannot write to"}, nil},
+		{system.ActionUpgrade, []string{"Since Arcane v3.6.0 an Arcane that runs as a plain binary, not in a container, needs no Docker for it", "checks its SHA-256", "in a container the image is pulled again", "A plain binary Arcane cannot replace answers 409 with the reason"}, []string{"Arcane not running in a container answers 500"}},
+		{system.ActionUpgradeJobStart, []string{"since Arcane v3.6.0 only when it runs in a container"}, nil},
+	} {
+		c.check(t)
+	}
+	upgrade := spec(t, system.ActionUpgrade)
+	if note := upgrade.ConfirmNoteFor(map[string]any{}); !strings.Contains(note, "its binary, when Arcane runs outside a container") {
+		t.Errorf("system.upgrade ConfirmNoteFor = %q", note)
+	}
+	if note := upgrade.ParamNotes["targetVersion"].Description; !strings.Contains(note, "or as a plain binary (since v3.6.0)") {
+		t.Errorf("system.upgrade targetVersion note = %q", note)
+	}
+}
+
 // The confirmation question of system.prune_all says that on Podman a
 // buildCache prune removes untagged images too (Arcane v3.5.1, #5870),
 // whatever the call says of images.

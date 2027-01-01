@@ -98,6 +98,29 @@ func TestUsage_V321Notes(t *testing.T) {
 	}
 }
 
+// TestTexts_ArcaneV360 holds the notes to what Arcane v3.6.0 added: the
+// installer and the command that runs it (#6057, enrollment/install.sh), and
+// destinations other than S3, which an agent older than v3.6.0 does not get
+// (#6049).
+func TestTexts_ArcaneV360(t *testing.T) {
+	for id, wants := range map[string][]string{
+		environment.ActionDeploymentSnippets: {"Since Arcane v3.6.0 installCommand is a third way", "runs it with sudo and the token on the agent's host", "installCommand adds --manager-url", "--mtls in its installCommand"},
+		environment.ActionInstallScriptGet:   {"It installs nothing itself", "holds no token", "--method systemd, compose or run installs without questions", "which can be newer than this manager, unless ARCANE_VERSION names one", "Needs Arcane v3.6.0 or later"},
+		environment.ActionSync:               {"since Arcane v3.6.0, SFTP and Google Drive, which an agent older than v3.6.0 does not get"},
+		environment.ActionPair:               {"remote backup destinations"},
+	} {
+		s := spec(t, id)
+		for _, want := range wants {
+			if !strings.Contains(s.Usage, want) {
+				t.Errorf("%s usage lacks %q: %s", id, want, s.Usage)
+			}
+		}
+		if text := s.Usage + s.NoNextSteps; strings.Contains(text, "S3 destinations") {
+			t.Errorf("%s still names only S3 destinations: %s", id, text)
+		}
+	}
+}
+
 // releaseNotes of environment.version goes out as the query parameter, and
 // left out it is not sent, which Arcane reads as true (environment/handler.go
 // GetVersion at v3.5.1). The estate has no release to show it with.

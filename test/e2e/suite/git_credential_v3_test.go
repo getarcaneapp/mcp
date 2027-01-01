@@ -336,12 +336,10 @@ func gitcredBinding(t *T, id, host string) string {
 	bound := map[string]any{"id": repoID}
 	gitcredRefused(t, "git_repository.update", bound, true, []gitcredCase{
 		{map[string]any{"token": "u3"}, "choose a saved credential or inline authentication, not both"},
-	})
-	gitcredRefused(t, "git_repository.update", bound, false, []gitcredCase{
 		{map[string]any{"url": "https://other.example.com/acme/stacks.git"}, mismatch},
 	})
 	moved := "https://" + host + "/acme/moved.git"
-	if upd := t.Must("git_repository.update", map[string]any{"id": repoID, "url": moved}); Str(upd, "url") != moved || Str(upd, "credentialId") != id {
+	if upd := t.MustConfirm("git_repository.update", map[string]any{"id": repoID, "url": moved}); Str(upd, "url") != moved || Str(upd, "credentialId") != id {
 		t.Fatalf("git_repository.update of a bound repository's url = %v", upd)
 	}
 	return repoID

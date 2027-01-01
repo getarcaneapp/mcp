@@ -134,6 +134,8 @@ Routes that return a file — log downloads, Compose and template files, mTLS bu
 | Binary, within the cap | The same metadata plus an MCP **embedded resource** (`arcane://download/<filename>`) carrying the bytes, base64-encoded |
 | Binary, over the cap | Metadata only, with a note to raise `ARCANE_MCP_MAX_DOWNLOAD_BYTES` |
 
+The QR code of `passkey.totp_registration_begin` comes the same way, as an embedded PNG (`arcane://download/authenticator-qr.png`).
+
 Text over the cap is truncated at `ARCANE_MCP_MAX_DOWNLOAD_BYTES` (4 MiB by default) and says so. Raise the limit for large backups, keeping in mind that everything returned lands in the model's context.
 
 ## Uploads

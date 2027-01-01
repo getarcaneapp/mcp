@@ -405,6 +405,7 @@ keep   /items/*/includeFiles/*/relativePath
 keep   /items/*/jobs/*/image
 keep   /items/*/jobs/*/name
 keep   /items/*/jobs/*/profiles/*
+keep   /items/*/jobs/*/pullPolicy
 keep   /items/*/jobs/*/schedules/*/cron
 keep   /items/*/jobs/*/schedules/*/timezone
 keep   /items/*/lastSyncCommit
@@ -1032,6 +1033,7 @@ keep   /environments/*/data/includeFiles/*/relativePath
 keep   /environments/*/data/jobs/*/image
 keep   /environments/*/data/jobs/*/name
 keep   /environments/*/data/jobs/*/profiles/*
+keep   /environments/*/data/jobs/*/pullPolicy
 keep   /environments/*/data/jobs/*/schedules/*/cron
 keep   /environments/*/data/jobs/*/schedules/*/timezone
 keep   /environments/*/data/lastSyncCommit
@@ -1575,6 +1577,7 @@ keep   /includeFiles/*/relativePath
 keep   /jobs/*/image
 keep   /jobs/*/name
 keep   /jobs/*/profiles/*
+keep   /jobs/*/pullPolicy
 keep   /jobs/*/schedules/*/cron
 keep   /jobs/*/schedules/*/timezone
 keep   /lastSyncCommit

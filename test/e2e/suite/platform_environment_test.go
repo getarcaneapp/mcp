@@ -52,8 +52,8 @@ func TestPlatform_EnvironmentAgent(t *testing.T) {
 }
 
 // ev3SyncAndClear syncs the agent environment envID (the manager's
-// registries, S3 destinations and git repositories, pushed as an activity
-// of the environment), then clears this environment's (and only this
+// registries, remote destinations and git repositories, pushed as an
+// activity of the environment), then clears this environment's (and only this
 // environment's) activity history.
 func ev3SyncAndClear(t *T, envID string) {
 	t.Helper()

@@ -178,7 +178,7 @@ func TestV330Actions_Classes(t *testing.T) {
 		{backup.ActionRecoveryKeyVerify, "refused with 409 while another system backup operation"},
 		{backup.ActionRecoveryKeyVerify, "Global admin only."},
 		{backup.ActionStorageStats, "The figures are those of the last refresh"},
-		{backup.ActionStorageStats, "Repositories of a deleted S3 destination or of another Arcane instance are left out."},
+		{backup.ActionStorageStats, "Repositories of a deleted remote destination or of another Arcane instance are left out."},
 		{backup.ActionStorageStatsRefresh, "Nothing is deleted."},
 		{backup.ActionStorageStatsRefresh, "within 30 seconds of the last refresh"},
 		{backup.ActionStorageStatsRefresh, "A repository a running backup holds is skipped"},
@@ -200,7 +200,7 @@ func TestConfirmNotes(t *testing.T) {
 		want []string
 	}{
 		{backup.ActionRestore, map[string]any{"backupId": "system-1", "action": "restore"}, []string{"replaces its data directory with the backup's", "only for a backup taken before Arcane v3.2.0", "restorefiles overwrites", "safety backup is taken first"}},
-		{backup.ActionDelete, map[string]any{"backupId": "system-1"}, []string{"local and S3 snapshots", "no longer be restored"}},
+		{backup.ActionDelete, map[string]any{"backupId": "system-1"}, []string{"local and remote snapshots", "no longer be restored"}},
 		{backup.ActionRecoveryKeySet, map[string]any{"recoveryKey": "k"}, []string{"re-keyed to this key", "open only with it"}},
 	} {
 		note := lookup(t, c.id).ConfirmNoteFor(c.args)
@@ -243,7 +243,7 @@ func TestUsage_V321Facts(t *testing.T) {
 		{backup.ActionBrowseFiles, "covers Arcane only"},
 		// ListSnapshotFiles (internal/backup/service.go:516-570 at v3.5.1).
 		{backup.ActionBrowseFiles, "A path that is not in the backup or is a file fails with 404 (400 on an Arcane older than v3.5.1)"},
-		{backup.ActionUploadToS3, "Since Arcane v3.5.1 a destination that cannot be reached fails with 502, and one that does not answer within 30 seconds with 504"},
+		{backup.ActionUploadToS3, "Since Arcane v3.5.1 a destination that cannot be reached fails with 502, and an S3 one that does not answer within 30 seconds with 504"},
 		{backup.ActionRestore, "replaces its data directory"},
 		// a v3.2.x backup's staged swap preserves the project roots
 		// (stagedRestoreStages, children/snapshots/service.go:1204-1250).
@@ -294,7 +294,7 @@ func TestUsage_V321Facts(t *testing.T) {
 // TestV350Facts pins how the activity of a system backup ends
 // (remoteBackupSummary.outcome, system/children/backup/service.go:709-734 at
 // v3.5.0), that only a run of environment 0 is polled in backup.list, and
-// that the retention of a global project policy leaves the S3 copies while
+// that the retention of a global project policy leaves the remote copies while
 // s3Enabled is false.
 func TestV350Facts(t *testing.T) {
 	create := lookup(t, backup.ActionCreate)
@@ -310,7 +310,7 @@ func TestV350Facts(t *testing.T) {
 	if len(create.NextSteps) == 0 || !strings.HasPrefix(create.NextSteps[0], "When the selection includes environment 0, poll `backup.list`") {
 		t.Errorf("backup.create next steps = %q", create.NextSteps)
 	}
-	const retention = "While s3Enabled is false, the S3 copies stay"
+	const retention = "While s3Enabled is false, the remote copies stay"
 	if got := lookup(t, backup.ActionProjectConfigUpdate).ParamNotes["policies[].retentionCount"].Description; !strings.Contains(got, retention) {
 		t.Errorf("backup.project_config_update policies[].retentionCount note lacks %q: %s", retention, got)
 	}

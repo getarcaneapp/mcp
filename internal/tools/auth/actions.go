@@ -47,6 +47,10 @@ const (
 // gets 403 on every route but these, while API keys are not checked.
 const passwordChangeGate = "Arcane refuses a signed-in session of such an account every call but `auth.me`, `auth.bootstrap`, `role.permissions`, `auth.change_password` and `auth.logout`, with 403 password change required (API keys are not held back)."
 
+// loginPictureNote: since v3.6.0 every OIDC sign-in loads the provider's
+// picture (oidc/service.go SyncAvatar), as an LDAP sync does.
+const loginPictureNote = "For an account that signs in with OIDC, each sign-in whose provider sends a picture sets it again since Arcane v3.6.0."
+
 // Custom theme palettes (types.ThemePalette, validated by
 // user/helpers.go validateCustomThemes against types.SafeThemeColor): every
 // token is required and must be a hex color or one of six CSS color
@@ -124,6 +128,10 @@ func profileParams() map[string]toolutil.ParamNote {
 		"preferences.defaultLandingPage": {
 			Description: "Page the web UI opens after sign-in, a path such as /dashboard (the default), /containers or /projects. It must start with a single slash, else 400. The web UI opens /dashboard instead of a path that is not one of its top-level pages.",
 			Example:     "/containers",
+		},
+		"preferences.rowActionsStyle": {
+			Description: "How the action buttons of the table row under the pointer look in the web UI: floating, compact, plain or edge. Since Arcane v3.6.0. An older one ignores it.",
+			Example:     "compact",
 		},
 		"preferences.terminalShells": {
 			Description: "Shell the web UI last opened in each container terminal, which it offers again. Sending it replaces the whole stored map. More than 1000 entries, an empty key or value, a key over 512 characters or a value over 255 fails with 400.",
@@ -229,22 +237,24 @@ func logout(ctx context.Context, deps *toolutil.Deps, spec *toolutil.ActionSpec,
 // hints, narrative, and handlers for actions with behavior of their own.
 var overlay = toolutil.Overlay{
 	ActionMe: {
-		Usage:          "The user behind this server's credential (for a personal API key, the key's owner): id, username, displayName, email, roleAssignments, groups, permissionsByEnv ('global' covers every environment), resourcePermissionsByEnv, isGlobalAdmin, requiresPasswordChange, preferences, avatarUrl and backdropUrl. Needs no permission. Use it to learn your own userId or check what you may do. To read another user use user.get.",
+		Usage:          "The user behind this server's credential (for a personal API key, the key's owner): id, username, displayName, email, roleAssignments (the user's own), groups (each with the roleAssignments it gives its members since Arcane v3.6.0), permissionsByEnv ('global' covers every environment), resourcePermissionsByEnv, isGlobalAdmin, requiresPasswordChange, preferences, avatarUrl and backdropUrl. Needs no permission. Use it to learn your own userId or check what you may do. To read another user use user.get.",
 		Aliases:        []string{"whoami", "who am i", "my account", "current user", "my permissions"},
 		RelatedActions: []string{ActionProfileUpdate, ActionChangePassword, ActionBootstrap, "user.get", "api_key.my_list"},
 		NextSteps:      []string{"When requiresPasswordChange is true (Arcane's default admin starts that way when the manager generated its password, without ARCANE_DEFAULT_ADMIN_PASSWORD), tell the user: the new password is theirs to choose with `auth.change_password`, and when it is this server's account ARCANE_PASSWORD must change with it. " + passwordChangeGate},
 	},
 	ActionLogin: {
-		Usage:          "Checks a username (or account email) and password, against the local password or, for an account synced from LDAP while LDAP is on, against the directory. Returns status authenticated with token, refreshToken, expiresAt (authSessionTimeout minutes ahead, 1440 by default) and user, or status mfa_required with mfa.transactionId: pass it to passkey.mfa_begin then passkey.mfa_finish, or to passkey.recovery_code_use. An authenticated login opens a new session but only returns its tokens (with the web UI's cookies under cookies). This server keeps using its own configured credentials. A wrong password or unknown account fails with 401, a disabled account with 403, and 400 means local and LDAP sign-in are both off. Rate limited to 5 calls per minute per client IP, a budget this server's own session logins also use.",
+		Usage:          "Checks a username (or account email) and password, against the local password or, for an account synced from LDAP while LDAP is on, against the directory. Returns status authenticated with token, refreshToken, expiresAt (authSessionTimeout minutes ahead, 1440 by default) and user, or status mfa_required with mfa.transactionId and mfa.expiresAt (5 minutes). Since Arcane v3.6.0 mfa.methods says what the user can finish with: passkey (mfa.options holds the challenge for passkey.mfa_finish), totp (a code of the authenticator app, for passkey.totp_use) or both, and passkey.recovery_code_use works for either. Before, the passkey was the only method. An authenticated login opens a new session but only returns its tokens (with the web UI's cookies under cookies). This server keeps using its own configured credentials. A wrong password or unknown account fails with 401, a disabled account with 403, and 400 means local and LDAP sign-in are both off. Rate limited to 5 calls per minute per client IP, a budget this server's own session logins also use.",
 		Aliases:        []string{"sign in", "verify password"},
-		RelatedActions: []string{ActionRefresh, "passkey.mfa_begin", "passkey.recovery_code_use", "passkey.login_begin"},
+		RelatedActions: []string{ActionRefresh, "passkey.totp_use", "passkey.mfa_finish", "passkey.mfa_begin", "passkey.recovery_code_use", "passkey.login_begin"},
 		Params: map[string]toolutil.ParamNote{
 			"username": {Description: "Username of the account, or its email address (looked up as an email when the value holds @), 1 to 255 characters. A value that is one account's username and another account's email, or an email several accounts share, is refused like a wrong password.", Example: exampleUsername},
 			"password": {Description: "The account's local password, or its directory password for an account synced from LDAP while LDAP is on. A wrong password and an unknown username both fail with 401 Invalid username or password."},
 		},
 		Example: map[string]any{"username": exampleUsername, "password": examplePassword},
 		NextSteps: []string{
-			"When status is mfa_required, finish the login before mfa.expiresAt: pass mfa.transactionId to `passkey.mfa_begin` and then `passkey.mfa_finish`, or to `passkey.recovery_code_use`.",
+			"When status is mfa_required and mfa.methods has totp, ask the user for the code the authenticator app shows and pass it with mfa.transactionId to `passkey.totp_use` before mfa.expiresAt.",
+			"When mfa.methods has passkey, or is missing, have the user's passkey answer mfa.options and send the result to `passkey.mfa_finish` (`passkey.mfa_begin` gives new options).",
+			"Without either, pass mfa.transactionId and a recovery code to `passkey.recovery_code_use`.",
 			"When status is authenticated, keep refreshToken: `auth.refresh` exchanges it for a new token once expiresAt nears, and `auth.logout` with it ends the new session. Otherwise the session stays open until ARCANE_JWT_REFRESH_EXPIRY (7 days by default) after the login.",
 		},
 	},
@@ -252,7 +262,7 @@ var overlay = toolutil.Overlay{
 		Usage:          "Exchanges a refreshToken from auth.login (or an earlier auth.refresh) for a new token and refreshToken. The refresh token rotates, so the one passed in stops working, and it fails with 401 once its session was revoked (auth.logout, auth.logout_other_sessions, auth.change_password, or an administrator), once the account is disabled, or when no refreshToken is given. The refresh and __Secure-refresh cookie parameters are how browsers send the same token, so pass refreshToken instead. Rate limited to 30 calls per minute per client IP.",
 		RelatedActions: []string{ActionLogin},
 		Params: map[string]toolutil.ParamNote{
-			"refreshToken":  {Description: "refreshToken from the answer of `auth.login`, `passkey.mfa_finish`, `passkey.recovery_code_use`, `passkey.login_finish`, `passkey.mobile_login_exchange` or the last `auth.refresh`, a JWT of about 6,500 characters passed whole (the shorter HS512 refresh token the web UI keeps in a cookie, as in the example, is accepted too). Each works once (it rotates) and only until its session ends, ARCANE_JWT_REFRESH_EXPIRY after the login (168h by default), which refreshing does not extend."},
+			"refreshToken":  {Description: "refreshToken from the answer of `auth.login`, `passkey.mfa_finish`, `passkey.totp_use`, `passkey.recovery_code_use`, `passkey.login_finish`, `passkey.mobile_login_exchange` or the last `auth.refresh`, a JWT of about 6,500 characters passed whole (the shorter HS512 refresh token the web UI keeps in a cookie, as in the example, is accepted too). Each works once (it rotates) and only until its session ends, ARCANE_JWT_REFRESH_EXPIRY after the login (168h by default), which refreshing does not extend."},
 			"refresh":       {Description: refreshCookieNote},
 			"secureRefresh": {Description: secureRefreshCookieNote},
 		},
@@ -274,7 +284,7 @@ var overlay = toolutil.Overlay{
 		},
 		ConfirmNote: &toolutil.ConfirmNote{Text: "Revokes the session the refresh token belongs to, whichever account holds it: whoever uses that session is signed out and its tokens stop working."},
 		Params: map[string]toolutil.ParamNote{
-			"refreshToken":  {Description: "refreshToken from the answer of `auth.login`, `passkey.mfa_finish`, `passkey.recovery_code_use`, `passkey.login_finish`, `passkey.mobile_login_exchange` or the last `auth.refresh` (about 6,500 characters, or the shorter HS512 one of the web UI's cookie, as in the example), whose session is revoked even when its access token has expired. A token that does not verify is ignored and the call still succeeds."},
+			"refreshToken":  {Description: "refreshToken from the answer of `auth.login`, `passkey.mfa_finish`, `passkey.totp_use`, `passkey.recovery_code_use`, `passkey.login_finish`, `passkey.mobile_login_exchange` or the last `auth.refresh` (about 6,500 characters, or the shorter HS512 one of the web UI's cookie, as in the example), whose session is revoked even when its access token has expired. A token that does not verify is ignored and the call still succeeds."},
 			"refresh":       {Description: refreshCookieNote},
 			"secureRefresh": {Description: secureRefreshCookieNote},
 		},
@@ -344,7 +354,7 @@ var overlay = toolutil.Overlay{
 		NoNextSteps:    "The answer is the updated user without backdropUrl, and nothing carries over.",
 	},
 	ActionAvatarUpload: {
-		Usage:          "Sets the caller's profile picture, replacing any existing one. file is a file object (filename, contentBase64) holding a PNG, JPEG or WebP no larger than the avatarMaxUploadSizeMb setting (default 2 MB). An opaque PNG may be stored re-encoded as JPEG. Returns the updated user. Read the image back with user.avatar using the id from auth.me.",
+		Usage:          "Sets the caller's profile picture, replacing any existing one. file is a file object (filename, contentBase64) holding a PNG, JPEG or WebP no larger than the avatarMaxUploadSizeMb setting (default 2 MB). An opaque PNG may be stored re-encoded as JPEG. Returns the updated user. Read the image back with user.avatar using the id from auth.me. " + loginPictureNote,
 		RelatedActions: []string{ActionAvatarDelete, "user.avatar", ActionMe},
 		Params: map[string]toolutil.ParamNote{
 			"file": {Description: "The image: filename (optional, Arcane does not read it) and the bytes in contentBase64, since an image does not fit content. Arcane detects the format from the bytes: PNG, JPEG or WebP, else 400. An image larger than the avatarMaxUploadSizeMb setting (2 MB when unset or not positive) fails with 413. Leaving file out fails with 400."},
@@ -353,7 +363,7 @@ var overlay = toolutil.Overlay{
 		NoNextSteps: "The answer is the updated user, whose avatarUrl already points at the new picture.",
 	},
 	ActionAvatarDelete: {
-		Usage:          "Removes the caller's custom profile picture so the default avatar is shown, and succeeds even when none was set. Returns the updated user without avatarUrl. To replace the picture use auth.avatar_upload directly.",
+		Usage:          "Removes the caller's custom profile picture so the default avatar is shown, and succeeds even when none was set. Returns the updated user without avatarUrl. To replace the picture use auth.avatar_upload directly. " + loginPictureNote,
 		RelatedActions: []string{ActionAvatarUpload, "user.avatar"},
 		NoNextSteps:    "The answer is the updated user without avatarUrl, and nothing is left to clean up.",
 	},

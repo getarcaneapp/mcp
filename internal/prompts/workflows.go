@@ -187,7 +187,7 @@ var backupVolume = Prompt{
 		{Text: "`volume.get` with volumeName: the volume exists, its driver and size."},
 		{Text: "`volume.usage` with volumeName: the containers that mount it. A database written during the backup can be inconsistent: tell the user and let them decide whether to stop it first."},
 		{Text: "`volume_backup.list` with volumeName: earlier backups, and whether one is running now (a second one fails with 409)."},
-		{Text: "`volume_backup.create` with volumeName: starts the backup (local by default, or for S3, a destination from `s3_destination.list`)."},
+		{Text: "`volume_backup.create` with volumeName: starts the backup (local by default, or on a remote destination from `s3_destination.list`)."},
 		{Text: "Poll `volume_backup.list` with volumeName until the new backup's status is succeeded or failed. Its id is the backupId."},
 		{Text: "`volume_backup.files` with the backupId: the files it holds, to check against what the user expects."},
 		{Text: "`volume_backup.policy_get` with volumeName: the current schedules. When there is none, suggest one. `volume_backup.policy_update` replaces the whole list, so only call it when the user asks."},

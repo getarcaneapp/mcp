@@ -9,7 +9,7 @@ An MCP tool may declare an **output schema**: the JSON Schema of the `structured
 
 - **individual**: every one of the %%actions%% tools declares its action's schema. A tool whose action had none could not be listed: the server refuses to start without one.
 - **meta**: every domain tool declares the same *dispatch* schema, because one tool runs many actions. It is an open object that documents the members any action's value may carry: `items` (a list answer), `value` (a single value), `pagination` (`currentPage`, `itemsPerPage`, `totalItems`, `totalPages`, `grandTotalItems`), `cookies`, and `status` with `httpStatus` (an answer without a body). The chosen action's own schema is in `arcane://tools/{id}`.
-- **dynamic**: `arcane_execute_action` declares the dispatch schema. `arcane_find_action` declares the schema of its own result (the list of matches, which the MCP SDK derives from its typed result and checks each result against), and each of its top five matches (the ones that carry `inputSchema`) carries the action's `outputSchema` too when it is at most 6 KiB of JSON. A larger one (46 of the 551 actions: the six project actions, `swarm_service.get`, the user, login and passkey answers, the variable provider answers, and the others over 6 KiB) is replaced by `outputSchemaUri`, the `arcane://tools/{id}` resource below, and an `outputSchemaNote` that says why, so one find result does not grow several times over (see [Tool surfaces](/mcp/tool-surfaces/)). gitlab-mcp-server puts every match's output schema inline.
+- **dynamic**: `arcane_execute_action` declares the dispatch schema. `arcane_find_action` declares the schema of its own result (the list of matches, which the MCP SDK derives from its typed result and checks each result against), and each of its top five matches (the ones that carry `inputSchema`) carries the action's `outputSchema` too when it is at most 6 KiB of JSON. A larger one (47 of the 559 actions: the six project actions, `swarm_service.get`, the user, login and passkey answers, the variable provider answers, and the others over 6 KiB) is replaced by `outputSchemaUri`, the `arcane://tools/{id}` resource below, and an `outputSchemaNote` that says why, so one find result does not grow several times over (see [Tool surfaces](/mcp/tool-surfaces/)). gitlab-mcp-server puts every match's output schema inline.
 - **`arcane://tools/{id}`** carries the action's `outputSchema` on every surface, whatever `ARCANE_MCP_OUTPUT_SCHEMAS` says, as documentation of its value.
 - In safe mode tools keep their schemas. A mutating call there answers with a preview, which is an error result without structured content, on every surface (see [Safe mode](/mcp/safety/#safe-mode)), because a preview is not the value the schema describes. gitlab-mcp-server answers the preview as an error on its individual tools only, and as a success under the open dispatch schema on its meta and dynamic tools. arcane-mcp gives the same answer everywhere.
 
@@ -17,8 +17,8 @@ An MCP tool may declare an **output schema**: the JSON Schema of the `structured
 
 The schema describes `structuredContent`, which is not Arcane's response body. The server takes the payload out of Arcane's `{success, data, pagination}` envelope (see [Output format](/mcp/reference/output-format/)). An object's fields come to the top, a list goes under `items` and a single value under `value`. `pagination` and the envelope's other members (such as `failedEnvironments`) sit beside them.
 
-- **507 of the 551 actions** answer with JSON that Arcane's OpenAPI document declares. Their schema is derived from that document. Eight of them run a handler of their own that keeps the operation's shape: `auth.logout` (it only chooses the credential), `container.get`, `container.edit` and `container.redeploy` (they hide the values Arcane marks as secret, and add `secretEnvNote`), `event.list_recent` (each type filter as its own query value), `podman_quadlet.update` (it pads a shorter text to the current file), `system.prune_all` (it checks every mode first) and `system.upgrade_job_start` (it joins environmentIds into the path).
-- **The other 44** return a value that arcane-mcp builds itself, so their schemas are written in the server from the code that builds those values:
+- **514 of the 559 actions** answer with JSON that Arcane's OpenAPI document declares. Their schema is derived from that document. Nine of them run a handler of their own that keeps the operation's shape: `auth.logout` (it only chooses the credential), `container.get`, `container.edit` and `container.redeploy` (they hide the values Arcane marks as secret, and add `secretEnvNote`), `event.list_recent` (each type filter as its own query value), `passkey.totp_registration_begin` (it attaches `qrCode` as a picture and leaves it out of the value), `podman_quadlet.update` (it pads a shorter text to the current file), `system.prune_all` (it checks every mode first) and `system.upgrade_job_start` (it joins environmentIds into the path).
+- **The other 45** return a value that arcane-mcp builds itself, so their schemas are written in the server from the code that builds those values:
   - **downloads** (`content` of a text, or `contentType`, `bytes`, `filename` and `encoding` of a binary file attached to the result);
   - **progress-stream summaries** (`status`, `events`, `activityId`, `errors`, `tail`);
   - **stream windows**: log lines, samples, server-sent events and a command's output;
@@ -36,7 +36,7 @@ Arcane does not always send what its document declares, and the server also runs
 
 This is the one deliberate difference from gitlab-mcp-server in the schemas themselves. Its schemas are strict (required fields, closed objects) because they come from the same Go types its own code fills in, and its client library drops any field GitLab adds. arcane-mcp passes on Arcane's JSON as it comes, from a program it does not write, and runs against other Arcane releases than the one it was built for.
 
-Where Arcane is known to send another type, the schema widens that field and takes both, the type of Arcane's document and the one it sends. All of these are fields of a compose service. Arcane (from v2.16.1 to v3.5.1) returns a service as its compose-go library writes it (v2.16.1 to v2.18.0, unchanged on this point), and some types there have a form of their own:
+Where Arcane is known to send another type, the schema widens that field and takes both, the type of Arcane's document and the one it sends. All of these are fields of a compose service. Arcane (from v2.16.1 to v3.6.0) returns a service as its compose-go library writes it (v2.16.1 to v2.18.0, unchanged on this point), and some types there have a form of their own:
 
 | Fields | Arcane's document says | Arcane sends |
 | --- | --- | --- |
@@ -79,8 +79,8 @@ The schemas carry descriptions and the referenced component schemas, so they are
 
 | Surface | `tools/list` without them | With them |
 | --- | --- | --- |
-| individual | 1.94 MB | 3.70 MB |
-| meta | 157 KB | 235 KB |
+| individual | 2.00 MB | 3.80 MB |
+| meta | 158 KB | 236 KB |
 | dynamic | 5.0 KB | 7.6 KB |
 
 A client may pass output schemas to the model as well, so the token figures quoted for each surface count them (see [Tool surfaces](/mcp/tool-surfaces/)).

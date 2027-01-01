@@ -11,7 +11,7 @@ sidebar:
 
 The caller's own account and sessions. `auth.me` is where to start: who this server is signed in as, with the roles, groups and permissions per environment, and `auth.bootstrap` adds Arcane's version and every environment the account may reach. The account edits itself: `auth.profile_update` changes the display name, email and web UI preferences (theme, custom themes, dashboard layout, background), `auth.avatar_upload` and `auth.backdrop_upload` set the profile picture and the background image, which belong to that user alone, and `auth.change_password` sets a new password under the manager's password policy. `auth.login` checks a username and password and opens a separate session whose tokens `auth.refresh` renews, while this server keeps its own credentials. Arcane allows 5 logins and 5 password changes per minute per client IP.
 
-`auth.change_password` and `auth.logout_other_sessions` are destructive: both sign the account out of its other sessions (every one of them when the call comes with an API key), and a changed password must also go into ARCANE_PASSWORD when it is this server's account. `auth.logout` ends only this server's own session, if it has one, which it opens again on its next call, unless it is given a refresh token: that revokes the token's session whoever holds it, so it asks for confirmation. `auth.avatar_delete` and `auth.backdrop_delete` are destructive too, and ask on every call: they remove the pictures, which Arcane keeps no copy of. Other accounts belong to [Users](/mcp/reference/tools/user/), passkeys and two-factor sign-in to [Passkeys](/mcp/reference/tools/passkey/), API keys to [API keys](/mcp/reference/tools/api_key/), and the password policy and session settings to [Settings](/mcp/reference/tools/settings/).
+`auth.change_password` and `auth.logout_other_sessions` are destructive: both sign the account out of its other sessions (every one of them when the call comes with an API key), and a changed password must also go into ARCANE_PASSWORD when it is this server's account. `auth.logout` ends only this server's own session, if it has one, which it opens again on its next call, unless it is given a refresh token: that revokes the token's session whoever holds it, so it asks for confirmation. `auth.avatar_delete` and `auth.backdrop_delete` are destructive too, and ask on every call: they remove the pictures, which Arcane keeps no copy of. Other accounts belong to [Users](/mcp/reference/tools/user/), passkeys, authenticator apps and two-factor sign-in to [Passkeys](/mcp/reference/tools/passkey/), API keys to [API keys](/mcp/reference/tools/api_key/), and the password policy and session settings to [Settings](/mcp/reference/tools/settings/).
 
 The `auth` domain has 13 actions. On the meta surface they are all reached through `arcane_auth`; on the individual surface each one is its own tool; on the dynamic surface run them with `arcane_execute_action` and the canonical ID.
 
@@ -59,7 +59,7 @@ Remove the current user's custom profile picture, reverting to the default avata
 - **Operation ID:** `delete-my-avatar`
 - **Access:** a signed-in caller (the route checks no permission)
 - **Credentials:** user API key, environment access token, logged-in session
-- **Usage:** Removes the caller's custom profile picture so the default avatar is shown, and succeeds even when none was set. Returns the updated user without avatarUrl. To replace the picture use auth.avatar_upload directly.
+- **Usage:** Removes the caller's custom profile picture so the default avatar is shown, and succeeds even when none was set. Returns the updated user without avatarUrl. To replace the picture use auth.avatar_upload directly. For an account that signs in with OIDC, each sign-in whose provider sends a picture sets it again since Arcane v3.6.0.
 - **Related actions:** `auth.avatar_upload`, `user.avatar`
 
 ### `auth.avatar_upload`
@@ -75,7 +75,7 @@ Upload a custom profile picture (PNG, JPEG or WebP). Replaces any existing avata
 - **Operation ID:** `upload-my-avatar`
 - **Access:** a signed-in caller (the route checks no permission)
 - **Credentials:** user API key, environment access token, logged-in session
-- **Usage:** Sets the caller's profile picture, replacing any existing one. file is a file object (filename, contentBase64) holding a PNG, JPEG or WebP no larger than the avatarMaxUploadSizeMb setting (default 2 MB). An opaque PNG may be stored re-encoded as JPEG. Returns the updated user. Read the image back with user.avatar using the id from auth.me.
+- **Usage:** Sets the caller's profile picture, replacing any existing one. file is a file object (filename, contentBase64) holding a PNG, JPEG or WebP no larger than the avatarMaxUploadSizeMb setting (default 2 MB). An opaque PNG may be stored re-encoded as JPEG. Returns the updated user. Read the image back with user.avatar using the id from auth.me. For an account that signs in with OIDC, each sign-in whose provider sends a picture sets it again since Arcane v3.6.0.
 - **Related actions:** `auth.avatar_delete`, `user.avatar`, `auth.me`
 - **Example:** `{"file":{"contentBase64":"iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAH0lEQVR4nAASAO3/BE9G5f8AAACBAgAAAIEAAAB/AwAtdgQBSXX+lAAAAABJRU5ErkJggg==","filename":"avatar.png"}}`
 
@@ -201,11 +201,13 @@ Authenticate a user with username and password
 - **Arcane route:** `POST /api/auth/login`
 - **Operation ID:** `login`
 - **Access:** none (no authentication)
-- **Usage:** Checks a username (or account email) and password, against the local password or, for an account synced from LDAP while LDAP is on, against the directory. Returns status authenticated with token, refreshToken, expiresAt (authSessionTimeout minutes ahead, 1440 by default) and user, or status mfa_required with mfa.transactionId: pass it to passkey.mfa_begin then passkey.mfa_finish, or to passkey.recovery_code_use. An authenticated login opens a new session but only returns its tokens (with the web UI's cookies under cookies). This server keeps using its own configured credentials. A wrong password or unknown account fails with 401, a disabled account with 403, and 400 means local and LDAP sign-in are both off. Rate limited to 5 calls per minute per client IP, a budget this server's own session logins also use.
-- **Related actions:** `auth.refresh`, `passkey.mfa_begin`, `passkey.recovery_code_use`, `passkey.login_begin`
+- **Usage:** Checks a username (or account email) and password, against the local password or, for an account synced from LDAP while LDAP is on, against the directory. Returns status authenticated with token, refreshToken, expiresAt (authSessionTimeout minutes ahead, 1440 by default) and user, or status mfa_required with mfa.transactionId and mfa.expiresAt (5 minutes). Since Arcane v3.6.0 mfa.methods says what the user can finish with: passkey (mfa.options holds the challenge for passkey.mfa_finish), totp (a code of the authenticator app, for passkey.totp_use) or both, and passkey.recovery_code_use works for either. Before, the passkey was the only method. An authenticated login opens a new session but only returns its tokens (with the web UI's cookies under cookies). This server keeps using its own configured credentials. A wrong password or unknown account fails with 401, a disabled account with 403, and 400 means local and LDAP sign-in are both off. Rate limited to 5 calls per minute per client IP, a budget this server's own session logins also use.
+- **Related actions:** `auth.refresh`, `passkey.totp_use`, `passkey.mfa_finish`, `passkey.mfa_begin`, `passkey.recovery_code_use`, `passkey.login_begin`
 - **Example:** `{"password":"Example-Password-42!","username":"jdoe"}`
 - **Next steps:**
-  - When status is mfa_required, finish the login before mfa.expiresAt: pass mfa.transactionId to `passkey.mfa_begin` and then `passkey.mfa_finish`, or to `passkey.recovery_code_use`.
+  - When status is mfa_required and mfa.methods has totp, ask the user for the code the authenticator app shows and pass it with mfa.transactionId to `passkey.totp_use` before mfa.expiresAt.
+  - When mfa.methods has passkey, or is missing, have the user's passkey answer mfa.options and send the result to `passkey.mfa_finish` (`passkey.mfa_begin` gives new options).
+  - Without either, pass mfa.transactionId and a recovery code to `passkey.recovery_code_use`.
   - When status is authenticated, keep refreshToken: `auth.refresh` exchanges it for a new token once expiresAt nears, and `auth.logout` with it ends the new session. Otherwise the session stays open until ARCANE_JWT_REFRESH_EXPIRY (7 days by default) after the login.
 
 **Parameters:**
@@ -236,7 +238,7 @@ Clear authentication session
 | Parameter | Type | Required | Default or values | Description |
 | --- | --- | --- | --- | --- |
 | `refresh` | string | no |  | The refresh cookie Arcane sets on a browser served over plain HTTP, a shorter HS512 token of the same session that Arcane also accepts. Used only when refreshToken and secureRefresh are empty: pass refreshToken instead. |
-| `refreshToken` | string | no |  | refreshToken from the answer of `auth.login`, `passkey.mfa_finish`, `passkey.recovery_code_use`, `passkey.login_finish`, `passkey.mobile_login_exchange` or the last `auth.refresh` (about 6,500 characters, or the shorter HS512 one of the web UI's cookie, as in the example), whose session is revoked even when its access token has expired. A token that does not verify is ignored and the call still succeeds. |
+| `refreshToken` | string | no |  | refreshToken from the answer of `auth.login`, `passkey.mfa_finish`, `passkey.totp_use`, `passkey.recovery_code_use`, `passkey.login_finish`, `passkey.mobile_login_exchange` or the last `auth.refresh` (about 6,500 characters, or the shorter HS512 one of the web UI's cookie, as in the example), whose session is revoked even when its access token has expired. A token that does not verify is ignored and the call still succeeds. |
 | `secureRefresh` | string | no |  | The __Secure-refresh cookie Arcane sets on a browser served over HTTPS, a shorter HS512 token of the same session that Arcane also accepts. Used only when refreshToken is empty: pass refreshToken instead. |
 
 ### `auth.logout_other_sessions`
@@ -268,7 +270,7 @@ Get the currently authenticated user's information
 - **Operation ID:** `get-current-user`
 - **Access:** a signed-in caller (the route checks no permission)
 - **Credentials:** user API key, environment access token, logged-in session
-- **Usage:** The user behind this server's credential (for a personal API key, the key's owner): id, username, displayName, email, roleAssignments, groups, permissionsByEnv ('global' covers every environment), resourcePermissionsByEnv, isGlobalAdmin, requiresPasswordChange, preferences, avatarUrl and backdropUrl. Needs no permission. Use it to learn your own userId or check what you may do. To read another user use user.get.
+- **Usage:** The user behind this server's credential (for a personal API key, the key's owner): id, username, displayName, email, roleAssignments (the user's own), groups (each with the roleAssignments it gives its members since Arcane v3.6.0), permissionsByEnv ('global' covers every environment), resourcePermissionsByEnv, isGlobalAdmin, requiresPasswordChange, preferences, avatarUrl and backdropUrl. Needs no permission. Use it to learn your own userId or check what you may do. To read another user use user.get.
 - **Related actions:** `auth.profile_update`, `auth.change_password`, `auth.bootstrap`, `user.get`, `api_key.my_list`
 - **Next steps:**
   - When requiresPasswordChange is true (Arcane's default admin starts that way when the manager generated its password, without ARCANE_DEFAULT_ADMIN_PASSWORD), tell the user: the new password is theirs to choose with `auth.change_password`, and when it is this server's account ARCANE_PASSWORD must change with it. Arcane refuses a signed-in session of such an account every call but `auth.me`, `auth.bootstrap`, `role.permissions`, `auth.change_password` and `auth.logout`, with 403 password change required (API keys are not held back).
@@ -426,6 +428,7 @@ Update the current user's display name and email. Forbidden for OIDC-managed acc
 | `preferences.mobileNavigationShowLabels` | boolean | no |  | Show text labels in mobile navigation |
 | `preferences.monospaceFont` | string | no |  | Font family list for monospace text. Empty uses the default |
 | `preferences.oledMode` | boolean | no |  | Use true-black backgrounds in dark mode |
+| `preferences.rowActionsStyle` | string | no | `floating`, `compact`, `plain`, `edge` | How the action buttons of the table row under the pointer look in the web UI: floating, compact, plain or edge. Since Arcane v3.6.0. An older one ignores it. |
 | `preferences.sidebarLayout` | object | no |  | Order and visibility of the web UI's navigation sidebar, replaced as a whole when sent, so send sections and hidden together. Arcane checks only the lengths and stores it as sent. Empty lists for both bring the default sidebar back. |
 | `preferences.sidebarLayout.hidden` | array | yes |  | Web UI routes left out of the sidebar, such as /events, at most 100. It hides only the link: the page still opens and no permission changes. |
 | `preferences.sidebarLayout.sections` | array | yes |  | The sidebar's sections in display order, at most 20. A section left out is not hidden: the web UI adds it after the listed ones, in its default order. |
@@ -477,5 +480,5 @@ Obtain a new access token using a refresh token
 | Parameter | Type | Required | Default or values | Description |
 | --- | --- | --- | --- | --- |
 | `refresh` | string | no |  | The refresh cookie Arcane sets on a browser served over plain HTTP, a shorter HS512 token of the same session that Arcane also accepts. Used only when refreshToken and secureRefresh are empty: pass refreshToken instead. |
-| `refreshToken` | string | no |  | refreshToken from the answer of `auth.login`, `passkey.mfa_finish`, `passkey.recovery_code_use`, `passkey.login_finish`, `passkey.mobile_login_exchange` or the last `auth.refresh`, a JWT of about 6,500 characters passed whole (the shorter HS512 refresh token the web UI keeps in a cookie, as in the example, is accepted too). Each works once (it rotates) and only until its session ends, ARCANE_JWT_REFRESH_EXPIRY after the login (168h by default), which refreshing does not extend. |
+| `refreshToken` | string | no |  | refreshToken from the answer of `auth.login`, `passkey.mfa_finish`, `passkey.totp_use`, `passkey.recovery_code_use`, `passkey.login_finish`, `passkey.mobile_login_exchange` or the last `auth.refresh`, a JWT of about 6,500 characters passed whole (the shorter HS512 refresh token the web UI keeps in a cookie, as in the example, is accepted too). Each works once (it rotates) and only until its session ends, ARCANE_JWT_REFRESH_EXPIRY after the login (168h by default), which refreshing does not extend. |
 | `secureRefresh` | string | no |  | The __Secure-refresh cookie Arcane sets on a browser served over HTTPS, a shorter HS512 token of the same session that Arcane also accepts. Used only when refreshToken is empty: pass refreshToken instead. |

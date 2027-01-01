@@ -134,6 +134,8 @@ Las rutas que devuelven un fichero —descargas de logs, ficheros Compose y de p
 | Binario, dentro del límite | Los mismos metadatos más un **recurso incrustado** MCP (`arcane://download/<fichero>`) con los bytes en base64 |
 | Binario, por encima del límite | Solo metadatos, con una nota para subir `ARCANE_MCP_MAX_DOWNLOAD_BYTES` |
 
+El código QR de `passkey.totp_registration_begin` llega igual, como un PNG incrustado (`arcane://download/authenticator-qr.png`).
+
 El texto que supera el límite se trunca en `ARCANE_MCP_MAX_DOWNLOAD_BYTES` (4 MiB por defecto) y lo indica. Sube el límite para copias de seguridad grandes, teniendo en cuenta que todo lo que se devuelve acaba en el contexto del modelo.
 
 ## Subidas

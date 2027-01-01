@@ -341,7 +341,7 @@ sends that credential at all:
 | --- | --- |
 | takes an `X-API-Key` header parameter (`environment.pair`, `notification.dispatch`) | only that parameter: an environment's key, never the operator's |
 | public (`"security": []`) under `/agents/{id}/` (`settings.public`) | the operator's: Arcane's environment proxy authenticates before it forwards to a remote environment |
-| any other public route (logins, refresh, `oidc.*`, passkey logins, version, health, app images, avatars) | none: Arcane ignores an API key there and no handler but logout reads the caller |
+| any other public route (logins, refresh, `oidc.*`, passkey and authenticator app logins, version, health, app images, avatars, the agent's install script) | none: Arcane ignores an API key there and no handler but logout reads the caller |
 | everything else, including operations that inherit the document's security | the operator's |
 
 `auth.logout` has a handler that sends the session it ends. A 401 hint names

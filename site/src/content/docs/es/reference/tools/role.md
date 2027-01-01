@@ -200,7 +200,7 @@ Reserved for global admins.
 - **ID de operación:** `list-user-role-assignments`
 - **Acceso:** un administrador global
 - **Credenciales:** clave de API de usuario, sesión iniciada
-- **Uso:** Global admins only. A user's own role assignments (userId from user.list), ordered by source then roleId, each with id, roleId, source (manual, or oidc or ldap for one an OIDC sign-in or an LDAP sync set from the OIDC role mappings), environmentId (absent for a global grant) and resourceType and resourceId for a grant limited to one resource. Roles held through a group are not listed: group.role_assignments_get shows those of each group. An unknown userId returns an empty list, not 404. auth.me shows the caller's own permissions.
+- **Uso:** Global admins only. A user's own role assignments (userId from user.list), ordered by source then roleId, each with id, roleId, source (manual, or oidc or ldap for one an OIDC sign-in or an LDAP sync set from the OIDC role mappings), environmentId (absent for a global grant) and resourceType and resourceId for a grant limited to one resource. Roles held through a group are not listed: since Arcane v3.6.0 user.get shows them under each of the user's groups, and group.role_assignments_get shows those of one group. An unknown userId returns an empty list, not 404. auth.me shows the caller's own permissions.
 - **Acciones relacionadas:** `role.user_assignments_set`, `role.get`, `user.list`, `user.get`, `group.role_assignments_get`, `auth.me`
 - **Ejemplo:** `{"userId":"5e2a9c71-3f4b-4d8e-9a16-b7c0d4e8f251"}`
 - **Siguientes pasos:**

@@ -239,7 +239,47 @@ func swsFirstDeploy(t *T, s swsLife) (webID string, platforms int) {
 	if platforms = swsPlatforms(t, webID); platforms == 0 {
 		t.Fatalf("%s_web has no placement platforms after a deploy with resolveImage always", s.name)
 	}
+	swsUpdateInfo(t, s)
 	return webID, platforms
+}
+
+// swsUpdateInfo checks what Arcane v3.6.0 added for a running stack: the
+// updateInfo of swarm_stack.list, from the environment's stored update checks,
+// and the usedBy entry of type stack, without an ID, that image.list gives the
+// image its containers run.
+func swsUpdateInfo(t *T, s swsLife) {
+	t.Helper()
+	digest := Str(t.Must("image_update.check_ref", map[string]any{"imageRef": swarmStackImage}), "currentDigest")
+	row := swarmItem(t, t.Must("swarm_stack.list", map[string]any{"search": s.name}), "name", s.name)
+	info, _ := row["updateInfo"].(map[string]any)
+	if Str(info, "status") != "up_to_date" || info["hasUpdate"] != false || coreNum(info, "imageCount") != 1 ||
+		coreNum(info, "checkedImageCount") != 1 || coreNum(info, "imagesWithUpdates") != 0 || coreNum(info, "errorCount") != 0 {
+		t.Fatalf("updateInfo of a stack after a check of its image = %s", coreJSON(info))
+	}
+	services, _ := info["serviceUpdates"].(map[string]any)
+	for _, name := range []string{s.name + "_api", s.name + "_web"} {
+		svc, _ := services[name].(map[string]any)
+		upd, _ := svc["updateInfo"].(map[string]any)
+		if Str(svc, "imageRef") != swarmStackImage || digest == "" || Str(upd, "currentDigest") != digest || upd["hasUpdate"] != false {
+			t.Fatalf("serviceUpdates[%s] = %s, want %s at %s", name, coreJSON(svc), swarmStackImage, digest)
+		}
+	}
+	if got := t.Must("swarm_stack.get", map[string]any{"name": s.name}); got["updateInfo"] != nil {
+		t.Fatalf("swarm_stack.get now carries updateInfo: update its usage: %s", coreJSON(got))
+	}
+
+	img := t.Must("image.get", map[string]any{"imageId": swarmStackImage})
+	item := FindItem(Items(t.Must("image.list", map[string]any{"search": "busybox", "limit": 100})), "id", Str(img, "id"))
+	usedBy, _ := item["usedBy"].([]any)
+	entry := map[string]any{}
+	for _, u := range usedBy {
+		if m, _ := u.(map[string]any); Str(m, "name") == s.name {
+			entry = m
+		}
+	}
+	if _, hasID := entry["id"]; Str(entry, "type") != "stack" || hasID {
+		t.Fatalf("usedBy of the image of stack %s = %s, want type stack without an id", s.name, coreRaw(item["usedBy"]))
+	}
 }
 
 // swsUpdates redeploys the stack without the api service: with prune false
@@ -471,7 +511,7 @@ func swsDown(t *T, s swsLife) {
 		t.Fatalf("swarm_stack.get after down = %v", g)
 	}
 	row := swarmItem(t, t.Must("swarm_stack.list", map[string]any{"search": name}), "name", name)
-	if swarmNum(row, "services") != 0 || row["hasSource"] != true {
+	if swarmNum(row, "services") != 0 || row["hasSource"] != true || row["updateInfo"] != nil {
 		t.Fatalf("swarm_stack.list row after down = %v", row)
 	}
 	if page := t.Must("swarm_service.list", map[string]any{"search": name}); len(Items(page)) != 0 {

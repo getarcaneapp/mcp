@@ -160,15 +160,15 @@ var overlay = toolutil.Overlay{
 		NoNextSteps: "The answer is only a confirmation message: the binding is cleared and the environment itself is kept as it was.",
 	},
 	ActionAgentDeploymentCreate: {
-		Usage: "Registers an agent environment for the node, or reuses the one already bound to it under this manager environment (a visible one before a legacy hidden one), and returns docker run and compose snippets that start its agent. nodeId from swarm_node.list: Docker must know the node, else 404. " +
+		Usage: "Registers an agent environment for the node, or reuses the one already bound to it under this manager environment (a visible one before a legacy hidden one), and returns docker run and compose snippets that start its agent and, since Arcane v3.6.0, the command that installs it with Arcane's script. nodeId from swarm_node.list: Docker must know the node, else 404. " +
 			"A new environment is a normal visible one, pending until its agent enrolls, named after the node's hostname, with apiUrl agent://swarm-node- and the first 12 characters of the node ID: remove it with environment.delete. Arcane creates it even for a node another environment already covers (the manager's own node, or an agent listed in agent.candidates). " +
-			"Every call mints a new single-use enrollment token bound to the environment (named after it in environment.enrollment_token_list), replacing the environment's previous enrollment token: one still unused stops working, while an agent that already enrolled keeps its own agent token. The result holds dockerRun, dockerCompose, enrollmentToken, environmentId and the node's agent status.",
+			"Every call mints a new single-use enrollment token bound to the environment (named after it in environment.enrollment_token_list), replacing the environment's previous enrollment token: one still unused stops working, while an agent that already enrolled keeps its own agent token. The result holds dockerRun, dockerCompose, installCommand (Arcane v3.6.0 or later, see environment.install_script_get), enrollmentToken, environmentId and the node's agent status.",
 		RelatedActions: []string{ActionList, ActionAgentBindingDelete, "environment.delete", "environment.enrollment_token_list", ActionGet},
 		Params: map[string]toolutil.ParamNote{
 			"nodeId": {Description: nodeIDResolvedNote, Example: exampleNodeID},
 		},
 		Example:   map[string]any{"nodeId": exampleNodeID},
-		NextSteps: []string{"Run the returned dockerRun or dockerCompose on the node's host. They hold a single-use enrollment token, so keep them private. Once the agent connects, agent.state turns connected in `swarm_node.get`."},
+		NextSteps: []string{"Run one of the returned dockerRun, dockerCompose and installCommand on the node's host. Each holds the single-use enrollment token, so keep them private. Once the agent connects, agent.state turns connected in `swarm_node.get`."},
 	},
 	ActionAgentDeploymentDelete: {
 		Usage: "Deletes the node's legacy hidden (dedicated) agent environment under this manager environment, with everything an environment deletion takes. Arcane creates no hidden environments itself: agent_deployment_create makes a visible one, which this leaves (undo it with environment.delete and its environmentId). " +

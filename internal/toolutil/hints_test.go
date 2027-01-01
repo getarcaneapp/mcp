@@ -56,6 +56,7 @@ func TestDescribeError_Unreachable_HintInsteadOfNotFound(t *testing.T) {
 		{"503 detail: agent's Docker down (v3.4.2)", &arcane.APIError{Status: 503, Title: "Service Unavailable", Detail: "agent reported that its Docker daemon is not responsive"}, daemon},
 		{"503 detail: no tunnel (v3.4.2)", &arcane.APIError{Status: 503, Title: "Service Unavailable", Detail: "agent is not connected"}, agent},
 		{"503 detail: remote probe timed out (v3.4.2)", &arcane.APIError{Status: 503, Title: "Service Unavailable", Detail: "health check failed: tunnel request failed: context deadline exceeded"}, agent},
+		{"envelope of a container stream (v3.6.0)", &arcane.APIError{Status: 500, Message: "container not found: failed to connect to Docker: failed to create Docker client: x"}, daemon},
 		{"raw body", &arcane.APIError{Status: 503, Body: "AGENT IS NOT CONNECTED"}, agent},
 	}
 	spec := &toolutil.ActionSpec{ID: "container.get", Domain: "container"}
@@ -119,6 +120,10 @@ func TestDescribeError_UnknownEnvironment_PointsAtEnvironmentList(t *testing.T) 
 		{"an agent's own detail", "volume.get", &arcane.APIError{Status: 404, Title: "Not Found", Detail: "Environment not found"}, listFor, envHint},
 		{"an agent's detail about its resource", "volume.get", &arcane.APIError{Status: 404, Title: "Not Found", Detail: "Volume not found"}, listFor, "\nHint: the referenced resource does not exist. Use volume.list to find valid IDs."},
 		{"an agent's answer nested", "volume.get", &arcane.APIError{Status: 404, Title: "Not Found", Detail: `environment returned error: {"error":"Environment not found"}`}, listFor, "\nHint: the referenced resource does not exist. Use volume.list to find valid IDs."},
+		// A container stream refused at the handshake carries the status and
+		// the words of the lookup since Arcane v3.6.0, before always a 403
+		// (api/ws/handler.go writeAccessError, {"success":false,"error":...}).
+		{"a refused container stream (v3.6.0)", "container.logs", &arcane.APIError{Status: 404, Message: "container not found: Error response from daemon: No such container: web"}, listFor, "\nHint: the referenced resource does not exist. Use container.list to find valid IDs."},
 		{"another resource", "project.get", &arcane.APIError{Status: 404, Title: "Not Found", Detail: "Project not found"}, listFor, "\nHint: the referenced resource does not exist. Use project.list to find valid IDs."},
 	}
 	for _, tt := range tests {

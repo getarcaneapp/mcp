@@ -31,7 +31,7 @@ const providerNames = "discord, email, telegram, signal, slack, ntfy, pushover, 
 // eventNames lists the keys of a provider's events map
 // (backend/pkg/notifications/config.go AllNotificationEventTypes). v3.3.1
 // had the first five and stored any other key without using it.
-const eventNames = "image_update, container_update, vulnerability_found, prune_report, auto_heal and, since Arcane v3.4.0, metrics_alert, container_oom, container_died, container_unhealthy, deployment_successful and deployment_failed"
+const eventNames = "image_update, container_update, vulnerability_found, prune_report, auto_heal and, since Arcane v3.4.0, metrics_alert, container_oom, container_died, container_unhealthy, deployment_successful and deployment_failed, and since Arcane v3.6.0 risk_alert"
 
 // eventDefaults says what an event the map leaves out counts as
 // (EnabledByDefault in config.go, isEventEnabled in
@@ -41,7 +41,7 @@ const eventDefaults = "an event left out counts as subscribed, except deployment
 // sampleTypes lists the samples notification.test and
 // notification.email_template_preview take
 // (notificationTestEventTypes in service.go).
-const sampleTypes = "simple (the default), image-update, batch-image-update, vulnerability-found, prune-report, auto-heal, metrics-alert, container-event, deployment-successful or deployment-failed"
+const sampleTypes = "simple (the default), image-update, batch-image-update, vulnerability-found, prune-report, auto-heal, metrics-alert, container-event, deployment-successful, deployment-failed or, since Arcane v3.6.0, risk-alert"
 
 // exampleSampleType is the one of sampleTypes the examples ask for.
 const exampleSampleType = "image-update"
@@ -87,7 +87,7 @@ var exampleEvents = map[string]any{"vulnerability_found": false, "prune_report":
 var overlay = toolutil.Overlay{
 	ActionDispatch: {
 		Usage: "Agent-to-manager route, normally called by an agent itself: apiKey is an environment's agent token (arc_..., the token field of the answer of environment.enroll), not a user API key, and a missing or unknown one fails with 401. " +
-			"kind is one of image_update, batch_image_update, container_update, batch_container_update, vulnerability_found, prune_report, auto_heal and, since Arcane v3.4.0, metrics_alert, container_event and deployment, and the matching payload object (imageUpdate, batchImageUpdate, containerUpdate, batchContainerUpdate, vulnerabilityFound, pruneReport, autoHeal, metricsAlert, containerEvent, deployment) must be set, or it fails with 400 naming it. " +
+			"kind is one of image_update, batch_image_update, container_update, batch_container_update, vulnerability_found, prune_report, auto_heal and, since Arcane v3.4.0, metrics_alert, container_event and deployment, and since Arcane v3.6.0 risk_alert, and the matching payload object (imageUpdate, batchImageUpdate, containerUpdate, batchContainerUpdate, vulnerabilityFound, pruneReport, autoHeal, metricsAlert, containerEvent, deployment, riskAlert) must be set, or it fails with 400 naming it. " +
 			"The payload only fills the message and is hardly checked beyond the schema. " +
 			"Sends a real notification now, attributed to the token's environment, through every enabled provider subscribed to the event (the batch kinds count as image_update and container_update, " +
 			"and a deployment reaches only providers that set deployment_successful or deployment_failed to true, since both are off by default), " +
@@ -103,7 +103,7 @@ var overlay = toolutil.Overlay{
 				Example:     exampleAccessToken,
 			},
 			"kind": {
-				Description: "Event to notify. image_update needs imageUpdate, batch_image_update batchImageUpdate, container_update containerUpdate, batch_container_update batchContainerUpdate, vulnerability_found vulnerabilityFound, prune_report pruneReport, auto_heal autoHeal and, since Arcane v3.4.0, metrics_alert metricsAlert, container_event containerEvent and deployment deployment (a missing payload fails with 400). The batch kinds reach providers subscribed to image_update and container_update, container_event those subscribed to its eventType, and deployment those with deployment_successful or deployment_failed set to true (both are off by default). Another value fails with 400 unsupported dispatch kind.",
+				Description: "Event to notify. image_update needs imageUpdate, batch_image_update batchImageUpdate, container_update containerUpdate, batch_container_update batchContainerUpdate, vulnerability_found vulnerabilityFound, prune_report pruneReport, auto_heal autoHeal and, since Arcane v3.4.0, metrics_alert metricsAlert, container_event containerEvent and deployment deployment, and since Arcane v3.6.0 risk_alert riskAlert (a missing payload fails with 400). The batch kinds reach providers subscribed to image_update and container_update, container_event those subscribed to its eventType, and deployment those with deployment_successful or deployment_failed set to true (both are off by default). Another value fails with 400 unsupported dispatch kind.",
 				Example:     "auto_heal",
 			},
 			"autoHeal":               {Description: "Payload for kind auto_heal: the container that auto-heal restarted because it was unhealthy."},
@@ -112,13 +112,20 @@ var overlay = toolutil.Overlay{
 			// The payloads of Arcane v3.4.0: types/notification.go:78-110,
 			// notification/service.go:328-349 and :1029-1050, and
 			// children/templates/service.go:295-420 at v3.4.1.
-			"metricsAlert":                       {Description: "Payload for kind metrics_alert: a host metric that crossed its threshold or came back below it."},
-			"metricsAlert.metric":                {Description: "Metric the alert is about: cpu, memory, disk or cpu_temperature.", Example: "disk"},
-			"metricsAlert.target":                {Description: "Mountpoint of the disk, for metric disk, shown after the metric's name.", Example: "/var/lib/docker"},
-			"metricsAlert.value":                 {Description: "Measured value, in percent, or in degrees Celsius for cpu_temperature.", Example: 93.4},
-			"metricsAlert.threshold":             {Description: "Threshold of the metric, in the unit of value.", Example: 90},
-			"metricsAlert.durationMinutes":       {Description: "Minutes the value stayed above the threshold, shown unless resolved is true.", Example: 5},
-			"metricsAlert.resolved":              {Description: "true sends the recovery message instead of the alert."},
+			"metricsAlert":                 {Description: "Payload for kind metrics_alert: a host metric that crossed its threshold or came back below it."},
+			"metricsAlert.metric":          {Description: "Metric the alert is about: cpu, memory, disk or cpu_temperature.", Example: "disk"},
+			"metricsAlert.target":          {Description: "Mountpoint of the disk, for metric disk, shown after the metric's name.", Example: "/var/lib/docker"},
+			"metricsAlert.value":           {Description: "Measured value, in percent, or in degrees Celsius for cpu_temperature.", Example: 93.4},
+			"metricsAlert.threshold":       {Description: "Threshold of the metric, in the unit of value.", Example: 90},
+			"metricsAlert.durationMinutes": {Description: "Minutes the value stayed above the threshold, shown unless resolved is true.", Example: 5},
+			"metricsAlert.resolved":        {Description: "true sends the recovery message instead of the alert."},
+			// notification/service.go:1091-1114 and
+			// children/templates/service.go:342-375 at v3.6.0.
+			"riskAlert":                          {Description: "Payload for kind risk_alert: the vulnerability risk score of an environment, which reached its threshold."},
+			"riskAlert.score":                    {Description: "Risk score of the environment, 0 to 100, the riskScore of `vulnerability.overview`. Shown in the message, the email subject, the event log entry and the mobile push.", Example: 92},
+			"riskAlert.threshold":                {Description: "Threshold the score reached, the vulnerabilityRiskAlertThreshold setting of the environment (`settings.environment_get`).", Example: 90},
+			"riskAlert.vulnerabilityId":          {Description: "Vulnerability that weighs most in the score, the scoreDriver of `vulnerability.overview`. Left out, the message names neither it nor the image.", Example: "CVE-2025-1234"},
+			"riskAlert.imageName":                {Description: "Image that has that vulnerability. Shown only when vulnerabilityId is set.", Example: exampleImageRef},
 			"containerEvent":                     {Description: "Payload for kind container_event: a container that crashed, ran out of memory or became unhealthy."},
 			"containerEvent.eventType":           {Description: "What happened, and the event providers subscribe to: container_oom, container_died or container_unhealthy. Another value fails with 400.", Example: "container_died"},
 			"containerEvent.containerName":       {Description: "Name of the container, shown in the message.", Example: exampleContainerName},
@@ -227,6 +234,8 @@ var overlay = toolutil.Overlay{
 		Usage: "Lists every saved provider with its id, provider name, enabled flag and config. config.events maps " + eventNames + " to true or false: " + eventDefaults + ". " +
 			"The container events come from the Docker events of each environment (a container killed for memory, one that exits with an error on its own, one whose health check starts failing), at most one per container and event every 5 minutes. " +
 			"Arcane raises the deployment events when project.deploy with action redeploy, a webhook or a GitOps sync redeploys a project, and when a GitOps sync deploys a swarm stack (the event's project is then the stack's name), the first deployment included. project.deploy with action up and swarm_stack.deploy raise none. metrics_alert also needs the metricsAlertsEnabled setting. " +
+			// notifyRisk (vulnerability/service.go:537-571 at v3.6.0).
+			"risk_alert needs a vulnerabilityRiskAlertThreshold above 0 (settings.environment_update, 0 is off and the default): Arcane compares it with the environment's riskScore (vulnerability.overview) after each scheduled scan (job vulnerability-scan), not after a scan started by hand, and alerts once until the score falls below it. " +
 			"Settings are manager-wide, not per environment, and only providers saved with notification.settings_upsert are listed. " +
 			"Credential fields come back as empty strings: " + credentialFields + ", and a credential stored empty is left out.",
 		Aliases:        []string{"notification channels", "alert providers"},
@@ -354,7 +363,7 @@ var overlay = toolutil.Overlay{
 		Params: map[string]toolutil.ParamNote{
 			"provider": {Description: "Provider to send the sample through: " + providerNames + ", saved first with `notification.settings_upsert` (a provider never saved fails with 400).", Example: exampleProvider},
 			"type": {
-				Description: "Sample to send: simple (the default, also for an empty value: an image update of test/image:latest, or a test email for email), image-update, batch-image-update (three images), vulnerability-found, prune-report, auto-heal (container test-container) and, since Arcane v3.4.0, metrics-alert (CPU at 94.2%), container-event (test-container exited with code 1), deployment-successful or deployment-failed (project test-project). Another value fails with 400. " +
+				Description: "Sample to send: simple (the default, also for an empty value: an image update of test/image:latest, or a test email for email), image-update, batch-image-update (three images), vulnerability-found, prune-report, auto-heal (container test-container) and, since Arcane v3.4.0, metrics-alert (CPU at 94.2%), container-event (test-container exited with code 1), deployment-successful or deployment-failed (project test-project), and since Arcane v3.6.0 risk-alert (score 92 over a threshold of 90). Another value fails with 400. " +
 					"The warning checks the event the sample stands for (both image samples check image_update, container-event checks container_died, simple checks that any event is subscribed).",
 				Example: "vulnerability-found",
 			},

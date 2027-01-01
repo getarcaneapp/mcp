@@ -21,6 +21,7 @@ const (
 	ActionEnrollmentTokenList      = "environment.enrollment_token_list"
 	ActionEnrollmentTokenSecretGet = "environment.enrollment_token_secret_get"
 	ActionGet                      = "environment.get"
+	ActionInstallScriptGet         = "environment.install_script_get"
 	ActionList                     = "environment.list"
 	ActionMtlsBundleDownload       = "environment.mtls_bundle_download"
 	ActionMtlsCaDownload           = "environment.mtls_ca_download"
@@ -61,7 +62,7 @@ func generatedSpecs() []toolutil.ActionSpec {
 			ID: ActionDeploymentSnippets, Domain: Domain, Action: "deployment_snippets",
 			OperationID: "getDeploymentSnippets", Method: "POST", Path: "/agents/{id}/deployment",
 			Title:       "Create deployment snippets",
-			Description: "Mint a single-use enrollment token for the environment and return Docker run and compose snippets that use it",
+			Description: "Mint a single-use enrollment token for the environment and return the Docker run, compose and installer snippets that use it",
 			Mutating:    true, Destructive: false, Idempotent: false,
 		},
 		{
@@ -104,6 +105,14 @@ func generatedSpecs() []toolutil.ActionSpec {
 			OperationID: "getEnvironment", Method: "GET", Path: pathAgentsId,
 			Title:       "Get an environment",
 			Description: "Get a Docker environment by ID",
+			Mutating:    false, Destructive: false, Idempotent: true,
+		},
+		{
+			ID: ActionInstallScriptGet, Domain: Domain, Action: "install_script_get",
+			OperationID: "get-agent-install-script", Method: "GET", Path: "/agents/install.sh",
+			Since:       "v3.6.0",
+			Title:       "Get the agent install script",
+			Description: "Interactive shell script that installs the agent as a systemd service, with Docker Compose or with docker run",
 			Mutating:    false, Destructive: false, Idempotent: true,
 		},
 		{

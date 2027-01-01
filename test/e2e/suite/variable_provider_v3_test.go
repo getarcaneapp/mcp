@@ -178,13 +178,13 @@ func vpCreate(t *T, params map[string]any, secrets ...string) map[string]any {
 	return p
 }
 
-// vpUpdate changes a provider, with confirm unless only its name is sent or
-// injectIntoContainers turned on, and returns it.
+// vpUpdate changes a provider, with confirm unless only its name or its
+// refreshInterval is sent or injectIntoContainers turned on, and returns it.
 func vpUpdate(t *T, params map[string]any) map[string]any {
 	t.Helper()
 	confirm := params["injectIntoContainers"] == false
 	for k := range params {
-		confirm = confirm || !slices.Contains([]string{"id", "name", "injectIntoContainers"}, k)
+		confirm = confirm || !slices.Contains([]string{"id", "name", "injectIntoContainers", "refreshInterval"}, k)
 	}
 	res := t.MustResult("variable.provider_update", params, confirm)
 	p, _ := res.Data["provider"].(map[string]any)
@@ -356,12 +356,13 @@ func vpCheckDefinitions(t *T) {
 	}
 	for id, kind := range map[string]string{
 		"vault-kv2": "http", "infisical": "http", "doppler": "http", "onepassword-connect": "http",
-		"generic-http-json": "http", "generic-container": "container",
+		"generic-http-json": "http", "generic-container": "container", "bitwarden-secrets-manager": "container",
 	} {
 		if got := Str(presets[id], "definition.kind"); got != kind {
 			t.Fatalf("variable.provider_presets: kind of %s = %q, want %q", id, got, kind)
 		}
 	}
+	vpCheckBitwarden(t, Str(presets["bitwarden-secrets-manager"], "source"))
 	valid := t.Must("variable.provider_validate", map[string]any{"definition": Str(presets["vault-kv2"], "source")})
 	vpWant(t, "variable.provider_validate", valid, map[string]string{"id": "vault-kv2", "kind": "http", "pathRequired": "true", "version": "1"})
 	const head = "version: 1\nid: x\nname: X\nkind: "
@@ -375,6 +376,22 @@ func vpCheckDefinitions(t *T) {
 	} {
 		vrWantFail(t, "variable.provider_validate", map[string]any{"definition": c.definition}, false, "400", c.want)
 	}
+}
+
+// vpCheckBitwarden checks the preset Arcane v3.6.0 added: its source
+// validates, and Arcane refuses it without the access token, or without the
+// address of a self-hosted server, before it runs anything. A run needs a
+// Bitwarden account, so none is made.
+func vpCheckBitwarden(t *T, source string) {
+	t.Helper()
+	valid := t.Must("variable.provider_validate", map[string]any{"definition": source})
+	vpWant(t, "variable.provider_validate", valid, map[string]string{"id": "bitwarden-secrets-manager", "kind": "container", "version": "1"})
+	settings := func(inputs, credentials map[string]any) map[string]any {
+		return map[string]any{"presetId": "bitwarden-secrets-manager", "inputs": inputs, "credentials": credentials}
+	}
+	vrWantFail(t, "variable.provider_test", settings(map[string]any{}, map[string]any{}), false, "400", `credential "Access token" is required`)
+	vrWantFail(t, "variable.provider_test", settings(map[string]any{"server": "custom"}, map[string]any{"token": "vp-bitwarden"}), false,
+		"400", `input "Server URL" is required`)
 }
 
 // vpCheckTest tries settings that are not saved: what they yield, the reads
@@ -622,6 +639,136 @@ func vpCheckDelete(t *T, id string) {
 		t.Fatalf("provider %s still listed after delete", id)
 	}
 	vrWantFail(t, "variable.provider_delete", map[string]any{"id": id}, true, "404", "provider not found")
+}
+
+// TestVariableProviderV3_Schedule gives a provider a schedule of its own
+// (Arcane v3.6.0) on manager b: what a schedule may be, its job in job.list,
+// that the shared refresh job skips it while its own run and
+// variable.provider_refresh read it, that it reads by itself, also with the
+// shared job switched off, that a change of the schedule alone asks nothing
+// and reads nothing, and that a disabled provider keeps it without a job.
+func TestVariableProviderV3_Schedule(t *testing.T) {
+	EachSurfaceWith(t, Options{Env: BLocal}, func(t *T) {
+		src := vpStart(t)
+		src.serve("vp-first-value")
+		settings := map[string]any{
+			"name": vpName(t, "sched"), "presetId": "generic-http-json", "inputs": map[string]any{"baseUrl": src.Base, "endpoint": "/v1/secrets"},
+			"credentials": map[string]any{"token": vpToken}, "keyPrefix": vpPrefix(t), "environmentIds": []any{"0"},
+		}
+		with := func(interval string) map[string]any {
+			params := maps.Clone(settings)
+			params["refreshInterval"] = interval
+			return params
+		}
+		vrWantFail(t, "variable.provider_create", with("0 * * * * *"), false, "400", `invalid refresh schedule "0 * * * * *": expected five fields`)
+		vrWantFail(t, "variable.provider_create", with("61 * * * *"), false, "400", `invalid refresh schedule "61 * * * *": `)
+		if FindItem(Items(t.Must("variable.provider_list", nil)), "name", vpName(t, "sched")) != nil {
+			t.Fatal("a provider refused for its schedule was saved")
+		}
+
+		// A schedule that does not come round while the scenario runs.
+		p := vpCreate(t, with(" 0  0 1 1 * "), vpToken, "vp-first-value")
+		id := Str(p, "id")
+		vpWant(t, "variable.provider_create with a schedule", p, map[string]string{"refreshInterval": "0 0 1 1 *", "lastError": "", "lastKeyCount": "4"})
+		vpCheckOwnJob(t, id, "0 0 1 1 *")
+		vpCheckSharedRunSkips(t, src, id)
+
+		reads := src.hits("/v1/secrets")
+		vrWantFail(t, "variable.provider_update", map[string]any{"id": id, "refreshInterval": "daily"}, false, "400", `invalid refresh schedule "daily": expected five fields`)
+		vpWant(t, "a provider with a new schedule", vpUpdate(t, map[string]any{"id": id, "refreshInterval": "@daily"}), map[string]string{"refreshInterval": "@daily"})
+		vpCheckOwnJob(t, id, "@daily")
+		vpWant(t, "a renamed provider", vpUpdate(t, map[string]any{"id": id, "name": vpName(t, "sched2")}), map[string]string{"refreshInterval": "@daily"})
+		vpWant(t, "a disabled provider", vpUpdate(t, map[string]any{"id": id, "enabled": false}), map[string]string{"refreshInterval": "@daily", "enabled": "false"})
+		if job := vpOwnJob(t, id); job != nil {
+			t.Fatalf("a disabled provider has the job %s", coreRaw(job))
+		}
+		vpUpdate(t, map[string]any{"id": id, "enabled": true})
+		vpCheckOwnJob(t, id, "@daily")
+		if n := src.hits("/v1/secrets"); n != reads {
+			t.Fatalf("a change of the schedule, the name or enabled read the source: %d requests, then %d", reads, n)
+		}
+
+		vpCheckOwnClock(t, src, id)
+
+		// An empty schedule goes back to the shared job.
+		vpWant(t, "a provider without a schedule", vpUpdate(t, map[string]any{"id": id, "refreshInterval": ""}), map[string]string{"refreshInterval": ""})
+		if job := vpOwnJob(t, id); job != nil {
+			t.Fatalf("a provider without a schedule has the job %s", coreRaw(job))
+		}
+		reads = src.hits("/v1/secrets")
+		vpRunJob(t, jobProviders)
+		if n := src.hits("/v1/secrets"); n != reads+1 {
+			t.Fatalf("%s read the provider %d times, want once", jobProviders, n-reads)
+		}
+		vpCheckDelete(t, id)
+	})
+}
+
+// vpOwnJob is the job of a provider with a schedule, a child of the shared
+// refresh job in job.list, or nil.
+func vpOwnJob(t *T, id string) map[string]any {
+	t.Helper()
+	shared := FindItem(platformList(t.Must("job.list", nil), "jobs"), "id", jobProviders)
+	return FindItem(platformList(shared, "children"), "id", jobProviders+":"+id)
+}
+
+// vpCheckOwnJob checks that a provider's job is listed with its schedule.
+func vpCheckOwnJob(t *T, id, schedule string) {
+	t.Helper()
+	job := vpOwnJob(t, id)
+	if job == nil {
+		t.Fatalf("job.list shows no job of provider %s", id)
+	}
+	vpWant(t, "the job of a provider", job, map[string]string{"schedule": schedule, "managerOnly": "true", "canRunManually": "true", "enabled": "true"})
+}
+
+// vpRunJob runs a job of manager b and returns the finished run.
+func vpRunJob(t *T, jobID string) map[string]any {
+	t.Helper()
+	return platformRunTerminal(t, "0", jobID, Str(t.Must("job.run", map[string]any{"action": "run", "jobId": jobID}), "runId"))
+}
+
+// vpCheckSharedRunSkips checks that the shared refresh job does not read a
+// provider with a schedule of its own, and that the provider's own job and
+// variable.provider_refresh do, the job failing with the provider's error.
+func vpCheckSharedRunSkips(t *T, src vpSource, id string) {
+	t.Helper()
+	reads := src.hits("/v1/secrets")
+	vpRunJob(t, jobProviders)
+	if n := src.hits("/v1/secrets"); n != reads {
+		t.Fatalf("%s read a provider with a schedule of its own: %d requests, then %d", jobProviders, reads, n)
+	}
+	if run := vpRunJob(t, jobProviders+":"+id); Str(run, "status") != "succeeded" {
+		t.Fatalf("the run of a provider's own job = %s", coreRaw(run))
+	}
+	if n := src.hits("/v1/secrets"); n != reads+1 {
+		t.Fatalf("the provider's own job read the source %d times, want once", n-reads)
+	}
+	t.Must("variable.provider_refresh", map[string]any{"id": id})
+	src.Put("fail", nil, false)
+	run := vpRunJob(t, jobProviders+":"+id)
+	src.Exec("rm -f /www/fail")
+	if Str(run, "status") != "failed" || !strings.HasPrefix(Str(run, "outcome.message"), jobProviderError) {
+		t.Fatalf("the run of a provider's own job while its source is down = %s", coreRaw(run))
+	}
+	t.Must("variable.provider_refresh", map[string]any{"id": id})
+}
+
+// vpCheckOwnClock switches the shared refresh job off and waits for the
+// provider's own schedule to read a changed source.
+func vpCheckOwnClock(t *T, src vpSource, id string) {
+	t.Helper()
+	coreWithSetting(t, "providerRefreshEnabled", "false")
+	if msg := t.MustFail("job.run", map[string]any{"action": "run", "jobId": jobProviders}, false); !strings.Contains(msg, "job is disabled") {
+		t.Fatalf("job.run %s with providerRefreshEnabled false = %q", jobProviders, msg)
+	}
+	reads := src.hits("/v1/secrets")
+	vpUpdate(t, map[string]any{"id": id, "refreshInterval": "@every 5s"})
+	t.Eventually(60*time.Second, "the provider's own schedule to read the source twice", func() bool {
+		return src.hits("/v1/secrets") >= reads+2
+	})
+	vpUpdate(t, map[string]any{"id": id, "refreshInterval": "@daily"})
+	t.Must("settings.update", settingUpdate("providerRefreshEnabled", "true"))
 }
 
 // TestVariableProviderV3_AppRole drives the vault-kv2 preset with its login

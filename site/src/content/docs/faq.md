@@ -59,7 +59,7 @@ Several *environments* (Docker hosts) of one Arcane need nothing of this: every 
 
 ## Why are some actions not tested?
 
-The live end-to-end suite runs every action on all three surfaces against real Arcane v3.5.1 instances, and every action has a scenario: `test/e2e/untested.yaml`, where an action no scenario can run would be listed with its reason, is empty. One action depends on the machine running it:
+The live end-to-end suite runs every action but one on all three surfaces against real Arcane v3.6.0 instances. The exception is `s3_destination.authorize`, which `test/e2e/untested.yaml` lists with its reason: to succeed it needs a person who signs in with a Google account. The suite checks that it refuses wrong calls, and unit tests check its answers. Another action depends on the machine running it:
 
 - **A host-dependent one**: `backup.restore` succeeds on hosts with cgroup v2, such as GitHub's runners, where the weekly run checks it; on cgroup v1, inside the nested Docker of the test setup, it fails, and the run counts it as host-dependent.
 

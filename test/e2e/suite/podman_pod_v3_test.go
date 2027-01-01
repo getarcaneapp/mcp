@@ -9,6 +9,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -28,9 +29,16 @@ import (
 const ppBusybox = "docker.io/library/busybox:1.37"
 
 // ppCgroupLoaded is how systemd refuses the cgroup slice of a pod that starts
-// again before systemd has let go of the slice its stop removed. Arcane
-// passes Podman's error on, and the same call works once the slice is gone.
-const ppCgroupLoaded = ".slice was already loaded or has a fragment file"
+// again while systemd still holds the slice of its last run, captured in the
+// group. Arcane passes Podman's error on. Mostly the same call works a moment
+// later. When something keeps the slice in systemd's memory, a failed unit of
+// the slice say, every later call fails the same way, and no call to Podman's
+// API short of deleting the pod helps (seen on Podman 5.8.2).
+var ppCgroupLoaded = regexp.MustCompile(`(machine-libpod_pod_[0-9a-f]{64}\.slice) was already loaded or has a fragment file`)
+
+// ppSliceTries is how often ppLifecycle repeats a call that met
+// ppCgroupLoaded before it frees the slice on the Podman host.
+const ppSliceTries = 10
 
 // ppPrefix is the name prefix of this run and surface's pods,
 // mcpe2e-podman_pod-<run>-<surface>-: a search for it scopes
@@ -142,9 +150,19 @@ func ppLifecycle(t *T, pod, action string, extra map[string]any) {
 	params := map[string]any{"podId": pod, "action": action}
 	maps.Copy(params, extra)
 	var res *surfacecall.Result
+	tries := 0
 	t.Eventually(time.Minute, "podman_pod.lifecycle "+action+" on "+pod+" with its cgroup free", func() bool {
 		res = t.Attempt("podman_pod.lifecycle", params, false)
-		return !res.IsError || !strings.Contains(res.Text, ppCgroupLoaded)
+		held := ppCgroupLoaded.FindStringSubmatch(res.Text)
+		if !res.IsError || held == nil {
+			return true
+		}
+		tries++
+		if tries == ppSliceTries {
+			t.Logf("systemd keeps %s after %d tries: freeing it on the Podman host", held[1], tries)
+			ppFreeSlice(t, pod, held[1])
+		}
+		return false
 	})
 	if res.IsError {
 		t.Fatalf("podman_pod.lifecycle %s on %s failed: %s", action, pod, res.Text)
@@ -152,6 +170,34 @@ func ppLifecycle(t *T, pod, action string, extra map[string]any) {
 	if Str(res.Data, "message") != "Pod "+action+" completed" {
 		t.Fatalf("podman_pod.lifecycle %s on %s = %v", action, pod, res.Data)
 	}
+}
+
+// ppFreeSlice makes systemd let go of a pod's slice on the Podman host, and
+// logs what held it. A unit of the slice that failed stays in memory and keeps
+// the slice there, until reset-failed; a slice still active needs a stop, and
+// one that systemd has only as a stub needs its units read again before that.
+// Arcane has no route for this, so the host's own podman runs the host's
+// systemctl from a privileged container in its process namespace.
+func ppFreeSlice(t *T, pod, slice string) {
+	t.Helper()
+	helper := pmPodmanHost(t, pod+"-host")
+	systemctl := func(args string) string {
+		t.Helper()
+		out := pmPodmanCLI(t, helper, "run --rm --privileged --pid host --label arcane-mcp-e2e="+runID+" "+podmanBusybox+" nsenter -t 1 -m -- systemctl "+args)
+		return strings.Join(strings.Fields(out), " ")
+	}
+	state := systemctl("show -p LoadState,ActiveState,SubState,Job " + slice)
+	units := systemctl("show --value -p SliceOf " + slice)
+	t.Logf("%s: %s; its units: %q", slice, state, units)
+	if units != "" {
+		t.Logf("its units: %s", systemctl("show -p Id,LoadState,ActiveState,SubState,Result "+units))
+		systemctl("stop " + units)
+		systemctl("reset-failed " + units)
+	}
+	if strings.Contains(state, "LoadState=stub") {
+		systemctl("daemon-reload")
+	}
+	systemctl("stop " + slice)
 }
 
 // ppAllPods lists every pod of the Podman engine, whoever made it.

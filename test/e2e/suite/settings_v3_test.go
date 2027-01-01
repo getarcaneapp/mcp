@@ -189,6 +189,7 @@ func TestSettingsV3_Manager(t *testing.T) {
 		setRefuse(t, "settings.update", map[string]any{"body": map[string]any{"avatarMaxUploadSizeMb": 5}}, "invalid params", "string")
 
 		setCronReset(t, "settings.update", "providerRefreshInterval", got)
+		setInstanceName(t, setValue(t, got, "instanceName"))
 
 		// A locked key: its current value is skipped, a new one refused.
 		cur := Str(analytics, "value")
@@ -205,6 +206,26 @@ func TestSettingsV3_Manager(t *testing.T) {
 			t.Fatalf("avatarMaxUploadSizeMb = %q after restoring %q", v, oldAvatar)
 		}
 	})
+}
+
+// setInstanceName names the instance (Arcane v3.6.0) and puts old back: the
+// name is stored trimmed, and settings.public shows it to a caller without a
+// session or a settings permission.
+func setInstanceName(t *T, old string) {
+	t.Helper()
+	identityCleanup(t, "settings.update", settingUpdate("instanceName", old))
+	name := setName(t, "instance")
+	if v := setValue(t, t.Must("settings.update", settingUpdate("instanceName", "  "+name+" ")), "instanceName"); v != name {
+		t.Fatalf("instanceName = %q after the update, want it trimmed to %q", v, name)
+	}
+	key := akCreate(t, map[string]any{"name": setName(t, "public"), "permissions": []any{akGrant("events:list")}})
+	anyone := identityAs(t, arcane.Options{APIKey: Str(key, "key")})
+	if v := setValue(t, anyone.Must("settings.public", map[string]any{"environmentId": "0"}), "instanceName"); v != name {
+		t.Fatalf("settings.public without a session: instanceName = %q, want %q", v, name)
+	}
+	if v := setValue(t, t.Must("settings.update", settingUpdate("instanceName", old)), "instanceName"); v != old {
+		t.Fatalf("instanceName = %q after restoring %q", v, old)
+	}
 }
 
 // TestSettingsV3_Authentication reads and changes the authentication scope
@@ -230,6 +251,9 @@ func setAuthentication(t *T) {
 		}
 	}
 	oidcOn, ldapOn := setValue(t, got, "oidcEnabled"), setValue(t, got, "ldapEnabled")
+	if it := setItem(t, got, "oidcPictureClaim"); Str(it, "default") != "picture" {
+		t.Fatalf("settings.authentication_get oidcPictureClaim = %v, want the default picture", it)
+	}
 
 	scopes := setItem(t, got, "oidcScopes")
 	old, def := Str(scopes, "value"), Str(scopes, "default")
@@ -302,6 +326,24 @@ func setEnvRead(t *T) map[string]any {
 	return got
 }
 
+// setRiskThreshold changes the threshold of the risk alert (Arcane v3.6.0),
+// off by default and at most 100, and puts the value of item back. Only a
+// scheduled scan compares it.
+func setRiskThreshold(t *T, item map[string]any) {
+	t.Helper()
+	const key = "vulnerabilityRiskAlertThreshold"
+	if Str(item, "default") != "0" {
+		t.Fatalf("settings.environment_get %s = %v, want the default 0", key, item)
+	}
+	back := settingUpdate(key, Str(item, "value"))
+	identityCleanup(t, "settings.environment_update", back)
+	if v := setValue(t, t.Must("settings.environment_update", settingUpdate(key, "100")), key); v != "100" {
+		t.Fatalf("%s = %q after the update to 100", key, v)
+	}
+	setRefuse(t, "settings.environment_update", settingUpdate(key, "101"), key+" must be at most 100")
+	t.Must("settings.environment_update", back)
+}
+
 // TestSettingsV3_Environment reads and changes the settings of manager b's
 // own environment (0): the answer of an update is the scope read back, an
 // empty text value resets to the default, the masked value of a secret is
@@ -321,6 +363,8 @@ func TestSettingsV3_Environment(t *testing.T) {
 		if it := setItem(t, up, "upgradeLogRetentionDays"); Str(it, "value") != days || Str(it, "source") != "db" {
 			t.Fatalf("settings.environment_update answers upgradeLogRetentionDays = %v, want %s from db", it, days)
 		}
+
+		setRiskThreshold(t, setItem(t, got, "vulnerabilityRiskAlertThreshold"))
 
 		// An empty text value resets the key to its default.
 		suffix := setItem(t, got, "imagePatchSuffix")
@@ -579,11 +623,12 @@ func setRemote(t *T) {
 }
 
 // setCategoryIDs are the categories an administrator sees, in Arcane's
-// order (v3.5.1, settings search service; metrics since v3.4.0, branding and
-// connectivity since v3.5.1).
+// order (settings search service; metrics since v3.4.0, branding and
+// connectivity since v3.5.1, providers since v3.6.0, which also renamed
+// s3destinations to remotedestinations).
 var setCategoryIDs = []string{
 	"storage", "docker", "users", "branding", "connectivity", "jobschedule", "activity", "metrics", "build", "authentication", "security",
-	"notifications", "apikeys", "s3destinations", "systembackups", "webhooks", "timeouts", "tunnel",
+	"providers", "notifications", "apikeys", "remotedestinations", "systembackups", "webhooks", "timeouts", "tunnel",
 }
 
 // setIDs are the id fields of items.
@@ -706,6 +751,13 @@ func TestSettingsV3_Discovery(t *testing.T) {
 		upd := identityAs(t, arcane.Options{APIKey: Str(updKey, "key")})
 		if got := setIDs(Items(upd.Must("settings.categories", nil))); !slices.Equal(got, []string{"branding", "connectivity"}) {
 			t.Fatalf("settings.categories with settings:update = %v, want branding and connectivity", got)
+		}
+		// Since Arcane v3.6.0 the variable providers are a category too, for
+		// a caller who may list or read them.
+		provKey := akCreate(t, map[string]any{"name": setName(t, "providers"), "permissions": []any{akGrant("variables:providers:list")}})
+		prov := identityAs(t, arcane.Options{APIKey: Str(provKey, "key")})
+		if got := setIDs(Items(prov.Must("settings.categories", nil))); !slices.Equal(got, []string{"providers"}) {
+			t.Fatalf("settings.categories with variables:providers:list = %v, want providers", got)
 		}
 		noKey := akCreate(t, map[string]any{"name": setName(t, "events"), "permissions": []any{akGrant("events:list")}})
 		none := identityAs(t, arcane.Options{APIKey: Str(noKey, "key")})

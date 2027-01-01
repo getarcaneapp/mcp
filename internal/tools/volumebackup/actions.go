@@ -14,7 +14,7 @@ const actionS3DestinationList = "s3_destination.list"
 // backend/internal/upload/service.go) and none of a real instance: a volume
 // backup ID is the volume name, time.Now().UnixNano() and the first 8
 // characters of a uuid.New(), joined by dashes (prepareBackup, service.go:366).
-// Policy and S3 destination IDs are version 4 UUIDs (database.BaseModel), an
+// Policy and remote destination IDs are version 4 UUIDs (database.BaseModel), an
 // upload ID 16 lowercase hex characters (uploadIDPattern), and a schedule the
 // five-field cron that schedule.Normalize accepts (backup.ValidatePolicyUpdate,
 // backend/internal/backup/service.go:1088).
@@ -48,14 +48,14 @@ const (
 // hints, narrative, and handlers for actions with behavior of their own.
 var overlay = toolutil.Overlay{
 	ActionCreate: {
-		Usage:          "Starts a backup of one volume (volumeName from volume.list) and answers 202 at once with the new entry (id, status running, activityId). Poll volume_backup.list until its status is succeeded or failed. With no body it backs up locally. policyId (from volume_backup.policy_get, enabled or not) uses that policy's local/S3 targets, S3 destination, stopContainers and retention (older backups of the policy beyond retentionCount are deleted after the backup succeeds), and destination local, s3 or local_s3 overrides the targets. Without policyId, s3 and local_s3 need s3DestinationId from s3_destination.list. With policyId the policy's S3 destination is used and s3DestinationId is ignored. A policyId of another volume answers 404 volume backup policy not found. Fails with " + busyVolumeNote + " while another backup, restore, S3 upload or delete of the volume runs. Since Arcane v3.4.2 a volume that does not exist answers 404 volume <name> not found before anything is queued (older releases queue a backup that ends failed)." + remoteEnvNote + " Needs volumes:backup. Not backup.create, which backs up Arcane itself.",
+		Usage:          "Starts a backup of one volume (volumeName from volume.list) and answers 202 at once with the new entry (id, status running, activityId). Poll volume_backup.list until its status is succeeded or failed. With no body it backs up locally. policyId (from volume_backup.policy_get, enabled or not) uses that policy's local/remote targets, remote destination, stopContainers and retention (older backups of the policy beyond retentionCount are deleted after the backup succeeds), and destination local, s3 or local_s3 overrides the targets. Without policyId, s3 and local_s3 need s3DestinationId from s3_destination.list. With policyId the policy's remote destination is used and s3DestinationId is ignored. A policyId of another volume answers 404 volume backup policy not found. Fails with " + busyVolumeNote + " while another backup, restore, upload or delete of the volume runs. Since Arcane v3.4.2 a volume that does not exist answers 404 volume <name> not found before anything is queued (older releases queue a backup that ends failed). To an SFTP or Google Drive destination the backup ends failed with failed to find Arcane's network for Rustic unless Arcane (on a remote environment, its agent) runs as a container of the Docker it manages or directly on that host." + remoteEnvNote + " Needs volumes:backup. Not backup.create, which backs up Arcane itself.",
 		Aliases:        []string{"backup volume", "snapshot volume data"},
 		RelatedActions: []string{"volume.list", ActionList, ActionPolicyGet, actionS3DestinationList, "backup.volume_run"},
 		Params: map[string]toolutil.ParamNote{
 			"volumeName":      {Description: "Name of the volume to back up, from `volume.list`.", Example: exampleVolumeName},
-			"destination":     {Description: "Where to store this backup: local (the default without policyId), s3, or local_s3 for both (the S3 copy is replicated from the local snapshot). With policyId it overrides the policy's targets. Any other value is refused with 400.", Example: "local_s3"},
-			"policyId":        {Description: "ID of one of this volume's policies, from `volume_backup.policy_get`, enabled or disabled. The backup then uses its targets, S3 destination, stopContainers and retentionCount, and counts toward its retention. A policy of another volume is not found (404).", Example: examplePolicyID},
-			"s3DestinationId": {Description: "ID of the S3 destination, from `s3_destination.list`. Required for destination s3 or local_s3 without policyId (400 without it). Ignored with policyId, which brings its own destination, and for a local backup.", Example: exampleS3DestinationID},
+			"destination":     {Description: "Where to store this backup: local (the default without policyId), s3 for the remote destination whatever its type, or local_s3 for both (the remote copy is replicated from the local snapshot). With policyId it overrides the policy's targets. Any other value is refused with 400.", Example: "local_s3"},
+			"policyId":        {Description: "ID of one of this volume's policies, from `volume_backup.policy_get`, enabled or disabled. The backup then uses its targets, remote destination, stopContainers and retentionCount, and counts toward its retention. A policy of another volume is not found (404).", Example: examplePolicyID},
+			"s3DestinationId": {Description: "ID of the remote destination (S3, or since Arcane v3.6.0 SFTP or Google Drive), from `s3_destination.list`. Required for destination s3 or local_s3 without policyId (400 without it). Ignored with policyId, which brings its own destination, and for a local backup.", Example: exampleS3DestinationID},
 		},
 		Example:   map[string]any{"volumeName": exampleVolumeName, "destination": "local_s3", "s3DestinationId": exampleS3DestinationID},
 		NextSteps: []string{"The backup runs in the background: poll `volume_backup.list` until its status is succeeded or failed (the error field says why), or follow its activityId with `activity.get`."},
@@ -77,7 +77,7 @@ var overlay = toolutil.Overlay{
 		NextSteps: []string{"Pass a succeeded backup's id as backupId to `volume_backup.browse_files` to see its files before `volume_backup.restore`."},
 	},
 	ActionDelete: {
-		Usage:          "Permanently deletes one volume backup (backupId from volume_backup.list): its local snapshot or archive, its S3 copy if it has one, and the record. Needs volumes:backup, fails with 404 for an unknown backupId and with " + busyVolumeNote + " (it does not wait) while a backup, restore, S3 upload or delete of the same volume is running. If the S3 copy cannot be removed the record stays with only that copy.",
+		Usage:          "Permanently deletes one volume backup (backupId from volume_backup.list): its local snapshot or archive, its remote copy if it has one, and the record. Needs volumes:backup, fails with 404 for an unknown backupId and with " + busyVolumeNote + " (it does not wait) while a backup, restore, upload or delete of the same volume is running. If the remote copy cannot be removed the record stays with only that copy.",
 		Aliases:        []string{"remove volume backup"},
 		RelatedActions: []string{ActionList, ActionDownload},
 		Params: map[string]toolutil.ParamNote{
@@ -106,7 +106,7 @@ var overlay = toolutil.Overlay{
 		NextSteps: []string{safetyBackupStep + " With action restore no safety backup is taken when the volume had to be created."},
 	},
 	ActionFiles: {
-		Usage:          "Flat list of every file path in the backup (backupId from volume_backup.list), relative to the volume root, read from its local snapshot, else its S3 copy." + noSnapshotNote + " For one directory level at a time with paging and search use volume_backup.browse_files.",
+		Usage:          "Flat list of every file path in the backup (backupId from volume_backup.list), relative to the volume root, read from its local snapshot, else its remote copy." + noSnapshotNote + " For one directory level at a time with paging and search use volume_backup.browse_files.",
 		RelatedActions: []string{ActionList, ActionBrowseFiles, ActionRestore},
 		Params: map[string]toolutil.ParamNote{
 			"backupId": {Description: "ID of the backup whose file paths to list, from `volume_backup.list`.", Example: exampleBackupID},
@@ -137,10 +137,10 @@ var overlay = toolutil.Overlay{
 		NoNextSteps: "The answer is only exists true or false, a check the caller makes before a restore it has already planned.",
 	},
 	ActionDownload: {
-		Usage:          "Returns the backup (backupId from volume_backup.list) as a .tar.gz archive blob, packed from its local snapshot. Only backups with a local copy can be downloaded: an S3-only backup and a failed one (no snapshot) are refused with 400 only local volume backups can be downloaded. An archive larger than ARCANE_MCP_MAX_DOWNLOAD_BYTES (default 4 MiB) is not returned at all: the result only holds truncated true and a note.",
+		Usage:          "Returns the backup (backupId from volume_backup.list) as a .tar.gz archive blob, packed from its local snapshot. Only backups with a local copy can be downloaded: a remote-only backup and a failed one (no snapshot) are refused with 400 only local volume backups can be downloaded. An archive larger than ARCANE_MCP_MAX_DOWNLOAD_BYTES (default 4 MiB) is not returned at all: the result only holds truncated true and a note.",
 		RelatedActions: []string{ActionList, ActionFiles, ActionUpload},
 		Params: map[string]toolutil.ParamNote{
-			"backupId": {Description: "ID of the backup to download, from `volume_backup.list`. It needs a local copy (destination local or local_s3): an S3-only backup is refused.", Example: exampleBackupID},
+			"backupId": {Description: "ID of the backup to download, from `volume_backup.list`. It needs a local copy (destination local or local_s3): a remote-only backup is refused.", Example: exampleBackupID},
 		},
 		Example:     map[string]any{"backupId": exampleBackupID},
 		NoNextSteps: "The answer is the archive itself, or a note that it is too large to return: nothing in it calls for another action.",
@@ -162,11 +162,11 @@ var overlay = toolutil.Overlay{
 		NextSteps: []string{safetyBackupStep + " A volume created with composeVolume has no safety backup."},
 	},
 	ActionUploadToS3: {
-		Usage:          "Copies an existing succeeded local backup (backupId from volume_backup.list) to an S3 destination (s3DestinationId from s3_destination.list). The returned backup has destination local_s3 and a remoteSnapshotId. A failed or S3-only backup is refused with 400 only successful local volume backups can be uploaded, a backup already on S3 with 409, and a busy volume with " + busyVolumeNote + ". Since Arcane v3.5.1 a destination that cannot be reached fails with 502, and one that does not answer within 30 seconds with 504. To back up straight to S3 use volume_backup.create with destination s3.",
+		Usage:          "Copies an existing succeeded local backup (backupId from volume_backup.list) to a remote destination (s3DestinationId from s3_destination.list). The returned backup has destination local_s3 and a remoteSnapshotId. A failed or remote-only backup is refused with 400 only successful local volume backups can be uploaded, a backup already on a remote destination with 409, and a busy volume with " + busyVolumeNote + ". Since Arcane v3.5.1 a destination that cannot be reached fails with 502, and an S3 one that does not answer within 30 seconds with 504. To back up straight to S3 use volume_backup.create with destination s3.",
 		RelatedActions: []string{ActionList, actionS3DestinationList, ActionCreate},
 		Params: map[string]toolutil.ParamNote{
-			"backupId":        {Description: "ID of the backup to copy, from `volume_backup.list`: a succeeded backup with a local copy and no S3 copy yet.", Example: exampleBackupID},
-			"s3DestinationId": {Description: "ID of the S3 destination to copy the backup to, from `s3_destination.list`. Empty is refused with 400.", Example: exampleS3DestinationID},
+			"backupId":        {Description: "ID of the backup to copy, from `volume_backup.list`: a succeeded backup with a local copy and no remote copy yet.", Example: exampleBackupID},
+			"s3DestinationId": {Description: "ID of the remote destination (S3, or since Arcane v3.6.0 SFTP or Google Drive) to copy the backup to, from `s3_destination.list`. Empty is refused with 400.", Example: exampleS3DestinationID},
 		},
 		Example:     map[string]any{"backupId": exampleBackupID, "s3DestinationId": exampleS3DestinationID},
 		NoNextSteps: "The answer is the updated backup, which already shows destination local_s3 and its remoteSnapshotId.",
@@ -176,7 +176,7 @@ var overlay = toolutil.Overlay{
 		RelatedActions: []string{actionS3DestinationList, "backup.recovery_key_set", ActionList, ActionRestore, "backup.discover", "backup.project_discover"},
 		Params: map[string]toolutil.ParamNote{
 			"destination":     {Description: "Repository to scan: s3 (the default) or local, this environment's own backup storage.", Example: "s3"},
-			"s3DestinationId": {Description: "ID of the S3 destination to scan, from `s3_destination.list`. Required with destination s3 (400 without it), unused with local. The volume backup repository of every Arcane instance on it is read with the recovery key set by `backup.recovery_key_set`.", Example: exampleS3DestinationID},
+			"s3DestinationId": {Description: "ID of the remote destination (S3, or since Arcane v3.6.0 SFTP or Google Drive) to scan, from `s3_destination.list`. Required with destination s3 (400 without it), unused with local. The volume backup repository of every Arcane instance on it is read with the recovery key set by `backup.recovery_key_set`.", Example: exampleS3DestinationID},
 		},
 		Example: map[string]any{"s3DestinationId": exampleS3DestinationID},
 		NextSteps: []string{
@@ -185,7 +185,7 @@ var overlay = toolutil.Overlay{
 		},
 	},
 	ActionPolicyGet: {
-		Usage:          "Scheduled backup policies of one volume (volumeName from volume.list), each with id, enabled, schedule, retentionCount, stopContainers, targets, S3 destination and its last run, plus s3Available (whether any S3 destination exists). The ids are what volume_backup.policy_update keeps and volume_backup.create takes as policyId. On a remote environment the policies are the agent's own. Centralized policies covering many volumes are in backup.volume_config_get.",
+		Usage:          "Scheduled backup policies of one volume (volumeName from volume.list), each with id, enabled, schedule, retentionCount, stopContainers, targets, remote destination and its last run, plus s3Available (whether any remote destination exists). The ids are what volume_backup.policy_update keeps and volume_backup.create takes as policyId. On a remote environment the policies are the agent's own. Centralized policies covering many volumes are in backup.volume_config_get.",
 		RelatedActions: []string{ActionPolicyUpdate, ActionCreate, "backup.volume_config_get"},
 		Params: map[string]toolutil.ParamNote{
 			"volumeName": {Description: "Name of the volume whose backup policies to read, from `volume.list`.", Example: exampleVolumeName},
@@ -194,7 +194,7 @@ var overlay = toolutil.Overlay{
 		NextSteps: []string{"To change them, call `volume_backup.policy_update` with every policy to keep, each with its id, since the list it takes replaces the stored one."},
 	},
 	ActionPolicyUpdate: {
-		Usage:          "Replaces the volume's whole list of policies: entries with an id from volume_backup.policy_get update that policy, entries without one are created, and omitted policies are deleted with their schedules ([] removes all). Their backups stay: a deleted policy's scheduled backups are removed later, unmanagedBackupRetentionDays days on (a setting, 0 keeps them). Each needs enabled, schedule (five-field cron, e.g. 0 3 * * *), retentionCount, localEnabled and s3Enabled (with s3DestinationId). stopContainers is optional. An id that is no policy of this volume, or the same id twice, is refused with 400. On a remote environment Arcane first copies its S3 destinations to the agent (502 when that fails and a policy uses S3). An enabled per-volume policy makes the centralized backup.volume_* backups skip this volume.",
+		Usage:          "Replaces the volume's whole list of policies: entries with an id from volume_backup.policy_get update that policy, entries without one are created, and omitted policies are deleted with their schedules ([] removes all). Their backups stay: a deleted policy's scheduled backups are removed later, unmanagedBackupRetentionDays days on (a setting, 0 keeps them). Each needs enabled, schedule (five-field cron, e.g. 0 3 * * *), retentionCount, localEnabled and s3Enabled (with s3DestinationId). stopContainers is optional. An id that is no policy of this volume, or the same id twice, is refused with 400. On a remote environment Arcane first copies its remote destinations to the agent (502 when that fails and a policy uses one). An enabled per-volume policy makes the centralized backup.volume_* backups skip this volume.",
 		RelatedActions: []string{ActionPolicyGet, actionS3DestinationList, "backup.volume_config_update"},
 		Params: map[string]toolutil.ParamNote{
 			"volumeName":                 {Description: "Name of the volume whose backup policies to replace, from `volume.list`.", Example: exampleVolumeName},
@@ -202,11 +202,11 @@ var overlay = toolutil.Overlay{
 			"policies[].id":              {Description: "ID of the policy to update, from `volume_backup.policy_get`. Leave it out to create a new policy. An ID of no policy of this volume, or the same ID twice, is refused.", Example: examplePolicyID},
 			"policies[].enabled":         {Description: "Whether the schedule runs. A disabled policy is kept and `volume_backup.create` can still use it as policyId. An enabled one makes the centralized volume backups skip this volume."},
 			"policies[].schedule":        {Description: "A standard cron expression of exactly five fields, minute first (0 3 * * * runs at 03:00 every day), or a descriptor such as @daily. Six-field expressions with seconds are refused.", Example: exampleSchedule},
-			"policies[].retentionCount":  {Description: "How many backups of this policy to keep, 0 to 3650. After each successful backup made with the policy, succeeded and failed backups beyond the newest retentionCount of each are deleted, but never one of the newest retentionCount that have an S3 copy. 0 keeps them all.", Example: 7},
+			"policies[].retentionCount":  {Description: "How many backups of this policy to keep, 0 to 3650. After each successful backup made with the policy, succeeded and failed backups beyond the newest retentionCount of each are deleted, but never one of the newest retentionCount that have a remote copy. 0 keeps them all.", Example: 7},
 			"policies[].stopContainers":  {Description: "Stop the running containers that use the volume during the backup and start them again afterwards. Default false. Containers Arcane itself runs are never stopped."},
 			"policies[].localEnabled":    {Description: "Keep the backup in the environment's local repository. At least one of localEnabled and s3Enabled must be true."},
-			"policies[].s3Enabled":       {Description: "Store the backup on the S3 destination given by s3DestinationId. With localEnabled too, the S3 copy is replicated from the local snapshot."},
-			"policies[].s3DestinationId": {Description: "ID of the S3 destination, from `s3_destination.list`. Required when s3Enabled is true (an unknown one is refused) and dropped when it is false.", Example: exampleS3DestinationID},
+			"policies[].s3Enabled":       {Description: "Store the backup on the remote destination given by s3DestinationId. With localEnabled too, the remote copy is replicated from the local snapshot."},
+			"policies[].s3DestinationId": {Description: "ID of the remote destination (S3, or since Arcane v3.6.0 SFTP or Google Drive), from `s3_destination.list`. Required when s3Enabled is true (an unknown one is refused) and dropped when it is false.", Example: exampleS3DestinationID},
 		},
 		Example: map[string]any{"volumeName": exampleVolumeName, "policies": []any{map[string]any{
 			"enabled": true, "schedule": exampleSchedule, "retentionCount": 7, "localEnabled": true, "s3Enabled": false,

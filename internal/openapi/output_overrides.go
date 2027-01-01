@@ -22,18 +22,19 @@ type outputOverride struct {
 	Reason string
 }
 
-// The compose-go types below are all of those Arcane v3.5.1 serves that
+// The compose-go types below are all of those Arcane v3.6.0 serves that
 // marshal themselves to another JSON type than Huma, which reads the Go
-// type, declares. Walking the Go type of every JSON response of Arcane for
-// a MarshalJSON, MarshalJSONTo or MarshalText (2026-12-30) found the rest to
-// fit: jsontext.Value (declared as any value), time.Time, netip.Addr,
+// type, declares. Walking the Go type of every JSON response of Arcane
+// v3.5.1 for a MarshalJSON, MarshalJSONTo or MarshalText (2026-12-30) found
+// the rest to fit, and v3.6.0 has the same compose-go and the same such
+// methods of its own: jsontext.Value (declared as any value), time.Time, netip.Addr,
 // netip.Prefix and moby's HardwareAddr (strings, declared so), and Arcane's
 // SwarmServiceSpec (the same object with other empty members left out).
 
 // composeUnitBytes is why the compose-go byte sizes are widened: Arcane
 // serves compose services as compose-go's types (v2.16.1 in Arcane v2.16.1
 // and v2.17.0, v2.16.2 in Arcane v2.17.1 to v3.1.0, v2.17.0 in v3.1.1 to
-// v3.3.1, v2.18.0 in v3.4.0 to v3.5.1, unchanged on this point), whose
+// v3.3.1, v2.18.0 in v3.4.0 to v3.6.0, unchanged on this point), whose
 // UnitBytes (an int64, so Huma declares "integer") marshals itself as a JSON
 // string (compose-go types/bytes.go, UnitBytes.MarshalJSON writes "%d" in
 // quotes). Arcane even reads strings back (types/project.go,

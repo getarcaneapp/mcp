@@ -20,6 +20,8 @@ const (
 	dind    = "docker:28-dind"
 	manager = "ghcr.io/getarcaneapp/manager:v0"
 	agent   = "ghcr.io/getarcaneapp/agent:v0"
+	tools   = "ghcr.io/getarcaneapp/tools:latest"
+	rustic  = "ghcr.io/rustic-rs/rustic:v0.12.0"
 	fedora  = "fedora:0"
 
 	// rateLimit is what docker compose printed in CI when ghcr.io refused.
@@ -134,6 +136,11 @@ func runUp(t *testing.T, held []string, failures map[string][]string) upRun {
 	return r
 }
 
+// sameFields reports whether a and b hold the same words in any order.
+func sameFields(a, b string) bool {
+	return slices.Equal(slices.Sorted(strings.FieldsSeq(a)), slices.Sorted(strings.FieldsSeq(b)))
+}
+
 // firstUp is the index of the first compose up in the log, or -1.
 func (r upRun) firstUp() int {
 	return slices.IndexFunc(r.log, func(l string) bool { return strings.Contains(l, " up -d ") })
@@ -144,8 +151,13 @@ func TestUp_PullsWhatTheHostLacksFirst(t *testing.T) {
 	if r.err != nil {
 		t.Fatalf("up.sh: %v\n%s", r.err, r.output)
 	}
-	if got, want := r.calls("docker pull -q "), []string{fedora, agent, manager}; !slices.Equal(got, want) {
+	if got, want := r.calls("docker pull -q "), []string{fedora, agent, manager, tools, rustic}; !slices.Equal(got, want) {
 		t.Errorf("pulled %q, want %q", got, want)
+	}
+	if got, want := r.calls("docker save "), strings.Join([]string{dind, manager, agent, tools, rustic}, " "); !slices.ContainsFunc(got, func(args string) bool {
+		return sameFields(args, want)
+	}) {
+		t.Errorf("saved %q for the daemons, want %q", got, want)
 	}
 	up := r.firstUp()
 	for i, l := range r.log {

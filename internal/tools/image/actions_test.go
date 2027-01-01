@@ -112,10 +112,10 @@ func TestParamNotes_V321(t *testing.T) {
 	}
 }
 
-// TestDestructive_ImageActions: removing images asks for confirm, nothing
-// else of the domain does.
+// TestDestructive_ImageActions: removing images or a tag asks for confirm,
+// nothing else of the domain does.
 func TestDestructive_ImageActions(t *testing.T) {
-	destructive := map[string]bool{image.ActionDelete: true, image.ActionPrune: true}
+	destructive := map[string]bool{image.ActionDelete: true, image.ActionPrune: true, image.ActionUntag: true}
 	for _, s := range image.Specs() {
 		if got := s.Destructive && s.DestructiveFor(map[string]any{}); got != destructive[s.ID] {
 			t.Errorf("%s destructive = %v, want %v", s.ID, got, destructive[s.ID])
@@ -150,6 +150,35 @@ func TestConfirmNotes(t *testing.T) {
 			!strings.Contains(note, "olderThan, only those older than body.until, and one pulled a moment ago can count as old") || d47(note) != "" {
 			t.Errorf("image.prune ConfirmNoteFor(%v) = %q", args, note)
 		}
+	}
+	untag := spec(t, image.ActionUntag)
+	if note := untag.ConfirmNoteFor(map[string]any{}); !strings.Contains(note, "The image stays with its other tags") || d47(note) != "" {
+		t.Errorf("image.untag ConfirmNoteFor = %q", note)
+	}
+}
+
+// TestTexts_ArcaneV360 holds the notes to what Arcane v3.6.0 changed for
+// images: one tag can be removed and the image kept (#6069, image/service.go
+// UntagImage), and usedBy names a Swarm stack without an ID (#6098).
+func TestTexts_ArcaneV360(t *testing.T) {
+	for id, want := range map[string][]string{
+		image.ActionList:   {"since Arcane v3.6.0, stack for a Swarm stack, which has a name and no id"},
+		image.ActionTag:    {"Remove a tag with image.untag, or with image.delete on the reference on an Arcane older than v3.6.0."},
+		image.ActionDelete: {"image.untag does that too and never removes the image"},
+		image.ActionUntag:  {"A short ID, an unknown reference or a tag of another image gives 404", "The last tag is refused with 409", "A container created from the tag does not prevent it", "Needs images:tag and Arcane v3.6.0 or later"},
+	} {
+		for _, w := range want {
+			if usage := spec(t, id).Usage; !strings.Contains(usage, w) {
+				t.Errorf("%s usage lacks %q: %s", id, w, usage)
+			}
+		}
+	}
+	untag := spec(t, image.ActionUntag)
+	if note := untag.ParamNotes["name"].Description; !strings.Contains(note, "Full ID") || !strings.Contains(note, "A short ID or a reference gives 404") {
+		t.Errorf("image.untag name note = %q", note)
+	}
+	if note := untag.ParamNotes["reference"].Description; !strings.Contains(note, "exactly as repoTags") {
+		t.Errorf("image.untag reference note = %q", note)
 	}
 }
 

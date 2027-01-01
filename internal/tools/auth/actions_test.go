@@ -121,7 +121,7 @@ func TestConfirmNotes(t *testing.T) {
 func TestUsage_ArcaneV321(t *testing.T) {
 	cases := []usageCase{
 		{auth.ActionMe, []string{"groups", "resourcePermissionsByEnv", "isGlobalAdmin", "backdropUrl"}, nil},
-		{auth.ActionLogin, []string{"synced from LDAP", "authSessionTimeout", "disabled account with 403", "both off", "5 calls per minute"}, []string{"fails when local authentication is disabled"}},
+		{auth.ActionLogin, []string{"synced from LDAP", "authSessionTimeout", "disabled account with 403", "both off", "5 calls per minute", "mfa.methods says what the user can finish with", "passkey.totp_use"}, []string{"fails when local authentication is disabled"}},
 		{auth.ActionRefresh, []string{"rotates", "account is disabled", "30 calls per minute"}, nil},
 		{auth.ActionLogout, []string{"whichever account it belongs to", "ends nothing"}, nil},
 		{auth.ActionLogoutOtherSessions, []string{"WebSocket streams close", "every session of the key's owner"}, nil},
@@ -131,6 +131,8 @@ func TestUsage_ArcaneV321(t *testing.T) {
 		{auth.ActionBackdropGet, []string{"preferences.backdrop is custom", "404 no background image uploaded", "Each user has their own", "ARCANE_MCP_MAX_DOWNLOAD_BYTES (4 MiB by default)", "truncated true"}, nil},
 		{auth.ActionBackdropUpload, []string{"10 MB", "Other users keep their own", "backdropUrl changes with every different image", "preferences.backdrop is custom"}, nil},
 		{auth.ActionBackdropDelete, []string{"Other users keep their own", "without backdropUrl"}, nil},
+		{auth.ActionAvatarUpload, []string{"each sign-in whose provider sends a picture sets it again since Arcane v3.6.0"}, nil},
+		{auth.ActionAvatarDelete, []string{"each sign-in whose provider sends a picture sets it again since Arcane v3.6.0"}, nil},
 	}
 	for _, c := range cases {
 		c.check(t)
@@ -184,6 +186,7 @@ func TestParamNotes_ArcaneV321(t *testing.T) {
 		{auth.ActionProfileUpdate, "username", []string{"Ignored here", "`user.update`"}, nil},
 		{auth.ActionProfileUpdate, "password", []string{"Ignored here", "`auth.change_password`"}, nil},
 		{auth.ActionProfileUpdate, "displayName", []string{"at most 255 characters"}, []string{"no length limit"}},
+		{auth.ActionProfileUpdate, "preferences.rowActionsStyle", []string{"floating, compact, plain or edge", "Since Arcane v3.6.0"}, nil},
 		{auth.ActionProfileUpdate, "preferences.customThemes", []string{"at most 20", "replaces the whole stored list"}, nil},
 		{auth.ActionProfileUpdate, "preferences.customThemes[].id", []string{"custom-", "48 characters", "`auth.me`"}, nil},
 		{auth.ActionProfileUpdate, "preferences.customThemes[].dark", []string{"33 color tokens", "named color", "400"}, nil},

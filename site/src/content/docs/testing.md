@@ -44,7 +44,7 @@ Beyond per-package behaviour (argument binding, multipart encoding, response sha
 
 ## The live end-to-end suite
 
-The suite in `test/e2e` (build tag `e2e`) runs against a disposable Docker Compose estate of real Arcane **v3.5.1** instances. Nothing in it touches the host's Docker daemon: every Arcane instance manages a Docker-in-Docker daemon of the estate.
+The suite in `test/e2e` (build tag `e2e`) runs against a disposable Docker Compose estate of real Arcane **v3.6.0** instances. Nothing in it touches the host's Docker daemon: every Arcane instance manages a Docker-in-Docker daemon of the estate.
 
 ### The estate
 
@@ -74,10 +74,10 @@ Scenarios are written once against `internal/surfacecall`, which drives arcane-m
 Every action a scenario calls is recorded, per surface, in `test/e2e/.ledger.json`. After the suite, `make test-e2e` runs `go run ./cmd/audit_e2e_gaps`, which compares the ledger with the catalog:
 
 ```text
-e2e coverage: N/551 actions on all three surfaces, P partial, U untestable (listed), M not exercised
+e2e coverage: N/559 actions on all three surfaces, P partial, U untestable (listed), M not exercised
 ```
 
-An action counts as covered when at least one call succeeded on **each** of the three surfaces. An action the estate cannot exercise would be listed with its reason in `test/e2e/untested.yaml`, which is empty today, and the audit accepts those. Any other action that is partial or not exercised is reported, and the command exits 1. `go run ./cmd/audit_e2e_gaps -list` prints every action's status.
+An action counts as covered when at least one call succeeded on **each** of the three surfaces. An action the estate cannot exercise is listed with its reason in `test/e2e/untested.yaml`, and the audit accepts those. There is one today, `s3_destination.authorize`, which needs a Google account to succeed. Any other action that is partial or not exercised is reported, and the command exits 1. `go run ./cmd/audit_e2e_gaps -list` prints every action's status.
 
 ### The coverage record
 

@@ -71,7 +71,7 @@ func TestDestructive_ProjectBackupActions(t *testing.T) {
 func TestConfirmNotes(t *testing.T) {
 	want := map[string][]string{
 		projectbackup.ActionDelete: {
-			"forgotten locally and on S3",
+			"forgotten locally and on the remote destination",
 			"can no longer be restored to this point in time",
 		},
 		projectbackup.ActionRestore: {
@@ -119,7 +119,7 @@ func TestUsage_ArcaneV321(t *testing.T) {
 			remote, "Needs projects:read.",
 		},
 		projectbackup.ActionGet: {
-			"since Arcane v3.5.1, s3DestinationName and remoteAvailable of a backup on S3, as `project_backup.list` gives them",
+			"since Arcane v3.5.1, s3DestinationName and remoteAvailable of a backup on a remote destination, as `project_backup.list` gives them",
 			"Unlike `project_backup.create` it leaves out the activityId",
 			notFound, remote, "Needs projects:read.",
 		},
@@ -132,14 +132,14 @@ func TestUsage_ArcaneV321(t *testing.T) {
 			"since Arcane v3.5.0, the Docker socket proxy Arcane connects through when the project holds it",
 			"also needs projects:down and projects:deploy while they run, 403 otherwise",
 			"an Arcane that runs in a container the Docker daemon it manages does not hold (DOCKER_HOST pointing at another daemon) finds no container of its own, and every backup it starts ends failed with failed to inspect Arcane container mounts",
-			"A local_s3 backup whose S3 copy fails still ends succeeded, with destination local and the error kept",
-			"Since Arcane v3.5.1 an S3 destination that does not answer within 30 seconds fails the copy",
+			"A local_s3 backup whose remote copy fails still ends succeeded, with destination local and the error kept",
+			"Since Arcane v3.5.1 a remote destination that does not answer fails the copy",
 			"Project and volume backups share the environment's backup repository",
 			busy, remote, "Needs projects:backup.",
 		},
 		projectbackup.ActionDelete: {
-			"forgets its snapshots in the local repository and on S3",
-			"The S3 copy of a backup another Arcane instance wrote (recorded by `backup.project_discover`) is left on S3",
+			"forgets its snapshots in the local repository and on its remote destination",
+			"The remote copy of a backup another Arcane instance wrote (recorded by `backup.project_discover`) is left there",
 			"the call fails and the backup stays, with destination narrowed to the copy that is left",
 			notFound, busy, remote, "Needs projects:backup.",
 		},
@@ -167,7 +167,7 @@ func TestUsage_ArcaneV321(t *testing.T) {
 			succeeded, notFound, busy, remote, "Needs projects:create, and projects:read on the backed up project.",
 		},
 		projectbackup.ActionPoliciesGet: {
-			"s3Available says whether any S3 destination exists",
+			"s3Available says whether any remote destination exists",
 			"an unknown projectId gives an empty list",
 			remote, "Needs projects:read.",
 		},
@@ -224,12 +224,12 @@ func TestUsage_ArcaneV321(t *testing.T) {
 }
 
 // What Arcane v3.5.0 answers to a wrong policy id (backup/service.go
-// Reconcile) and does with S3 copies of a policy whose S3 is off.
+// Reconcile) and does with remote copies of a policy whose S3 is off.
 func TestParamNotes_PoliciesUpdateV350(t *testing.T) {
 	notes := spec(t, projectbackup.ActionPoliciesUpdate).ParamNotes
 	for param, want := range map[string]string{
 		"policies[].id":             "is refused with 400 (500 on Arcane older than v3.5.0) and changes nothing",
-		"policies[].retentionCount": "While s3Enabled is false, the S3 copies stay",
+		"policies[].retentionCount": "While s3Enabled is false, the remote copies stay",
 	} {
 		if got := notes[param].Description; !strings.Contains(got, want) {
 			t.Errorf("%s note %q lacks %q", param, got, want)

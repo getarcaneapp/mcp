@@ -160,7 +160,8 @@ func TestUsage_V321Facts(t *testing.T) {
 		// RegisterDevice: nil events (omitted) gives each type its
 		// EnabledByDefault. events is a plain object in the schema, so null
 		// never reaches Arcane.
-		{mobilepush.ActionDeviceRegister, "metrics_alert, container_oom, container_died, container_unhealthy, deployment_successful and deployment_failed) to true or false (null is refused)"},
+		{mobilepush.ActionDeviceRegister, "metrics_alert, container_oom, container_died, container_unhealthy, deployment_successful and deployment_failed, and since Arcane v3.6.0 risk_alert) to true or false (null is refused)"},
+		{mobilepush.ActionDeviceUpdate, "risk_alert in v3.6.0) only once an update turns them on"},
 		{mobilepush.ActionDeviceRegister, "Left out, it turns every type on except deployment_successful and deployment_failed, while a type missing from a map you send is off"},
 		{mobilepush.ActionDeviceRegister, "keeps its id but replaces its label, events and environmentIds with this call's values"},
 		{mobilepush.ActionDeviceRegister, "an omitted events goes back to those defaults"},
@@ -200,10 +201,10 @@ func TestUsage_V321Facts(t *testing.T) {
 		{mobilepush.ActionDeviceRegister, "recipientId", "never shows it back"},
 		{mobilepush.ActionDeviceRegister, "recipientId", "as another user fails with 409"},
 		{mobilepush.ActionDeviceRegister, "events", "Left out, every type on except deployment_successful and deployment_failed (null is refused)."},
-		{mobilepush.ActionDeviceRegister, "environmentIds", "(projects:list for a deployment event, and since Arcane v3.4.2 activities:list for a Live Activity)"},
+		{mobilepush.ActionDeviceRegister, "environmentIds", "(projects:list for a deployment event, vulnerabilities:list for risk_alert, and since Arcane v3.4.2 activities:list for a Live Activity)"},
 		{mobilepush.ActionDeviceRegister, "events", "auto_heal and, since Arcane v3.4.0, metrics_alert"},
 		{mobilepush.ActionDeviceUpdate, "events", "auto_heal and, since Arcane v3.4.0, metrics_alert"},
-		{mobilepush.ActionDeviceUpdate, "events", "container_unhealthy, deployment_successful and deployment_failed, each true or false"},
+		{mobilepush.ActionDeviceUpdate, "events", "container_unhealthy, deployment_successful and deployment_failed, and since Arcane v3.6.0 risk_alert, each true or false"},
 		{mobilepush.ActionDeviceRegister, "label", "An empty label is accepted."},
 		{mobilepush.ActionDeviceRegister, "environmentIds", "An empty list or null means every environment."},
 		{mobilepush.ActionDeviceRegister, "environmentIds", "also on a re-registration"},

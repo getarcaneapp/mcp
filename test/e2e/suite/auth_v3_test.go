@@ -339,6 +339,19 @@ func TestAuthV3_PasswordAndSessions(t *testing.T) {
 	})
 }
 
+// authRowActions checks rowActionsStyle, the look of a table row's actions
+// (Arcane v3.6.0): kept beside the other preferences, and a wrong value
+// refused.
+func authRowActions(t, as *T) {
+	t.Helper()
+	as.Must("auth.profile_update", map[string]any{"preferences": map[string]any{"rowActionsStyle": "compact"}})
+	if me := as.Must("auth.me", nil); Str(me, "preferences.rowActionsStyle") != "compact" || Str(me, "preferences.sidebarPinned") != "true" {
+		t.Fatalf("auth.me after a rowActionsStyle = %v", me["preferences"])
+	}
+	authHas(t, "unknown rowActionsStyle",
+		as.MustFail("auth.profile_update", map[string]any{"preferences": map[string]any{"rowActionsStyle": "loud"}}, false), "rowActionsStyle")
+}
+
 // TestAuthV3_ProfileAndAvatar covers auth.profile_update (merge, ignored
 // username, validation, custom themes) and the avatar upload and delete.
 func TestAuthV3_ProfileAndAvatar(t *testing.T) {
@@ -373,6 +386,7 @@ func TestAuthV3_ProfileAndAvatar(t *testing.T) {
 			t.Fatalf("auth.me after the v3.3.0 preferences = %v", me["preferences"])
 		}
 
+		authRowActions(t, as)
 		authLayouts(t, as)
 
 		authHas(t, "invalid accentColor",

@@ -258,6 +258,23 @@ func TestParamNotes_ArcaneV321(t *testing.T) {
 	}
 }
 
+// TestTexts_ArcaneV360: since Arcane v3.6.0 a registry without an address is
+// Docker Hub (#6100, registry/service.go), on create and on update.
+func TestTexts_ArcaneV360(t *testing.T) {
+	for id, want := range map[string]string{
+		registry.ActionCreate: "since Arcane v3.6.0 also what a url left out, empty or blank means (an older Arcane answers 400)",
+		registry.ActionUpdate: "Since Arcane v3.6.0 an empty string moves the registry to Docker Hub (docker.io), where an older Arcane refuses it. Moving to another host needs the token again",
+	} {
+		note := spec(t, id).ParamNotes["url"].Description
+		if !strings.Contains(note, want) {
+			t.Errorf("%s url note lacks %q: %s", id, want, note)
+		}
+		if strings.Contains(note, "an empty string is refused") {
+			t.Errorf("%s url note still says that an empty string is refused: %s", id, note)
+		}
+	}
+}
+
 // TestTexts_ArcaneV351 holds the help to what Arcane v3.5.1 changed for
 // registries (#6021, #6025): a login goes over plain HTTP only with insecure
 // true, and Arcane itself tests such a registry.

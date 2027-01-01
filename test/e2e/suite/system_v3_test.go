@@ -174,7 +174,9 @@ func sysUpgradeCheck(t *T, e Env, id string) {
 	up := t.Must("system.upgrade_check", map[string]any{"environmentId": id})
 	switch up["canUpgrade"] {
 	case false:
-		if up["error"] != true || !strings.HasPrefix(Str(up, "message"), "Failed to check for updates: ") {
+		// The estate's instances run in containers their daemon does not
+		// know, so Arcane v3.6.0 does not take them for a plain binary.
+		if up["error"] != true || Str(up, "message") != "Failed to check for updates: arcane is not running in a Docker container" {
 			t.Fatalf("system.upgrade_check on %s = %s", e.Role, coreJSON(up))
 		}
 	case true:

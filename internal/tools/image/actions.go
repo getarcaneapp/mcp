@@ -40,7 +40,7 @@ var exampleCredential = map[string]any{
 var overlay = toolutil.Overlay{
 	ActionList: {
 		Rendering:      toolutil.RenderHint{Columns: []string{"id", "repoTags", "size", "inUse", "created"}, Empty: "No images match. If search, inUse, updates, hardened or label was set, drop it to widen the list. Otherwise this environment has no local images, and `image.pull` fetches one."},
-		Usage:          "Pages through the environment's local images (start, limit, default 20). Search matches repo, tag, ID, the first repo tag and pinned references, sort takes repo, tag, size, created, inUse or vulnerabilities. inUse=true/false filters by container use, updates reads the stored results of image_update checks, hardened keeps Docker Hardened Images (true/false or a support status) and label keeps images with a label key or key=value. Each item gives id (sha256), repo, tag, repoTags, size, labels, inUse, usedBy and, when recorded or present, updateInfo, vulnerabilityScan and hardened (the image's Docker Hardened Image metadata).",
+		Usage:          "Pages through the environment's local images (start, limit, default 20). Search matches repo, tag, ID, the first repo tag and pinned references, sort takes repo, tag, size, created, inUse or vulnerabilities. inUse=true/false filters by container use, updates reads the stored results of image_update checks, hardened keeps Docker Hardened Images (true/false or a support status) and label keeps images with a label key or key=value. Each item gives id (sha256), repo, tag, repoTags, size, labels, inUse, usedBy (what uses it: type project, container or, since Arcane v3.6.0, stack for a Swarm stack, which has a name and no id) and, when recorded or present, updateInfo, vulnerabilityScan and hardened (the image's Docker Hardened Image metadata).",
 		Aliases:        []string{"docker images", "docker image ls"},
 		RelatedActions: []string{ActionGet, ActionCounts, ActionDelete, "image_update.check_images", actionVulnerabilityImageScan},
 		Params: map[string]toolutil.ParamNote{
@@ -84,9 +84,9 @@ var overlay = toolutil.Overlay{
 		NextSteps: []string{"Inspect the pulled image with `image.get` (imageName:tag as imageId), or scan it with `vulnerability.image_scan` using the id `image.get` returns."},
 	},
 	ActionDelete: {
-		Usage:          "Removes one image (docker rmi). imageId takes an ID from image.list or a reference, and removing a reference of an image with other tags only untags it. Without force Docker refuses (409) an image used by a container, or an image ID referenced by several tags. force=true overrides that, but an image a running container uses still cannot be removed. Untagged parent images left unused go too. Arcane then drops the stored update records and vulnerability scan results of images no longer present. Each Docker call is bounded by the imageOperationTimeout setting (30 seconds by default). Use image.prune to remove unused images in bulk.",
+		Usage:          "Removes one image (docker rmi). imageId takes an ID from image.list or a reference, and removing a reference of an image with other tags only untags it (image.untag does that too and never removes the image). Without force Docker refuses (409) an image used by a container, or an image ID referenced by several tags. force=true overrides that, but an image a running container uses still cannot be removed. Untagged parent images left unused go too. Arcane then drops the stored update records and vulnerability scan results of images no longer present. Each Docker call is bounded by the imageOperationTimeout setting (30 seconds by default). Use image.prune to remove unused images in bulk.",
 		Aliases:        []string{"docker rmi", "docker image rm", "delete image"},
-		RelatedActions: []string{ActionList, ActionPrune, "container.list"},
+		RelatedActions: []string{ActionList, ActionUntag, ActionPrune, "container.list"},
 		ConfirmNote: &toolutil.ConfirmNote{
 			Text: "force=true also removes an image a stopped container uses, and every tag of an image several tags name.",
 			When: []toolutil.DestructiveCondition{{Param: "force", Values: []any{true}, Default: false}},
@@ -177,14 +177,29 @@ var overlay = toolutil.Overlay{
 		NoNextSteps: "The answer is the complete build record with its captured output, read-only and final for a finished build.",
 	},
 	ActionTag: {
-		Usage:          "Adds a tag to an existing local image (docker tag): name is the source image ID or reference, repository the target name (e.g. registry.example.com/team/app) and tag the target tag (Docker uses latest when omitted). repository is required (400 without it). The source keeps its tags. A target reference that already names another image moves to this one, and that image keeps only its other tags. Remove a tag with image.delete on the reference.",
+		Usage:          "Adds a tag to an existing local image (docker tag): name is the source image ID or reference, repository the target name (e.g. registry.example.com/team/app) and tag the target tag (Docker uses latest when omitted). repository is required (400 without it). The source keeps its tags. A target reference that already names another image moves to this one, and that image keeps only its other tags. Remove a tag with image.untag, or with image.delete on the reference on an Arcane older than v3.6.0.",
 		Aliases:        []string{"docker tag", "retag image"},
-		RelatedActions: []string{ActionGet, ActionList, ActionDelete},
+		RelatedActions: []string{ActionUntag, ActionGet, ActionList, ActionDelete},
 		Params: map[string]toolutil.ParamNote{
 			"tag": {Description: "Tag of the new reference, such as 1.4.0. Left out, the target is the bare repository, which Docker tags latest.", Example: "1.4.0"},
 		},
 		Example:     map[string]any{"name": exampleImageRef, "repository": exampleRepository, "tag": "1.4.0"},
 		NoNextSteps: "The answer is only a confirmation message, and the new reference repository:tag works at once as an imageId or name.",
+	},
+	ActionUntag: {
+		// image/service.go UntagImage at Arcane v3.6.0: it inspects
+		// reference, compares the image's ID with name and looks for
+		// reference in its repoTags, and never passes force to Docker.
+		Usage:          "Removes one tag from an image and keeps the image: name is the image's full ID (id of image.list) and reference one of its repoTags, written the same way. A short ID, an unknown reference or a tag of another image gives 404. The last tag is refused with 409, since removing it would delete the image: use image.delete for that. A container created from the tag does not prevent it and keeps running. The stored update check of that tag goes too. Needs images:tag and Arcane v3.6.0 or later: on an older one, image.delete on the reference removes the tag, and the image with it when it was the last.",
+		Aliases:        []string{"untag image", "remove image tag", "docker untag"},
+		RelatedActions: []string{ActionTag, ActionList, ActionDelete},
+		Params: map[string]toolutil.ParamNote{
+			"name":      {Description: "Full ID of the image that keeps its other tags: the id of an item of `image.list` (sha256: and 64 hex digits). A short ID or a reference gives 404.", Example: exampleImageID},
+			"reference": {Description: "Tag to remove, exactly as repoTags of `image.list` shows it, such as registry.example.com/team/web:1.4.0. docker.io/library/nginx:1.27 is not found when repoTags says nginx:1.27.", Example: exampleBuildTag},
+		},
+		ConfirmNote: &toolutil.ConfirmNote{Text: "The image stays with its other tags. Anything that names it by this tag no longer finds it, until image.tag adds the tag again."},
+		Example:     map[string]any{"name": exampleImageID, "reference": exampleBuildTag},
+		NoNextSteps: "The answer is only a confirmation message: the tag is gone, and the image keeps its ID and its other tags.",
 	},
 	ActionHistory: {
 		Usage:          "Lists the layers of a local image (name is an ID or reference), newest first, each with id, created, createdBy (the Dockerfile instruction), size and tags. Use image.get for the image configuration.",

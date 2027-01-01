@@ -253,7 +253,14 @@ func TestUsage_V321Facts(t *testing.T) {
 		{[]string{settings.ActionAuthenticationGet, settings.ActionAuthenticationUpdate}, "scimEnabled"},
 		// Keys v3.4.0 does not have (model.go of both tags).
 		{[]string{settings.ActionGet}, "since Arcane v3.4.1, providerRefreshEnabled"},
-		{[]string{settings.ActionEnvironmentGet}, "and v3.4.1 toolsImageVersion and toolsImageAlwaysPull"},
+		{[]string{settings.ActionEnvironmentGet}, "v3.4.1 toolsImageVersion and toolsImageAlwaysPull"},
+		// Keys v3.5.1 does not have (model.go:71, :167 and :212 at v3.6.0).
+		{[]string{settings.ActionGet, settings.ActionPublic}, "instanceName"},
+		{[]string{settings.ActionUpdate}, "instanceName is stored trimmed"},
+		{[]string{settings.ActionEnvironmentGet}, "v3.6.0 vulnerabilityRiskAlertThreshold (0 to 100"},
+		{[]string{settings.ActionAuthenticationGet}, "since Arcane v3.6.0 also oidcPictureClaim"},
+		{[]string{settings.ActionCategories}, "id remotedestinations, s3destinations on an Arcane older than v3.6.0"},
+		{[]string{settings.ActionCategories}, "since Arcane v3.6.0, variable providers (id providers)"},
 		{[]string{settings.ActionEnvironmentUpdate}, "An empty depotToken keeps the stored one, while since Arcane v3.4.0 an empty trivyServerToken clears it."},
 		// model.go:424 (volumes.IsToolsVersion), service.go:628-632.
 		{[]string{settings.ActionEnvironmentUpdate}, "toolsImageVersion takes latest or a release version that registry.tools_versions lists"},

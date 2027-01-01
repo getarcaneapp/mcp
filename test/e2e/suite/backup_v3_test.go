@@ -230,7 +230,7 @@ func bkFailedRun(t *T, keyStored bool) {
 	t.Helper()
 	bkFail(t, "backup.create", map[string]any{"destination": "local", "recoveryKey": platformRecoveryKey, "selectionMode": "some"}, false,
 		"selectionMode must be all, allowlist, or blocklist")
-	bkFail(t, "backup.create", map[string]any{"destination": "s3", "recoveryKey": platformRecoveryKey}, false, "select an S3 destination")
+	bkFail(t, "backup.create", map[string]any{"destination": "s3", "recoveryKey": platformRecoveryKey}, false, "select a remote destination for the system backup")
 	if !keyStored {
 		bkFail(t, "backup.create", map[string]any{"destination": "local"}, false, "enter the recovery key")
 	}

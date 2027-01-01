@@ -27,7 +27,9 @@ const (
 	exampleProviderName  = "team-vault"
 	examplePresetID      = "vault-kv2"
 	exampleProviderPath  = "apps/web"
-	exampleDefinition    = "version: 1\nid: acme-secrets\nname: Acme secrets\nkind: http\ninputs:\n  baseUrl:\n    label: URL\n    required: true\ncredentials:\n  token:\n    label: Token\n    required: true\nfetch:\n  method: GET\n  path: /v1/secrets\n  headers:\n    Authorization: \"Bearer {{ .credentials.token }}\"\nextract:\n  - from: data\n    object: true\n"
+	// Four times an hour.
+	exampleRefreshInterval = "*/15 * * * *"
+	exampleDefinition      = "version: 1\nid: acme-secrets\nname: Acme secrets\nkind: http\ninputs:\n  baseUrl:\n    label: URL\n    required: true\ncredentials:\n  token:\n    label: Token\n    required: true\nfetch:\n  method: GET\n  path: /v1/secrets\n  headers:\n    Authorization: \"Bearer {{ .credentials.token }}\"\nextract:\n  - from: data\n    object: true\n"
 )
 
 // The inputs and credentials of the vault-kv2 preset (backend/resources/
@@ -47,6 +49,10 @@ const (
 	providerLoginNote  = "Values of the definition's credentials, a map from credential key (credentials[].key in `variable.provider_presets`) to text. A key the definition does not declare fails with 400. Stored encrypted and never returned: credentialKeys shows which keys have a value."
 	providerPathNote   = "Where in the source to read, for a definition that uses a path (pathRequired in `variable.provider_presets` says when it must be set): the path of the secret in a vault, without the mount for vault-kv2."
 	providerPrefixNote = "Text put before every key the provider yields, so that two providers do not collide: letters, digits and underscores, not starting with a digit (400 otherwise)."
+	// providerScheduleNote: normalizeRefreshInterval, RefreshAll and the
+	// provider-refresh:<id> job (children/provider/service.go at v3.6.0),
+	// which does not read providerRefreshEnabled.
+	providerScheduleNote = "Since Arcane v3.6.0: schedule of the provider's own on which Arcane reads it again, a five-field cron expression (*/15 * * * *) or a descriptor such as @hourly or @every 30m. Anything else is refused with 400 invalid refresh schedule. With one the provider has its own job, provider-refresh:<providerId> in `job.list`, which runs also while the providerRefreshEnabled setting is false, and the shared provider-refresh job skips it. Empty, the shared job reads it, hourly by default. An Arcane older than v3.6.0 refuses this parameter (422)."
 	// unusedByTestNote: variable.provider_test takes the whole provider body
 	// and reads only what reaching the source needs.
 	unusedByTestNote = "Not used by the test."
@@ -81,7 +87,12 @@ const (
 	// to an agent that does not announce the capability. A remote agentIP is
 	// the tunnel's RemoteAddr, which GRPCTunnelHandler (pkg/agent/server.go)
 	// takes from the request, as agentHostInfo's publicIp is.
-	builtinsNote = "Since Arcane v3.5.0 Compose files can also use two variables nobody defines: ${ARCANE_AGENT_NAME}, the environment's name, and ${ARCANE_AGENT_IP}. On a remote environment that is the address the agent's connection to the manager comes from (agentHost.publicIp in `environment.get`), which behind NAT, a proxy or a Docker bridge is not the host's own, and on the manager's own environment the address its Docker host's name resolves to. It stays unset when Arcane finds none. They are only substituted, never added to a container's environment by themselves, and an agent older than v3.5.0 does not get them."
+	//
+	// ARCANE_GIT_COMMIT is set per project load since v3.6.0 (pkg/projects/
+	// env.go LoadEnvironment, from the commit of the project's Git sync),
+	// under .env.global and the project's .env as the other two are. A Swarm
+	// stack's load does not pass a commit.
+	builtinsNote = "Since Arcane v3.6.0 the Compose files of a project deployed from a Git sync can use ${ARCANE_GIT_COMMIT}, the full hash of the commit they came from (other projects and Swarm stacks do not get it). Since Arcane v3.5.0 every Compose file can use two more variables nobody defines: ${ARCANE_AGENT_NAME}, the environment's name, and ${ARCANE_AGENT_IP}. On a remote environment that is the address the agent's connection to the manager comes from (agentHost.publicIp in `environment.get`), which behind NAT, a proxy or a Docker bridge is not the host's own, and on the manager's own environment the address its Docker host's name resolves to. It stays unset when Arcane finds none. All three are only substituted, never added to a container's environment by themselves, and an agent older than the version named does not have them."
 	// service.go:697-731 normalizeScope.
 	environmentsNote = "IDs of the environments the variable applies to, from `environment.list` (\"0\" is the local environment). Arcane trims them, drops empty and repeated ones, and fails with 400 when one does not exist."
 	// WriteLocalEnvFile (service.go:548-552) writes "# arcane:noinject
@@ -235,7 +246,7 @@ var overlay = toolutil.Overlay{
 	// document: their name hides them in previews and questions
 	// (toolutil secretName), and no answer returns them.
 	ActionProviderPresets: {
-		Usage:          "Lists the provider definitions Arcane ships, each with definition (id, name, kind, and the inputs and credentials it takes, with which are required) and source, its YAML. An id is the presetId of variable.provider_create: vault-kv2, infisical, doppler and onepassword-connect read those services, generic-http-json a JSON object over HTTP, and generic-container what a command in an image prints. A field with when is asked for only while the inputs it names have those values (the roleId and secretId of vault-kv2 with authMethod approle). pathRequired says that path must be set. The source is a starting point for a definition of your own, for a service these do not read. Needs Arcane v3.4.0 or later.",
+		Usage:          "Lists the provider definitions Arcane ships, each with definition (id, name, kind, and the inputs and credentials it takes, with which are required) and source, its YAML. An id is the presetId of variable.provider_create: vault-kv2, infisical, doppler and onepassword-connect read those services, bitwarden-secrets-manager (since Arcane v3.6.0) reads Bitwarden Secrets Manager with its command line tool in a container, generic-http-json a JSON object over HTTP, and generic-container what a command in an image prints. A field with when is asked for only while the inputs it names have those values (the roleId and secretId of vault-kv2 with authMethod approle). pathRequired says that path must be set. The source is a starting point for a definition of your own, for a service these do not read. Needs Arcane v3.4.0 or later.",
 		Aliases:        []string{"vault provider", "external secret sources"},
 		RelatedActions: []string{ActionProviderCreate, ActionProviderValidate, ActionProviderTest},
 		NextSteps:      []string{"Pass a preset's definition.id as presetId, with a value for each required input and credential, to `variable.provider_test` and then `variable.provider_create`."},
@@ -258,7 +269,7 @@ var overlay = toolutil.Overlay{
 		// RequireRuntimeGlobalEnv, whose list also holds "startup sync in
 		// progress" until the first sync (bootstrap.go).
 		Title:          "List variable providers",
-		Usage:          "Lists the variable providers of the manager, oldest first and not paged: the external sources (a vault, an HTTP API, a container) whose values Arcane adds to the global variables of projects and stacks. Each has id, name, kind, presetId, inputs, credentialKeys, scope (allEnvironments, environmentIds), enabled, and the last fetch (lastFetchedAt, lastKeys, lastKeyCount, lastSkippedKeyCount, lastError). Credential values and the fetched values are never returned. Arcane keeps the values in memory and never writes them to .env.global. For one key a global variable wins over any provider, then a provider scoped to the environment over one for all of them, then the newer provider. Deploys in scope fail (secret provider values are not loaded, with the provider's name) while Arcane holds no values of an enabled provider (the first read since it was saved or changed, or since Arcane started, failed). After a later read fails, lastError is set but the last values stay in use. Needs Arcane v3.4.0 or later.",
+		Usage:          "Lists the variable providers of the manager, oldest first and not paged: the external sources (a vault, an HTTP API, a container) whose values Arcane adds to the global variables of projects and stacks. Each has id, name, kind, presetId, inputs, credentialKeys, scope (allEnvironments, environmentIds), enabled, refreshInterval (since Arcane v3.6.0 its own schedule, empty when the shared provider-refresh job reads it), and the last fetch (lastFetchedAt, lastKeys, lastKeyCount, lastSkippedKeyCount, lastError). Credential values and the fetched values are never returned. Arcane keeps the values in memory and never writes them to .env.global. For one key a global variable wins over any provider, then a provider scoped to the environment over one for all of them, then the newer provider. Deploys in scope fail (secret provider values are not loaded, with the provider's name) while Arcane holds no values of an enabled provider (the first read since it was saved or changed, or since Arcane started, failed). After a later read fails, lastError is set but the last values stay in use. Needs Arcane v3.4.0 or later.",
 		Aliases:        []string{"secret providers", "list vault providers"},
 		RelatedActions: []string{ActionProviderGet, ActionProviderCreate, ActionProviderRefresh, ActionList},
 		NextSteps:      []string{"A provider with lastError could not be read: try it with `variable.provider_test` and its id. When the test works, the source is back, and `variable.provider_refresh` reads it and lets deploys in scope work again, which neither a deploy nor an update without changes does at once. When it fails, fix the settings with `variable.provider_update`."},
@@ -280,7 +291,7 @@ var overlay = toolutil.Overlay{
 		// rules are the HTTP client's (pkg/httpx/safe_remote.go
 		// NewPrivateNetworkHTTPClient), so they show as a failed read.
 		Usage:          "Saves a variable provider and reads it at once: the keys it yields become variables of the projects and stacks of the environments in scope, as global variables do, but are kept in memory and never written to .env.global. Requires name (unique, 409), presetId (from variable.provider_presets) or a definition of your own, the inputs and credentials it marks required, and a scope: allEnvironments true or environmentIds. A failed first fetch does not fail the call: the provider is saved with lastError, and every project and stack deploy in scope fails until a read works (a deploy reads no source itself), so try the settings with variable.provider_test first. The manager reads the source, whatever the scope, and passes the values to the agents, which need Arcane v3.4.0 too: an HTTP source must be reachable from the manager, and is not read at a loopback, link-local or cloud metadata address or through a redirect to another host. The container kind runs its image on the manager's own Docker. Returns provider and syncResults. Needs Arcane v3.4.0 or later.",
-		Aliases:        []string{"add vault provider", "connect infisical", "connect doppler"},
+		Aliases:        []string{"add vault provider", "connect infisical", "connect doppler", "connect bitwarden secrets manager"},
 		RelatedActions: []string{ActionProviderPresets, ActionProviderTest, ActionProviderList, ActionSyncStatus, actionEnvironmentList, actionProjectDeploy},
 		Params: map[string]toolutil.ParamNote{
 			"name":                 {Description: "Name of the provider, unique, at most 255 characters. Needed: without it the call fails with 400.", Example: exampleProviderName},
@@ -294,6 +305,7 @@ var overlay = toolutil.Overlay{
 			"environmentIds":       {Description: "IDs of the environments the values apply to, from `environment.list` (\"0\" is the local environment). Required unless allEnvironments is true.", Example: []any{exampleEnvironmentID}},
 			"injectIntoContainers": {Description: injectNote + " Defaults to false."},
 			"enabled":              {Description: "Defaults to true. A disabled provider is saved but not read, and gives no values."},
+			"refreshInterval":      {Description: providerScheduleNote, Example: exampleRefreshInterval},
 		},
 		Example: map[string]any{
 			"name": exampleProviderName, "presetId": examplePresetID, "inputs": exampleProviderInputs,
@@ -317,8 +329,8 @@ var overlay = toolutil.Overlay{
 		// description says only that omitted credential keys are kept.
 		Title:          "Update a variable provider",
 		Description:    "Update the submitted fields of a provider. Omitted credential keys are kept, unless its preset, definition or source changes",
-		Usage:          "Changes a variable provider by id (from variable.provider_list): only the fields sent change. inputs replaces the whole map, so send every input. credentials changes only the keys sent, and an empty value clears that key. Changing presetId, definition or the baseUrl input, or any input of a container provider, drops every stored credential, so send them all again in the same call: without a required one it fails with 400 and saves nothing, while an optional one (the token of generic-http-json or generic-container) is lost without an error, as credentialKeys in the answer shows. Arcane reads an enabled provider again only when its preset, definition, inputs, credentials, path or keyPrefix changed. A failed read is then in lastError, not an error of the call, and leaves no values: every deploy in scope fails until a read works. Trying the change first with variable.provider_test, the id and the same fields, avoids that. When the source was down and answers again, variable.provider_refresh reads it at once, while this action with no changed setting does not. After any other change (name, enabled, the scope, injectIntoContainers) lastError and lastKeys are those of an earlier read, and enabling a provider brings back the values Arcane last read from it, however old (it reads the source then only when it holds none and no read failed in the last 2 minutes). Every environment is synced in both cases. Stored credentials cannot be read back, and the scope, path and keyPrefix decide which projects get which variables, so every call needs confirm=true except one that sends only name, or injectIntoContainers=true. Sending injectIntoContainers=false asks too: the variables then leave the environment of every service and job in scope at the next deploy, and are only substituted into Compose files. An unknown id fails with 404, a name already used with 409. Returns provider and syncResults. Needs Arcane v3.4.0 or later.",
-		Aliases:        []string{"rotate vault token", "disable secret provider"},
+		Usage:          "Changes a variable provider by id (from variable.provider_list): only the fields sent change. inputs replaces the whole map, so send every input. credentials changes only the keys sent, and an empty value clears that key. Changing presetId, definition or the baseUrl input, or any input of a container provider, drops every stored credential, so send them all again in the same call: without a required one it fails with 400 and saves nothing, while an optional one (the token of generic-http-json or generic-container) is lost without an error, as credentialKeys in the answer shows. Arcane reads an enabled provider again only when its preset, definition, inputs, credentials, path or keyPrefix changed. A failed read is then in lastError, not an error of the call, and leaves no values: every deploy in scope fails until a read works. Trying the change first with variable.provider_test, the id and the same fields, avoids that. When the source was down and answers again, variable.provider_refresh reads it at once, while this action with no changed setting does not. After any other change (name, enabled, the scope, injectIntoContainers, refreshInterval) lastError and lastKeys are those of an earlier read, and enabling a provider brings back the values Arcane last read from it, however old (it reads the source then only when it holds none and no read failed in the last 2 minutes). Every environment is synced in both cases. Stored credentials cannot be read back, and the scope, path and keyPrefix decide which projects get which variables, so every call needs confirm=true except one that sends only name, refreshInterval (the provider's own schedule, since Arcane v3.6.0) or injectIntoContainers=true. Sending injectIntoContainers=false asks too: the variables then leave the environment of every service and job in scope at the next deploy, and are only substituted into Compose files. An unknown id fails with 404, a name already used with 409. Returns provider and syncResults. Needs Arcane v3.4.0 or later.",
+		Aliases:        []string{"rotate vault token", "disable secret provider", "schedule a secret refresh"},
 		RelatedActions: []string{ActionProviderGet, ActionProviderTest, ActionProviderRefresh},
 		DestructiveWhen: []toolutil.DestructiveCondition{
 			{Param: "credentials", Present: true},
@@ -356,6 +368,7 @@ var overlay = toolutil.Overlay{
 			"environmentIds":       {Description: "IDs of the environments the values apply to, from `environment.list`. Replaces the whole list. Ignored while the provider applies to all environments unless allEnvironments=false is sent too.", Example: []any{exampleEnvironmentID}},
 			"injectIntoContainers": {Description: injectNote + " Omit it to keep the current setting. false needs confirm=true."},
 			"enabled":              {Description: "false takes its values out of the variables of every environment in scope and keeps the provider, credentials included. Arcane then reads it only when `variable.provider_refresh` or `variable.provider_test` asks."},
+			"refreshInterval":      {Description: providerScheduleNote + " Left out, the current one is kept, and an empty string goes back to the shared job. A new one reads nothing by itself until it comes round. A disabled provider keeps it but has no job.", Example: exampleRefreshInterval},
 		},
 		Example: map[string]any{"id": exampleProviderID, "credentials": exampleProviderCredentials},
 		NextSteps: []string{
@@ -376,7 +389,7 @@ var overlay = toolutil.Overlay{
 	},
 	ActionProviderRefresh: {
 		Title:          "Refresh a variable provider",
-		Usage:          "Reads a provider (id from variable.provider_list) again now and syncs the new values to the environments. Use it after a secret changed at the source, instead of waiting for the provider-refresh job (since Arcane v3.4.1, hourly by default: on v3.4.0 nothing reads a provider again on a schedule), and once a source that could not be read answers again: the read gives Arcane the values it lacked, and deploys in scope that were refused work again. A failed read answers 503 with the reason, which lastError keeps, and the last values stay in use. A disabled provider is read too, without giving its values to any project. An unknown id fails with 404. Returns provider and syncResults. Needs Arcane v3.4.0 or later.",
+		Usage:          "Reads a provider (id from variable.provider_list) again now and syncs the new values to the environments. Use it after a secret changed at the source, instead of waiting for the provider-refresh job (since Arcane v3.4.1, hourly by default, or since Arcane v3.6.0 the provider's own refreshInterval: on v3.4.0 nothing reads a provider again on a schedule), and once a source that could not be read answers again: the read gives Arcane the values it lacked, and deploys in scope that were refused work again. A failed read answers 503 with the reason, which lastError keeps, and the last values stay in use. A disabled provider is read too, without giving its values to any project. An unknown id fails with 404. Returns provider and syncResults. Needs Arcane v3.4.0 or later.",
 		Aliases:        []string{"refresh secrets", "sync vault"},
 		RelatedActions: []string{ActionProviderGet, ActionProviderTest, ActionSyncStatus, "job.run"},
 		Params: map[string]toolutil.ParamNote{
@@ -403,6 +416,7 @@ var overlay = toolutil.Overlay{
 			"environmentIds":       {Description: "IDs from `environment.list`. Not used by the test.", Example: []any{exampleEnvironmentID}},
 			"injectIntoContainers": {Description: unusedByTestNote},
 			"enabled":              {Description: unusedByTestNote},
+			"refreshInterval":      {Description: unusedByTestNote + " An Arcane older than v3.6.0 refuses this parameter (422).", Example: exampleRefreshInterval},
 		},
 		Example: map[string]any{
 			"presetId": examplePresetID, "inputs": exampleProviderInputs, "credentials": exampleProviderCredentials, "path": exampleProviderPath,

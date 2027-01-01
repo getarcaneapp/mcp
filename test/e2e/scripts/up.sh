@@ -18,8 +18,8 @@
 #      tunnel attached and answers a container listing through its manager,
 #      then apply the estate's environment settings (Trivy networking).
 #      Meanwhile the images the estate runs (docker:28-dind, Arcane's
-#      manager and agent) are loaded from the host into both daemons, so
-#      the scenarios never pull them from their registry.
+#      manager and agent) and Arcane's helper images are loaded from the
+#      host into both daemons, so nothing there pulls them from their registry.
 #
 # The estate is disposable and is only ever provisioned from empty:
 # enrollment tokens are shown once, so a half-provisioned estate cannot be
@@ -147,10 +147,15 @@ pull_image() {
 }
 
 # The image compose builds (the Podman leg) is not pulled; the ones its
-# Dockerfile starts from are.
+# Dockerfile starts from are, and so are the two images Arcane runs as helpers:
+# its tools (volume workspaces) and Rustic (volume and project backups; the
+# version is DefaultImage in Arcane's backend/pkg/rustic/image.go). Arcane pulls
+# each itself the first time a daemon needs it, with no retry the suite
+# controls, and the call fails when the pull does.
+helper_images=(ghcr.io/getarcaneapp/tools:latest ghcr.io/rustic-rs/rustic:v0.12.0)
 compose_images=$("${compose[@]}" --profile agents config --images)
 build_images=$(sed -nE 's/^FROM ([^ ]+).*/\1/p; s/^COPY --from=([^ ]+).*/\1/p' "$e2e_dir/podman/Dockerfile")
-mapfile -t pull_images < <(printf '%s\n' "$compose_images" "$build_images" | grep -v '^arcane-mcp-e2e-podman:' | sort -u)
+mapfile -t pull_images < <(printf '%s\n' "$compose_images" "$build_images" "${helper_images[@]}" | grep -v '^arcane-mcp-e2e-podman:' | sort -u)
 for image in "${pull_images[@]}"; do
     pull_image "$image"
 done
@@ -172,9 +177,9 @@ echo "up.sh: starting agents" >&2
 "${compose[@]}" --env-file "$agent_env" --profile agents up -d --build --wait --wait-timeout 600
 
 # Load the images the estate itself runs (the daemons' docker:28-dind,
-# Arcane's manager and agent) from the host into both estate daemons, where
-# the scenarios start agents, managers and daemons of their own from them:
-# the suite then pulls none of them from its registry, which on a shared
+# Arcane's manager and agent) and Arcane's helper images from the host into both
+# estate daemons, where the scenarios start agents, managers and daemons of
+# their own from them, and Arcane its helpers: the suite then pulls none of them from its registry, which on a shared
 # CI address refuses even a pull of an image the daemon already holds
 # (ghcr.io's "toomanyrequests", seen in CI; see the README). Only
 # the platform the daemon runs is saved (where the Docker CLI can choose,
@@ -186,6 +191,7 @@ if (( ${#seed_images[@]} != 3 )); then
     echo "up.sh: expected three images to load into the daemons, got: ${seed_images[*]}" >&2
     exit 1
 fi
+seed_images+=("${helper_images[@]}")
 save=(docker save)
 if docker save --help 2>/dev/null | grep -q -- --platform; then
     save+=(--platform "$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}')")

@@ -356,6 +356,12 @@ func TestDispatch_Elicitation_QuestionNamesTheTarget(t *testing.T) {
 		{"identifiers are not credentials", map[string]any{"projectId": "p", "secretId": "s1"}, `secretId="s1"`, nil},
 		{"a prefix is not a credential", map[string]any{"projectId": "p", "keyPrefix": "VAULT_"}, `keyPrefix="VAULT_"`, nil},
 		{
+			"an SFTP server's public key is shown, the password beside it is not",
+			map[string]any{"projectId": "p", "hostKey": "ssh-ed25519 AAAAC3Nz", "secretAccessKey": "s3cr3t"},
+			`hostKey="ssh-ed25519 AAAAC3Nz", secretAccessKey=(hidden)?`,
+			[]string{"s3cr3t"},
+		},
+		{
 			"a URL loses its login, whole before the cut",
 			map[string]any{"projectId": "p", "source": map[string]any{"url": "https://" + long + ":s3cr3t@git.example.com/x"}, "url": "https://bob:s3cr3t@git.example.com/x.git"},
 			`source={url="https://git.example.com/x"}, url="https://git.example.com/x.git"?`,

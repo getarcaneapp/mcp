@@ -131,7 +131,7 @@ var overlay = toolutil.Overlay{
 		// SSH key and signing key sent over the stored ones, and empties
 		// username, token and SSH key when it binds a credential. No route
 		// returns them (D10, as credential_update). username is readable.
-		Usage:          "Partial update of a repository configuration by id (from git_repository.list): only the fields sent change. Sending token, sshKey or signingKey as an empty string clears it, and binding a saved credential with credentialId (since Arcane v3.4.0) erases the stored username, token and SSH key. A repository with a saved credential refuses a token, username or sshKey of its own (400) until credentialId null or an empty string, which may go in the same call, detaches it, and its secret is changed for every repository at once with git_repository.credential_update. No action can read a stored secret back, so a call with token, sshKey, signingKey, signingKeyPassphrase or credentialId needs confirm=true, while any other change does not. Changing url while a token or SSH key is stored fails with 400 (Changing repository URL requires re-entering the token, or the sshKey) unless that credential is sent in the same call, and a url that embeds a password fails with 400 too. enabled false keeps the repository out of image builds and, since Arcane v3.2.1, out of GitOps syncs (refused or skipped). An unknown id fails with 404. Returns the updated repository. Re-run git_repository.test after changing credentials. " + pushNote,
+		Usage:          "Partial update of a repository configuration by id (from git_repository.list): only the fields sent change. Sending token, sshKey or signingKey as an empty string clears it, and binding a saved credential with credentialId (since Arcane v3.4.0) erases the stored username, token and SSH key. A repository with a saved credential refuses a token, username or sshKey of its own (400) until credentialId null or an empty string, which may go in the same call, detaches it, and its secret is changed for every repository at once with git_repository.credential_update. No action can read a stored secret back, so a call with token, sshKey, signingKey, signingKeyPassphrase or credentialId needs confirm=true. So does one with url, because the GitOps syncs that use the repository read the new address from their next run on, and a discovery sync with discoverPrune on then deletes the projects whose compose file is not there. Any other change does not. Changing url while a token or SSH key is stored fails with 400 (Changing repository URL requires re-entering the token, or the sshKey) unless that credential is sent in the same call, and a url that embeds a password fails with 400 too. enabled false keeps the repository out of image builds and, since Arcane v3.2.1, out of GitOps syncs (refused or skipped). An unknown id fails with 404. Returns the updated repository. Re-run git_repository.test after changing credentials. " + pushNote,
 		Aliases:        []string{"rotate git token", "disable git repository"},
 		RelatedActions: []string{ActionGet, ActionTest, ActionCredentialList, ActionCredentialUpdate, actionEnvironmentSync},
 		DestructiveWhen: []toolutil.DestructiveCondition{
@@ -140,16 +140,23 @@ var overlay = toolutil.Overlay{
 			{Param: "signingKey", Present: true},
 			{Param: "signingKeyPassphrase", Present: true},
 			{Param: "credentialId", Present: true},
+			// A discovery sync takes the repository at a new url for the
+			// one its stacks came from (gitops/discover.go at Arcane
+			// v3.6.0), as TestGitOps_V360/prune_url runs it. Which syncs
+			// use the repository is not read: they can be on any
+			// environment.
+			{Param: "url", Present: true},
 		},
 		ConfirmNote: &toolutil.ConfirmNote{
-			Text: "The stored secrets cannot be read back: a token, key or passphrase sent replaces the stored one (an empty one clears it), and binding a saved credential erases the repository's own username, token and SSH key. GitOps syncs and image builds then use the new ones.",
-			// The host the new secrets go to.
+			Text: "The stored secrets cannot be read back: a token, key or passphrase sent replaces the stored one (an empty one clears it), and binding a saved credential erases the repository's own username, token and SSH key. GitOps syncs and image builds then use the new ones. With another url, every GitOps sync of this repository reads that address from its next run on, and a discovery sync with discoverPrune on then deletes the projects, with their containers and files, whose compose file is not there. List the syncs with gitops.list with repositoryId on each environment.",
+			// The host the new secrets go to, and the new source of the
+			// syncs.
 			Values: []string{"url"},
 		},
 		Params: map[string]toolutil.ParamNote{
 			"id":                     {Description: "ID of the repository configuration to change, from `git_repository.list` or `git_repository.create`.", Example: exampleRepositoryID},
 			"name":                   {Description: "New display name of the repository configuration. Names need not be unique, but `gitops.import` finds the repository by name and takes the first match, so keep names distinct when you import. Surrounding whitespace is trimmed.", Example: exampleRepositoryName},
-			"url":                    {Description: urlNote + " Changing it while a token or SSH key is stored fails with 400 unless that credential is sent in the same call (an empty string counts, and clears it).", Example: exampleRepositoryURL},
+			"url":                    {Description: urlNote + " Changing it while a token or SSH key is stored fails with 400 unless that credential is sent in the same call (an empty string counts, and clears it). Sending it needs confirm=true: the next run of a discovery sync with discoverPrune on deletes the projects whose compose file the new address does not have. Turn discoverPrune off first with `gitops.update` to keep them.", Example: exampleRepositoryURL},
 			"authType":               {Description: authTypeNote, Example: "ssh"},
 			"username":               {Description: usernameNote, Example: exampleUsername},
 			"token":                  {Description: "New access token or password for HTTP basic auth, used when authType is http. An empty string clears the stored token, leaving it out keeps it. Stored encrypted and never returned.", Example: exampleToken},

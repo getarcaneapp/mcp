@@ -73,9 +73,11 @@ const (
 var overlay = toolutil.Overlay{
 	ActionList: {
 		Usage: "The starting point for every stack name: returns a page of stacks (id and name, namespace, services count, hasSource, clusterId, createdAt, updatedAt) built from the com.docker.stack.namespace label of the Swarm services, plus stacks Arcane only has a saved source for (services 0, for example after swarm_stack.down). hasSource is true when Arcane keeps the stack's source, which swarm_stack.source_get, swarm_stack.up and swarm_stack.down need. " +
+			// stacks/service.go List and stackUpdateInfo at Arcane v3.6.0.
+			"Since Arcane v3.6.0 a stack with services also has updateInfo: status (has_update, up_to_date, error, not_pulled, or unknown before any check), hasUpdate, imagesWithUpdates and serviceUpdates by service name. It comes from the environment's stored update checks, read against the digest each service is pinned to: image_update.check_images refreshes them, and swarm_stack.get does not return it. " +
 			"search matches the name. Sort by name, services, created or updated. Paginate with start and limit (default 20). Swarm manager only: 409 outside a swarm, 403 on a worker.",
 		Aliases:        []string{"docker stack ls"},
-		RelatedActions: []string{ActionGet, ActionServices, ActionDeploy, "swarm_service.list"},
+		RelatedActions: []string{ActionGet, ActionServices, ActionDeploy, "swarm_service.list", "image_update.check_images"},
 		Params: map[string]toolutil.ParamNote{
 			"search": {Description: searchStacksNote},
 			"sort":   {Description: sortStacksNote},

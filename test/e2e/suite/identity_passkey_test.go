@@ -14,7 +14,7 @@ import (
 
 // TestIdentity_Passkeys enrolls a software WebAuthn authenticator for a user
 // of its own and drives every passkey ceremony with it: registration,
-// step-up (passkey and password), rename, passkey MFA with recovery codes,
+// step-up (passkey and password), rename, MFA with recovery codes,
 // discoverable login, the mobile login exchange, and removal.
 func TestIdentity_Passkeys(t *testing.T) {
 	EachSurface(t, func(t *T) {
@@ -103,7 +103,7 @@ func (p *identityPasskey) stepUp(t *T, pkID string) string {
 	return stepUp
 }
 
-// mfa enables passkey MFA, regenerates the recovery codes, and signs in
+// mfa enables MFA, regenerates the recovery codes, and signs in
 // with the passkey as second factor and with a recovery code (once).
 func (p *identityPasskey) mfa(t *T, stepUp string) {
 	as, pub, u := p.as, p.pub, p.u

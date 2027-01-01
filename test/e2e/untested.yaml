@@ -6,3 +6,9 @@
 # release whose scenario is still to be written. The change that writes the
 # scenario removes the entry, and none may reach main (make check-v3-sync).
 untested:
+  - id: s3_destination.authorize
+    reason: >-
+      A call that succeeds needs a Google OAuth client, and a person who signs
+      in with a Google account on Google's page. The addresses of that sign-in
+      are fixed in Arcane's code, so no stand-in can answer for Google. The
+      scenarios assert its refusals, and unit tests its answers.

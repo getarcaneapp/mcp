@@ -49,7 +49,7 @@ var overlay = toolutil.Overlay{
 		// ListUsersPaginated (service.go:723-745): service accounts left
 		// out, LIKE on three columns, PaginateAndSortDB sorts by a sortable
 		// field (username, display_name, email, last_login, created_at).
-		Usage:          "Paginated user accounts of this manager (users belong to the manager, not to an environment), needs users:list. Service accounts (the users that federated credentials log in as) are left out: federated_credential.list names them. search matches username, email or display name, with start/limit/sort/order paging. Each item carries the id that user.get, user.update, user.delete and role.user_assignments_set take as userId, plus isGlobalAdmin, disabled (set by the LDAP sync or by an identity provider over SCIM), ldapId (set on a user synced from LDAP), roleAssignments (roleId, environmentId, resourceType, resourceId, source manual, oidc or ldap), groups, permissionsByEnv (permissions per environment ID, global for all), resourcePermissionsByEnv and canDelete (false for the only global admin). For the account behind this server's own credential use auth.me.",
+		Usage:          "Paginated user accounts of this manager (users belong to the manager, not to an environment), needs users:list. Service accounts (the users that federated credentials log in as) are left out: federated_credential.list names them. search matches username, email or display name, with start/limit/sort/order paging. Each item carries the id that user.get, user.update, user.delete and role.user_assignments_set take as userId, plus isGlobalAdmin, disabled (set by the LDAP sync or by an identity provider over SCIM), ldapId (set on a user synced from LDAP), roleAssignments (roleId, environmentId, resourceType, resourceId, source manual, oidc or ldap, the user's own ones), groups (each with the roleAssignments its members get from it since Arcane v3.6.0), permissionsByEnv (permissions per environment ID, global for all), resourcePermissionsByEnv and canDelete (false for the only global admin). For the account behind this server's own credential use auth.me.",
 		Aliases:        []string{"list accounts", "who has access"},
 		RelatedActions: []string{ActionGet, ActionCreate, "auth.me", "role.user_assignments_get"},
 		Params: map[string]toolutil.ParamNote{
@@ -64,7 +64,7 @@ var overlay = toolutil.Overlay{
 		// GetUser (handler.go:136-153) and ToUserResponseDto
 		// (service.go:747-757): canDelete is false when no other global
 		// admin remains.
-		Usage:          "One user by userId (from user.list), needs users:read: the same record as a user.list item, with roleAssignments, groups, the resolved permissionsByEnv and resourcePermissionsByEnv, isGlobalAdmin, disabled, ldapId, preferences, avatarUrl when the user has a custom picture, and canDelete (false for the only global admin). 404 for an unknown ID. For yourself use auth.me, which needs only a login.",
+		Usage:          "One user by userId (from user.list), needs users:read: the same record as a user.list item, with roleAssignments (the user's own), groups (each with the roleAssignments it gives its members since Arcane v3.6.0), the resolved permissionsByEnv and resourcePermissionsByEnv, isGlobalAdmin, disabled, ldapId, preferences, avatarUrl when the user has a custom picture, and canDelete (false for the only global admin). 404 for an unknown ID. For yourself use auth.me, which needs only a login.",
 		RelatedActions: []string{ActionList, "auth.me", "role.user_assignments_get", ActionUpdate},
 		Example:        map[string]any{"userId": exampleUserID},
 		NoNextSteps:    "The answer is the user's record with its roles and resolved permissions, read for information: nothing in it calls for a follow-up.",
@@ -123,11 +123,11 @@ var overlay = toolutil.Overlay{
 		// DeleteUser (handler.go:245-277, service.go:690-721). The rows
 		// that reference users cascade (migrations/baseline/sqlite.sql:302,
 		// 308, 337, 421, 452, 473, 529, 634, 00124_user_groups.go:20).
-		Usage:          "Permanently deletes the account by userId (from user.list), needs users:delete. Its sessions, API keys, passkeys, federated credentials, role assignments, group memberships and avatar go with it. Refused with 409 for the last global admin (canDelete=false in user.get), with 403 when a caller who is not a global admin targets a global admin, and with 403 for a user synced from LDAP that is not disabled while LDAP is on (user.ldap_sync disables or deletes those). 404 for an unknown userId.",
+		Usage:          "Permanently deletes the account by userId (from user.list), needs users:delete. Its sessions, API keys, passkeys, authenticator app, federated credentials, role assignments, group memberships and avatar go with it. Refused with 409 for the last global admin (canDelete=false in user.get), with 403 when a caller who is not a global admin targets a global admin, and with 403 for a user synced from LDAP that is not disabled while LDAP is on (user.ldap_sync disables or deletes those). 404 for an unknown userId.",
 		Aliases:        []string{"remove account"},
 		RelatedActions: []string{ActionList, ActionGet, actionRoleUserAssignmentsSet},
 		ConfirmNote: &toolutil.ConfirmNote{
-			Text: "The account is deleted for good with its sessions, API keys, passkeys, federated credentials, role assignments and group memberships, and nothing can restore them.",
+			Text: "The account is deleted for good with its sessions, API keys, passkeys, authenticator app, federated credentials, role assignments and group memberships, and nothing can restore them.",
 		},
 		Example:     map[string]any{"userId": exampleUserID},
 		NoNextSteps: "The answer is only a confirmation message: the account is gone and nothing carries over.",
@@ -147,7 +147,7 @@ var overlay = toolutil.Overlay{
 		// GetUserAvatar (handler.go:279-298, module.go:92-102): no
 		// security, 404 for an unknown user and for one without a custom
 		// avatar (service.go:942-955).
-		Usage:          "Downloads a user's custom profile picture by userId (from user.list). The route is public, so no permission is needed, and the result gives contentType and bytes (the size) with the image as an embedded resource. 404 when the user has no custom avatar (no avatarUrl in user.get) or does not exist: fall back to app_image.get_default_profile. Users set or remove their own with auth.avatar_upload and auth.avatar_delete, and user.ldap_sync loads the pictures of LDAP users.",
+		Usage:          "Downloads a user's custom profile picture by userId (from user.list). The route is public, so no permission is needed, and the result gives contentType and bytes (the size) with the image as an embedded resource. 404 when the user has no custom avatar (no avatarUrl in user.get) or does not exist: fall back to app_image.get_default_profile. Users set or remove their own with auth.avatar_upload and auth.avatar_delete, user.ldap_sync loads the pictures of LDAP users and, since Arcane v3.6.0, an OIDC sign-in loads the one the provider sends.",
 		Aliases:        []string{"profile picture"},
 		RelatedActions: []string{ActionGet, "app_image.get_default_profile", "auth.avatar_upload", "auth.avatar_delete"},
 		Example:        map[string]any{"userId": exampleUserID},

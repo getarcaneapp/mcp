@@ -29,6 +29,7 @@ const (
 	ActionPull         = "image.pull"
 	ActionSearch       = "image.search"
 	ActionTag          = "image.tag"
+	ActionUntag        = "image.untag"
 	ActionUpload       = "image.upload"
 )
 
@@ -155,6 +156,14 @@ func generatedSpecs() []toolutil.ActionSpec {
 			Title:       "Tag image",
 			Description: "Add a repository tag to an image",
 			Mutating:    true, Destructive: false, Idempotent: false,
+		},
+		{
+			ID: ActionUntag, Domain: Domain, Action: "untag",
+			OperationID: "untag-image", Method: "DELETE", Path: "/agents/{id}/images/{name}/tag",
+			Since:       "v3.6.0",
+			Title:       "Untag image",
+			Description: "Remove one repository tag from an image. The last tag cannot be removed",
+			Mutating:    true, Destructive: true, Idempotent: true,
 		},
 		{
 			ID: ActionUpload, Domain: Domain, Action: "upload",

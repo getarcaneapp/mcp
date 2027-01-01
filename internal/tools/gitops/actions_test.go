@@ -22,26 +22,101 @@ func spec(t *testing.T, id string) *toolutil.ActionSpec {
 	return nil
 }
 
-// gitops.create adopts and rewrites an existing project only when projectId
-// is sent (Arcane v3.2.0 insertSyncRecord and the first run), so only then
-// does a call need confirmation, with the note naming what it rewrites.
-func TestCreate_DestructiveOnlyWithProjectID(t *testing.T) {
-	s := spec(t, gitops.ActionCreate)
+// gitops.create adopts and rewrites an existing project when projectId is
+// sent (Arcane v3.2.0 insertSyncRecord and the first run), and a discovery
+// sync with discoverPrune deletes projects in later runs (v3.6.0, #6103).
+// Only then does a call need confirmation, with the note naming both. For an
+// update only the second can happen.
+func TestCreateAndUpdate_DestructiveWhen(t *testing.T) {
+	const adopts, prunes = "writes the repository's files over that project's", "deletes that project's containers and its files, or its Swarm stack, without asking again"
 	for _, tc := range []struct {
-		args map[string]any
-		want bool
+		id    string
+		args  map[string]any
+		notes []string
 	}{
-		{map[string]any{"name": "web", "repositoryId": "r", "branch": "main", "composePath": "compose.yaml"}, false},
-		{map[string]any{"name": "web", "repositoryId": "r", "branch": "main", "projectId": "p"}, true},
-		{map[string]any{"name": "web", "repositoryId": "r", "branch": "main", "projectId": nil}, true},
+		{gitops.ActionCreate, map[string]any{"name": "web", "repositoryId": "r", "branch": "main", "composePath": "compose.yaml"}, nil},
+		{gitops.ActionCreate, map[string]any{"name": "web", "repositoryId": "r", "branch": "main", "projectId": "p"}, []string{adopts, prunes}},
+		{gitops.ActionCreate, map[string]any{"name": "web", "repositoryId": "r", "branch": "main", "projectId": nil}, []string{adopts, prunes}},
+		{gitops.ActionCreate, map[string]any{"name": "web", "repositoryId": "r", "branch": "main", "mode": "discover"}, nil},
+		{gitops.ActionCreate, map[string]any{"name": "web", "repositoryId": "r", "branch": "main", "mode": "discover", "discoverPrune": false}, nil},
+		{gitops.ActionCreate, map[string]any{"name": "web", "repositoryId": "r", "branch": "main", "mode": "discover", "discoverPrune": true}, []string{adopts, prunes}},
+		{gitops.ActionUpdate, map[string]any{"syncId": "s"}, nil},
+		{gitops.ActionUpdate, map[string]any{"syncId": "s", "branch": "next", "repositoryId": "r"}, nil},
+		{gitops.ActionUpdate, map[string]any{"syncId": "s", "discoverPrune": false}, nil},
+		{gitops.ActionUpdate, map[string]any{"syncId": "s", "discoverPrune": true}, []string{prunes, "Moving or renaming the directory counts as that", "Volumes stay"}},
 	} {
-		if got := s.DestructiveFor(tc.args); got != tc.want {
-			t.Errorf("DestructiveFor(%v) = %v, want %v", tc.args, got, tc.want)
+		s := spec(t, tc.id)
+		if got := s.DestructiveFor(tc.args); got != (tc.notes != nil) {
+			t.Errorf("%s DestructiveFor(%v) = %v, want %v", tc.id, tc.args, got, !got)
 		}
 		note := s.ConfirmNoteFor(tc.args)
-		if strings.Contains(note, "writes the repository's files over that project's") != tc.want {
-			t.Errorf("ConfirmNoteFor(%v) = %q, want the note: %v", tc.args, note, tc.want)
+		if (note != "") != (tc.notes != nil) {
+			t.Errorf("%s ConfirmNoteFor(%v) = %q, want a note: %v", tc.id, tc.args, note, tc.notes != nil)
 		}
+		for _, want := range tc.notes {
+			if !strings.Contains(note, want) {
+				t.Errorf("%s ConfirmNoteFor(%v) = %q, want %q", tc.id, tc.args, note, want)
+			}
+		}
+	}
+}
+
+// TestTexts_V360 holds the texts to Arcane v3.6.0: discovery syncs (#6103),
+// as TestGitOps_V360 of the e2e suite runs them, runs that outlive their call
+// (#6054) and ARCANE_GIT_COMMIT (#6046).
+func TestTexts_V360(t *testing.T) {
+	const (
+		prune   = "Moving or renaming the directory is the same as deleting it"
+		only    = "Only for a discovery sync (400 for another), which needs Arcane v3.6.0 or later"
+		outlive = "Since Arcane v3.6.0 the run goes on when its call is cut or times out, where an older Arcane stops it: read gitops.status before calling again."
+	)
+	for _, c := range []struct {
+		id, param string // param "" is the usage
+		want      []string
+	}{
+		{gitops.ActionList, "", []string{"discoverSyncs", "its id in parentSyncId", "backupDirectory or discoverPath"}},
+		{gitops.ActionList, "mode", []string{"discover (since Arcane v3.6.0)"}},
+		{gitops.ActionList, "parentSyncId", []string{"An Arcane older than v3.6.0 ignores it"}},
+		{gitops.ActionGet, "", []string{"discoverPath, discoverInclude, discoverExclude, discoverPrune", "parentSyncId"}},
+		{gitops.ActionStatus, "", []string{"A discovery sync has no drift"}},
+		{gitops.ActionCreate, "", []string{"podman-compose.yaml", "with - for each /", "whose projects stay unless discoverPrune is true", "Two directories that give the same project name fail the whole run", "that project is left as it is", "${ARCANE_GIT_COMMIT}", "look for the sync with gitops.list before creating it again"}},
+		{gitops.ActionCreate, "mode", []string{"discover (Arcane v3.6.0 or later)"}},
+		{gitops.ActionCreate, "composePath", []string{"refused in discover mode"}},
+		{gitops.ActionCreate, "projectId", []string{"Refused in discover mode"}},
+		{gitops.ActionCreate, "projectName", []string{"Refused in discover mode"}},
+		{gitops.ActionCreate, "discoverPath", []string{"removes nothing, when the branch has no such directory", only}},
+		{gitops.ActionCreate, "discoverInclude", []string{".dockerignore", only}},
+		{gitops.ActionCreate, "discoverExclude", []string{"keeps its project, whatever discoverPrune says", only}},
+		{gitops.ActionCreate, "discoverPrune", []string{prune, "keeps the project", "Named volumes stay in every case", "needs confirm=true, and projects:delete in the whole environment", "another branch or repositoryId the sync was moved to", "A new url on the same repository (`git_repository.update`) is not such a move", only}},
+		{gitops.ActionCreate, "", []string{"or after the sync when the compose file is in discoverPath itself", "envContent, syncDirectory, pullImageAfterSync, redeployAfterSync, redeployPolicy"}},
+		{gitops.ActionImport, "", []string{"A discovery sync cannot be imported", "the import goes on when its call is cut"}},
+		{gitops.ActionUpdate, "", []string{"rejects every update with 400", "discoverPrune true needs confirmation", "on a discovery sync that already has it on does not ask", "and so does autoSync true on a discovery sync with discoverPrune on and autoSync off"}},
+		{gitops.ActionUpdate, "autoSync", []string{"that run deletes the projects whose compose file is gone, so turning it on then needs confirm=true"}},
+		{gitops.ActionUpdate, "discoverPath", []string{"outside a new path loses its sync and keeps its project", only}},
+		{gitops.ActionUpdate, "discoverInclude", []string{"replaces the stored one", only}},
+		{gitops.ActionUpdate, "discoverExclude", []string{"replaces the stored one", only}},
+		{gitops.ActionUpdate, "discoverPrune", []string{prune, "Turning it on deletes nothing of the stacks earlier runs let go", only}},
+		{gitops.ActionDelete, "", []string{"leaves the syncs it made", "Add its directory to discoverExclude"}},
+		{gitops.ActionDelete, "removeStack", []string{"Leave it out for a discovery sync", "answers 500 and deletes nothing"}},
+		{gitops.ActionSync, "", []string{"Discovered 3 stack(s): 1 created, 1 synced, 1 unchanged, 0 removed, 0 skipped", "though the others were synced", "that gitops.status shows, for a discovery sync on each sync it made", outlive}},
+		{gitops.ActionSync, "changedFilesOnly", []string{"each of its stacks is judged by its own files"}},
+		{gitops.ActionBackupPreview, "syncId", []string{"A deploy or discovery sync is refused with 400"}},
+		{gitops.ActionBackupResolveConflict, "", []string{outlive}},
+	} {
+		s := spec(t, c.id)
+		text := s.Usage
+		if c.param != "" {
+			text = s.ParamNotes[c.param].Description
+		}
+		for _, w := range c.want {
+			if !strings.Contains(text, w) {
+				t.Errorf("%s %s lacks %q: %s", c.id, c.param, w, text)
+			}
+		}
+	}
+	// What is asked before a run says a discovery run can delete projects.
+	if note := spec(t, gitops.ActionSync).ConfirmNoteFor(map[string]any{"syncId": "s"}); !strings.Contains(note, "discoverPrune on it deletes the project, with its containers and files") {
+		t.Errorf("gitops.sync ConfirmNoteFor = %q, want it to name discoverPrune", note)
 	}
 }
 
@@ -97,7 +172,7 @@ func TestTexts_V321(t *testing.T) {
 	// (sync.Unchanged), and resolve needs gitops:read plus the mode's
 	// permissions (authz.GitOpsBackupResolveConditions).
 	for id, want := range map[string]string{
-		gitops.ActionSync:                  "A scheduled run of a deploy sync is skipped",
+		gitops.ActionSync:                  "A scheduled run of a deploy or discovery sync is skipped",
 		gitops.ActionBackupResolveConflict: "Needs gitops:read, plus gitops:backup on a backup sync, or gitops:bidirectional and gitops:sync on a bidirectional one.",
 	} {
 		if u := spec(t, id).Usage; !strings.Contains(u, want) {
@@ -166,10 +241,10 @@ func TestTexts_V341(t *testing.T) {
 		{gitops.ActionSync, "", []string{"always also redeploys when nothing changed on a run by this action or a webhook (by job.run only on the local environment)", "this call skips only with changedFilesOnly", "answers skipped true"}},
 		{gitops.ActionSync, "changedFilesOnly", []string{"No managed files changed", "whatever redeployPolicy says", "newest 32", "Ignored by backup and bidirectional syncs"}},
 		{gitops.ActionStatus, "", []string{"in_sync, configuration, runtime, both, or unknown", "checkDrift=true checks it now", "nothing is corrected by itself", "With redeployPolicy never only the files are compared", "the .env at the project's root left out"}},
-		{gitops.ActionStatus, "checkDrift", []string{"now", "what the last check found", "Ignored on a backup sync"}},
+		{gitops.ActionStatus, "checkDrift", []string{"now", "what the last check found", "Ignored on a backup or discovery sync"}},
 		{gitops.ActionGet, "", []string{"the sync limits in force", "commitMessage", "drift"}},
 		{gitops.ActionList, "", []string{"carries drift"}},
-		{gitops.ActionCreate, "commitMessage", []string{"at most 200 characters", "{project} and {user}", "On a remote environment that user is always agent", "A deploy sync refuses a value with 400"}},
+		{gitops.ActionCreate, "commitMessage", []string{"at most 200 characters", "{project} and {user}", "On a remote environment that user is always agent", "A deploy or discovery sync refuses a value with 400"}},
 		{gitops.ActionUpdate, "commitMessage", []string{"An empty string goes back to that default"}},
 	} {
 		s := spec(t, c.id)

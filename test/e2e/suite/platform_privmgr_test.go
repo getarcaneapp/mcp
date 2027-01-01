@@ -353,8 +353,9 @@ func platformHostCgroup() string {
 // the upgrade), and browsing the safety backup that restore took; a v3.2.x
 // backup, which covers Arcane only; upload to S3 and the refusal of a second
 // one; discovery on S3 (a known snapshot, then the same snapshot through a
-// second destination) and locally; deleting a succeeded backup; and
-// restoring the whole instance.
+// second destination) and locally; on one surface, a volume and Arcane
+// itself backed up to an SFTP server and the volume restored from it;
+// deleting a succeeded backup; and restoring the whole instance.
 func TestPlatform_PrivateManager(t *testing.T) {
 	priv, ok := platformStartPrivate(t)
 	if !ok {
@@ -366,6 +367,9 @@ func TestPlatform_PrivateManager(t *testing.T) {
 		platformPrivateProjectRun(t, priv)
 		bkID := platformPrivateBackup(t)
 		platformPrivateS3(t, priv, bkID)
+		if t.Surface == surfacecall.Surfaces[0] {
+			platformPrivateSFTP(t, priv)
+		}
 		// A succeeded backup with a local snapshot only: the restorefiles
 		// safety backup goes.
 		t.MustConfirm("backup.delete", map[string]any{"backupId": safety})
@@ -575,6 +579,73 @@ func platformPrivateS3(t *T, priv platformPrivate, bkID string) {
 	if n := discover(map[string]any{"destination": "local", "s3DestinationId": "", "recoveryKey": ""}); n != 0 {
 		t.Fatalf("backup.discover local imported %v snapshots, want 0 (every local snapshot is recorded)", n)
 	}
+}
+
+// platformPrivateSFTP stores backups on an SFTP server (Arcane v3.6.0), which
+// needs an Arcane that finds its own container in the Docker it manages: a
+// volume backup kept there only, restored over a changed file, a local one
+// copied there, a system backup, the refusals while the server shows another
+// host key, and the deletes, after which the destination is free to go.
+func platformPrivateSFTP(t *T, priv platformPrivate) {
+	t.Helper()
+	srv := sftpStart(priv.Setup, platformPrivateName("sftp"))
+	name := bkName(t, "priv-sftp")
+	dest := t.Must("s3_destination.create", srv.destination(name, sftpRoot+"/backups"))
+	destID := Str(dest, "id")
+	if destID == "" || Str(dest, "hostKey") != srv.HostKey {
+		t.Fatalf("s3_destination.create of an SFTP destination = %v", dest)
+	}
+	platformCleanup(t, "s3_destination.delete", map[string]any{"id": destID})
+
+	vol := vbVolume(t, "sftp")
+	vbShell(t, "sftp-fill", vol, "echo saved > /data/a.txt")
+	remote := vbCreate(t, map[string]any{"volumeName": vol, "destination": "s3", "s3DestinationId": destID})
+	if Str(remote, "destination") != "s3" || Str(remote, "remoteSnapshotId") == "" || Str(remote, "localSnapshotId") != "" ||
+		Str(remote, "s3DestinationName") != name || remote["remoteAvailable"] != true {
+		t.Fatalf("volume backup to an SFTP destination = %v", remote)
+	}
+	if stored := srv.files("backups"); len(stored) == 0 || strings.Contains(strings.Join(stored, " "), ".arcane-connection-test-") {
+		t.Fatalf("the SFTP server holds %v after a backup, want a repository and no test file", stored)
+	}
+	vbShell(t, "sftp-change", vol, "echo changed > /data/a.txt")
+	t.MustConfirm("volume_backup.restore", map[string]any{"action": "restore", "volumeName": vol, "backupId": Str(remote, "id")})
+	if got := platformFile(t, vol, "a.txt"); got != "saved\n" {
+		t.Fatalf("a.txt after the restore over SFTP = %q, want the backup's", got)
+	}
+	if disc := t.Must("volume_backup.discover", map[string]any{"s3DestinationId": destID}); platformNum(disc, "count") != 0 {
+		t.Fatalf("volume_backup.discover on the SFTP destination = %v, want nothing unrecorded", disc)
+	}
+
+	local := vbCreate(t, map[string]any{"volumeName": vol})
+	platformPrivateWrongHost(t, srv, name, map[string]any{"backupId": Str(local, "id"), "s3DestinationId": destID})
+	up := t.Must("volume_backup.upload_to_s3", map[string]any{"backupId": Str(local, "id"), "s3DestinationId": destID})
+	if Str(up, "destination") != "local_s3" || Str(up, "remoteSnapshotId") == "" {
+		t.Fatalf("volume_backup.upload_to_s3 to an SFTP destination = %v", up)
+	}
+	system := bkSystemRun(t, Str(t.Must("backup.create", map[string]any{"destination": "s3", "s3DestinationId": destID}), "id"), 3*time.Minute)
+	if Str(system, "status") != "succeeded" || Str(system, "remoteSnapshotId") == "" {
+		t.Fatalf("system backup to an SFTP destination = %v", system)
+	}
+
+	if res := t.Must("s3_destination.usage", map[string]any{"id": destID}); res["inUse"] != true {
+		t.Fatalf("s3_destination.usage with backups on it = %v, want inUse true", res)
+	}
+	t.MustConfirm("backup.delete", map[string]any{"backupId": Str(system, "id")})
+	for _, b := range Items(t.Must("volume_backup.list", map[string]any{"volumeName": vol, "limit": 100})) {
+		t.MustConfirm("volume_backup.delete", map[string]any{"backupId": Str(b, "id")})
+	}
+	if res := t.MustConfirm("s3_destination.delete", map[string]any{"id": destID}); Str(res, "message") != s3dDeleted {
+		t.Fatalf("s3_destination.delete of an SFTP destination = %v", res)
+	}
+}
+
+// platformPrivateWrongHost checks that a copy (args) to the SFTP destination
+// name is refused with 502 while the server shows another host key.
+func platformPrivateWrongHost(t *T, srv *sftpServer, name string, args map[string]any) {
+	t.Helper()
+	defer srv.replaceHostKey("sftp host") // also when vbFail ends the test, whose cleanups still use the server
+	srv.replaceHostKey("sftp host 2")
+	vbFail(t, "volume_backup.upload_to_s3", args, false, http.StatusBadGateway, "backup destination "+name+" cannot be reached: "+sftpWrongHost)
 }
 
 // platformPrivateRestore restores the whole instance to bkID: everything

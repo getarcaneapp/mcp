@@ -414,6 +414,7 @@ func TestRoleV3_Assignments(t *testing.T) {
 		if got := roleAssignments(t, u2.ID); len(got) != 0 {
 			t.Fatalf("role.user_assignments_get lists a group grant: %v", got)
 		}
+		roleOfGroup(t, u2, gid, rid)
 		if n := Str(t.Must("role.get", map[string]any{"id": rid}), "assignedUserCount"); n != "2" {
 			t.Fatalf("assignedUserCount = %s, want 2 (u1 directly and through the group, u2 through the group)", n)
 		}
@@ -429,6 +430,7 @@ func TestRoleV3_Assignments(t *testing.T) {
 			return !roleCanListUsers(as) && !roleCanListUsers(as2)
 		})
 		roleCheckCascade(t, rid, u.ID, gid)
+		roleOfGroup(t, u2, gid, "")
 	})
 }
 
@@ -516,6 +518,31 @@ func (g roleGrants) check(t *T, what string, items []map[string]any) {
 	} {
 		if !seen[k] {
 			t.Fatalf("%s: no assignment %s in %v", what, k, items)
+		}
+	}
+}
+
+// roleOfGroup checks the roles Arcane v3.6.0 shows for group gid in the
+// record of its member u, in user.get and in user.list: the assignment of
+// role rid alone, or [] if rid is "". The user's own roleAssignments must
+// stay empty.
+func roleOfGroup(t *T, u identityUser, gid, rid string) {
+	t.Helper()
+	want := 1
+	if rid == "" {
+		want = 0
+	}
+	for id, record := range map[string]map[string]any{
+		"user.get":  t.Must("user.get", map[string]any{"userId": u.ID}),
+		"user.list": FindItem(Items(t.Must("user.list", map[string]any{"search": u.Username})), "id", u.ID),
+	} {
+		group := FindItem(Items(map[string]any{"items": record["groups"]}), "id", gid)
+		roles, ok := group["roleAssignments"].([]any)
+		if !ok || len(roles) != want || want == 1 && Str(Items(map[string]any{"items": roles})[0], "roleId") != rid {
+			t.Fatalf("%s: the user's group %s = %v, want roleAssignments with role %q alone", id, gid, group, rid)
+		}
+		if own := Str(record, "roleAssignments"); own != "[]" {
+			t.Fatalf("%s: the user's own roleAssignments = %s, want []", id, own)
 		}
 	}
 }

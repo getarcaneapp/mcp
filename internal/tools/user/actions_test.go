@@ -261,7 +261,7 @@ func TestUsage_V321Facts(t *testing.T) {
 		// (v3.4.0), and ListUsersPaginated leaves service accounts out.
 		{user.ActionUpdate, "a password for a service account (the user a federated credential logs in as)"},
 		{user.ActionList, "Service accounts (the users that federated credentials log in as) are left out: federated_credential.list names them"},
-		{user.ActionDelete, "Its sessions, API keys, passkeys, federated credentials, role assignments, group memberships and avatar go with it"},
+		{user.ActionDelete, "Its sessions, API keys, passkeys, authenticator app, federated credentials, role assignments, group memberships and avatar go with it"},
 		{user.ActionDelete, "403 for a user synced from LDAP that is not disabled while LDAP is on"},
 		// ErrNoDirectoryUsers is a conflict, a directory failure unavailable
 		// (ldap/service.go:104-107, :140-151).
@@ -270,6 +270,11 @@ func TestUsage_V321Facts(t *testing.T) {
 		{user.ActionLdapSync, "When ldapAttributeGroupName is set"},
 		{user.ActionList, "users belong to the manager, not to an environment"},
 		{user.ActionGet, "canDelete (false for the only global admin)"},
+		// Arcane v3.6.0: UserGroupSummary.RoleAssignments (types/user.go:180)
+		// and the picture of an OIDC sign-in (oidc/service.go:545-570).
+		{user.ActionList, "groups (each with the roleAssignments its members get from it since Arcane v3.6.0)"},
+		{user.ActionGet, "groups (each with the roleAssignments it gives its members since Arcane v3.6.0)"},
+		{user.ActionAvatar, "since Arcane v3.6.0, an OIDC sign-in loads the one the provider sends"},
 		{user.ActionAvatar, "The route is public, so no permission is needed"},
 	} {
 		if got := lookup(t, c.id).Usage; !strings.Contains(got, c.want) {

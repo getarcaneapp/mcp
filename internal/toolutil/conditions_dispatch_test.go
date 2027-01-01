@@ -58,7 +58,7 @@ func TestDispatch_SafeModePreview_HidesCredentialParams(t *testing.T) {
 	})
 	spec.Mutating = true
 	args := map[string]any{
-		"apiKey": "k-123", "password": nil, "rotateToken": true,
+		"apiKey": "k-123", "password": nil, "rotateToken": true, "hostKey": "ssh-ed25519 AAAAC3Nz",
 		"items": []any{map[string]any{"secret": "s-456", "name": "n"}, "plain"},
 	}
 	res := toolutil.Dispatch(context.Background(), &toolutil.Deps{}, toolutil.Policy{SafeMode: true}, toolutil.Call{Spec: spec, Args: args})
@@ -66,7 +66,7 @@ func TestDispatch_SafeModePreview_HidesCredentialParams(t *testing.T) {
 	if text := resultText(t, res); strings.Contains(text, "k-123") || strings.Contains(text, "s-456") || !strings.Contains(text, `"apiKey": "(hidden)"`) {
 		t.Errorf("text = %q", text)
 	}
-	if params["apiKey"] != "(hidden)" || params["password"] != nil || params["rotateToken"] != true {
+	if params["apiKey"] != "(hidden)" || params["password"] != nil || params["rotateToken"] != true || params["hostKey"] != "ssh-ed25519 AAAAC3Nz" {
 		t.Errorf("params = %v", params)
 	}
 	items := jsontree.Arr(t, params, "items")

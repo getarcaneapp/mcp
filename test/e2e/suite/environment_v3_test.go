@@ -9,6 +9,7 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -349,6 +350,34 @@ func ev3List(t *T, name, id, dupID string) {
 	}
 }
 
+// ev3InstallCommand checks the command that installs an agent with the
+// manager's script (Arcane v3.6.0): it fetches the script from the manager
+// and passes it the token, which carries the manager's address.
+func ev3InstallCommand(t *T, what, command, token string) {
+	t.Helper()
+	ev3Has(t, what+" installCommand", command, "curl -fsSL '", "/api/agents/install.sh' | sudo bash -s -- --token ")
+	if !strings.HasSuffix(command, token) && !strings.HasSuffix(command, token+"'") {
+		t.Fatalf("%s installCommand does not end in the token: %s", what, command)
+	}
+}
+
+// ev3TokenInText finds an enrollment token. The installer names only the
+// prefix, in the pattern it checks a token against.
+var ev3TokenInText = regexp.MustCompile(`arc_etkn_[A-Za-z0-9]`)
+
+// TestEnvironmentV3_InstallScript reads the installer the installCommand
+// runs: a shell script with no token in it, which reads its options from the
+// command line.
+func TestEnvironmentV3_InstallScript(t *testing.T) {
+	EachSurface(t, func(t *T) {
+		script := Str(t.Must("environment.install_script_get", nil), "content")
+		if !strings.HasPrefix(script, "#!") || ev3TokenInText.MatchString(script) {
+			t.Fatalf("environment.install_script_get = %.200q", script)
+		}
+		ev3Has(t, "the install script", script, "--token", "--manager-url", "--method", "--mtls", "--upgrade", "--uninstall", "ARCANE_VERSION", "/var/lib/arcane-agent")
+	})
+}
+
 // ev3Snippets checks environment.deployment_snippets: the agent command
 // with a bound single-use token that embeds the manager URL, listed under
 // the environment, and replaced by the next call.
@@ -365,6 +394,7 @@ func ev3Snippets(t *T, id string) {
 	if strings.Contains(Str(snip, "dockerRun"), "ARCANE_MANAGER_API_URL") || snip["mtls"] != nil {
 		t.Fatalf("snippets on a manager with ARCANE_APP_URL and no agent mTLS = %s", coreJSON(snip))
 	}
+	ev3InstallCommand(t, "environment.deployment_snippets", Str(snip, "installCommand"), token)
 	first := ev3Token(t, "environmentId", id)
 	if first == nil || Str(first, "maxUses") != "1" || Str(first, "useCount") != "0" || first["token"] != nil {
 		t.Fatalf("bound enrollment token of %s = %v", id, first)
@@ -475,5 +505,23 @@ func TestEnvironmentV3_MTLS(t *testing.T) {
 	if base == "" {
 		return
 	}
-	ev3EachManagerSurface(t, base, platformPrivateEdgeMTLS)
+	ev3EachManagerSurface(t, base, func(t *T) {
+		ev3MTLSInstall(t)
+		platformPrivateEdgeMTLS(t)
+	})
+}
+
+// ev3MTLSInstall checks the install command a manager with agent mTLS adds
+// under mtls: the plain one with --mtls at its end.
+func ev3MTLSInstall(t *T) {
+	t.Helper()
+	id := Str(t.Must("environment.create", map[string]any{"name": ev3Name(t, "mtls-install")}), "id")
+	t.Cleanup("environment.delete", map[string]any{"environmentId": id})
+	snip := t.Must("environment.deployment_snippets", map[string]any{"environmentId": id})
+	plain := Str(snip, "installCommand")
+	ev3InstallCommand(t, "environment.deployment_snippets with agent mTLS", plain, Str(snip, "enrollmentToken"))
+	mtls, _ := snip["mtls"].(map[string]any)
+	if got := Str(mtls, "installCommand"); got != plain+" --mtls" {
+		t.Fatalf("mtls.installCommand = %q, want %q with --mtls", got, plain)
+	}
 }

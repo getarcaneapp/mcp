@@ -91,12 +91,16 @@ func run(t *testing.T, id string, c *arcane.Client, args map[string]any) {
 	}
 }
 
-// TestDestructiveClassification: delete, mfa_disable and
+// TestDestructiveClassification: delete, totp_delete, mfa_disable and
 // recovery_codes_regenerate delete or replace state and always ask for
 // confirmation, each with a note on what goes. mfa_enable deletes nothing
-// that exists (no recovery code survives MFA off) and stays a plain write.
+// that exists (no recovery code survives MFA off) and stays a plain write,
+// as does totp_registration_finish, which turns MFA on too.
 func TestDestructiveClassification(t *testing.T) {
-	destructive := map[string]bool{passkey.ActionDelete: true, passkey.ActionMfaDisable: true, passkey.ActionRecoveryCodesRegenerate: true}
+	destructive := map[string]bool{
+		passkey.ActionDelete: true, passkey.ActionTotpDelete: true,
+		passkey.ActionMfaDisable: true, passkey.ActionRecoveryCodesRegenerate: true,
+	}
 	for _, spec := range passkey.Specs() {
 		if spec.Destructive != destructive[spec.ID] {
 			t.Errorf("%s destructive = %v, want %v", spec.ID, spec.Destructive, destructive[spec.ID])
@@ -119,7 +123,8 @@ func TestConfirmNotes(t *testing.T) {
 		want []string
 	}{
 		{passkey.ActionDelete, map[string]any{"id": "p1", "stepUpToken": "s"}, []string{"can no longer sign in, step up or answer MFA", "only a new registration brings it back"}},
-		{passkey.ActionMfaDisable, map[string]any{"stepUpToken": "s"}, []string{"deletes every recovery code", "signs it out of all its other sessions", "this server's own session stays"}},
+		{passkey.ActionTotpDelete, map[string]any{"stepUpToken": "s"}, []string{"its codes no longer sign in or step up", "only a new setup, with a new secret, brings one back", "MFA stays on with the passkeys"}},
+		{passkey.ActionMfaDisable, map[string]any{"stepUpToken": "s"}, []string{"deletes every recovery code", "removes its authenticator app", "signs it out of all its other sessions", "this server's own session stays"}},
 		{passkey.ActionRecoveryCodesRegenerate, map[string]any{"stepUpToken": "s"}, []string{"Every recovery code issued before stops working", "shown only in this answer"}},
 	} {
 		note := lookup(t, c.id).ConfirmNoteFor(c.args)
@@ -138,7 +143,7 @@ func TestUsage_V321Facts(t *testing.T) {
 	for _, c := range []struct{ id, want string }{
 		// requireInteractiveSession (handler.go:508-518).
 		{passkey.ActionCapabilities, "an API key alone is refused"},
-		{passkey.ActionCapabilities, "canDeleteLastPasskey (exactly one passkey, MFA off and a password or OIDC login left)"},
+		{passkey.ActionCapabilities, "canDeleteLastPasskey (exactly one passkey, a password or OIDC login left, and MFA off or an authenticator app set up)"},
 		// ListPasskeys filters by rpId (service.go:793-806), PasskeySummary.
 		{passkey.ActionList, "only those of the WebAuthn domain (rpId) of Arcane's current APP_URL"},
 		{passkey.ActionList, "aaguid (the authenticator model), authenticatorAttachment"},
@@ -160,7 +165,8 @@ func TestUsage_V321Facts(t *testing.T) {
 		// CompleteLogin (auth/service.go:304-315).
 		{passkey.ActionLoginFinish, "A passkey login counts as both factors"},
 		// passkeyHTTPError (handler.go:532-533 at v3.5.1).
-		{passkey.ActionLoginAvailability, "every other passkey action fails with 409 and a reason that names ARCANE_APP_URL (500 'passkey service is unavailable' on an Arcane older than v3.5.1)"},
+		{passkey.ActionLoginAvailability, "fail with 409 and a reason that names ARCANE_APP_URL, while passkey.list, passkey.capabilities, MFA with an authenticator app, the password step-up and recovery codes work"},
+		{passkey.ActionLoginAvailability, "On an Arcane older than v3.6.0 every other passkey action fails there (with 500 'passkey service is unavailable' before v3.5.1)"},
 		// Arcane v3.3.0 (#5280) refuses a disabled account in the passkey
 		// service, passkeyHTTPError answering 403.
 		{passkey.ActionLoginFinish, "a disabled account fails with 403 'user account is disabled' (500 'authentication failed' before Arcane v3.3.0)"},
@@ -172,10 +178,10 @@ func TestUsage_V321Facts(t *testing.T) {
 		{passkey.ActionStepUpBegin, "409 'no passkeys are registered'"},
 		// EnableMFA, DisableMFA, RegenerateRecoveryCodes (service.go:915-1018).
 		{passkey.ActionMfaEnable, "a passkey login already counts as both factors. Sessions already open stay open"},
-		{passkey.ActionMfaEnable, "409 'passkey MFA is already enabled'"},
+		{passkey.ActionMfaEnable, "MFA off (409 otherwise)"},
 		{passkey.ActionMfaEnable, "`arcane admin reset-mfa`"},
 		{passkey.ActionMfaDisable, "The passkeys stay registered"},
-		{passkey.ActionMfaDisable, "409 'passkey MFA is not enabled'"},
+		{passkey.ActionMfaDisable, "Refused with 409 when MFA is off"},
 		{passkey.ActionRecoveryCodesRegenerate, "Every earlier code, used or not, is deleted"},
 		{passkey.ActionMfaStatus, "0 while MFA is off"},
 		// FinishRecoveryCode rolls back on a wrong code (service.go:662-739).
@@ -191,10 +197,58 @@ func TestUsage_V321Facts(t *testing.T) {
 	}
 }
 
+// TestUsage_V360Facts pins the sentences checked against Arcane v3.6.0's
+// passkey/totp.go and service.go: the authenticator app is a second factor
+// next to the passkey.
+func TestUsage_V360Facts(t *testing.T) {
+	for _, c := range []struct{ id, want string }{
+		// GetCapabilities (service.go:829-856).
+		{passkey.ActionCapabilities, "canEnrollWithActiveSession (true only with no passkey yet and MFA off"},
+		{passkey.ActionCapabilities, "requiresStepUp (true once a passkey exists or MFA is on)"},
+		{passkey.ActionMfaStatus, "totpEnabled (since Arcane v3.6.0"},
+		{passkey.ActionDelete, "refused with 409 while MFA is on and no authenticator app is set up"},
+		{passkey.ActionRegistrationBegin, "Once a passkey or an authenticator app is set up, pass stepUpToken"},
+		{passkey.ActionRegistrationFinish, "cancels every other one still pending for the account"},
+		// The account is the one this server logs in with.
+		{passkey.ActionMfaEnable, "That account is the one this server logs in with (ARCANE_USERNAME)"},
+		{passkey.ActionTotpRegistrationBegin, "That account is the one this server logs in with (ARCANE_USERNAME)"},
+		{passkey.ActionTotpRegistrationFinish, "That account is the one this server logs in with (ARCANE_USERNAME)"},
+		{passkey.ActionMfaDisable, "removes their authenticator app"},
+		{passkey.ActionRecoveryCodesRegenerate, "with a passkey or an authenticator app"},
+		{passkey.ActionMfaBegin, "with only an authenticator app, method is totp and there are no options, so go to passkey.totp_use"},
+		{passkey.ActionRecoveryCodeUse, "without the passkey or the authenticator app"},
+		{passkey.ActionStepUpPassword, "passkey.totp_registration_begin and passkey.totp_delete"},
+		{passkey.ActionTotpRegistrationBegin, "give it only to the user, do not repeat it"},
+		{passkey.ActionTotpRegistrationBegin, "except for an account without a local password, passkey or MFA"},
+		{passkey.ActionTotpRegistrationBegin, "Refused with 409 when an app is already set up"},
+		{passkey.ActionTotpRegistrationFinish, "codes holds 10 recovery codes shown only this once. With MFA on already, codes is empty"},
+		{passkey.ActionTotpRegistrationFinish, "the setup stays open for another try"},
+		{passkey.ActionTotpDelete, "when the account has no passkey, since the app is then its only second factor: use passkey.mfa_disable instead"},
+		{passkey.ActionTotpUse, "A wrong or used code leaves the transaction usable"},
+		// verifyTOTP (totp.go:232-271).
+		{passkey.ActionTotpUse, "Each code works once, the one that finished the setup included"},
+		{passkey.ActionTotpUse, "After 5 wrong codes in a row Arcane accepts one try a minute (429)"},
+		{passkey.ActionStepUpTotp, "After 5 wrong codes in a row Arcane accepts one try a minute (429)"},
+	} {
+		if got := lookup(t, c.id).Usage; !strings.Contains(got, c.want) {
+			t.Errorf("%s usage lacks %q:\n%s", c.id, c.want, got)
+		}
+	}
+	// The three error texts v3.6.0 reworded are described, not quoted, since
+	// an older Arcane answers the old ones.
+	for _, spec := range passkey.Specs() {
+		for _, stale := range []string{"passkey authentication attempt", "passkey MFA is"} {
+			if strings.Contains(lookup(t, spec.ID).Usage, stale) {
+				t.Errorf("%s usage still says %q", spec.ID, stale)
+			}
+		}
+	}
+}
+
 // TestStepUpTokenNote: every action that verifies a step-up token says it
 // is needed and what Arcane answers without it.
 func TestStepUpTokenNote(t *testing.T) {
-	for _, id := range []string{passkey.ActionRename, passkey.ActionDelete, passkey.ActionMfaEnable, passkey.ActionMfaDisable, passkey.ActionRecoveryCodesRegenerate} {
+	for _, id := range []string{passkey.ActionRename, passkey.ActionDelete, passkey.ActionMfaEnable, passkey.ActionMfaDisable, passkey.ActionRecoveryCodesRegenerate, passkey.ActionTotpDelete} {
 		prop, _ := toolutil.SchemaProperties(lookup(t, id).InputSchema)["stepUpToken"].(map[string]any)
 		desc, _ := prop["description"].(string)
 		if !strings.Contains(desc, "Needed: without a valid one Arcane answers 401") {
@@ -238,6 +292,28 @@ func TestLoginBegin_SendsNoCredential(t *testing.T) {
 	}
 }
 
+// TestTotpUse_SendsNoCredential: the route that finishes a login with a
+// code is public, and takes the transaction and the code only.
+func TestTotpUse_SendsNoCredential(t *testing.T) {
+	var got seen
+	c := arcaneAt(t, http.MethodPost, "/api/auth/mfa/totp", `{"success":true,"data":{"status":"authenticated"}}`, &got)
+	run(t, passkey.ActionTotpUse, c, map[string]any{"transactionId": "t1", "code": "492039"})
+	if got.auth != "" || got.apiKey != "" || !reflect.DeepEqual(got.body, map[string]any{"transactionId": "t1", "code": "492039"}) {
+		t.Fatalf("request = %+v", got)
+	}
+}
+
+// TestTotpDelete_SendsStepUpToken: the token goes in its header, with the
+// session.
+func TestTotpDelete_SendsStepUpToken(t *testing.T) {
+	var got seen
+	c := arcaneAt(t, http.MethodDelete, "/api/auth/me/mfa/totp", `{"success":true,"data":{"message":"Authenticator app removed"}}`, &got)
+	run(t, passkey.ActionTotpDelete, c, map[string]any{"stepUpToken": "step-up"})
+	if got.stepUp != "step-up" || got.auth != "Bearer session-token" || got.apiKey != "" {
+		t.Fatalf("request = %+v", got)
+	}
+}
+
 // TestStepUpRefusals_SentOnce: Arcane answers a missing, expired or foreign
 // stepUpToken with 401 'fresh step-up authentication is required'
 // (passkey/handler.go:533 at v3.4.2), and a wrong step-up password with 401
@@ -261,6 +337,8 @@ func TestStepUpRefusals_SentOnce(t *testing.T) {
 		{passkey.ActionMfaEnable, stepUp, "refused the stepUpToken", []string{expired}, map[string]any{"stepUpToken": "old"}},
 		{passkey.ActionMfaDisable, stepUp, "refused the stepUpToken", []string{expired}, map[string]any{"stepUpToken": "old"}},
 		{passkey.ActionRecoveryCodesRegenerate, stepUp, "refused the stepUpToken", []string{expired}, map[string]any{"stepUpToken": "old"}},
+		{passkey.ActionTotpRegistrationBegin, stepUp, "refused the stepUpToken", []string{expired}, map[string]any{"stepUpToken": "old"}},
+		{passkey.ActionTotpDelete, stepUp, "refused the stepUpToken", []string{expired}, map[string]any{"stepUpToken": "old"}},
 		{passkey.ActionStepUpPassword, "password is incorrect", "refused the password passed", []string{expired, stepUp}, map[string]any{"password": "Wrong-1"}},
 	} {
 		t.Run(tc.id+"/"+tc.detail, tc.checkSentOnce)

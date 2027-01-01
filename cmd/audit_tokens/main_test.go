@@ -185,7 +185,7 @@ func TestMeasureAll_FiguresAsThePagesWriteThem(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(table.String(), "| individual | 551 |") {
+	if !strings.Contains(table.String(), "| individual | 559 |") {
 		t.Fatalf("table:\n%s", table.String())
 	}
 	dyn := measured["dynamic"]

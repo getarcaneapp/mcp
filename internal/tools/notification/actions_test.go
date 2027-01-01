@@ -266,9 +266,9 @@ func TestV341Facts(t *testing.T) {
 		{"settings_upsert config", lookup(t, notification.ActionSettingsUpsert).ParamNotes["config"].Description, append([]string{defaults, dated, "since Arcane v3.4.0 subjectTemplate and bodyTemplate", "leaving them out of a save drops the stored ones"}, events...)},
 		{"dispatch usage", lookup(t, notification.ActionDispatch).Usage, []string{"a deployment reaches only providers that set deployment_successful or deployment_failed to true"}},
 		{"dispatch kind", lookup(t, notification.ActionDispatch).ParamNotes["kind"].Description, []string{"deployment_successful or deployment_failed set to true (both are off by default)"}},
-		{"test usage", lookup(t, notification.ActionTest).Usage, []string{"metrics-alert, container-event, deployment-successful or deployment-failed", "The deployment samples warn unless"}},
+		{"test usage", lookup(t, notification.ActionTest).Usage, []string{"metrics-alert, container-event, deployment-successful, deployment-failed or, since Arcane v3.6.0, risk-alert", "The deployment samples warn unless"}},
 		{"test type", lookup(t, notification.ActionTest).ParamNotes["type"].Description, []string{"container-event checks container_died", "project test-project"}},
-		{"preview type", lookup(t, notification.ActionEmailTemplatePreview).ParamNotes["type"].Description, []string{"metrics-alert, container-event, deployment-successful or deployment-failed"}},
+		{"preview type", lookup(t, notification.ActionEmailTemplatePreview).ParamNotes["type"].Description, []string{"metrics-alert, container-event, deployment-successful, deployment-failed or, since Arcane v3.6.0, risk-alert"}},
 		{"preview usage", lookup(t, notification.ActionEmailTemplatePreview).Usage, []string{"renders empty for the sample", "1 KiB for the subject, 64 KiB for the body, 1 MiB once rendered"}},
 		{"default usage", lookup(t, notification.ActionEmailTemplateDefault).Usage, []string{"Subject", "Title", "Intro", "Environment", "Event", "AppURL", "Rows", "Label and Value"}},
 	} {
@@ -320,6 +320,34 @@ func TestV350Facts(t *testing.T) {
 			"(since Arcane v3.5.0 password null of ntfy clears it)",
 		}},
 		{"confirmation", s.ConfirmNote.Text, []string{"Since Arcane v3.5.0 a blank ntfy host becomes ntfy.sh instead, and a null ntfy password clears the stored one"}},
+	} {
+		for _, w := range c.want {
+			if !strings.Contains(c.text, w) {
+				t.Errorf("%s lacks %q:\n%s", c.name, w, c.text)
+			}
+		}
+	}
+}
+
+// TestV360Facts pins the risk alert of Arcane v3.6.0: the event and what
+// raises it (vulnerability/service.go:537-571), its payload
+// (types/notification.go:87-93) and its sample
+// (notification/service.go:1214-1220).
+func TestV360Facts(t *testing.T) {
+	dispatch := lookup(t, notification.ActionDispatch)
+	const event = "and since Arcane v3.6.0 risk_alert"
+	for _, c := range []struct {
+		name, text string
+		want       []string
+	}{
+		{"settings_list usage", lookup(t, notification.ActionSettingsList).Usage, []string{event, "vulnerabilityRiskAlertThreshold above 0", "not after a scan started by hand", "alerts once until the score falls below it"}},
+		{"settings_upsert usage", lookup(t, notification.ActionSettingsUpsert).Usage, []string{event}},
+		{"settings_upsert config", lookup(t, notification.ActionSettingsUpsert).ParamNotes["config"].Description, []string{event}},
+		{"dispatch usage", dispatch.Usage, []string{event, "containerEvent, deployment, riskAlert) must be set"}},
+		{"dispatch kind", dispatch.ParamNotes["kind"].Description, []string{event + " riskAlert (a missing payload fails with 400)"}},
+		{"dispatch vulnerabilityId", dispatch.ParamNotes["riskAlert.vulnerabilityId"].Description, []string{"`vulnerability.overview`", "Left out, the message names neither it nor the image"}},
+		{"dispatch imageName", dispatch.ParamNotes["riskAlert.imageName"].Description, []string{"Shown only when vulnerabilityId is set"}},
+		{"test type", lookup(t, notification.ActionTest).ParamNotes["type"].Description, []string{"risk-alert (score 92 over a threshold of 90)"}},
 	} {
 		for _, w := range c.want {
 			if !strings.Contains(c.text, w) {

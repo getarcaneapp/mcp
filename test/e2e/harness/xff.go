@@ -4,10 +4,12 @@
 package harness
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"net/http"
@@ -67,9 +69,7 @@ func newXFFProxy(target *url.URL) *XFFProxy {
 	// request: no upstream connection is shared with another client of the
 	// test process (http.DefaultTransport) or kept idle between requests,
 	// where Arcane or a closing peer could drop it under a request that
-	// reuses it. A CI run lost a response that way ("read error
-	// during body copy: use of closed network connection"), seen by the
-	// binary as an unexpected EOF; the cause was not found.
+	// reuses it.
 	tr := &http.Transport{
 		DialContext:       (&net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
 		DisableKeepAlives: true,
@@ -78,6 +78,7 @@ func newXFFProxy(target *url.URL) *XFFProxy {
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.SetURL(target)
 			pr.Out.Header.Set("X-Forwarded-For", RandomForwardedFor())
+			readBodyFirst(pr.Out)
 		},
 		Transport: tr,
 		// Streamed responses (logs, events) reach the binary as they come.
@@ -90,6 +91,22 @@ func newXFFProxy(target *url.URL) *XFFProxy {
 		srv:  &http.Server{Handler: rp, ReadHeaderTimeout: 30 * time.Second},
 		tr:   tr,
 		done: make(chan struct{}),
+	}
+}
+
+// readBodyFirst reads the whole body of req before the transport sends it.
+// Left to the transport, a manager that answers at once can beat the
+// transport's last read of the body, the one that finds its end. The server
+// closes the body when the answer starts, that read fails, and the transport
+// drops the connection with the answer half read ("read error during body
+// copy: use of closed network connection"), which the binary sees as an
+// unexpected EOF. A body that cannot be read stays, and fails the request.
+func readBodyFirst(req *http.Request) {
+	if req.Body == nil {
+		return
+	}
+	if body, err := io.ReadAll(req.Body); err == nil {
+		req.Body = io.NopCloser(bytes.NewReader(body))
 	}
 }
 

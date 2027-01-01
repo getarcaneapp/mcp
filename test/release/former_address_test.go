@@ -73,7 +73,6 @@ var formerUses = compileFormerUses([]formerUse{
 
 	// Records of what was.
 	{files: `^cmd/release_packages/(?:testdata/(?:build_packages\.json|README\.md)|record_test\.go)$`, why: "the packages of v3.1.0"},
-	{files: `^(?:test/e2e/coverage-record\.json|site/src/content/docs/(?:es/)?testing/e2e-coverage\.md)$`, why: "the run on record, which names the repository it ran in"},
 })
 
 func compileFormerUses(uses []formerUse) []formerUse {
@@ -163,7 +162,8 @@ func TestFormerAddresses(t *testing.T) {
 		{"the image in a button", "README.md", "config=" + base64.StdEncoding.EncodeToString([]byte(button)), false},
 		{"the image in a badge", "README.md", "badge/ghcr.io-" + strings.ReplaceAll(escaped, "-", "--") + "-2496ED", false},
 		{"a signer in a page", "docker/README.md", "--signer-workflow " + formerRepository + "/x", false},
-		{"a record", "test/e2e/coverage-record.json", formerRepository, false},
+		{"a record", "cmd/release_packages/testdata/build_packages.json", formerRepository, false},
+		{"the run on record", "test/e2e/coverage-record.json", formerRepository, true},
 		{"another project", "README.md", "jmrplens/gitlab-mcp-server", false},
 		{"the documentation", "README.md", "[docs](https://" + formerDocs + "faq/)", true},
 		{"the documentation without a slash", "README.md", "at " + strings.TrimSuffix(formerDocs, "/") + ".", true},

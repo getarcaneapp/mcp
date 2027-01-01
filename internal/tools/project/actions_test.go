@@ -195,6 +195,23 @@ func TestTexts_ArcaneV351(t *testing.T) {
 	}
 }
 
+// TestUsage_ArcaneV360 holds the texts to Arcane v3.6.0: a service that ended
+// well and that others wait for no longer makes a project partially running
+// (#6102), and a Compose job has its pull policy (#6113).
+func TestUsage_ArcaneV360(t *testing.T) {
+	const status = "Since Arcane v3.6.0 it is also running when the only services that do not run ended with exit code 0 and others wait for them"
+	for id, want := range map[string]string{
+		project.ActionList:    status,
+		project.ActionGet:     status,
+		project.ActionRuntime: status,
+		project.ActionCompose: "each with its pullPolicy since Arcane v3.6.0",
+	} {
+		if u := spec(t, id).Usage; !strings.Contains(u, want) {
+			t.Errorf("%s usage lacks %q: %s", id, want, u)
+		}
+	}
+}
+
 // Only project.compose and the answer of project.update carry composeHash
 // (Arcane v3.4.1 project/service.go GetProjectDetails), so the restore names
 // project.compose as its source, never project.get.

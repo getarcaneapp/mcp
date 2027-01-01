@@ -133,7 +133,7 @@ var overlay = toolutil.Overlay{
 		RelatedActions: []string{ActionTest, ActionRepositories, ActionList, "image.pull"},
 		Params: map[string]toolutil.ParamNote{
 			"url": {
-				Description: "Registry address: a host (with a port if needed) with an optional https:// or http:// scheme and an optional namespace path (ghcr.io/acme). Arcane uses the credentials for every image on that host, preferring the registry whose namespace path matches the image, and a namespace path also limits `registry.repositories` to repositories under it. Docker Hub is docker.io (index.docker.io and registry-1.docker.io are the same host). For ecr it must be a private ECR endpoint: 12-digit-account.dkr.ecr.region.amazonaws.com (also dkr.ecr-fips and .amazonaws.com.cn) or the dual-stack 12-digit-account.dkr-ecr.region.on.aws, with no scheme or https://, optionally :443, and no path.",
+				Description: "Registry address: a host (with a port if needed) with an optional https:// or http:// scheme and an optional namespace path (ghcr.io/acme). Arcane uses the credentials for every image on that host, preferring the registry whose namespace path matches the image, and a namespace path also limits `registry.repositories` to repositories under it. Docker Hub is docker.io (index.docker.io and registry-1.docker.io are the same host), and since Arcane v3.6.0 also what a url left out, empty or blank means (an older Arcane answers 400). For ecr it must be a private ECR endpoint: 12-digit-account.dkr.ecr.region.amazonaws.com (also dkr.ecr-fips and .amazonaws.com.cn) or the dual-stack 12-digit-account.dkr-ecr.region.on.aws, with no scheme or https://, optionally :443, and no path.",
 				Example:     exampleRegistryURL,
 			},
 			"username": {Description: "Login user name. Required (non-empty) for generic, ignored and stored empty for ecr.", Example: exampleRegistryUser},
@@ -201,7 +201,7 @@ var overlay = toolutil.Overlay{
 		Params: map[string]toolutil.ParamNote{
 			"id": {Description: registryIDNote, Example: exampleRegistryID},
 			"url": {
-				Description: "New registry address (host, optional scheme and namespace path). Left out keeps the stored one, an empty string is refused. Moving to another host needs the token again (generic) or both AWS keys (ecr) when such a secret is stored, and an ecr url must stay a private ECR endpoint.",
+				Description: "New registry address (host, optional scheme and namespace path). Left out keeps the stored one. Since Arcane v3.6.0 an empty string moves the registry to Docker Hub (docker.io), where an older Arcane refuses it. Moving to another host needs the token again (generic) or both AWS keys (ecr) when such a secret is stored, and an ecr url must stay a private ECR endpoint.",
 				Example:     exampleRegistryURL,
 			},
 			"username": {Description: "Login user name for generic. Left out keeps the stored one, and the result may not be empty. Ignored for ecr."},

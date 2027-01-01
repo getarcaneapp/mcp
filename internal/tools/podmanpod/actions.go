@@ -142,6 +142,9 @@ var overlay = toolutil.Overlay{
 	ActionLifecycle: {
 		Usage: "Runs one lifecycle action on every container of a pod, the infra container included, as podman pod start, stop, restart, pause, unpause or kill. Returns only a message (Pod ACTION completed). " +
 			"start starts a Created or Exited pod (a Running one stays as it is), restart stops and starts every container and also starts a pod that is not running. " +
+			// Podman 5.8.2 with systemd cgroups: ppCgroupLoaded in the
+			// e2e suite.
+			"If either answers 409 with was already loaded or has a fragment file, systemd still holds the cgroup of the pod's last run: try again a few seconds later. If it keeps failing, more tries do not help: delete the pod and create it again. To keep the pod instead, run systemctl reset-failed, systemctl daemon-reload and then systemctl stop with the .slice unit the error names on the Podman host, and try again. " +
 			// children/pods/service.go Action and stopRunningContainers
 			// (v3.5.1, #6024): Podman's own pod stop answers 304 unless
 			// the pod is Running.

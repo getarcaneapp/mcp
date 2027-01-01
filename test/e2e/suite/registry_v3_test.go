@@ -8,6 +8,7 @@ package suite
 import (
 	"encoding/base64"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -138,6 +139,45 @@ func TestRegistryV3_Registries(t *testing.T) {
 		regPullUsage(t, regs.Plain)
 		regLogin(t, regs)
 		regLocked(t, locked)
+	})
+}
+
+// TestRegistryV3_DefaultURL stores registries without an address, which since
+// Arcane v3.6.0 means Docker Hub: with url left out, empty and blank. An
+// update with an empty url moves a registry of another host there too, which
+// needs the token again. The registries stay disabled, so that no pull of
+// another scenario uses their login.
+func TestRegistryV3_DefaultURL(t *testing.T) {
+	EachSurface(t, func(t *T) {
+		create := func(label string, extra map[string]any) map[string]any {
+			params := map[string]any{"username": platformRegistryUser, "token": "unused", "enabled": false, "description": regDesc(t, label)}
+			maps.Copy(params, extra)
+			return regCreate(t, params)
+		}
+		for label, extra := range map[string]map[string]any{
+			"nourl": nil, "emptyurl": {"url": ""}, "blankurl": {"url": "  "},
+		} {
+			reg := create(label, extra)
+			got := t.Must("registry.get", map[string]any{"id": Str(reg, "id")})
+			if Str(reg, "url") != "docker.io" || Str(got, "url") != "docker.io" || Str(got, "host") != "docker.io" || Str(got, "registryType") != "generic" {
+				t.Fatalf("a registry created with url %v = %s", extra["url"], coreJSON(got))
+			}
+			// The address does not change, so the token is not asked for.
+			if upd := t.Must("registry.update", map[string]any{"id": Str(reg, "id"), "url": ""}); Str(upd, "url") != "docker.io" {
+				t.Fatalf("registry.update url \"\" on docker.io = %s", coreJSON(upd))
+			}
+		}
+
+		id := Str(create("movedurl", map[string]any{"url": "registry.example.com"}), "id")
+		regWantFail(t, "registry.update", map[string]any{"id": id, "url": ""}, false, "Changing registry URL requires re-entering the token")
+		if got := t.Must("registry.get", map[string]any{"id": id}); Str(got, "url") != "registry.example.com" {
+			t.Fatalf("a refused registry.update moved the registry to %s", Str(got, "url"))
+		}
+		if upd := t.MustConfirm("registry.update", map[string]any{"id": id, "url": "", "token": "unused"}); Str(upd, "url") != "docker.io" {
+			t.Fatalf("registry.update url \"\" with the token = %s", coreJSON(upd))
+		}
+		regWantFail(t, "registry.create", map[string]any{"registryType": "ecr", "awsRegion": "eu-west-1", "description": regDesc(t, "ecr-nourl")},
+			false, "ECR registry URL must be an AWS private ECR endpoint")
 	})
 }
 

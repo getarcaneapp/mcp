@@ -84,12 +84,12 @@ func TestHoldsSecret_WebhookURL(t *testing.T) {
 // TestSecretAndContentNames: the names judged by what they carry and not by
 // how they read.
 func TestSecretAndContentNames(t *testing.T) {
-	for _, name := range []string{"data", "Data", "code", "deviceCode", "codeVerifier", "encodedRegistryAuth", "sshKey"} {
+	for _, name := range []string{"data", "Data", "code", "deviceCode", "codeVerifier", "encodedRegistryAuth", "sshKey", "sshHostKey", "hostKeyPassphrase"} {
 		if !secretName(name) {
 			t.Errorf("secretName(%q) = false", name)
 		}
 	}
-	for _, name := range []string{"sshHostKeyVerification", "secretId", "keyName", "keyPrefix", "exitCode", "codeFont", "registryAuthFrom", "dataset"} {
+	for _, name := range []string{"hostKey", "sshHostKeyVerification", "secretId", "keyName", "keyPrefix", "exitCode", "codeFont", "registryAuthFrom", "dataset"} {
 		if secretName(name) {
 			t.Errorf("secretName(%q) = true", name)
 		}

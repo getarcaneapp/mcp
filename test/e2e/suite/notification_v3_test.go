@@ -62,7 +62,7 @@ type ntRun struct {
 // (AllNotificationEventTypes), the two deployment ones off by default.
 var ntEventKeys = []string{
 	"image_update", "container_update", "vulnerability_found", "prune_report", "auto_heal", "metrics_alert",
-	"container_oom", "container_died", "container_unhealthy", "deployment_successful", "deployment_failed",
+	"container_oom", "container_died", "container_unhealthy", "deployment_successful", "deployment_failed", "risk_alert",
 }
 
 // ntEvents subscribes a provider to every event, or to none.
@@ -362,6 +362,7 @@ func (s *ntSurface) samples(t *T) {
 		{"prune-report", []string{"System Prune Report", "Total Space Reclaimed: 3.6 GiB"}},
 		{"auto-heal", []string{"Auto Heal", "test-container"}},
 		{"metrics-alert", []string{"Metrics Alert", "94.2%"}},
+		{"risk-alert", []string{"Risk Score Alert", "Risk Score: 92 of 100", "Threshold: 90", "Image: nginx:latest", "Vulnerability: CVE-2025-1234"}},
 		{"container-event", []string{"Container Crashed", "test-container", "Exited unexpectedly with code 1."}},
 		{"deployment-successful", []string{"Deployment successful", "test-project", "Source: GitOps", "d4e5f6a"}},
 		{"deployment-failed", []string{"Deployment failed", "test-project", "Failure: Web service failed its health check"}},
@@ -409,6 +410,7 @@ func (s *ntSurface) kinds(t *T) {
 		{"prune_report", "pruneReport", map[string]any{"result": map[string]any{"spaceReclaimed": 1024, "success": false, "errors": []any{pruneErr}}}, []string{"System Prune Report", pruneErr}},
 		{"metrics_alert", "metricsAlert", map[string]any{"metric": "disk", "target": mount, "value": 97.5, "threshold": 90, "durationMinutes": 5, "resolved": false}, []string{"Metrics Alert", mount, "97.5%"}},
 		{"metrics_alert", "metricsAlert", map[string]any{"metric": "disk", "target": mount, "value": 41.5, "threshold": 90, "durationMinutes": 5, "resolved": true}, []string{"Metrics Recovered", mount}},
+		{"risk_alert", "riskAlert", map[string]any{"score": 97, "threshold": 80, "vulnerabilityId": cve, "imageName": testImage}, []string{"Risk Score Alert", "Risk Score: 97 of 100", "Threshold: 80", "Image: " + testImage, "Vulnerability: " + cve}},
 		{"container_event", "containerEvent", map[string]any{"eventType": "container_died", "containerName": died, "containerId": ntContainerID, "exitCode": "3"}, []string{"Container Crashed", died, "Exited unexpectedly with code 3."}},
 		{"container_event", "containerEvent", map[string]any{"eventType": "container_oom", "containerName": oom, "containerId": ntContainerID}, []string{"Container Out of Memory", oom}},
 		{"container_event", "containerEvent", map[string]any{"eventType": "container_unhealthy", "containerName": sick, "containerId": ntContainerID}, []string{"Container Unhealthy", sick}},
@@ -457,6 +459,7 @@ func (s *ntSurface) refusals(t *T) {
 	ntFail(t, "notification.dispatch", map[string]any{"kind": "auto_heal", "autoHeal": heal}, false, "401")
 	ntFail(t, "notification.dispatch", map[string]any{"apiKey": s.token, "kind": "auto_heal"}, false, "400", "auto-heal payload is required")
 	ntFail(t, "notification.dispatch", map[string]any{"apiKey": s.token, "kind": "metrics_alert"}, false, "400", "metrics alert payload is required")
+	ntFail(t, "notification.dispatch", map[string]any{"apiKey": s.token, "kind": "risk_alert"}, false, "400", "risk alert payload is required")
 	ntFail(t, "notification.dispatch", map[string]any{"apiKey": s.token, "kind": "container_event"}, false, "400", "container event payload is required")
 	ntFail(t, "notification.dispatch", map[string]any{"apiKey": s.token, "kind": "container_event", "containerEvent": map[string]any{"eventType": "container_gone", "containerName": Str(heal, "containerName"), "containerId": ntContainerID}}, false,
 		"400", "unsupported container event type")
@@ -530,6 +533,7 @@ func (s *ntSurface) defaults(t *T) {
 		"deployment-failed":     "deployment_failed events are disabled for generic",
 		"prune-report":          "prune_report events are disabled for generic",
 		"metrics-alert":         "",
+		"risk-alert":            "",
 		"container-event":       "",
 		"auto-heal":             "",
 		"simple":                "",
@@ -695,6 +699,7 @@ func (s *ntSurface) templates(t *T) {
 		"simple":                {"test", "Agent="},
 		"image-update":          {"image_update", "nginx:latest"},
 		"metrics-alert":         {"metrics_alert", "Threshold=90%"},
+		"risk-alert":            {"risk_alert", "Vulnerability=CVE-2025-1234"},
 		"container-event":       {"container_died", "test-container"},
 		"deployment-successful": {"deployment_successful", "Project=test-project"},
 		"deployment-failed":     {"deployment_failed", "Failure=Web service failed its health check"},

@@ -32,7 +32,7 @@ El modo de solo lectura retira todas las escrituras, y el modo seguro las previs
 
 ## Credenciales
 
-- Algunas operaciones de cuenta (passkeys, autenticación multifactor, tus propias claves de API) y algunas acciones WebSocket necesitan una sesión iniciada además de la clave, y una cuenta que exige un segundo factor no puede iniciar sesión a través del servidor (consulta [Operaciones que necesitan una sesión iniciada](/mcp/es/operations/troubleshooting/#operaciones-que-necesitan-una-sesión-iniciada)).
+- Algunas operaciones de cuenta (passkeys, autenticación multifactor, tus propias claves de API) y algunas acciones WebSocket necesitan una sesión iniciada además de la clave, y una cuenta que exige un segundo factor (una passkey o una aplicación de autenticación) no puede iniciar sesión a través del servidor (consulta [Operaciones que necesitan una sesión iniciada](/mcp/es/operations/troubleshooting/#operaciones-que-necesitan-una-sesión-iniciada)).
 - Por HTTP, el inicio de sesión del operador nunca se presta a un cliente que trae su propia clave, y con varias instancias no lo recibe ningún cliente.
 - El servidor tiene todos los derechos que la credencial tiene en Arcane, y ninguno más: dale la clave de un usuario con el rol más pequeño que cubra el trabajo (consulta [Credenciales y permisos del propio Arcane](/mcp/es/safety/#credenciales-y-permisos-del-propio-arcane)).
 

@@ -142,9 +142,9 @@ func projGitServer(t *testing.T) *projGit {
 		t.Fatalf("create git server: %s", res.Text)
 	}
 	id := Str(res.Data, "id")
-	t.Cleanup(func() {
-		h.Call("container.delete", map[string]any{"containerId": id, "force": true, "volumes": true}, true)
-	})
+	// Not h.Call: a long test outlives the time limit of h, and a server left
+	// behind keeps the name from the next test.
+	h.Cleanup("container.delete", map[string]any{"containerId": id, "force": true, "volumes": true})
 	var port string
 	deadline := time.Now().Add(60 * time.Second)
 	for {

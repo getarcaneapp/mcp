@@ -69,7 +69,8 @@ func TestDestructive_Classification(t *testing.T) {
 // pins every digest again.
 func TestUsage_V321Notes(t *testing.T) {
 	for id, wants := range map[string][]string{
-		swarmstack.ActionList:         {"hasSource", "clusterId", "409 outside a swarm, 403 on a worker"},
+		// updateInfo since Arcane v3.6.0 (#6098, stackUpdateInfo).
+		swarmstack.ActionList:         {"hasSource", "clusterId", "409 outside a swarm, 403 on a worker", "Since Arcane v3.6.0 a stack with services also has updateInfo", "or unknown before any check", "image_update.check_images refreshes them, and swarm_stack.get does not return it"},
 		swarmstack.ActionSourceUpdate: {"a field left out keeps its saved value", "resolveImage changed", "restores the previous source", "matches no credentialed registry"},
 		swarmstack.ActionServices:     {"An empty page when only a saved source is left", "404 when the stack has neither"},
 		swarmstack.ActionTasks:        {"An empty page when only a saved source is left", "serviceId"},

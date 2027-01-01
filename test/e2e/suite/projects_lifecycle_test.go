@@ -483,10 +483,27 @@ func projCheckOwnJSON(t *T, id string) {
 	}
 }
 
+// projOneShotStatus checks the status of a project of projOneShot whose
+// service once has ended: one of its two services counts as running.
+func projOneShotStatus(t *T, id, want string) {
+	t.Helper()
+	for action, p := range map[string]map[string]any{
+		"project.runtime": t.Must("project.runtime", map[string]any{"projectId": id}),
+		"project.get":     t.Must("project.get", map[string]any{"projectId": id}),
+		"project.list":    FindItem(Items(t.Must("project.list", map[string]any{"status": want, "limit": -1})), "id", id),
+	} {
+		if Str(p, "status") != want || Str(p, "runningCount") != "1" || Str(p, "serviceCount") != "2" {
+			t.Fatalf("%s of a project with a service that ended = %v, want %s with 1 of 2 services running", action, p, want)
+		}
+	}
+}
+
 // TestProjects_OneShot deploys a project with a service that ends by itself.
 // Since Arcane v3.5.1 (#5943) exit code 0 is a success, which an older one
-// reported as a failed deploy, and the project then counts as partially
-// running. Another code still fails the deploy. Before the project exists on
+// reported as a failed deploy. Since v3.6.0 (#6102) the project then counts as
+// running when another service waits for that one to end, and still as
+// partially running when none does, as every such project did before. Another
+// code still fails the deploy. Before the project exists on
 // Docker, its compose file has the values that compose-go writes in a form of
 // its own, durations among them, which the output schemas must take.
 func TestProjects_OneShot(t *testing.T) {
@@ -503,11 +520,13 @@ func TestProjects_OneShot(t *testing.T) {
 			if Str(res.Data, "status") != "completed" {
 				t.Fatalf("project.deploy %s with a service that exits 0 = %s", step.action, res.Text)
 			}
-			if rt := t.Must("project.runtime", map[string]any{"projectId": id}); Str(rt, "status") != "partially running" || Str(rt, "runningCount") != "1" {
-				t.Fatalf("project.runtime after %s = %v", step.action, rt)
-			}
+			projOneShotStatus(t, id, "running")
 		}
-		t.MustConfirm("project.update", map[string]any{"projectId": id, "composeContent": projOneShot("3", projChecked)})
+		t.MustConfirm("project.update", map[string]any{"projectId": id, "composeContent": projOneShot("0", projChecked)})
+		t.Must("project.deploy", map[string]any{"projectId": id, "action": "up"})
+		projOneShotStatus(t, id, "partially running")
+		// The label makes a new container of web, which is starting again.
+		t.MustConfirm("project.update", map[string]any{"projectId": id, "composeContent": projOneShot("3", projChecked+"    labels: [\"again\"]\n")})
 		if msg := t.MustFail("project.deploy", map[string]any{"projectId": id, "action": "up"}, false); !strings.Contains(msg, "-once-1 exited (3)") {
 			t.Fatalf("project.deploy with a service that exits 3 = %s", msg)
 		}

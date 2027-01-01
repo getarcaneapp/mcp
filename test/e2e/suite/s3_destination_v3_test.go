@@ -36,11 +36,18 @@ func s3dName(t *T, label string) string {
 const s3dUnknownID = "00000000-0000-4000-8000-00000000e3d0"
 
 // s3dConnectionOK is Arcane's answer to a passing connection test.
-const s3dConnectionOK = "S3 connection test succeeded"
+const s3dConnectionOK = "Connection test succeeded"
+
+// s3dDeleted is Arcane's answer to a delete.
+const s3dDeleted = "Remote destination deleted successfully"
 
 // s3dReenter is the refusal of a change of connection settings without the
 // secret access key.
-const s3dReenter = "re-enter the secret access key"
+const s3dReenter = "re-enter the secret access key, password or sign-in when changing the connection or folder of the destination"
+
+// s3dLocked is the refusal of a change of where a destination in use stores
+// its backups.
+const s3dLocked = "where the destination stores backups cannot change while backups use it: remote destination is in use"
 
 // s3dWantFail runs a call that must fail and checks the error names want.
 func s3dWantFail(t *T, id string, params map[string]any, confirm bool, want ...string) {
@@ -155,6 +162,7 @@ func s3dCreateA(t *T, s3 platformS3, cfg map[string]any, prefix string) string {
 	a := s3dCreate(t, cfg)
 	id := Str(a, "id")
 	if Str(a, "name") != name || Str(a, "prefix") != prefix || Str(a, "bucket") != bucket ||
+		Str(a, "type") != "s3" || Str(a, "hostKey") != "" ||
 		Str(a, "endpoint") != s3.Endpoint || Str(a, "region") != "us-east-1" || Str(a, "accessKeyId") != platformS3Access ||
 		a["useSsl"] != false || a["forcePathStyle"] != true || a["secretConfigured"] != true || Str(a, "createdAt") == "" {
 		t.Fatalf("s3_destination.create = %v", a)
@@ -329,8 +337,7 @@ func s3dUsage(t *T, id, idB string) {
 		t.Fatalf("s3_destination.usage with a policy storing on it = %v, want inUse true", res)
 	}
 	s3dWantFail(t, "s3_destination.delete", map[string]any{"id": id}, true, "409", "in use")
-	s3dWantFail(t, "s3_destination.update", map[string]any{"id": id, "prefix": "moved"}, false, "400",
-		"cannot change while backups use the destination")
+	s3dWantFail(t, "s3_destination.update", map[string]any{"id": id, "prefix": "moved"}, false, "400", s3dLocked)
 	inUseName := s3dName(t, "a-in-use")
 	if upd := t.Must("s3_destination.update", map[string]any{"id": id, "name": inUseName}); Str(upd, "name") != inUseName || Str(upd, "prefix") != "" {
 		t.Fatalf("a rename of a destination in use = %v", upd)
@@ -343,9 +350,9 @@ func s3dUsage(t *T, id, idB string) {
 	}
 
 	// delete asks for confirmation and keeps the objects in the bucket.
-	s3dWantFail(t, "s3_destination.delete", map[string]any{"id": id}, false, "is destructive", "The objects in the bucket stay")
+	s3dWantFail(t, "s3_destination.delete", map[string]any{"id": id}, false, "is destructive", "The files in the bucket or folder stay")
 	for _, d := range []string{id, idB} {
-		if res := t.MustConfirm("s3_destination.delete", map[string]any{"id": d}); Str(res, "message") != "S3 destination deleted successfully" {
+		if res := t.MustConfirm("s3_destination.delete", map[string]any{"id": d}); Str(res, "message") != s3dDeleted {
 			t.Fatalf("s3_destination.delete = %v", res)
 		}
 		s3dWantFail(t, "s3_destination.get", map[string]any{"id": d}, false, "not found")
@@ -414,12 +421,13 @@ func TestS3DestinationV3_Sync(t *testing.T) {
 		// The createdAt sent is stored, the updatedAt sent is not: gorm's
 		// Save stamps the time of the call on a new destination too.
 		before := time.Now().Add(-time.Minute)
-		if res := t.MustConfirm("s3_destination.sync", map[string]any{"destinations": []any{one}}); Str(res, "message") != "S3 destinations synced successfully" {
+		if res := t.MustConfirm("s3_destination.sync", map[string]any{"destinations": []any{one}}); Str(res, "message") != "Remote destinations synced successfully" {
 			t.Fatalf("s3_destination.sync = %v", res)
 		}
 		got := t.Must("s3_destination.get", map[string]any{"id": idOne})
 		s3dNoSecret(t, "s3_destination.get", got)
-		if Str(got, "name") != Str(one, "name") || Str(got, "prefix") != "p" || got["secretConfigured"] != true ||
+		// Without a type, as an Arcane older than v3.6.0 sends it, it is S3.
+		if Str(got, "name") != Str(one, "name") || Str(got, "type") != "s3" || Str(got, "prefix") != "p" || got["secretConfigured"] != true ||
 			!s3dSameTime(Str(got, "createdAt"), sent) || !s3dAfter(Str(got, "updatedAt"), before) {
 			t.Fatalf("a new destination after sync = %v, want createdAt %s and updatedAt the time of the call", got, sent)
 		}
@@ -443,6 +451,7 @@ func TestS3DestinationV3_Sync(t *testing.T) {
 			t.Fatalf("the item before the invalid one = %v", got)
 		}
 		s3dWantFail(t, "s3_destination.get", map[string]any{"id": idBad}, false, "not found")
+		s3dSyncSFTP(t, item("sftp", "s"), changed)
 
 		s3dSyncGuard(t, 0)
 		t.MustConfirm("s3_destination.sync", map[string]any{"destinations": []any{}})
@@ -450,6 +459,26 @@ func TestS3DestinationV3_Sync(t *testing.T) {
 			s3dWantFail(t, "s3_destination.get", map[string]any{"id": id}, false, "not found")
 		}
 	})
+}
+
+// s3dSyncSFTP syncs an SFTP destination (Arcane v3.6.0) made from item beside
+// another one: the type and the host key sent are stored, the server is not
+// contacted, and an SFTP item without a server stops the call.
+func s3dSyncSFTP(t *T, item, other map[string]any) {
+	t.Helper()
+	_, public := gitcredKey(t.T, "synced host")
+	id := Str(item, "id")
+	platformCleanup(t, "s3_destination.delete", map[string]any{"id": id})
+	sftp := s3dWith(item, "type", "sftp", "endpoint", "sftp.mcpe2e.invalid", "hostKey", sftpPublicKey(public), "prefix", "/srv/p/")
+	s3dSyncGuard(t, 0)
+	s3dWantFail(t, "s3_destination.sync", map[string]any{"destinations": []any{other, s3dWith(sftp, "endpoint", "")}}, true,
+		"400", "invalid remote destination "+id+": the SFTP server and username are required")
+	s3dWantFail(t, "s3_destination.get", map[string]any{"id": id}, false, "not found")
+	t.MustConfirm("s3_destination.sync", map[string]any{"destinations": []any{other, sftp}})
+	got := t.Must("s3_destination.get", map[string]any{"id": id})
+	if Str(got, "type") != "sftp" || Str(got, "hostKey") != sftpPublicKey(public) || Str(got, "prefix") != "/srv/p" || Str(got, "endpoint") != "sftp.mcpe2e.invalid" {
+		t.Fatalf("an SFTP destination after sync = %v", got)
+	}
 }
 
 // s3dSameTime reports whether two RFC 3339 times are the same instant.

@@ -155,7 +155,7 @@ func TestSecrets_RefusalsOverTheCatalog(t *testing.T) {
 	for _, id := range []string{
 		"git_repository.sync repositories", "image.pull auth", "image.pull credentials", "registry.sync registries",
 		"s3_destination.sync destinations", "swarm_secret.create spec", "swarm_service.create options", "project.create files",
-		"container.create env", "passkey.recovery_code_use code", "settings.update body", "variable.provider_create credentials",
+		"container.create env", "passkey.recovery_code_use code", "passkey.totp_use code", "settings.update body", "variable.provider_create credentials",
 	} {
 		if checked[id] < 3 {
 			t.Errorf("%s: %d refusals judged, want its wrong shapes (is the action or the argument gone?)", id, checked[id])

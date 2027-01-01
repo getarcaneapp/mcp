@@ -321,9 +321,9 @@ type rawSpec struct {
 //     for (Arcane v3's ?action=test);
 //   - HTTP conditional request headers serve a browser's cache: no input.
 var (
-	// fullRecordOps: S3DestinationService.SyncS3Destinations
-	// (backend/internal/s3/service.go:283-330 at v3.0.1) reads id, createdAt
-	// and updatedAt.
+	// fullRecordOps: RemoteDestinationService.SyncRemoteDestinations
+	// (backend/internal/destination/service.go:416-504 at v3.6.0) reads id,
+	// createdAt and updatedAt.
 	fullRecordOps     = map[string]bool{"sync-s3-destinations": true}
 	conditionalHeader = map[string]bool{"If-Match": true, "If-None-Match": true, "If-Modified-Since": true, "If-Unmodified-Since": true}
 )
@@ -1012,6 +1012,8 @@ func (rs *rawSpec) outputParityProblems(id string, op *rawOp, served map[string]
 // follow the JSON response Arcane's document declares, on purpose, with the
 // reason.
 var outputExceptions = map[string]string{
+	"environment.install_script_get": "Arcane's document declares the script as a base64 JSON string, but the handler answers the raw script as " +
+		"text/x-shellscript (enrollment/handler.go GetInstallScript), which the server serves as a download (DownloadOutputSchema)",
 	"upload.chunk_get": "Arcane's document declares the chunk as a base64 JSON string, but the handler answers the raw bytes as " +
 		"application/octet-stream (upload/handler.go ReadChunk, ReadChunkOutput), which the server serves as a download (DownloadOutputSchema)",
 }

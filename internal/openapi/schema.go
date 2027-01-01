@@ -205,12 +205,12 @@ func annotationsOnly(schema map[string]any) bool {
 // records, the fields Huma marks readOnly included, because the handler
 // reads them, each with the evidence. Their inputs keep readOnly fields.
 var fullRecordBodies = map[string]string{
-	// The manager pushes its S3 destinations to an agent as they are:
-	// S3DestinationService.SyncS3Destinations (Arcane v3.0.1
-	// backend/internal/s3/service.go:283-330) refuses an item without
-	// id ("S3 destination ID is required") and keeps createdAt and
-	// updatedAt, all three readOnly in the S3Destination it reuses.
-	"sync-s3-destinations": "the S3 destination sync reads id, createdAt and updatedAt",
+	// The manager pushes its remote destinations to an agent as they are:
+	// RemoteDestinationService.SyncRemoteDestinations (Arcane v3.6.0
+	// backend/internal/destination/service.go:416-504) refuses an item
+	// without id ("remote destination ID is required") and keeps createdAt
+	// and updatedAt, all three readOnly in the RemoteDestination it reuses.
+	"sync-s3-destinations": "the remote destination sync reads id, createdAt and updatedAt",
 }
 
 // addProperty adds an input property, refusing a name that has one already.

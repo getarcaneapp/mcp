@@ -172,6 +172,14 @@ jobs:
             docker logs --tail 150 "$c" 2>&1 || true
             echo "::endgroup::"
           done
+          # An agent's own errors name the cause of a 500 whose answer says
+          # only "internal error", often long before the last lines.
+          docker ps -a --filter label=com.docker.compose.project=arcane-mcp-e2e \
+            --format '{{.Names}}' | grep -E 'arcane|agent' | while read -r c; do
+            echo "::group::errors logged by $c"
+            docker logs "$c" 2>&1 | sed 's/\x1b\[[0-9;]*m//g' | grep -E ' ERR |failed to pull' | tail -200 | cut -c1-600 || true
+            echo "::endgroup::"
+          done || true
       - name: Tear down
         if: always()
         run: ./test/e2e/scripts/down.sh

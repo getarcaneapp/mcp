@@ -122,7 +122,7 @@ func TestUsage_ArcaneV321(t *testing.T) {
 		{role.ActionCreate, []string{"name left out answers 400", "adds the permissions each one requires", "group.role_assignments_set", "OIDC or LDAP"}, nil},
 		{role.ActionUpdate, []string{"Partial update", "a field left out keeps its value", "replaces the whole list", "confirm=true", "404", "through a group"}, []string{"both required", "omitting it clears"}},
 		{role.ActionDelete, []string{"group role assignment", "federated credential", "409", "404"}, nil},
-		{role.ActionUserAssignmentsGet, []string{"oidc or ldap", "resourceType and resourceId", "through a group are not listed", "ordered by source then roleId"}, []string{"(manual or oidc)"}},
+		{role.ActionUserAssignmentsGet, []string{"oidc or ldap", "resourceType and resourceId", "through a group are not listed", "since Arcane v3.6.0 user.get shows them", "ordered by source then roleId"}, []string{"(manual or oidc)"}},
 		{role.ActionUserAssignmentsSet, []string{"oidc or ldap", "through a group", "incomplete resource scope", "409"}, []string{"OIDC-sourced assignments stay"}},
 	}
 	for _, c := range cases {

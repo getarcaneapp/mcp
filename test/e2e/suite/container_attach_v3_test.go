@@ -134,6 +134,68 @@ func TestStreamEnds_V3UnknownContainer(t *testing.T) {
 	})
 }
 
+// TestStreamEnds_V3Refused opens the streams of a container as callers who are
+// not administrators. Since Arcane v3.6.0 a refusal keeps its own status: a
+// caller with the permission in the whole environment gets 404 for a
+// container that does not exist, and one whose grant names a single container
+// 403 for any other. The same refusals through an agent still come as a 1014
+// close without a reason.
+func TestStreamEnds_V3Refused(t *testing.T) {
+	EachSurface(t, func(t *T) {
+		pullTestImage(t)
+		own := ctrStart(t, ctrName(t, "stream-own"), nil)
+		other := ctrStart(t, ctrName(t, "stream-other"), nil)
+		gone := ctrName(t, "no-such")
+		role := Str(t.Must("role.create", map[string]any{"name": ctrName(t, "stream-role"), "permissions": []any{
+			"containers:read", "containers:logs", "containers:exec",
+		}}), "id")
+		t.Cleanup("role.delete", map[string]any{"id": role})
+
+		agent := sysEnvID(t, Agent)
+		whole := identityNewUser(t, "stream-whole")
+		t.MustConfirm("role.user_assignments_set", map[string]any{"userId": whole.ID, "assignments": []any{
+			map[string]any{"roleId": role, "environmentId": t.EnvID()}, map[string]any{"roleId": role, "environmentId": agent},
+		}})
+		single := identityNewUser(t, "stream-single")
+		t.MustConfirm("role.user_assignments_set", map[string]any{"userId": single.ID, "assignments": []any{
+			map[string]any{"roleId": role, "environmentId": t.EnvID(), "resourceType": "container", "resourceId": own},
+			map[string]any{"roleId": role, "environmentId": agent, "resourceType": "container", "resourceId": own},
+		}})
+		for id, permission := range map[string]string{
+			"container.logs": "containers:logs", "container.stats": "containers:read",
+			"container.exec": "containers:exec", "container.attach": "containers:exec",
+		} {
+			asWhole, asSingle := identitySession(t, whole), identitySession(t, single)
+			asWhole.Must(id, streamParams(id, other))
+			asSingle.Must(id, streamParams(id, own))
+			sysWant(t, id+" of a missing container with the permission in the environment",
+				asWhole.MustFail(id, streamParams(id, gone), false), "404", "container not found")
+			for label, ctr := range map[string]string{"another": other, "a missing": gone} {
+				sysWant(t, id+" of "+label+" container with a grant on one",
+					asSingle.MustFail(id, streamParams(id, ctr), false), "403", "permission denied: "+permission)
+			}
+			// Through the agent the manager drops the status and the reason.
+			onAgent := func(ctr string) map[string]any {
+				params := streamParams(id, ctr)
+				params["environmentId"] = agent
+				return params
+			}
+			asSingle.Must(id, onAgent(own))
+			sysWant(t, id+" through the agent of another container with a grant on one", asSingle.MustFail(id, onAgent(other), false), "refused", "1014")
+			sysWant(t, id+" through the agent of a missing container", asWhole.MustFail(id, onAgent(gone), false), "refused", "1014")
+		}
+	})
+}
+
+// streamParams are the arguments of the stream action id on container ctr: a
+// short window, or for container.exec a command that ends at once.
+func streamParams(id, ctr string) map[string]any {
+	if id == "container.exec" {
+		return map[string]any{"containerId": ctr, "command": "true"}
+	}
+	return map[string]any{"containerId": ctr, "seconds": 2}
+}
+
 // TestStreamEnds_V3AgentRefuses makes the agent refuse the streams before it
 // opens them, with a blank container ID, which Arcane answers with 400. Its
 // manager has accepted the connection by then and closes it with 1014 and

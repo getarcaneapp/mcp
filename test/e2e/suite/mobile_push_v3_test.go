@@ -43,8 +43,8 @@ const mpUnknownID = "00000000-dead-4bee-8000-00000000a9b5"
 const mpChannel = "mcp-e2e-channel"
 
 // mpAllEvents is the event map Arcane stores when a registration leaves
-// events out: every event but the two deployment ones (Arcane v3.4.0).
-const mpAllEvents = `{"auto_heal":true,"container_died":true,"container_oom":true,"container_unhealthy":true,"container_update":true,"deployment_failed":false,"deployment_successful":false,"image_update":true,"metrics_alert":true,"prune_report":true,"vulnerability_found":true}`
+// events out: every event but the two deployment ones (Arcane v3.6.0).
+const mpAllEvents = `{"auto_heal":true,"container_died":true,"container_oom":true,"container_unhealthy":true,"container_update":true,"deployment_failed":false,"deployment_successful":false,"image_update":true,"metrics_alert":true,"prune_report":true,"risk_alert":true,"vulnerability_found":true}`
 
 // mpRelayScript is identityRelayScript with switches: while /www/refuse
 // exists a channel revocation (DELETE) answers 500, while /www/down exists a
@@ -517,9 +517,10 @@ func (run *mpRun) mpEventPushes(t *T) {
 	run.relay.clear("unknown")
 }
 
-// mpNewEvents checks the pushes of the events of Arcane v3.4.0: a device
-// registered without events gets a container crash and no deployment, one
-// that switched deployment_failed on gets it.
+// mpNewEvents checks the pushes of the events of Arcane v3.4.0 and the risk
+// alert of v3.6.0: a device registered without events gets a container crash
+// and a risk alert and no deployment, one that switched only
+// deployment_failed on gets that one.
 func (run *mpRun) mpNewEvents(t *T) {
 	t.Helper()
 	rDef, rDeploy := mpName(t, "defaults"), mpName(t, "deploys")
@@ -533,7 +534,11 @@ func (run *mpRun) mpNewEvents(t *T) {
 	t.Must("notification.dispatch", map[string]any{"apiKey": run.accessToken, "kind": "deployment", "deployment": map[string]any{
 		"project": broken, "source": "CI", "elapsed": "1s", "failure": "health check failed",
 	}})
-	for _, c := range []struct{ marker, in, out string }{{died, rDef, rDeploy}, {broken, rDeploy, rDef}} {
+	// The push names only the score, so each surface sends its own.
+	score := map[string]int{"dynamic": 91, "meta": 92, "individual": 93}[t.Surface]
+	t.Must("notification.dispatch", map[string]any{"apiKey": run.accessToken, "kind": "risk_alert", "riskAlert": map[string]any{"score": score, "threshold": 90}})
+	risk := fmt.Sprintf("Risk score %d of 100", score)
+	for _, c := range []struct{ marker, in, out string }{{died, rDef, rDeploy}, {broken, rDeploy, rDef}, {risk, rDef, rDeploy}} {
 		t.Eventually(30*time.Second, "the push of "+c.marker+" at the relay", func() bool {
 			return slices.ContainsFunc(run.relay.lines("POST /v1/events"), func(l string) bool {
 				return strings.Contains(l, c.marker) && strings.Contains(l, `"`+c.in+`"`)

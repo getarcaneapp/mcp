@@ -339,6 +339,87 @@ func imageTagMove(t *T, imgID string) {
 	t.MustFail("image.tag", map[string]any{"name": testImage, "repository": "", "tag": "v1"}, false)
 }
 
+// TestImageV3_Untag removes one tag of an image with two and keeps the image
+// (image.untag, Arcane v3.6.0), also while a container was created from that
+// tag, on manager a's local environment and through the agent, whose daemon
+// is the same. It then checks what Arcane refuses: a short ID, a tag of
+// another image, a reference no image has and the last tag.
+func TestImageV3_Untag(t *testing.T) {
+	EachSurface(t, func(t *T) {
+		busybox := imageTestID(t)
+		keep, drop := imageName(t, "untag")+":keep", imageName(t, "untag")+":drop"
+		t.Cleanup("image.delete", map[string]any{"imageId": keep, "force": true})
+		if b := t.Must("image.build", map[string]any{
+			"contextDir": imageBuildContext, "dockerfileInline": "FROM " + testImage + "\nLABEL mcpe2e.image=" + imageName(t, "untag") + "\n", "tags": []any{keep},
+		}); Str(b, "status") != "completed" {
+			t.Fatalf("image.build %s = %s", keep, coreJSON(b))
+		}
+		id := Str(t.Must("image.get", map[string]any{"imageId": keep}), "id")
+		t.Cleanup("image.delete", map[string]any{"imageId": drop, "force": true})
+
+		for _, e := range []Env{Local, Agent} {
+			imageUntagOne(t, sysEnvID(t, e), id, keep, drop)
+			imageUntagRefusals(t, sysEnvID(t, e), id, busybox, keep)
+		}
+	})
+}
+
+// imageUntagOne tags image id as drop, creates a container from that tag and
+// removes the tag again: the image and its tag keep stay.
+func imageUntagOne(t *T, envID, id, keep, drop string) {
+	t.Helper()
+	repo, tag, _ := strings.Cut(drop, ":")
+	t.Must("image.tag", map[string]any{"environmentId": envID, "name": id, "repository": repo, "tag": tag})
+	ctr := Str(t.Must("container.create", map[string]any{
+		"environmentId": envID, "name": imageName(t, "untag-user"), "image": drop, "cmd": []any{"sleep", "3600"},
+		"labels": map[string]any{"arcane-mcp-e2e": runID},
+	}), "id")
+	t.Cleanup("container.delete", map[string]any{"containerId": ctr, "force": true})
+
+	params := map[string]any{"environmentId": envID, "name": id, "reference": drop}
+	if msg := t.MustFail("image.untag", params, false); !strings.Contains(msg, "confirm") || !strings.Contains(msg, "The image stays with its other tags") {
+		t.Fatalf("image.untag without confirm = %q", msg)
+	}
+	if got := t.MustConfirm("image.untag", params); Str(got, "message") != "Image tag removed successfully" {
+		t.Fatalf("image.untag %s = %s", drop, coreJSON(got))
+	}
+	left, _ := t.Must("image.get", map[string]any{"environmentId": envID, "imageId": id})["repoTags"].([]any)
+	if len(left) != 1 || left[0] != keep {
+		t.Fatalf("repoTags after image.untag %s = %v, want only %s", drop, left, keep)
+	}
+	if msg := t.MustFail("image.untag", params, true); statusOf(msg) != 404 {
+		t.Fatalf("image.untag of a tag already removed = %q, want 404", msg)
+	}
+	t.MustConfirm("container.delete", map[string]any{"environmentId": envID, "containerId": ctr, "force": true})
+}
+
+// imageUntagRefusals checks the refusals of image.untag for image id, whose
+// only tag is keep. None changes an image.
+func imageUntagRefusals(t *T, envID, id, other, keep string) {
+	t.Helper()
+	for _, c := range []struct {
+		what, name, ref string
+		status          int
+		text            string
+	}{
+		{"a short ID", id[:19], keep, 404, "has no tag " + keep},
+		{"a tag of another image", id, testImage, 404, "has no tag " + testImage},
+		{"a tag not written as in repoTags", id, "docker.io/library/" + keep, 404, "has no tag docker.io/library/" + keep},
+		{"the last tag", id, keep, 409, "cannot remove the last tag of an image"},
+	} {
+		msg := t.MustFail("image.untag", map[string]any{"environmentId": envID, "name": c.name, "reference": c.ref}, true)
+		if statusOf(msg) != c.status || !strings.Contains(msg, c.text) {
+			t.Fatalf("image.untag with %s = %q, want %d %q", c.what, msg, c.status, c.text)
+		}
+	}
+	if got := t.Must("image.get", map[string]any{"environmentId": envID, "imageId": keep}); Str(got, "id") != id {
+		t.Fatalf("a refused image.untag moved %s to %s", keep, Str(got, "id"))
+	}
+	if got := t.Must("image.get", map[string]any{"environmentId": envID, "imageId": testImage}); Str(got, "id") != other {
+		t.Fatalf("a refused image.untag moved %s to %s", testImage, Str(got, "id"))
+	}
+}
+
 // imageDeleteRefusals checks image.delete's confirmation (the note only
 // with force=true) and Docker's refusal of an image a container uses.
 func imageDeleteRefusals(t *T, imgID string) {

@@ -80,6 +80,11 @@ func TestDestructive_VariableActions(t *testing.T) {
 		{variable.ActionProviderUpdate, map[string]any{"id": "p", "name": "n", "injectIntoContainers": false}, true},
 		{variable.ActionProviderUpdate, map[string]any{"id": "p", "name": "n", "injectIntoContainers": true}, false},
 		{variable.ActionProviderUpdate, map[string]any{"id": "p", "name": "n"}, false},
+		// The provider's own schedule (Arcane v3.6.0) drops nothing, set or
+		// taken away.
+		{variable.ActionProviderUpdate, map[string]any{"id": "p", "refreshInterval": "@hourly"}, false},
+		{variable.ActionProviderUpdate, map[string]any{"id": "p", "refreshInterval": ""}, false},
+		{variable.ActionProviderUpdate, map[string]any{"id": "p", "refreshInterval": "@hourly", "enabled": false}, true},
 		{variable.ActionProviderCreate, map[string]any{"name": "n", "presetId": "doppler", "credentials": map[string]any{"token": "t"}, "allEnvironments": true}, false},
 		{variable.ActionProviderTest, map[string]any{"id": "p"}, false},
 		{variable.ActionProviderRefresh, map[string]any{"id": "p"}, false},
@@ -204,7 +209,7 @@ func TestProviderTexts_ArcaneV341(t *testing.T) {
 		want       []string
 		not        []string
 	}{
-		{"update usage", update.Usage, []string{"reads an enabled provider again only when its preset, definition, inputs, credentials, path or keyPrefix changed", "are those of an earlier read", "fails with 400 and saves nothing", "except one that sends only name, or injectIntoContainers=true", "Sending injectIntoContainers=false asks too"}, []string{"Arcane then reads the provider again"}},
+		{"update usage", update.Usage, []string{"reads an enabled provider again only when its preset, definition, inputs, credentials, path or keyPrefix changed", "are those of an earlier read", "fails with 400 and saves nothing", "except one that sends only name, refreshInterval (the provider's own schedule, since Arcane v3.6.0) or injectIntoContainers=true", "Sending injectIntoContainers=false asks too"}, []string{"Arcane then reads the provider again"}},
 		{"update next steps", strings.Join(update.NextSteps, "\n"), []string{"lastError is from an earlier read", "`variable.provider_refresh`"}, []string{"credentialKeys", "missing from the keys"}},
 		{"list usage", spec(t, variable.ActionProviderList).Usage, []string{"while Arcane holds no values of an enabled provider", "the last values stay in use"}, []string{"cannot be read, deploys there fail"}},
 		{"refresh usage", spec(t, variable.ActionProviderRefresh).Usage, []string{"provider-refresh job (since Arcane v3.4.1", "the last values stay in use", "A disabled provider is read too", "Needs Arcane v3.4.0 or later", "once a source that could not be read answers again", "deploys in scope that were refused work again"}, nil},
@@ -266,9 +271,38 @@ func TestVariableTexts_ProviderLayer(t *testing.T) {
 	}
 }
 
-// TestUsage_BuiltinVariables: list and create say which two variables Arcane
-// v3.5.0 gives every Compose file without a row of its own (#5475), and
-// whether list shows them or a created one replaces them.
+// TestProviderSchedule holds what the texts say of a provider's own schedule
+// and of the preset Arcane v3.6.0 added (children/provider/service.go,
+// backend/resources/providers/bitwarden-secrets-manager.yaml).
+func TestProviderSchedule(t *testing.T) {
+	for id, wants := range map[string][]string{
+		variable.ActionProviderCreate: {"Since Arcane v3.6.0", "400 invalid refresh schedule", "provider-refresh:<providerId> in `job.list`", "runs also while the providerRefreshEnabled setting is false", "the shared provider-refresh job skips it"},
+		variable.ActionProviderUpdate: {"Left out, the current one is kept", "an empty string goes back to the shared job", "A disabled provider keeps it but has no job"},
+		variable.ActionProviderTest:   {"Not used by the test"},
+	} {
+		note := spec(t, id).ParamNotes["refreshInterval"].Description
+		for _, w := range wants {
+			if !strings.Contains(note, w) {
+				t.Errorf("%s refreshInterval lacks %q: %s", id, w, note)
+			}
+		}
+	}
+	for id, w := range map[string]string{
+		variable.ActionProviderPresets: "bitwarden-secrets-manager (since Arcane v3.6.0)",
+		variable.ActionProviderList:    "refreshInterval (since Arcane v3.6.0 its own schedule",
+		variable.ActionProviderUpdate:  "except one that sends only name, refreshInterval (the provider's own schedule, since Arcane v3.6.0) or injectIntoContainers=true",
+		variable.ActionProviderRefresh: "or since Arcane v3.6.0 the provider's own refreshInterval",
+	} {
+		if usage := spec(t, id).Usage; !strings.Contains(usage, w) {
+			t.Errorf("%s usage lacks %q: %s", id, w, usage)
+		}
+	}
+}
+
+// TestUsage_BuiltinVariables: list and create say which three variables
+// Arcane gives Compose files without a row of its own (#5475 at v3.5.0, the
+// commit at v3.6.0), and whether list shows them or a created one replaces
+// them.
 func TestUsage_BuiltinVariables(t *testing.T) {
 	for id, own := range map[string]string{
 		variable.ActionList:   "This list does not show them",
@@ -279,7 +313,8 @@ func TestUsage_BuiltinVariables(t *testing.T) {
 			"Since Arcane v3.5.0", "${ARCANE_AGENT_NAME}, the environment's name", "${ARCANE_AGENT_IP}",
 			"the address the agent's connection to the manager comes from (agentHost.publicIp in `environment.get`)", "behind NAT, a proxy or a Docker bridge is not the host's own",
 			"on the manager's own environment the address its Docker host's name resolves to", "stays unset when Arcane finds none", "never added to a container's environment by themselves",
-			"an agent older than v3.5.0 does not get them", own,
+			"an agent older than the version named does not have them", own,
+			"Since Arcane v3.6.0 the Compose files of a project deployed from a Git sync can use ${ARCANE_GIT_COMMIT}, the full hash of the commit", "other projects and Swarm stacks do not get it",
 		} {
 			if !strings.Contains(usage, w) {
 				t.Errorf("%s usage lacks %q: %s", id, w, usage)

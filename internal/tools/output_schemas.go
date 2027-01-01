@@ -37,6 +37,8 @@ var builtOutputs = map[string]func() map[string]any{
 	"container.get":            fromOperation, // toolutil.ExecuteREST, then hides the values secretEnvKeys marks
 	"container.edit":           fromOperation, // as container.get
 	"container.redeploy":       fromOperation, // as container.get
+	// toolutil.ExecuteREST, then moves qrCode to an embedded PNG.
+	"passkey.totp_registration_begin": fromOperation,
 
 	// The HEAD health check: a status.
 	"system.health": toolutil.StatusOutputSchema,
@@ -48,6 +50,7 @@ var builtOutputs = map[string]func() map[string]any{
 	// Downloads.
 	"build.workspace_file_download":       toolutil.DownloadOutputSchema,
 	"container.logs_download":             toolutil.DownloadOutputSchema,
+	"environment.install_script_get":      toolutil.DownloadOutputSchema,
 	"environment.mtls_ca_download":        toolutil.DownloadOutputSchema,
 	"environment.mtls_bundle_download":    toolutil.DownloadOutputSchema,
 	"environment.mtls_file_download":      toolutil.DownloadOutputSchema,

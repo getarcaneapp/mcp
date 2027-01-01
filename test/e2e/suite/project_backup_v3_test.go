@@ -581,7 +581,7 @@ func pbCreateAndRead(t *T, env, id string) (files, full map[string]any) {
 	t.Helper()
 	on := func(args map[string]any) map[string]any { return vbOn(env, args) }
 	pbFail(t, "project_backup.create", on(map[string]any{"projectId": id, "volumes": []any{"nope"}}), false, 400, "has no volume nope")
-	pbFail(t, "project_backup.create", on(map[string]any{"projectId": id, "destination": "s3"}), false, 400, "select an S3 destination")
+	pbFail(t, "project_backup.create", on(map[string]any{"projectId": id, "destination": "s3"}), false, 400, "select a remote destination for the project backup")
 
 	compose := pbName(t, "app")
 	started := pbStartedAt(t, compose)

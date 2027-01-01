@@ -27,7 +27,7 @@ const (
 	// eventNames lists the event types a device subscribes to
 	// (backend/pkg/notifications/config.go AllNotificationEventTypes). v3.3.1
 	// had the first five and stored any other key without using it.
-	eventNames = "image_update, container_update, vulnerability_found, prune_report, auto_heal and, since Arcane v3.4.0, metrics_alert, container_oom, container_died, container_unhealthy, deployment_successful and deployment_failed"
+	eventNames = "image_update, container_update, vulnerability_found, prune_report, auto_heal and, since Arcane v3.4.0, metrics_alert, container_oom, container_died, container_unhealthy, deployment_successful and deployment_failed, and since Arcane v3.6.0 risk_alert"
 	// defaultEvents: RegisterDevice stores every type with its
 	// EnabledByDefault when the request has no events.
 	defaultEvents = "every type on except deployment_successful and deployment_failed"
@@ -46,8 +46,9 @@ const (
 	// only the devices of users who are not disabled (:606), skips a device
 	// whose non-empty list lacks the event's environment (:616), then
 	// checks containers:list, projects:list for the two deployment events,
-	// or activities:list for a Live Activity (:629-636).
-	environmentNote = "IDs of the environments whose events are pushed to this device, from `environment.list`. An empty list or null means every environment. Arcane does not check that the IDs exist, and a push for an environment reaches the device only if its user is not disabled (since Arcane v3.4.2) and has the containers:list permission there (projects:list for a deployment event, and since Arcane v3.4.2 activities:list for a Live Activity)."
+	// vulnerabilities:list for risk_alert (v3.6.0 :651-652), or
+	// activities:list for a Live Activity (:629-636).
+	environmentNote = "IDs of the environments whose events are pushed to this device, from `environment.list`. An empty list or null means every environment. Arcane does not check that the IDs exist, and a push for an environment reaches the device only if its user is not disabled (since Arcane v3.4.2) and has the containers:list permission there (projects:list for a deployment event, vulnerabilities:list for risk_alert, and since Arcane v3.4.2 activities:list for a Live Activity)."
 	// liveActivityNote: new in Arcane v3.4.2 (#5542). RunLiveActivities
 	// follows the activities of every environment while push is enabled,
 	// not in repair and at least one device is paired (apns/live.go:85-124,
@@ -113,7 +114,7 @@ var overlay = toolutil.Overlay{
 		},
 	},
 	ActionDeviceUpdate: {
-		Usage:          "Changes one of the caller's own devices (id from mobile_push.status devices[].id, another user's or an unknown id gives 404). Only the fields sent change. events replaces the whole event map: unlisted event types stop being pushed, and an empty map stops every notification (null is refused), though not the Live Activities Arcane v3.4.2 sends whatever the map. environmentIds replaces the whole list: empty or null means all environments. Unlike device_register it does not check apnsEnabled, so it also works while push is off. Returns the updated device, its lastSeenAt set to now. A device registered before Arcane v3.4.0 gets the event types added since (metrics_alert, the container_* and deployment_* ones) only once an update turns them on.",
+		Usage:          "Changes one of the caller's own devices (id from mobile_push.status devices[].id, another user's or an unknown id gives 404). Only the fields sent change. events replaces the whole event map: unlisted event types stop being pushed, and an empty map stops every notification (null is refused), though not the Live Activities Arcane v3.4.2 sends whatever the map. environmentIds replaces the whole list: empty or null means all environments. Unlike device_register it does not check apnsEnabled, so it also works while push is off. Returns the updated device, its lastSeenAt set to now. A device keeps the map it was registered with, so it gets the event types a later Arcane adds (metrics_alert, the container_* and deployment_* ones in v3.4.0, risk_alert in v3.6.0) only once an update turns them on.",
 		Aliases:        []string{"change push events"},
 		RelatedActions: []string{ActionStatus, ActionDeviceTest, "environment.list"},
 		Params: map[string]toolutil.ParamNote{
